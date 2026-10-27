@@ -1,0 +1,7 @@
+# graft's local graph cache — regenerable, not committed
+/graft/
+
+.DS_Store
+node_modules/
+.env
+.env.*
