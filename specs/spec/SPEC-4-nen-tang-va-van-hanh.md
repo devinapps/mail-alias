@@ -2,7 +2,7 @@
 id: SPEC-4
 title: Nền tảng và vận hành
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: project
 depth: full
@@ -10,9 +10,9 @@ risk: high
 review: specs/review/SPEC-4-0.1.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-27
+approved_hash: sha256:b8ab1a06b5b7226a828c53d7
 ---
 
 # SPEC-4: Nền tảng và vận hành
@@ -384,3 +384,4 @@ Lưới trạng thái × event (ô "từ chối" không đổi trạng thái):
 | 0.1.0 | 2026-10-27 | Claude | Áp dụng SRC-11 Q1, Q9–Q11 (SRC-11#L21, SRC-11#L38–L40, trả lời SRC-11#L42): Q9 lần phát hành kết thúc khi live và qua kiểm live, failed hoặc rolled back; bỏ S-07 outdated, X-08, X-11, AC-62, AC-89, AC-90, bỏ cột "bản mới hơn lên live" khỏi lưới; Q10 live_check_ok gồm kiểm scope Gmail sau phát hành, sửa R-02, R-06, F-01, AC-92, thêm AC-123, AC-124; Q11 thêm R-23 và P-08 (công tắc bằng chứng mời mail miễn R-04 và khóa R-02, có audit), ngoại lệ trong R-04, thêm AC-125 tới AC-127, làm rõ AC-105, thêm AC-128; Q1 R-12 kiểm mọi hub ít nhất mỗi 15 phút, đặt và gỡ dấu "không truy cập được" |
 | 0.1.0 | 2026-10-27 | Claude | Áp dụng SRC-12 Q5, Q6, Q9, Q10 (SRC-12#L30, SRC-12#L31, SRC-12#L40, SRC-12#L41, trả lời SRC-12#L43): R-11 thông báo cho hub bị đánh dấu, cảnh báo theo sự cố hub; R-12 chỉ đặt dấu cho lỗi làm hub không đọc hoặc gửi mail; R-03 và X-10 cho bản ở "live, kiểm lỗi" luôn rollback về bản trước; R-23, R-04, P-08 màn hình vận hành cho vai trò Operator; sửa AC-38; thêm AC-129 tới AC-134 |
 | 0.1.0 | 2026-10-27 | Claude | Áp dụng SRC-13 Q1, Q2, Q9–Q12 (SRC-13#L21, SRC-13#L22, SRC-13#L41–L44, trả lời SRC-13#L46): Q1 thay câu trả lời SRC-12#L41: R-23 công tắc là cài đặt cấu hình, đổi bằng lệnh vận hành một bước bằng tài khoản cá nhân có MFA, audit ghi danh tính cá nhân, app không có vai trò hay màn hình vận hành; R-04 nêu lệnh này là ngoại lệ duy nhất; sửa P-08, AC-38, AC-134; Q2 R-12 điều kiện gỡ dấu và lượt chạy tay; Q9 T-10 29/2 thành 28/2, viết lại AC-86; Q10 live_check_ok và R-06 chỉ tính hub không mang dấu; Q11 restored không tính rollback từ "live, kiểm lỗi" (guard, R-03); Q12 phát hành, rollback, khôi phục không ghi đè công tắc; thêm AC-135 tới AC-139 |
+| 0.1.0 | 2026-10-27 | HoaNguyen | Approved; review skipped: Các phát hiện còn lại là đường lỗi, đồng thời và biên; chuyển sang DSN hoặc revision sau, xem docs/phat-hien-chuyen-sang-dsn.md |

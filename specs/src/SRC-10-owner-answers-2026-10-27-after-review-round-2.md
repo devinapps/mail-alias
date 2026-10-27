@@ -2,15 +2,15 @@
 id: SRC-10
 title: Owner answers 2026-10-27 after review round 2
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-10-27
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-27
+approved_hash: sha256:cc5e7c5be1b740b819d76757
 ---
 Owner answers, questions after review round 2 of SPEC-1 to SPEC-4, 2026-10-27 (owner: HoaNguyen)
 
