@@ -1,13 +1,14 @@
 ---
 id: BRIEF-1
 title: Alias Mail App
-version: 0.1.0
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-10-27
-approved_hash: sha256:7e1b614923047c4b66f79894
+approved_hash: sha256:04187f4a7838230f6e8fbd59
+risk: high
 ---
 
 # BRIEF-1: Alias Mail App
@@ -35,7 +36,7 @@ App hiện tại tải nội dung email khá lâu, và nội dung từng email c
 | G-03 | Giữ mỗi alias cô lập: một alias chỉ thấy và đổi mail, sự kiện và file của chính nó, mọi thứ khác trả về "not found" | 0 lần đọc hoặc đổi mail, sự kiện hay file của alias khác | SRC-1#L15, SRC-1#L31 |
 | G-04 | Truy cập Google qua một danh tính dịch vụ không dùng key, không bao giờ qua tài khoản hay mật khẩu của một người | 0 key service account được lưu và 0 thông tin đăng nhập cá nhân được backend dùng | SRC-1#L15, SRC-1#L25, SRC-1#L96 |
 | G-05 | Rút ngắn thời gian tải danh sách mail và nội dung email so với app hiện tại | p95 mở danh sách Inbox ≤ 1,5 s và p95 mở một email ≤ 1 s, đo ở staging với hub có 30 alias | SRC-3#L22, SRC-4#L20, SRC-4#L21 |
-| G-06 | Bảo mật nội dung từng email: chỉ alias nhận hoặc gửi email đó đọc được nội dung của nó, admin của app (admin@inapps.net) không đọc được | 0 đường trong app cho phép admin đọc nội dung email của một alias | SRC-3#L22, SRC-4#L33 |
+| G-06 | Bảo mật nội dung từng email: chỉ alias nhận hoặc gửi email đó đọc được nội dung của nó, admin của app (admin@inapps.net) không đọc được mà không để lại dấu vết | Mọi lần admin truy cập hộp thư alias đều để lại dấu vết alias thấy được | SRC-3#L22, SRC-4#L33, SRC-6#L17, SRC-8#L28, SRC-8#L80 |
 
 ## 3. Non-goals
 
@@ -147,7 +148,7 @@ App hiện tại tải nội dung email khá lâu, và nội dung từng email c
 | C-84 | Operator chẩn đoán mọi lỗi từ log không bao giờ chứa nội dung mail hay thông tin đăng nhập; mọi thao tác quản trị hoặc liên quan bảo mật đều để lại bản ghi audit (F-OPS-09) | Should | SRC-1#L102 |
 | C-85 | Unit test tự động chạy ở mọi thay đổi, smoke test chạy với dịch vụ Google thật ở staging (F-OPS-10) | Should | SRC-1#L103 |
 | C-86 | Alias user mở danh sách mail và nội dung email trong thời gian ngắn hơn app hiện tại | Must | SRC-3#L22 |
-| C-87 | Nội dung từng email chỉ alias sở hữu email đó đọc được; admin của app (admin@inapps.net) không đọc được nội dung email của alias | Must | SRC-3#L22, SRC-4#L33 |
+| C-87 | Nội dung từng email chỉ alias sở hữu email đó đọc được; admin của app (admin@inapps.net) không đọc được nội dung email của alias; mọi lần admin truy cập hộp thư alias (qua mật khẩu tạm) đều để lại dấu vết alias thấy được | Must | SRC-3#L22, SRC-4#L33, SRC-6#L17, SRC-8#L28, SRC-8#L80 |
 | C-88 | Alias, mật khẩu, hub và chỉ mục chia sẻ của app đang chạy được chuyển sang app mới | Must | SRC-4#L23, SRC-4#L24 |
 
 ## 6. Constraints
@@ -221,3 +222,4 @@ App hiện tại tải nội dung email khá lâu, và nội dung từng email c
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-10-27 | Claude | Bản nháp đầu từ SRC-1, SRC-2 và SRC-3, viết bằng tiếng Việt |
 | 0.1.0 | 2026-10-27 | HoaNguyen | Approved |
+| 1.0.0 | 2026-10-27 | HoaNguyen | Approved revision of 0.1.0 (major): G-06 và C-87: admin truy cập hộp thư alias luôn để lại dấu vết alias thấy được (SRC-8#L80) |

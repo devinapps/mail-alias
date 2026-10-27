@@ -1,27 +1,27 @@
 ---
 id: SPEC-1
 title: Đăng nhập, phiên, mật khẩu và vai trò
-version: 0.1.0
+version: 0.2.0
 status: approved
 owner: HoaNguyen
 flow: project
-depth: outline
+depth: full
 risk: high
-review:
-parent: [BRIEF-1@0.1.0]
+review: specs/review/SPEC-1-0.2.0.md
+parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-10-27
-approved_hash: sha256:d86af5833afe75ae2373b061
+approved_hash: sha256:572eecc05462b3157711a393
 ---
 
 # SPEC-1: Đăng nhập, phiên, mật khẩu và vai trò
 
-<!-- Skyline SPEC (project flow, outline): the trunk. Scope, glossary, key data, states and main transitions, rules with their conditions, permissions, main flows and stated NFR, every row with its Source: enough to agree scope and estimate. Acceptance criteria, decision tables, exact guards and boundaries come with skyline:detail (depth: full), required before design or planning. One row, one fact. Bare codes (R-01) are this SPEC; anything else is qualified (BRIEF-1/C-02). Each unknown becomes a CLARIFY marker; never guess. -->
+<!-- Skyline SPEC (project flow, full): acceptance criteria, decision tables, exact guards and boundaries. One row, one fact. Bare codes (R-01) are this SPEC; anything else is qualified (BRIEF-1/C-02). Each unknown becomes a CLARIFY marker; never guess. -->
 
 ## 1. Scope
 
-Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng phần tài khoản đăng nhập và mật khẩu của BRIEF-1/C-88. Quản lý alias, hub và cấp phát trên Google thuộc SPEC riêng của module Accounts & Admin.
+Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng phần tài khoản đăng nhập và mật khẩu của BRIEF-1/C-88. Quản lý alias, hub và cấp phát trên Google thuộc SPEC-2.
 
 ## 2. Glossary
 
@@ -29,10 +29,11 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 | --- | --- | --- | --- |
 | T-01 | Tài khoản đăng nhập | Bản ghi đăng nhập trong app của một alias hoặc một admin: địa chỉ, tên hiển thị, hub, vai trò và trạng thái | SRC-1#L111 |
 | T-02 | Vai trò | Alias hoặc admin; cố định lúc đăng nhập; admin không có hộp thư | SRC-1#L258, SRC-1#L317 |
-| T-03 | Phiên | Token ngẫu nhiên dài, không mang dữ liệu đọc được, giữ ở server, có thời hạn | SRC-1#L252, SRC-1#L320 |
+| T-03 | Phiên | Token ngẫu nhiên dài, không mang dữ liệu đọc được, giữ ở server, hết hạn theo tuổi tính từ lúc tạo | SRC-1#L252, SRC-1#L320 |
 | T-04 | Mật khẩu tạm | Mật khẩu admin đặt cho tài khoản khác, người dùng phải thay ở lần đăng nhập sau | SRC-1#L115 |
 | T-05 | Khóa tạm | Khoảng thời gian từ chối mọi lần đăng nhập sau nhiều lần sai liên tiếp | SRC-1#L256, SRC-1#L322 |
 | T-06 | Bản ghi đăng nhập khác | Ticket, authorization code hoặc browser-session ID dùng cho SSO; không phải phiên | SRC-1#L319 |
+| T-07 | Hub dùng được | Hub đã gán cho alias, đang enabled và chưa bị gỡ | SRC-1#L334 |
 
 ## 3. Data
 
@@ -44,12 +45,14 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 | DF-04 | Account.state | enabled \| disabled \| setup incomplete \| clean-up pending | có | chỉ enabled đăng nhập được (R-01) | SRC-1#L111, SRC-1#L114, SRC-1#L116 |
 | DF-05 | Account.password_hash | text | có | R-03 | SRC-1#L251, SRC-1#L321 |
 | DF-06 | Account.must_change_password | boolean | có | R-14 | SRC-1#L115 |
-| DF-07 | Account.hub | tham chiếu hub | với alias | R-08; admin không chiếm slot hub | SRC-1#L120, SRC-1#L334 |
+| DF-07 | Account.hub | tham chiếu hub | với alias | R-08; login chỉ admin không chiếm slot hub, còn alias được nâng lên admin vẫn giữ slot (R-17) | SRC-1#L110, SRC-1#L120, SRC-1#L334 |
 | DF-08 | Session.token | text ngẫu nhiên | có | R-05 | SRC-1#L252, SRC-1#L320 |
 | DF-09 | Session.account | tham chiếu tài khoản | có | | SRC-1#L320 |
 | DF-10 | Session.expires_at | thời điểm | có | mặc định 24 giờ sau khi tạo, cấu hình được | SRC-1#L252, SRC-1#L320 |
 | DF-11 | FailedAttempts | bộ đếm theo tài khoản và theo nguồn | có | R-12 | SRC-1#L256, SRC-1#L322 |
-| DF-12 | AuditEntry | actor, target, thời điểm, nguồn, kết quả | có | chỉ thêm, R-19 | SRC-1#L327 |
+| DF-12 | AuditEntry | actor, target, thời điểm, địa chỉ nguồn của request, kết quả | có | chỉ thêm, R-19 | SRC-1#L327 |
+| DF-13 | PasswordResetNotice | admin đã đặt lại, thời điểm | có | R-15 | SRC-6#L17, SRC-6#L18 |
+| DF-14 | SecurityHistoryEntry | tài khoản, loại (đặt lại mật khẩu hoặc đăng nhập), actor, thời điểm, địa chỉ nguồn | có | không ai sửa hay xóa được (R-15) | SRC-7#L23, SRC-7#L45 |
 
 ## 4. States
 
@@ -64,34 +67,69 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 | --- | --- | --- | --- | --- | --- |
 | X-01 | S-01 | đăng xuất | | S-02 | R-09 |
 | X-02 | S-01 | hết hạn | | S-02 | R-05 |
-| X-03 | S-01 | đổi mật khẩu, vai trò, hub hoặc trạng thái tài khoản | | S-02 | R-10 |
-| X-04 | S-03 | sai liên tiếp tới ngưỡng | | S-04 | R-12 |
+| X-03 | S-01 | đổi mật khẩu, vai trò, hub hoặc trạng thái tài khoản, xóa alias, retire hub | | S-02 | R-10 |
+| X-04 | S-03 | lần thất bại được đếm | failures >= 5 | S-04 | R-12 |
 | X-05 | S-04 | hết thời gian chờ | | S-03 | R-12 |
+| X-06 | S-03 | lần thất bại được đếm | failures < 5 | S-03 | R-12 |
+| X-07 | S-03 | đăng nhập thành công | | S-03 | R-12 |
+| X-08 | S-04 | admin đặt mật khẩu tạm | | S-03 | R-12, R-14 |
+
+Ô bị từ chối:
+
+- S-02 × mọi request dùng token đó, trừ đăng xuất: từ chối 401, phiên không mở lại (R-05, AC-08, AC-15).
+- S-02 × đăng xuất lần nữa: không có phiên để thu hồi; vẫn trả thành công để client về trang đăng nhập (R-06, R-09, SRC-7#L21, SRC-7#L45, AC-51).
+- S-04 × đăng nhập đúng mật khẩu: từ chối 429, vẫn locked (R-12, AC-22, AC-46).
+- S-04 × sai mật khẩu: từ chối 429, vẫn locked (R-12, AC-56).
+
+`failures` là số lần thất bại được đếm trong cửa sổ của R-12 (sai mật khẩu, hoặc đúng mật khẩu nhưng bị từ chối); ngưỡng 5 là giá trị mặc định cấu hình được (SRC-1#L322).
 
 ## 5. Rules
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Người dùng đăng nhập bằng địa chỉ và mật khẩu của mình; địa chỉ được bỏ khoảng trắng hai đầu và so khớp không phân biệt hoa thường; chỉ tài khoản enabled đăng nhập được; alias vào hộp thư riêng, admin vào khu admin | SRC-1#L107, SRC-1#L116 |
-| R-02 | Địa chỉ không tồn tại và mật khẩu sai cho cùng mã phản hồi, cùng thông báo, với thời gian tương tự | SRC-1#L107, SRC-1#L321 |
-| R-03 | Mật khẩu chỉ lưu dạng băm có salt bằng thuật toán chậm (Argon2id, hoặc bcrypt cost từ 12); không màn hình, phản hồi, log hay export nào chứa mật khẩu hay mã băm; phiên chỉ mở khi xác minh mật khẩu thành công rõ ràng | SRC-1#L251, SRC-1#L321 |
-| R-04 | Mọi đường đặt mật khẩu (tự đổi, admin đặt lại, tạo tài khoản, công cụ hàng loạt) dùng một chính sách kiểm ở server: ít nhất 8 ký tự, có chữ thường, chữ hoa, chữ số và ký tự đặc biệt; phản hồi nêu từng luật bị vi phạm | SRC-1#L257, SRC-1#L321 |
-| R-05 | Phiên hết hạn sau thời gian cấu hình được (mặc định 24 giờ), được kiểm ở mọi request; phiên hết hạn tự bị xóa khỏi kho dữ liệu; sau khi bị từ chối, client bỏ phiên đã lưu và về trang đăng nhập | SRC-1#L252, SRC-1#L320 |
-| R-06 | Mọi endpoint backend cần phiên hợp lệ, trừ đăng nhập và một danh sách endpoint SSO công khai được review; endpoint mới được bảo vệ mặc định; path lạ trả 404 | SRC-1#L253, SRC-1#L316 |
+| R-01 | Người dùng đăng nhập bằng địa chỉ và mật khẩu của mình; địa chỉ được bỏ khoảng trắng hai đầu và so khớp không phân biệt hoa thường; kết quả theo bảng quyết định của R-01, trong đó tài khoản không enabled nhập đúng mật khẩu nhận cùng thất bại chung như sai mật khẩu; alias vào hộp thư riêng, admin vào khu admin, và trang hiện tên hiển thị của người dùng | SRC-1#L107, SRC-1#L116, SRC-7#L22, SRC-7#L45 |
+| R-02 | Địa chỉ không tồn tại và mật khẩu sai cho cùng mã phản hồi, cùng thông báo, với thời gian tương tự: qua 100 lần đo mỗi phía, trung vị thời gian xử lý chênh nhau dưới 50 ms | SRC-1#L107, SRC-1#L321, SRC-8#L22, SRC-8#L80 |
+| R-03 | Mật khẩu chỉ lưu dạng băm một chiều, có salt, bằng thuật toán băm mật khẩu chậm có chủ ý (ví dụ Argon2id, hoặc bcrypt cost từ 12); không lưu mật khẩu dạng chữ hay mã hóa đảo ngược được; không màn hình, phản hồi, log hay export nào chứa mật khẩu hay mã băm; phiên chỉ mở khi xác minh mật khẩu thành công rõ ràng | SRC-1#L251, SRC-1#L321 |
+| R-04 | Mọi đường đặt mật khẩu (tự đổi, admin đặt lại, tạo tài khoản, công cụ hàng loạt) dùng một chính sách kiểm ở server: từ 8 tới 128 ký tự, có chữ thường, chữ hoa, chữ số và ký tự đặc biệt; phản hồi nêu từng luật bị vi phạm; màn hình đổi mật khẩu hiện các luật và kiểm khi gõ; ký tự đặc biệt là mọi ký tự không phải chữ cái hay chữ số; dấu cách được dùng, ký tự điều khiển bị cấm; chữ có dấu như "đ", "Ê" tính là chữ cái cho luật chữ thường và chữ hoa | SRC-1#L257, SRC-1#L321, SRC-7#L20, SRC-7#L45, SRC-8#L21, SRC-8#L80 |
+| R-05 | Phiên hết hạn khi tuổi tính từ lúc tạo ≥ thời gian cấu hình được (mặc định 24 giờ; tuổi đúng 24 giờ là hết hạn), được kiểm ở mọi request; phiên hết hạn bị xóa khỏi kho dữ liệu trong tối đa 24 giờ sau lúc hết hạn; sau khi bị từ chối, client bỏ phiên đã lưu và về trang đăng nhập | SRC-1#L252, SRC-1#L320, SRC-8#L22, SRC-8#L80 |
+| R-06 | Mọi endpoint backend cần phiên hợp lệ, trừ đăng nhập, đăng xuất và một danh sách endpoint SSO công khai được review; đăng xuất không cần phiên hợp lệ để trình duyệt luôn về được trang đăng nhập (R-09); endpoint mới được bảo vệ mặc định; gọi endpoint cần phiên mà không có phiên trả 401; path lạ trả 404 | SRC-1#L253, SRC-1#L316, SRC-7#L21, SRC-7#L45 |
 | R-07 | Chỉ token do chính đăng nhập của app cấp mới được nhận là phiên; ticket, authorization code và browser-session ID bị từ chối 401 trên mọi route | SRC-1#L319 |
-| R-08 | Alias không có hub dùng được (chưa gán, hub bị tắt hoặc bị gỡ) bị từ chối đăng nhập với thông báo "chưa thiết lập đúng, liên hệ admin", không có hub mặc định thay thế, và nhóm vận hành nhận cảnh báo nêu tên alias qua kênh không phụ thuộc hộp thư hub hay tài khoản cá nhân nào: email tới một hộp thư vận hành riêng | SRC-1#L319, SRC-1#L334, SRC-6#L20, SRC-6#L21 |
+| R-08 | Alias không có hub dùng được bị từ chối đăng nhập với thông báo "chưa thiết lập đúng, liên hệ admin", không có hub mặc định thay thế, không phiên nào được tạo; một cảnh báo nêu tên alias tới hộp thư vận hành riêng trong 5 phút, gửi qua kênh không phụ thuộc hộp thư hub nào hay tài khoản của nhân viên nào; gửi cảnh báo lỗi thì người dùng vẫn nhận cùng thông báo và lỗi được ghi log; phiên alias đang có mà hub không còn dùng được trả 401 kèm cảnh báo toàn vẹn dữ liệu qua cùng kênh; cảnh báo từ chối đăng nhập và cảnh báo toàn vẹn dữ liệu cho cùng một alias được gộp, tối đa một email mỗi giờ cho mỗi alias | SRC-1#L319, SRC-1#L334, SRC-1#L353, SRC-6#L20, SRC-6#L21, SRC-8#L23, SRC-8#L80, SRC-9#L23, SRC-9#L24 |
 | R-09 | Đăng xuất thu hồi phiên ở server trước khi xác nhận; client xóa token, địa chỉ, tên hiển thị và vai trò đã lưu rồi về trang đăng nhập | SRC-1#L254, SRC-1#L320 |
-| R-10 | Đổi hoặc đặt lại mật khẩu, đổi vai trò, đổi hub, tắt tài khoản, xóa alias hay retire hub kết thúc mọi phiên hiện có của tài khoản đó | SRC-1#L255, SRC-1#L320 |
-| R-11 | Người dùng tự đổi mật khẩu bằng mật khẩu hiện tại, mật khẩu mới và xác nhận; mật khẩu hiện tại sai thì bị từ chối và phiên vẫn còn; mật khẩu mới trùng mật khẩu hiện tại bị từ chối | SRC-1#L108 |
-| R-12 | Lần sai mật khẩu bị giới hạn theo tài khoản và theo nguồn, ở cả đăng nhập và bước kiểm mật khẩu hiện tại khi đổi mật khẩu; vượt ngưỡng cấu hình được (ví dụ 5 lần trong 15 phút) thì mọi lần thử bị từ chối trong thời gian chờ, kể cả mật khẩu đúng; đăng nhập thành công đặt lại bộ đếm; mỗi lần khóa được ghi log | SRC-1#L256, SRC-1#L322 |
-| R-13 | Trang đăng nhập hiện gợi ý "Forgot password? Contact your admin" với địa chỉ liên hệ đặt trong cấu hình; không có đường đặt lại mật khẩu qua email mà không cần đăng nhập | SRC-1#L109 |
-| R-14 | Admin đặt mật khẩu tạm cho tài khoản khác theo R-04; mật khẩu cũ hết hiệu lực ngay và mọi phiên kết thúc; ở lần đăng nhập sau người dùng phải đổi mật khẩu trước mọi việc khác; admin không đặt lại mật khẩu của chính mình theo cách này; tài khoản không tồn tại bị từ chối | SRC-1#L115 |
-| R-15 | Admin của app không đọc được nội dung email của alias bằng vai trò admin (R-16); việc đặt mật khẩu tạm (R-14) không lén lút được: khi đăng nhập, alias được báo admin nào đặt lại mật khẩu và lúc nào, mọi lần đặt lại ghi audit (R-19), và mật khẩu cũ của alias ngừng hoạt động | BRIEF-1/G-06, BRIEF-1/C-87, SRC-6#L17, SRC-6#L18 |
-| R-16 | Vai trò được kiểm ở server: chỉ admin dùng chức năng admin; chỉ alias dùng chức năng hộp thư (mail, lịch, file, tài liệu, SSO); cả hai đăng xuất và đổi mật khẩu của mình được | SRC-1#L258, SRC-1#L317 |
-| R-17 | Admin cấp hoặc thu hồi vai trò admin cho tài khoản khác; cấp cho alias đang dùng cần admin xác nhận alias mất quyền hộp thư trong lúc là admin nhưng giữ địa chỉ và slot hub; admin không tự thu hồi vai trò của mình; admin cuối cùng không bị hạ; thay đổi áp dụng từ request tiếp theo của tài khoản đó | SRC-1#L110 |
-| R-18 | Cập nhật một thuộc tính tài khoản (mật khẩu, trạng thái, vai trò) chỉ đổi thuộc tính đó, các thuộc tính khác giữ nguyên | SRC-1#L335 |
-| R-19 | Đăng nhập thành công và thất bại, khóa tạm, đăng xuất, đổi và đặt lại mật khẩu, đổi vai trò mỗi việc tạo đúng một bản ghi audit chỉ thêm (actor, target, thời điểm, nguồn, kết quả), giữ ít nhất 1 năm; admin xem và lọc theo tài khoản và ngày nhưng không sửa hay xóa được | SRC-1#L327 |
-| R-20 | Tài khoản đăng nhập (alias và admin) cùng mật khẩu của app đang chạy được chuyển sang app mới | BRIEF-1/C-88, SRC-4#L24 |
+| R-10 | Đổi hoặc đặt lại mật khẩu, đổi vai trò, đổi hub, tắt tài khoản, xóa alias hay retire hub kết thúc mọi phiên hiện có của tài khoản đó, kể cả phiên vừa đổi mật khẩu; trình duyệt vừa đổi mật khẩu về trang đăng nhập với thông báo là bản dịch tiếng Việt của "Password updated"; đổi tên hiển thị không kết thúc phiên; giao diện người dùng dùng tiếng Việt cho mọi chuỗi, và các chuỗi tiếng Anh của SRC-1 ("Password updated", "Forgot password? Contact your admin", "not set up correctly, contact your admin") được dịch sang tiếng Việt | SRC-1#L255, SRC-1#L320, SRC-8#L24, SRC-8#L80 |
+| R-11 | Người dùng tự đổi mật khẩu bằng mật khẩu hiện tại, mật khẩu mới và xác nhận; xác nhận không khớp bị bắt trước khi gửi form; mật khẩu hiện tại sai thì bị từ chối và phiên vẫn còn; mật khẩu mới trùng mật khẩu hiện tại bị từ chối | SRC-1#L108 |
+| R-12 | Lần thất bại bị đếm theo tài khoản và theo nguồn, ở cả đăng nhập và bước kiểm mật khẩu hiện tại khi đổi mật khẩu; lần thất bại gồm sai mật khẩu và đúng mật khẩu nhưng bị từ chối (tài khoản bị tắt, setup incomplete, clean-up pending), cả hai nhận thất bại chung; địa chỉ hoặc mật khẩu rỗng nhận thất bại chung và chỉ được đếm theo IP; khi lần thất bại thứ 5 nằm trong cửa sổ trượt 15 phút tính ngược từ lần thử hiện tại, chính lần thứ 5 nhận thất bại chung và tài khoản bị khóa, từ lần thử thứ 6 mọi lần thử cho tài khoản đó bị từ chối 429 tới khi đã khóa ≥ 15 phút, kể cả mật khẩu đúng; lần thất bại cách lần thử hiện tại đúng 15 phút không còn trong cửa sổ; lần thử trong lúc khóa không được đếm và không gia hạn khóa; nguồn là địa chỉ IP client lấy từ proxy tin cậy đầu tiên của hạ tầng, IPv6 được đếm theo dải /64, và một nguồn có 20 lần thất bại trong 15 phút trên bất kỳ tài khoản nào thì chính lần thứ 20 nhận thất bại chung và nguồn bị khóa 15 phút; IP văn phòng khai trong cấu hình dùng ngưỡng 100 thay cho 20; bốn tham số (ngưỡng tài khoản 5, ngưỡng IP 20, độ dài cửa sổ 15 phút, thời gian khóa 15 phút) là giá trị mặc định cấu hình được, và thông báo khóa hiện thời gian khóa đang cấu hình; bộ đếm theo địa chỉ áp dụng cả với địa chỉ không tồn tại, để R-02 không lộ tài khoản nào có thật; khi bị khóa, phản hồi là mã 429 với thông báo "Quá nhiều lần thử, thử lại sau 15 phút"; khóa phát sinh ở bước đổi mật khẩu không kết thúc phiên đang mở nhưng bước đổi mật khẩu trả 429; đăng nhập thành công đặt lại bộ đếm của tài khoản nhưng không xóa bộ đếm IP; admin đặt mật khẩu tạm (R-14) gỡ khóa của tài khoản; mỗi lần khóa được ghi log; lần thất bại thứ 5 tạo hai bản ghi audit (thất bại và khóa), lần thử bị 429 tạo một bản ghi, và target của địa chỉ không tồn tại là chính chuỗi địa chỉ đã chuẩn hóa | SRC-1#L256, SRC-1#L322, SRC-7#L17, SRC-7#L18, SRC-7#L19, SRC-7#L45, SRC-8#L22, SRC-8#L25, SRC-8#L26, SRC-8#L80 |
+| R-13 | Trang đăng nhập hiện gợi ý là bản dịch tiếng Việt (R-10) của "Forgot password? Contact your admin" có link email tới địa chỉ liên hệ đặt trong cấu hình; đổi địa chỉ không cần sửa code; không có đường đặt lại mật khẩu qua email mà không cần đăng nhập | SRC-1#L109, SRC-8#L24, SRC-8#L80 |
+| R-14 | Admin đặt mật khẩu tạm cho tài khoản khác theo R-04, kể cả tài khoản bị tắt hay setup incomplete; mật khẩu cũ hết hiệu lực ngay và mọi phiên kết thúc; ở lần đăng nhập sau người dùng tới thẳng màn hình đổi mật khẩu, và tới khi đổi xong chỉ đổi mật khẩu, đăng xuất (R-16) và xem lịch sử bảo mật của mình (R-15) dùng được, mọi chức năng khác bị từ chối 403; admin không đặt lại mật khẩu của chính mình theo cách này; tài khoản không tồn tại bị từ chối; thông báo đặt lại (R-15) liệt kê mọi lần đặt lại từ lần đăng nhập trước; hai admin đặt lại cùng lúc thì lần ghi sau thắng và thông báo nêu đúng admin của lần ghi sau | SRC-1#L115, SRC-1#L258, SRC-8#L27, SRC-8#L30, SRC-8#L80 |
+| R-15 | Vai trò admin không mở được nội dung email của alias (R-16); đường đặt mật khẩu tạm (R-14) vẫn cho admin đăng nhập thay alias, nhưng không làm lén được, theo BRIEF-1/G-06 mọi lần admin truy cập hộp thư alias đều để lại dấu vết alias thấy được: khi alias đăng nhập, alias thấy admin nào đặt lại mật khẩu, ngày giờ theo múi giờ công ty; mọi lần đặt lại ghi audit (R-19); mật khẩu cũ của alias ngừng hoạt động; mỗi người dùng luôn xem được lịch sử bảo mật của chính mình gồm mọi lần mật khẩu bị đặt lại và mọi lần đăng nhập, kèm thời điểm và địa chỉ nguồn, mà không ai sửa hay xóa được, vì vậy việc admin đăng nhập bằng mật khẩu tạm vẫn hiện ra với alias dù thông báo đã bị đóng; lịch sử bảo mật được giữ suốt đời tài khoản, tách khỏi audit vốn bị xóa khi tròn 1 năm (R-19), và bị xóa cùng tài khoản | BRIEF-1/G-06, BRIEF-1/C-83, BRIEF-1/C-87, SRC-6#L17, SRC-6#L18, SRC-7#L23, SRC-7#L45, SRC-8#L28, SRC-8#L29, SRC-8#L80 |
+| R-16 | Vai trò được kiểm ở server: alias gọi chức năng admin bị từ chối 403 (cùng mã 403 với từ chối do phải đổi mật khẩu, R-14); admin gọi chức năng hộp thư (mail, lịch, file, tài liệu, SSO) bị từ chối với thông báo login admin không có hộp thư; cả hai đăng xuất và đổi mật khẩu của mình được | SRC-1#L258, SRC-1#L317, SRC-8#L30, SRC-8#L80 |
+| R-17 | Admin cấp hoặc thu hồi vai trò admin cho tài khoản khác; "alias đang dùng" là alias có hub; cấp cho alias đang dùng cần admin xác nhận alias mất quyền hộp thư trong lúc là admin nhưng giữ địa chỉ và slot hub, và xác nhận được kiểm ở server; admin không tự thu hồi vai trò của mình; admin cuối cùng không bị hạ; thu hồi vai trò của login chỉ admin (không có hub) bị từ chối; tài khoản đích không tồn tại bị từ chối; cấp cho người đã là admin hoặc thu hồi của người không phải admin là thao tác không đổi gì, trả thành công và không kết thúc phiên nào; admin không xem được lịch sử bảo mật của người khác ngoài nhật ký audit (R-19), yêu cầu xem bị từ chối với mã 403; thay đổi thật sự áp dụng từ request tiếp theo của tài khoản đó vì mọi phiên cũ kết thúc (R-10) | SRC-1#L110, SRC-1#L255, SRC-8#L30, SRC-8#L80, SRC-9#L26, SRC-9#L27, SRC-9#L29, SRC-9#L30 |
+| R-18 | Cập nhật một thuộc tính tài khoản (mật khẩu, trạng thái, vai trò) chỉ đổi thuộc tính đó; hub, vai trò, lịch, thư mục file và tài khoản Google liên kết giữ nguyên; có test tự động cho mỗi kiểu cập nhật | SRC-1#L335 |
+| R-19 | Đăng nhập thành công và thất bại, khóa tạm, đăng xuất, đổi và đặt lại mật khẩu, đổi vai trò mỗi việc tạo đúng một bản ghi audit chỉ thêm (actor, target, thời điểm, địa chỉ nguồn, kết quả); bản ghi bị xóa đúng khi tròn 1 năm, tức cùng ngày năm sau theo múi giờ công ty (bản ghi ngày 29/2 bị xóa ngày 28/2 năm sau); admin xem và lọc theo tài khoản và ngày (theo múi giờ công ty) nhưng không sửa hay xóa được | SRC-1#L327, BRIEF-1/C-83, SRC-7#L43, SRC-7#L45, SRC-8#L22, SRC-8#L80 |
+| R-20 | Tài khoản đăng nhập (alias và admin) của app đang chạy được chuyển sang app mới cùng mã băm mật khẩu, vì vậy người dùng đăng nhập bằng mật khẩu đang dùng (ASM-01); trạng thái tài khoản và cờ phải đổi mật khẩu giữ nguyên; mọi phiên cũ bị bỏ, mọi người đăng nhập lại; địa chỉ được chuẩn hóa về chữ thường, và bản ghi trùng sau chuẩn hóa hoặc có tên hiển thị rỗng hay dài hơn 100 ký tự được liệt kê để admin xử lý trước khi chuyển; lịch sử bảo mật (R-15) bắt đầu từ ngày chuyển; mã băm không thỏa R-03 được băm lại bằng thuật toán hiện tại ở lần đăng nhập thành công đầu tiên | BRIEF-1/C-88, BRIEF-1/ASM-01, SRC-4#L24, SRC-8#L31, SRC-8#L80 |
+| R-21 | Phiên chỉ được tạo khi mật khẩu vừa xác minh vẫn là mật khẩu hiện tại của tài khoản tại lúc tạo phiên, vì vậy một lần đăng nhập bằng mật khẩu cũ chạy song song với đổi hoặc đặt lại mật khẩu không để lại phiên sống | SRC-1#L115, SRC-1#L255 |
+
+<!-- decision: R-01 -->
+| C: đang bị khóa | C: địa chỉ tồn tại | C: mật khẩu đúng | C: trạng thái enabled | C: là alias không có hub dùng được | A: kết quả |
+| --- | --- | --- | --- | --- | --- |
+| Y | - | - | - | - | từ chối do khóa tạm (R-12) |
+| N | N | - | - | - | thất bại chung (R-02) |
+| N | Y | N | - | - | thất bại chung (R-02) |
+| N | Y | Y | N | - | thất bại chung như sai mật khẩu, không mở phiên (R-02) |
+| N | Y | Y | Y | Y | từ chối "chưa thiết lập đúng, liên hệ admin" và cảnh báo vận hành (R-08) |
+| N | Y | Y | Y | N | mở phiên (R-05) |
+
+<!-- decision: R-17 -->
+| C: tài khoản đích tồn tại | C: tài khoản đích là chính mình | C: thu hồi và đích là admin cuối cùng | C: thu hồi và đích là login chỉ admin | C: thao tác không đổi gì | C: cấp cho alias đang dùng | C: admin đã xác nhận | A: kết quả |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| N | - | - | - | - | - | - | từ chối |
+| Y | Y | - | - | - | - | - | từ chối |
+| Y | N | Y | - | - | - | - | từ chối |
+| Y | N | N | Y | - | - | - | từ chối |
+| Y | N | N | N | Y | - | - | trả thành công, không đổi gì |
+| Y | N | N | N | N | Y | N | yêu cầu xác nhận, chưa đổi gì |
+| Y | N | N | N | N | Y | Y | đổi vai trò, mọi phiên của đích kết thúc |
+| Y | N | N | N | N | N | - | đổi vai trò, mọi phiên của đích kết thúc |
 
 ## 6. Permissions
 
@@ -99,49 +137,154 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 
 | Code | Action | BRIEF-1/A-01 Alias user | BRIEF-1/A-02 Admin |
 | --- | --- | --- | --- |
-| P-01 | Đăng nhập | R-08 | Y |
+| P-01 | Đăng nhập | R-01 | R-01 |
 | P-02 | Đăng xuất | Y | Y |
 | P-03 | Đổi mật khẩu của mình | Y | Y |
 | P-04 | Đặt mật khẩu tạm cho tài khoản khác | N | R-14 |
 | P-05 | Cấp hoặc thu hồi vai trò admin | N | R-17 |
 | P-06 | Dùng chức năng hộp thư | Y | N |
 | P-07 | Xem nhật ký audit | N | Y |
+| P-08 | Xem lịch sử bảo mật của chính mình | Y | Y |
+| P-09 | Sửa hoặc xóa lịch sử bảo mật | N | N |
+| P-10 | Xem lịch sử bảo mật của người khác | N | N |
 
 ## 7. Flows
 
 ### F-01 Đăng nhập
 
 1. Người dùng nhập địa chỉ và mật khẩu; địa chỉ được chuẩn hóa (R-01).
-2. Nếu tài khoản hoặc nguồn đang bị khóa tạm, từ chối (R-12, X-04).
-3. Xác minh mật khẩu (R-03); sai hoặc địa chỉ không tồn tại thì trả thông báo chung và tăng bộ đếm (R-02, R-12).
-4. Alias không có hub dùng được thì từ chối và cảnh báo vận hành (R-08).
-5. Mở phiên (R-05, S-01); bộ đếm lần sai được đặt lại (R-12).
-6. Nếu phải đổi mật khẩu, người dùng tới màn hình đổi mật khẩu trước mọi việc khác (R-14).
-7. Alias vào hộp thư, admin vào khu admin (R-01, R-16); ghi audit (R-19).
+2. Tài khoản hoặc nguồn đang bị khóa tạm thì từ chối (R-12, S-04).
+3. Xác minh mật khẩu (R-03); sai hoặc địa chỉ không tồn tại thì trả thông báo chung và tăng bộ đếm (R-02, R-12, X-06), tới ngưỡng thì khóa (X-04).
+4. Tài khoản không enabled thì từ chối (R-01).
+5. Alias không có hub dùng được thì từ chối và cảnh báo vận hành (R-08).
+6. Mở phiên nếu mật khẩu vừa xác minh vẫn là mật khẩu hiện tại (R-21, R-05, S-01); bộ đếm lần sai được đặt lại (R-12, X-07).
+7. Phải đổi mật khẩu thì tới màn hình đổi mật khẩu, kèm thông báo đặt lại cho alias (R-14, R-15).
+8. Alias vào hộp thư, admin vào khu admin (R-01, R-16); ghi audit (R-19).
 
 ### F-02 Tự đổi mật khẩu
 
-1. Người dùng nhập mật khẩu hiện tại, mật khẩu mới và xác nhận (R-11).
+1. Người dùng nhập mật khẩu hiện tại, mật khẩu mới và xác nhận; xác nhận không khớp bị bắt trước khi gửi (R-11).
 2. Mật khẩu hiện tại sai thì từ chối, phiên còn, bộ đếm tăng (R-11, R-12).
-3. Mật khẩu mới vi phạm chính sách hoặc trùng mật khẩu hiện tại thì từ chối (R-04, R-11).
-4. Lưu mật khẩu mới (R-03, R-18); mọi phiên khác kết thúc (R-10, X-03); ghi audit (R-19).
+3. Mật khẩu mới vi phạm chính sách hoặc trùng mật khẩu hiện tại thì từ chối và nêu từng luật (R-04, R-11).
+4. Lưu mật khẩu mới (R-03, R-18); mọi phiên kết thúc, kể cả phiên hiện tại (R-10, X-03).
+5. Trình duyệt về trang đăng nhập với bản dịch tiếng Việt của "Password updated" (R-10); ghi audit (R-19).
 
 ### F-03 Admin đặt mật khẩu tạm
 
 1. Admin chọn tài khoản khác và nhập mật khẩu tạm (R-14, R-04).
 2. Đặt lại cho chính mình hoặc cho tài khoản không tồn tại bị từ chối (R-14).
-3. Mật khẩu cũ hết hiệu lực, mọi phiên của tài khoản kết thúc (R-10, X-03); ghi audit (R-19).
-4. Ở lần đăng nhập sau, người dùng phải đổi mật khẩu (R-14, F-01).
+3. Mật khẩu cũ hết hiệu lực, mọi phiên của tài khoản kết thúc (R-10, X-03), khóa tạm của tài khoản được gỡ (R-12, X-08); ghi audit và tạo thông báo đặt lại (R-19, R-15).
+4. Ở lần đăng nhập sau, người dùng phải đổi mật khẩu trước mọi việc khác (R-14, F-01).
 
 ### F-04 Đăng xuất
 
-1. Server thu hồi phiên rồi mới xác nhận (R-09, X-01).
+1. Server thu hồi phiên rồi mới xác nhận (R-09, X-01); token đã hết hạn, đã bị thu hồi hoặc thiếu vẫn nhận thành công (R-06).
 2. Client xóa dữ liệu phiên đã lưu và về trang đăng nhập (R-09); ghi audit (R-19).
+
+### F-05 Đổi vai trò
+
+1. Admin chọn tài khoản khác và cấp hoặc thu hồi vai trò admin (R-17).
+2. Theo bảng quyết định của R-17: từ chối, yêu cầu xác nhận, hoặc đổi vai trò.
+3. Đổi xong thì mọi phiên của tài khoản đích kết thúc (R-10, X-03), các thuộc tính khác giữ nguyên (R-18); ghi audit (R-19).
 
 ## 8. Acceptance criteria
 
 | Code | Given | When | Then | Covers |
 | --- | --- | --- | --- | --- |
+| AC-01 | Alias enabled lưu là "first.last@company-domain" với mật khẩu "Aa1!aaaa", hub enabled | Đăng nhập với " First.Last@company-domain " và "Aa1!aaaa" | Phiên được mở, trang hiện tên hiển thị, người dùng vào Inbox | R-01, P-01, F-01 |
+| AC-02 | Admin enabled "admin@inapps.net" | Đăng nhập đúng mật khẩu | Phiên được mở và người dùng vào khu admin, không vào Inbox | R-01, P-01, F-01 |
+| AC-03 | Không có tài khoản "nobody@company-domain"; alias "a@company-domain" tồn tại | Đăng nhập "nobody@company-domain" với bất kỳ mật khẩu nào, rồi "a@company-domain" với mật khẩu sai | Hai phản hồi có cùng mã và cùng thông báo; qua 100 lần đo mỗi phía, trung vị thời gian xử lý chênh nhau dưới 50 ms | R-02, F-01 |
+| AC-04 | Kho dữ liệu sau khi tạo 3 tài khoản với mật khẩu "Aa1!aaaa", "Bb2@bbbb", "Cc3#cccc" và đổi mật khẩu một lần | Đọc mọi bản ghi tài khoản trong kho | Mỗi bản ghi có một mã băm một chiều có salt, hai tài khoản cùng mật khẩu có mã băm khác nhau, và không chuỗi mật khẩu nào xuất hiện dạng chữ hay giải mã được | R-03 |
+| AC-05 | Alias tồn tại | Đăng nhập với mật khẩu sai | Không phiên nào được mở; test này chạy ở mỗi lần phát hành | R-03, F-01 |
+| AC-06 | Màn hình đổi mật khẩu | Nhập mật khẩu mới "abc123" | Server từ chối và phản hồi nêu từng luật vi phạm: thiếu độ dài 8, thiếu chữ hoa, thiếu ký tự đặc biệt | R-04, F-02 |
+| AC-07 | Mật khẩu mới "Abcdefg1!" (9 ký tự, đủ 4 loại) và "Abcdef1!" (8 ký tự) | Lần lượt đặt làm mật khẩu mới | Cả hai được chấp nhận | R-04 |
+| AC-08 | Phiên tạo lúc 08:00:00 với thời gian sống 24 giờ | Request lúc 07:59:59, 08:00:00 và 08:00:01 ngày hôm sau, mỗi lần một phiên mới tạo cùng giờ | Request lúc 07:59:59 thành công; request lúc 08:00:00 và 08:00:01 trả 401 và client về trang đăng nhập | R-05, X-02 |
+| AC-09 | Phiên hết hạn lúc 08:00 | Kiểm kho dữ liệu lúc 08:00 ngày hôm sau | Bản ghi phiên không còn trong kho dữ liệu | R-05 |
+| AC-10 | Danh sách mọi endpoint backend | Gọi từng endpoint ngoài đăng nhập, đăng xuất và danh sách SSO công khai mà không có phiên | Mỗi endpoint trả 401; gọi path "/khong-ton-tai" trả 404 | R-06 |
+| AC-11 | Một ticket SSO, một authorization code và một browser-session ID còn hạn, mỗi cái gắn với alias có hub | Dùng từng cái làm phiên khi gọi Inbox | Cả ba nhận 401 | R-07 |
+| AC-12 | Alias enabled có đúng mật khẩu nhưng hub đã bị tắt | Đăng nhập | Đăng nhập bị từ chối, không phiên nào được mở; người dùng thấy "chưa thiết lập đúng, liên hệ admin"; hộp thư vận hành nhận cảnh báo nêu tên alias trong 5 phút | R-08, P-01, F-01 |
+| AC-13 | Như AC-12 nhưng việc gửi cảnh báo bị làm cho lỗi | Đăng nhập | Người dùng vẫn thấy cùng thông báo; lỗi gửi cảnh báo có trong log | R-08 |
+| AC-14 | Alias đang có phiên, sau đó admin tắt hub của alias (không retire, vì vậy phiên không bị R-10 kết thúc) | Request tiếp theo tới Inbox | Trả 401 và hộp thư vận hành nhận một cảnh báo toàn vẹn dữ liệu trong 5 phút; không có hub nào khác được dùng | R-08 |
+| AC-15 | Người dùng đang đăng nhập | Đăng xuất, rồi dùng lại token cũ gọi Inbox | Đăng xuất chỉ xác nhận sau khi phiên bị thu hồi; token cũ nhận 401; trình duyệt không còn token, địa chỉ, tên hiển thị hay vai trò | R-09, X-01, P-02, F-04 |
+| AC-16 | Alias đăng nhập trên hai trình duyệt A và B | Đổi mật khẩu trên A | Request tiếp theo trên B trả 401; A về trang đăng nhập với bản dịch tiếng Việt của "Password updated"; mật khẩu cũ không còn đăng nhập được | R-10, X-03, F-02 |
+| AC-17 | Tài khoản có phiên đang mở | Admin đổi vai trò, đổi hub, rồi tắt tài khoản (mỗi lần với một phiên mới) | Sau mỗi thay đổi, phiên có trước đó trả 401 | R-10, X-03 |
+| AC-18 | Người dùng đã đăng nhập | Đổi mật khẩu với mật khẩu hiện tại sai | Bị từ chối, phiên vẫn dùng được | R-11, P-03, F-02 |
+| AC-19 | Người dùng đã đăng nhập | Đổi mật khẩu với mật khẩu mới trùng mật khẩu hiện tại | Bị từ chối | R-11, F-02 |
+| AC-20 | Form đổi mật khẩu | Nhập xác nhận khác mật khẩu mới | Form báo lỗi và không gửi request nào | R-11 |
+| AC-21 | Tài khoản không có lần sai nào | Sai mật khẩu 4 lần trong 15 phút, đăng nhập đúng, rồi sai thêm 4 lần và đăng nhập đúng lần nữa | Cả hai lần đăng nhập đúng đều thành công, chứng tỏ lần đúng thứ nhất đã đặt lại bộ đếm | R-12, X-06, X-07 |
+| AC-22 | Tài khoản không có lần sai nào | Sai 5 lần trong 15 phút, rồi đăng nhập đúng mật khẩu ngay | Lần đúng bị từ chối do khóa; một dòng log ghi lần khóa | R-12, X-04 |
+| AC-23 | Tài khoản bị khóa lúc 10:00:00 | Đăng nhập đúng lúc 10:14:59, rồi lúc 10:15:00 | Lần thứ nhất bị từ chối 429; lần thứ hai thành công | R-12, X-05 |
+| AC-24 | Người dùng đã đăng nhập, không có lần sai nào | Nhập sai mật khẩu hiện tại 5 lần ở màn hình đổi mật khẩu | Lần đăng nhập đúng tiếp theo bị từ chối do khóa | R-12 |
+| AC-25 | Cấu hình liên hệ là "it@company-domain" | Mở trang đăng nhập; đổi cấu hình thành "help@company-domain", khởi động lại và mở lại; gọi mọi endpoint không cần phiên | Lần đầu link là "mailto:it@company-domain", lần sau là "mailto:help@company-domain"; không endpoint công khai nào nhận địa chỉ email để đặt lại mật khẩu | R-13 |
+| AC-26 | Admin, alias "a@company-domain" có 2 phiên | Admin đặt mật khẩu tạm "Temp1234!" cho alias | Mật khẩu cũ không còn đăng nhập được; cả 2 phiên trả 401 | R-14, R-10, P-04, F-03 |
+| AC-27 | Alias có mật khẩu tạm | Đăng nhập bằng mật khẩu tạm rồi gọi Inbox trước khi đổi mật khẩu | Đăng nhập dẫn thẳng tới màn hình đổi mật khẩu; gọi Inbox bị từ chối | R-14, F-01 |
+| AC-28 | Admin | Đặt mật khẩu tạm cho chính mình, rồi cho "nobody@company-domain" | Cả hai bị từ chối | R-14, F-03 |
+| AC-29 | Alias đăng nhập | Gọi chức năng đặt mật khẩu tạm cho tài khoản khác | Bị từ chối 403 | R-16, P-04 |
+| AC-30 | Admin "admin@inapps.net" đặt mật khẩu tạm cho alias lúc 23:50 ngày 31/10/2026 giờ Việt Nam (16:50 UTC) | Alias đăng nhập bằng mật khẩu tạm ngày 03/11/2026 | Alias thấy thông báo "admin@inapps.net đặt lại mật khẩu lúc 23:50 ngày 31/10/2026"; có bản ghi audit của việc đặt lại | R-15, R-19 |
+| AC-31 | Admin đăng nhập | Gọi Inbox, mở một thư, liệt kê lịch, liệt kê Drive và mở SSO | Mỗi lần bị từ chối với thông báo login admin không có hộp thư; không nội dung nào được trả | R-16, P-06 |
+| AC-32 | Alias đăng nhập | Gọi chức năng liệt kê tài khoản của khu admin, bỏ qua giao diện | Bị từ chối 403 | R-16 |
+| AC-33 | Admin A, admin B, alias C đang dùng | A thu hồi vai trò admin của chính A | Bị từ chối | R-17, P-05, F-05 |
+| AC-34 | Đúng hai admin A và B | A thu hồi vai trò của B và B thu hồi vai trò của A cùng lúc | Đúng một lần thu hồi thành công, lần kia bị từ chối; còn đúng một admin | R-17, F-05 |
+| AC-35 | Admin A, alias C đang dùng có hub H | A cấp vai trò admin cho C, chưa xác nhận | Hiện yêu cầu xác nhận, vai trò của C chưa đổi | R-17, F-05 |
+| AC-36 | Như AC-35 | A xác nhận | C thành admin, phiên cũ của C trả 401, C giữ địa chỉ và slot trên hub H | R-17, R-10, R-18, F-05 |
+| AC-37 | Alias đăng nhập | Gọi chức năng cấp vai trò admin | Bị từ chối 403 | R-16, P-05 |
+| AC-38 | Alias có hub H, vai trò alias, lịch, thư mục file và tài khoản Google liên kết | Lần lượt: đổi mật khẩu, admin đặt lại, tắt rồi bật lại, cấp vai trò admin | Sau mỗi lần, mọi thuộc tính ngoài thuộc tính được đổi giữ nguyên, kể cả hub, lịch, thư mục file và tài khoản Google liên kết | R-18 |
+| AC-39 | Hệ thống đang chạy | Đăng nhập đúng, đăng nhập sai, bị khóa, đăng xuất, đổi mật khẩu, admin đặt lại, đổi vai trò | Mỗi việc tạo đúng một bản ghi audit có actor, target, thời điểm, địa chỉ nguồn và kết quả | R-19 |
+| AC-40 | Bản ghi audit của alias A lúc 23:30 ngày 26/10/2026 và 01:00 ngày 27/10/2026 giờ Việt Nam, và một bản ghi của alias B lúc 10:00 ngày 26/10/2026 | Admin lọc theo alias A và ngày 26/10/2026, rồi gọi sửa và xóa bản ghi 23:30 | Lọc trả đúng một bản ghi (23:30 của A); sửa và xóa bị từ chối | R-19, P-07 |
+| AC-41 | Alias đăng nhập | Gọi xem nhật ký audit | Bị từ chối 403 | R-16, P-07 |
+| AC-42 | Bản ghi audit tạo ngày 27/10/2025 và ngày 28/10/2025 giờ Việt Nam | Kiểm kho audit trong ngày 27/10/2026 | Bản ghi 27/10/2025 đã bị xóa, bản ghi 28/10/2025 còn | R-19, N-02 |
+| AC-43 | Alias trong app đang chạy có mật khẩu "Old1234!" với mã băm lấy nguyên từ kho của app đang chạy | Chuyển dữ liệu sang app mới rồi đăng nhập bằng "Old1234!" | Đăng nhập thành công; vai trò, hub và tên hiển thị khớp app đang chạy | R-20 |
+| AC-44 | Admin trong app đang chạy | Chuyển dữ liệu sang app mới rồi đăng nhập | Đăng nhập thành công và vào khu admin | R-20 |
+| AC-45 | Staging có 180 tài khoản (3 × 60 alias lúc ra mắt) | 180 người dùng đăng nhập đồng thời, lặp trong 10 phút | p95 thời gian phản hồi của đăng nhập ≤ 2 s | N-01 |
+| AC-46 | Tài khoản bị khóa | Đăng nhập | Phản hồi mã 429 với thông báo "Quá nhiều lần thử, thử lại sau 15 phút" | R-12, X-04 |
+| AC-47 | Tài khoản có lần sai lúc 10:00, 10:05, 10:10 và 10:14 | Sai lần nữa lúc 10:16, rồi đăng nhập đúng lúc 10:16:30 | Không bị khóa vì cửa sổ 10:01–10:16 chỉ có 4 lần sai; đăng nhập đúng thành công | R-12, X-06 |
+| AC-48 | Một IP chưa có lần sai nào | Sai mật khẩu 19 lần trên 19 tài khoản khác nhau trong 15 phút, rồi lần thứ 20, rồi thử tài khoản thứ 21 với mật khẩu đúng | 19 lần đầu nhận thất bại chung; sau lần thứ 20 IP bị khóa và lần thử thứ 21 nhận 429 | R-12 |
+| AC-49 | Không có tài khoản "ghost@company-domain" | Sai 5 lần trong 15 phút với "ghost@company-domain", rồi thử lần nữa | Lần thử sau nhận 429 giống hệt một tài khoản có thật bị khóa | R-12, R-02 |
+| AC-50 | Màn hình đổi mật khẩu | Đặt "Abcdefg1_" rồi "Abcdefg1é" | "Abcdefg1_" được chấp nhận; "Abcdefg1é" bị từ chối vì thiếu ký tự đặc biệt ("é" là chữ cái) | R-04 |
+| AC-51 | Một token đã hết hạn, một token đã bị thu hồi, và không có token | Gọi đăng xuất với từng trường hợp | Cả ba trả thành công; client về trang đăng nhập | R-09, R-06 |
+| AC-52 | Alias bị tắt, mật khẩu đúng "Aa1!aaaa" | Đăng nhập với "Aa1!aaaa", rồi với mật khẩu sai | Hai phản hồi có cùng mã và cùng thông báo; không phiên nào được mở | R-01, R-02 |
+| AC-53 | Admin đặt mật khẩu tạm cho alias lúc 09:30, dùng nó đăng nhập lúc 09:31, đổi mật khẩu và đóng thông báo | Alias lấy lại quyền truy cập rồi mở lịch sử bảo mật | Lịch sử hiện lần đặt lại lúc 09:30 và lần đăng nhập lúc 09:31 kèm địa chỉ nguồn | R-15, P-08 |
+| AC-54 | Lịch sử bảo mật của một alias | Alias và admin lần lượt gọi sửa và xóa một mục trong lịch sử | Cả hai bị từ chối; mục vẫn còn | R-15, P-09 |
+| AC-55 | 3 tài khoản đã tạo và một lần đổi mật khẩu | Đọc mọi phản hồi API, màn hình khu admin, file export tài khoản và toàn bộ log | Không chỗ nào chứa mật khẩu dạng chữ hay mã băm mật khẩu | R-03 |
+| AC-56 | Tài khoản bị khóa lúc 10:00:00 | Đăng nhập với mật khẩu sai lúc 10:05 | Nhận 429; khóa vẫn mở lại lúc 10:15:00 | R-12 |
+| AC-57 | Màn hình đổi mật khẩu | Đặt "Abcde1!" (7 ký tự, đủ 4 loại) | Bị từ chối vì thiếu độ dài 8 | R-04 |
+| AC-58 | Admin | Đặt mật khẩu tạm "temp1234" cho một alias | Bị từ chối, phản hồi nêu thiếu chữ hoa và thiếu ký tự đặc biệt; mật khẩu cũ của alias vẫn dùng được | R-04, R-14, F-03 |
+| AC-59 | Alias "a@company-domain" với mật khẩu cũ "Old1234!" | Một lần đăng nhập bằng "Old1234!" đã xác minh xong thì admin đặt mật khẩu tạm, trước khi phiên được tạo | Không có phiên nào được tạo cho lần đăng nhập đó | R-21, R-10 |
+| AC-60 | Alias có mật khẩu tạm, vừa đăng nhập bằng nó | Xem lịch sử bảo mật, rồi đăng xuất | Cả hai thành công dù chưa đổi mật khẩu | R-14, R-15, R-16 |
+| AC-61 | Mọi hub ở staging bị làm cho không mạo danh được | Alias không có hub dùng được đăng nhập | Hộp thư vận hành vẫn nhận cảnh báo trong 5 phút | R-08 |
+| AC-62 | Alias có phiên đang mở trên hub H | Admin xóa alias (SPEC-2/R-08), và với alias khác, retire hub H (SPEC-2/R-21) | Phiên của mỗi alias trả 401 ở request tiếp theo | R-10, X-03 |
+| AC-63 | Màn hình đổi mật khẩu | Đặt "Abc def1" (8 ký tự, có dấu cách), rồi "Abcdef1!" nối thêm một ký tự tab | "Abc def1" được chấp nhận; chuỗi có tab bị từ chối vì chứa ký tự điều khiển | R-04 |
+| AC-64 | Màn hình đổi mật khẩu | Đặt "Êbcdef1!" (chữ hoa duy nhất là "Ê"), rồi "ĐÊFGHI1!" và "đABCDE1!" (chữ thường duy nhất là "đ") | "Êbcdef1!" và "đABCDE1!" được chấp nhận; "ĐÊFGHI1!" bị từ chối vì thiếu chữ thường | R-04 |
+| AC-65 | Màn hình đổi mật khẩu | Đặt "Aa1!" nối 124 chữ "a" (128 ký tự), rồi "Aa1!" nối 125 chữ "a" (129 ký tự) | Chuỗi 128 ký tự được chấp nhận; chuỗi 129 ký tự bị từ chối vì vượt độ dài 128 | R-04 |
+| AC-66 | Phiên hết hạn lúc 08:00:00 | Kiểm kho dữ liệu lúc 08:00:00 ngày hôm sau | Bản ghi phiên không còn trong kho | R-05 |
+| AC-67 | Tài khoản không có lần thất bại nào | Sai mật khẩu lúc 10:00:00, 10:01, 10:02, 10:03, rồi sai lúc 10:15:00 và đăng nhập đúng lúc 10:15:01 | Lần sai lúc 10:15:00 nhận thất bại chung, không khóa vì lần 10:00:00 cách đúng 15 phút đã ra khỏi cửa sổ; đăng nhập đúng thành công | R-12, X-06 |
+| AC-68 | Tài khoản không có lần thất bại nào | Sai mật khẩu 5 lần trong 15 phút, rồi thử lần thứ 6 | Lần thứ 5 nhận thất bại chung, không phải 429, và tạo hai bản ghi audit (thất bại và khóa); lần thứ 6 nhận 429 và tạo một bản ghi audit | R-12, R-19, X-04 |
+| AC-69 | Alias bị tắt, mật khẩu đúng "Aa1!aaaa" | Đăng nhập với "Aa1!aaaa" 5 lần trong 15 phút, rồi lần thứ 6 | 5 lần đầu nhận thất bại chung; lần thứ 6 nhận 429 | R-12, R-01, X-04 |
+| AC-70 | Alias "a@company-domain" và một IP chưa có lần thất bại nào | Từ IP đó gửi 20 lần với địa chỉ "a@company-domain" và mật khẩu rỗng trong 15 phút, rồi lần thứ 21 từ IP đó, rồi đăng nhập đúng cho "a@company-domain" từ IP khác | 20 lần đầu nhận thất bại chung; lần thứ 21 nhận 429; lần đăng nhập từ IP khác thành công vì bộ đếm tài khoản không tăng | R-12 |
+| AC-71 | Một IP chưa có lần thất bại nào | Từ IP đó sai mật khẩu trên 19 tài khoản khác nhau, đăng nhập đúng tài khoản thứ 20, sai thêm một lần trên tài khoản thứ 21, rồi thử lần nữa, tất cả trong 15 phút | Đăng nhập đúng thành công; lần sai sau đó (lần thứ 20 của IP) nhận thất bại chung; lần thử cuối nhận 429 vì đăng nhập thành công không xóa bộ đếm IP | R-12 |
+| AC-72 | Tài khoản bị khóa lúc 10:00:00 | Admin đặt mật khẩu tạm lúc 10:05, rồi người dùng đăng nhập bằng mật khẩu tạm lúc 10:06 | Đăng nhập thành công và dẫn tới màn hình đổi mật khẩu | R-12, R-14, X-08 |
+| AC-73 | Người dùng đã đăng nhập, không có lần thất bại nào | Nhập sai mật khẩu hiện tại 5 lần ở màn hình đổi mật khẩu, rồi đổi mật khẩu lần thứ 6, rồi gọi Inbox | Lần đổi thứ 6 nhận 429; gọi Inbox thành công vì phiên vẫn mở | R-12 |
+| AC-74 | Không có tài khoản "ghost@company-domain" | Đăng nhập với " Ghost@Company-Domain " và mật khẩu bất kỳ | Bản ghi audit có target là "ghost@company-domain" | R-12, R-19 |
+| AC-75 | IP 203.0.113.10 khai trong cấu hình là IP văn phòng | Từ IP đó sai mật khẩu trên 100 tài khoản khác nhau trong 15 phút, mỗi lần kiểm phản hồi, rồi thử lần thứ 101 | Lần thứ 21 tới lần thứ 100 nhận thất bại chung, không phải 429; lần thứ 101 nhận 429 | R-12 |
+| AC-76 | Client 198.51.100.7 và 198.51.100.8 đi qua cùng proxy tin cậy của hạ tầng | Từ 198.51.100.7 sai mật khẩu trên 20 tài khoản trong 15 phút, rồi mỗi client thử thêm một lần | Lần thử của 198.51.100.7 nhận 429; lần thử của 198.51.100.8 không nhận 429 | R-12 |
+| AC-77 | Các client IPv6 2001:db8:1:1::1, 2001:db8:1:1::2 và 2001:db8:1:2::1 | Mỗi client trong hai client đầu sai mật khẩu 10 lần trên các tài khoản khác nhau trong 15 phút, rồi 2001:db8:1:1::3 và 2001:db8:1:2::1 mỗi client thử một lần | 2001:db8:1:1::3 nhận 429 vì cùng dải /64; 2001:db8:1:2::1 không nhận 429 | R-12 |
+| AC-78 | Alias enabled không có hub dùng được | Alias đăng nhập đúng mật khẩu 3 lần lúc 10:00, 10:20 và 10:40 | Cả 3 lần người dùng thấy cùng thông báo; hộp thư vận hành nhận đúng một email cảnh báo cho alias đó | R-08 |
+| AC-79 | Trang đăng nhập, màn hình đổi mật khẩu và thông báo từ chối của R-08 | Mở từng màn hình và đổi mật khẩu thành công | Không màn hình nào hiện "Password updated", "Forgot password? Contact your admin" hay "not set up correctly, contact your admin"; mỗi chuỗi hiện bằng tiếng Việt | R-10, R-13 |
+| AC-80 | Một alias bị tắt và một alias setup incomplete | Admin đặt mật khẩu tạm "Temp1234!" cho từng alias | Cả hai lần được chấp nhận | R-14, P-04 |
+| AC-81 | Admin A đặt mật khẩu tạm cho alias lúc 09:00, admin B đặt lại lúc 09:10 | Alias đăng nhập bằng mật khẩu của B lúc 09:20 | Thông báo liệt kê cả lần của A lúc 09:00 và lần của B lúc 09:10; mật khẩu của A không đăng nhập được | R-14, R-15 |
+| AC-82 | Admin A và admin B | A và B cùng lúc đặt mật khẩu tạm khác nhau cho một alias | Chỉ mật khẩu của lần ghi sau đăng nhập được; thông báo nêu admin của lần ghi sau | R-14, R-15 |
+| AC-83 | Alias có mật khẩu tạm, vừa đăng nhập bằng nó | Gọi Inbox, và với một alias khác đã đổi mật khẩu, gọi liệt kê tài khoản của khu admin | Cả hai bị từ chối với mã 403 | R-14, R-16 |
+| AC-84 | Alias có mục lịch sử bảo mật và bản ghi audit tạo ngày 27/10/2025 giờ Việt Nam | Kiểm lúc 28/10/2026, rồi xóa tài khoản và kiểm lại | Lúc 28/10/2026 bản ghi audit đã bị xóa còn mục lịch sử bảo mật còn; sau khi xóa tài khoản, lịch sử bảo mật của tài khoản đó không còn | R-15, R-19 |
+| AC-85 | Admin A, admin B và một admin C khác | A cấp vai trò admin cho B, rồi thu hồi vai trò admin của alias D không phải admin | Cả hai trả thành công; vai trò của B và D không đổi; phiên đang mở của B và D vẫn dùng được | R-17, F-05 |
+| AC-86 | Admin A, admin B là login chỉ admin không có hub, và admin C | A thu hồi vai trò của B, rồi cấp vai trò cho "nobody@company-domain" | Cả hai bị từ chối; B vẫn là admin | R-17, F-05 |
+| AC-87 | Admin A, alias C có hub H | A gọi chức năng cấp vai trò admin cho C mà không gửi xác nhận, bỏ qua giao diện | Server trả yêu cầu xác nhận; vai trò của C chưa đổi | R-17 |
+| AC-88 | Admin A, alias C có lịch sử bảo mật | A gọi xem lịch sử bảo mật của C | Bị từ chối với mã 403; A chỉ thấy các việc của C trong nhật ký audit | R-17, P-10 |
+| AC-89 | App đang chạy có alias bị tắt, một alias có cờ phải đổi mật khẩu, một phiên đang mở, và mã băm bcrypt cost 10 của alias E | Chuyển dữ liệu sang app mới, gọi Inbox bằng phiên cũ, rồi E đăng nhập đúng | Alias bị tắt vẫn bị tắt; alias có cờ vẫn phải đổi mật khẩu; phiên cũ trả 401; mã băm của E trước lần đăng nhập vẫn là bcrypt cost 10, sau lần đăng nhập thành công là mã băm bằng thuật toán hiện tại | R-20, R-03 |
+| AC-90 | App đang chạy có "A@company-domain" và "a@company-domain", một tài khoản tên hiển thị rỗng và một tài khoản tên hiển thị 101 ký tự | Chạy bước chuẩn bị chuyển dữ liệu | Danh sách cho admin xử lý liệt kê đúng 4 bản ghi đó trước khi chuyển; các địa chỉ khác được lưu chữ thường | R-20 |
+| AC-91 | Alias trong app đang chạy có lần đăng nhập trước ngày chuyển | Chuyển dữ liệu, rồi alias mở lịch sử bảo mật | Lịch sử không có mục nào trước ngày chuyển | R-20, R-15 |
+| AC-92 | Bản ghi audit tạo ngày 29/02/2028 giờ Việt Nam | Kiểm kho audit ngày 27/02/2029 và ngày 28/02/2029 | Ngày 27/02/2029 bản ghi còn; ngày 28/02/2029 bản ghi đã bị xóa | R-19 |
+| AC-93 | Phiên tạo lúc 08:00:00 | Đo thời gian sống tới khi phiên bị từ chối | Request đúng lúc tuổi phiên là 24 giờ trả 401 | R-05, X-02 |
+| AC-94 | Alias đang có phiên, hub của alias không còn dùng được | Alias gửi 3 request lúc 10:00, 10:20 và 10:40 | Cả 3 request trả 401; hộp thư vận hành nhận đúng một email cảnh báo toàn vẹn dữ liệu cho alias đó | R-08 |
 
 ## 9. Non-functional
 
@@ -154,10 +297,11 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 
 | Code | Assumption | Validate by |
 | --- | --- | --- |
+| ASM-01 | Mọi mã băm mật khẩu trong kho của app đang chạy đều xác minh được trong app mới; mã hiện tại của repo cũ băm bằng bcrypt cost 12 (lambda/auth.js:3), nhưng điều đó chưa chứng minh mọi bản ghi đã lưu đều như vậy | Dev, trong spike, trước khi viết DSN |
 
 ## 11. Out of scope
 
-- Tạo, tắt, xóa alias, quản lý hub và cấp phát trên Google: SPEC riêng của module Accounts & Admin (BRIEF-1/C-04 tới BRIEF-1/C-11).
+- Tạo, tắt, xóa alias, quản lý hub và cấp phát trên Google: SPEC-2 (BRIEF-1/C-04 tới BRIEF-1/C-11).
 - Khôi phục mật khẩu qua email (BRIEF-1/NG-04).
 - Đăng nhập SSO vào Google cho danh tính alias: SPEC của module Google SSO & Identity (BRIEF-1/C-69).
 
@@ -166,4 +310,5 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 | Version | Date | By | Change |
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-10-27 | Claude | Outline đầu tiên từ BRIEF-1 và SRC-1 |
-| 0.1.0 | 2026-10-27 | HoaNguyen | Approved as an outline (scope baseline) |
+| 0.2.0 | 2026-10-27 | Claude | Detail: máy trạng thái đầy đủ, bảng quyết định R-01 và R-17, 62 acceptance criteria; câu trả lời của owner trong SRC-7; thêm lịch sử bảo mật (R-15, DF-14, P-08, P-09); xử lý review specs/review/SPEC-1-0.2.0.md: thêm R-21, ASM-01, sửa R-03, R-06, R-08, R-12, R-14, R-15, R-19, R-20; câu trả lời của owner trong SRC-8: sửa R-02, R-04, R-05, R-08, R-10, R-12 tới R-17, R-19, R-20, thêm X-08, P-10, AC-63 tới AC-93 |
+| 0.2.0 | 2026-10-27 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
