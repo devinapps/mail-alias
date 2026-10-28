@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.1.2
+reviewed_hash: sha256:8fa6f0c9aa7470101b4d516f
+---
+
 # Review DSN-1 revision 0.1.2 (draft) so với 0.1.1 (approved)
 
 Reviewer: subagent độc lập (Claude, không có lịch sử hội thoại, chỉ đọc), ngày 2026-10-28. Báo cáo gốc được lưu lại dưới dạng bảng; cột "Cách giải quyết" do tác giả ghi sau khi sửa bản nháp.
