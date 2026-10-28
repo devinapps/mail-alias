@@ -1,9 +1,19 @@
+// Điểm vào của mọi lệnh vận hành (DSN-1/CMP-18). Cách gọi cố định, trên bản biên dịch CommonJS:
+//   node dist/ops-cli/main.js <lệnh> [tham số]
+// Điểm vào chỉ chạy khi tệp này là module chính của tiến trình (require.main === module). Nạp theo cách khác
+// (ESM, hay qua `node --import`) thì báo lỗi và exit 1 thay vì thoát 0 im lặng.
 import 'reflect-metadata';
-import { loadConfig } from '../common/config/config.loader';
+import type { DestinationStream, Logger } from 'pino';
+import { ConfigError, loadConfig } from '../common/config/config.loader';
 import { createLogger } from '../common/logging/logger';
-import { buildSesAlertSender, createAlertTestCommand, type AlertSenderSettings } from './alert-test.command';
+import {
+  AlertTestSetupError,
+  buildSesAlertSender,
+  createAlertTestCommand,
+  type AlertSenderSettings,
+} from './alert-test.command';
 
-// DSN-1/CMP-18: một điểm vào cho mọi lệnh vận hành; mỗi lệnh đăng ký một OpsCommand vào danh sách.
+// Mỗi lệnh đăng ký một OpsCommand vào danh sách.
 export interface CliIo {
   out(line: string): void;
   err(line: string): void;
@@ -37,26 +47,43 @@ export async function runOpsCli(argv: readonly string[], commands: readonly OpsC
   return command.run(args, io);
 }
 
+// Log của CLI ra stderr: stdout dành cho kết quả của lệnh.
+export function createCliLogger(stream: DestinationStream = process.stderr): Logger {
+  return createLogger({ stream }).child({ component: 'ops-cli' });
+}
+
+function loadConfigOrThrow(file: string) {
+  try {
+    return loadConfig(file);
+  } catch (error) {
+    // ConfigError chỉ mang tên khóa; lỗi đọc tệp thì không mang gì (đường dẫn và lý do hệ thống không vào log).
+    throw new AlertTestSetupError('config_invalid', error instanceof ConfigError ? error.keys : []);
+  }
+}
+
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
 // cho hai giá trị này chưa được owner chốt (PLAN-1), nên chưa có nguồn thật; thiếu thì lệnh thoát 1 (fail-closed).
 export function defaultCommands(
   env: Record<string, string | undefined>,
   settings: AlertSenderSettings | undefined = undefined,
+  logger: Logger = createCliLogger(),
 ): OpsCommand[] {
   return [
     createAlertTestCommand({
+      logger,
       createSender: () => {
-        if (!env.CONFIG_FILE) throw new Error('Thiếu CONFIG_FILE');
-        if (!settings) throw new Error('Chưa có nguồn cấu hình region và địa chỉ gửi của SES');
-        return buildSesAlertSender(loadConfig(env.CONFIG_FILE), settings, createLogger().child({ component: 'ops-cli' }));
+        if (!env.CONFIG_FILE) throw new AlertTestSetupError('config_file_missing');
+        const config = loadConfigOrThrow(env.CONFIG_FILE);
+        if (!settings) throw new AlertTestSetupError('sender_settings_missing');
+        return buildSesAlertSender(config, settings, logger);
       },
     }),
   ];
 }
 
-// Chỉ chạy khi là điểm vào của tiến trình, để test import được runOpsCli mà không kích hoạt CLI.
+const io: CliIo = { out: (line) => console.log(line), err: (line) => console.error(line) };
+
 if (typeof module !== 'undefined' && require.main === module) {
-  const io: CliIo = { out: (line) => console.log(line), err: (line) => console.error(line) };
   runOpsCli(process.argv.slice(2), defaultCommands(process.env), io).then(
     (code) => {
       process.exitCode = code;
@@ -66,4 +93,8 @@ if (typeof module !== 'undefined' && require.main === module) {
       process.exitCode = EXIT_FAILURE;
     },
   );
+} else if (/[\\/]ops-cli[\\/]main\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
+  // Được chạy trực tiếp nhưng không ở dạng CommonJS (ví dụ ESM): không có require.main nên không chạy được lệnh.
+  io.err('ops-cli: phải chạy bằng CommonJS: node dist/ops-cli/main.js <lệnh> [tham số]');
+  process.exitCode = EXIT_FAILURE;
 }
