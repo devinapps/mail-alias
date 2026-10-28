@@ -2,15 +2,15 @@
 id: SRC-23
 title: Owner answers 2026-10-28 DSN-1 revision 0.1.1
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-10-28
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-28
+approved_hash: sha256:379608de5f4ec20fe4f76e98
 ---
 Owner answers, DSN-1 revision 0.1.1 after review of PLAN-1 TK-45, 2026-10-28 (owner: HoaNguyen)
 

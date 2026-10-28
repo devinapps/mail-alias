@@ -2,5 +2,11 @@
   "skyline": "0.6.0",
   "project": "mailAlias",
   "owner": "HoaNguyen",
-  "root": "specs"
+  "root": "specs",
+  "tests": [
+    {
+      "name": "mailAlias",
+      "path": "specs/mailAlias.spec.js"
+    }
+  ]
 }
