@@ -34,6 +34,8 @@ class FakeGoogle {
   override: ((step: 'sign' | 'exchange', req: IncomingMessage, res: ServerResponse) => boolean) | undefined;
   expiresIn = 3600;
   private server!: Server;
+  // Mỗi bước trả lời chậm chừng này (ms) trước khi xử lý.
+  delayMs = 0;
   private issued = 0;
 
   async start(): Promise<void> {
@@ -43,7 +45,8 @@ class FakeGoogle {
       req.on('end', () => {
         const body = Buffer.concat(chunks).toString('utf8');
         this.requests.push({ path: req.url ?? '', authorization: req.headers.authorization, body });
-        this.handle(req, res, body);
+        if (this.delayMs > 0) setTimeout(() => this.handle(req, res, body), this.delayMs);
+        else this.handle(req, res, body);
       });
     });
     await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
@@ -441,6 +444,114 @@ describe('TokenProvider', () => {
       .catch((e: unknown) => e as GoogleTokenError);
 
     expect(error).toMatchObject({ code: 'timeout', step: 'federated_token' });
+  });
+
+  it('DSN-1/IC-03: thân phản hồi rất lớn bị từ chối ngay khi vượt giới hạn, không đọc hết (không chờ tới timeout)', async () => {
+    const { service } = newService({ timeoutMs: 3000 });
+    let bytesWritten = 0;
+    let stopped = false;
+    google.override = (step, req, res) => {
+      if (step !== 'exchange') return false;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      // Luồng không bao giờ kết thúc; chỉ dừng khi phía client đóng kết nối.
+      const chunk = Buffer.alloc(16_384, 'a');
+      const pump = () => {
+        while (!stopped && res.write(chunk)) bytesWritten += chunk.length;
+        if (!stopped) res.once('drain', pump);
+      };
+      req.socket.on('close', () => (stopped = true));
+      pump();
+      return true;
+    };
+
+    const started = Date.now();
+    const error = await service
+      .getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL })
+      .catch((e: unknown) => e as GoogleTokenError);
+
+    expect(error).toMatchObject({ code: 'invalid_response', step: 'token_exchange', status: 200 });
+    expect(Date.now() - started).toBeLessThan(2500);
+    // Giới hạn 64 KiB: máy chủ chỉ ghi được lượng bị đệm của TCP chứ không phải vô hạn.
+    expect(bytesWritten).toBeLessThan(16 * 1024 * 1024);
+  });
+
+  it('DSN-1/IC-03: thân lỗi rất lớn từ Google bị từ chối nhưng vẫn giữ mã trạng thái, không có reason', async () => {
+    const { service } = newService();
+    google.override = (step, _req, res) => {
+      if (step !== 'exchange') return false;
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_grant', pad: 'x'.repeat(200_000) }));
+      return true;
+    };
+
+    const error = await service
+      .getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL })
+      .catch((e: unknown) => e as GoogleTokenError);
+
+    expect(error).toMatchObject({ code: 'token_request_failed', step: 'token_exchange', status: 500 });
+    expect((error as GoogleTokenError).reason).toBeUndefined();
+  });
+
+  it('SPEC-4/AC-27: expires_in lớn hơn trần 3600 giây bị cắt xuống trần, token không sống lâu hơn một giờ trong cache', async () => {
+    const { service } = newService();
+    google.expiresIn = 30 * 24 * 3600;
+
+    const first = await service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL });
+    clock += 3600_000;
+    const second = await service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL });
+
+    expect([first, second]).toEqual(['at-1', 'at-2']);
+  });
+
+  it('SPEC-4/AC-27: expires_in nhỏ hơn trần được giữ nguyên (hai request trong hạn vẫn một lần lấy)', async () => {
+    const { service } = newService();
+    google.expiresIn = 600;
+
+    await service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL });
+    clock += 300_000;
+    const second = await service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL });
+    clock += 300_000;
+    const third = await service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL });
+
+    expect([second, third]).toEqual(['at-1', 'at-2']);
+  });
+
+  it('DSN-1/IC-03: timeout là hạn tổng cho cả chuỗi lấy token, ba bước chậm cộng lại vượt hạn thì lỗi timeout', async () => {
+    // Mỗi bước (nguồn WIF, signJwt, đổi token) chậm 200 ms, dưới hạn 450 ms nhưng tổng 600 ms vượt hạn.
+    const { service } = newService({
+      timeoutMs: 450,
+      federatedToken: () => new Promise((resolve) => setTimeout(() => resolve(FEDERATED_TOKEN), 200)),
+    });
+    google.delayMs = 200;
+
+    const started = Date.now();
+    const error = await service
+      .getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL })
+      .catch((e: unknown) => e as GoogleTokenError);
+
+    expect(error).toMatchObject({ name: 'GoogleTokenError', code: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(580);
+    expect(google.exchangeCalls).toBe(0);
+  });
+
+  it('DSN-1/IC-03: request dùng chung một lần lấy token không chờ lâu hơn hạn tổng', async () => {
+    const { service } = newService({ timeoutMs: 450, federatedToken: () => new Promise<string>(() => undefined) });
+
+    const started = Date.now();
+    const results = await Promise.allSettled([
+      service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL }),
+      service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL }),
+    ]);
+
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(Date.now() - started).toBeLessThan(700);
+  });
+
+  it('DSN-1/IC-03: chuỗi lấy token chậm nhưng trong hạn tổng vẫn thành công', async () => {
+    const { service } = newService({ timeoutMs: 2000 });
+    google.delayMs = 100;
+
+    await expect(service.getAccessToken({ flow: GOOGLE_FLOW.hub, mailbox: HUB_1, scope: GMAIL })).resolves.toBe('at-1');
   });
 
   it('DSN-1/IC-03: không theo chuyển hướng (không gửi Authorization sang địa chỉ khác)', async () => {

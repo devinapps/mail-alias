@@ -27,6 +27,7 @@ export interface TokenProviderOptions {
   // Danh tính WIF: trả access token liên kết (STS) của backend, gọi mỗi lần thật sự lấy token mới.
   federatedToken: () => Promise<string>;
   logger: Logger;
+  // Hạn TỔNG (ms) cho cả chuỗi lấy token (nguồn WIF, signJwt, đổi token), không phải mỗi bước; request dùng chung một lần lấy không chờ lâu hơn.
   timeoutMs?: number;
   // Điểm cuối ghi đè được chỉ để test với máy chủ giả cục bộ.
   iamCredentialsUrl?: string;
@@ -47,7 +48,9 @@ export const DEFAULT_TOKEN_TIMEOUT_MS = 10_000;
 // Token còn dưới ngần này trước khi hết hạn thì coi như hết hạn: tránh trao token chết ngay khi dùng.
 const EXPIRY_SKEW_MS = 60_000;
 const JWT_LIFETIME_SECONDS = 300;
-const MAX_RESPONSE_CHARS = 65_536;
+const MAX_RESPONSE_BYTES = 65_536;
+// Google cấp token sống 3600 giây; giá trị lớn hơn bị cắt để token không nằm trong cache lâu hơn một giờ (DSN-1/IC-03: sống ngắn).
+const MAX_TOKEN_LIFETIME_SECONDS = 3600;
 const DEFAULT_IAM_CREDENTIALS_URL = 'https://iamcredentials.googleapis.com';
 const DEFAULT_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const JWT_AUDIENCE = 'https://oauth2.googleapis.com/token';
@@ -117,10 +120,12 @@ export class TokenProvider {
   }
 
   private async fetchToken(subject: string, scope: GoogleScope): Promise<CachedToken> {
+    // Một hạn tổng cho cả chuỗi: mọi bước dùng chung tín hiệu này.
+    const signal = AbortSignal.timeout(this.timeoutMs);
     try {
-      const federated = await this.federatedToken();
-      const signedJwt = await this.signJwt(federated, subject, scope);
-      return await this.exchange(signedJwt);
+      const federated = await this.federatedToken(signal);
+      const signedJwt = await this.signJwt(federated, subject, scope, signal);
+      return await this.exchange(signedJwt, signal);
     } catch (error) {
       if (error instanceof GoogleTokenError) {
         // Chỉ các trường đã kiểm; không có message của Google, không có mailbox hay service account.
@@ -133,13 +138,15 @@ export class TokenProvider {
     }
   }
 
-  private async federatedToken(): Promise<string> {
-    let timer: NodeJS.Timeout | undefined;
+  private async federatedToken(signal: AbortSignal): Promise<string> {
+    let onAbort: (() => void) | undefined;
     try {
       const value = await Promise.race([
         this.options.federatedToken(),
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new GoogleTokenError('timeout', 'federated_token')), this.timeoutMs);
+          onAbort = () => reject(new GoogleTokenError('timeout', 'federated_token'));
+          // Bước đầu của chuỗi nên tín hiệu chưa thể đã hết hạn.
+          signal.addEventListener('abort', onAbort, { once: true });
         }),
       ]);
       if (typeof value !== 'string' || value === '') throw new GoogleTokenError('invalid_response', 'federated_token');
@@ -148,12 +155,12 @@ export class TokenProvider {
       if (error instanceof GoogleTokenError) throw error;
       throw new GoogleTokenError('token_request_failed', 'federated_token');
     } finally {
-      clearTimeout(timer);
+      if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
     }
   }
 
   // IAM Credentials: service account ký JWT delegation (iss = service account, sub = hộp thư được mạo danh).
-  private async signJwt(federated: string, subject: string, scope: GoogleScope): Promise<string> {
+  private async signJwt(federated: string, subject: string, scope: GoogleScope, signal: AbortSignal): Promise<string> {
     const iat = Math.floor(this.now() / 1000);
     const payload = JSON.stringify({
       iss: this.options.serviceAccount,
@@ -167,24 +174,24 @@ export class TokenProvider {
     const body = await this.post('sign_jwt', url, JSON.stringify({ payload }), {
       'content-type': 'application/json',
       authorization: `Bearer ${federated}`,
-    });
+    }, signal);
     const signedJwt = body.signedJwt;
     if (typeof signedJwt !== 'string' || signedJwt === '') throw new GoogleTokenError('invalid_response', 'sign_jwt');
     return signedJwt;
   }
 
-  private async exchange(signedJwt: string): Promise<CachedToken> {
+  private async exchange(signedJwt: string, signal: AbortSignal): Promise<CachedToken> {
     const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: signedJwt });
     const requestedAt = this.now();
     const body = await this.post('token_exchange', this.tokenUrl, form.toString(), {
       'content-type': 'application/x-www-form-urlencoded',
-    });
+    }, signal);
     const { access_token: value, expires_in: expiresIn } = body;
     if (typeof value !== 'string' || value === '') throw new GoogleTokenError('invalid_response', 'token_exchange');
     if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
       throw new GoogleTokenError('invalid_response', 'token_exchange');
     }
-    return { value, expiresAt: requestedAt + expiresIn * 1000 };
+    return { value, expiresAt: requestedAt + Math.min(expiresIn, MAX_TOKEN_LIFETIME_SECONDS) * 1000 };
   }
 
   private async post(
@@ -192,6 +199,7 @@ export class TokenProvider {
     url: string,
     body: string,
     headers: Record<string, string>,
+    signal: AbortSignal,
   ): Promise<Record<string, unknown>> {
     let status: number;
     let parsed: unknown;
@@ -202,12 +210,12 @@ export class TokenProvider {
         body,
         // Không theo chuyển hướng: Authorization không được đi sang địa chỉ khác.
         redirect: 'error',
-        // Timeout bao cả lúc đọc thân phản hồi.
-        signal: AbortSignal.timeout(this.timeoutMs),
+        // Hạn tổng bao cả lúc đọc thân phản hồi.
+        signal,
       });
       status = response.status;
-      const text = await response.text();
-      parsed = text.length <= MAX_RESPONSE_CHARS ? safeJson(text) : undefined;
+      const text = await readLimited(response, MAX_RESPONSE_BYTES);
+      parsed = text === undefined ? undefined : safeJson(text);
     } catch (error) {
       const name = (error as { name?: unknown } | null)?.name;
       throw new GoogleTokenError(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'token_request_failed', step);
@@ -217,6 +225,25 @@ export class TokenProvider {
     if (object === undefined) throw new GoogleTokenError('invalid_response', step, status);
     return object;
   }
+}
+
+// Đọc theo luồng và dừng ở giới hạn: thân quá lớn thì huỷ luồng (đóng kết nối) và trả undefined, không đọc hết.
+async function readLimited(response: Response, maxBytes: number): Promise<string | undefined> {
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 function safeJson(text: string): unknown {
