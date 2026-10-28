@@ -113,7 +113,7 @@ describe('migration 0009 vận hành (DSN-1/CMP-13, DSN-1/DM-46)', () => {
       expect((await failure(insert, ['reconcile', at, null])).code).toBe('23502');
     });
 
-    it('CMP-13: không có khóa chính hay UNIQUE (DSN-1 không đòi một dòng duy nhất cho mỗi mốc), một mốc lịch ghi được nhiều lượt', async () => {
+    it('CMP-13: không có khóa chính hay UNIQUE (DSN-1 không đòi, CMP-13 và DEC-06 chỉ đòi "chưa có dòng"), một mốc lịch ghi được nhiều dòng', async () => {
       const keys = await pool.query(
         "SELECT conname FROM pg_constraint WHERE conrelid = 'job_run'::regclass AND contype IN ('p', 'u')",
       );
@@ -308,11 +308,22 @@ describe('migration 0009 vận hành (DSN-1/CMP-13, DSN-1/DM-46)', () => {
         const col = await column('resource_alert_state', name);
         expect([col.udt_name, col.is_nullable, col.column_default]).toEqual(['int2', 'NO', '0']);
       }
-      await failure(INSERT_STATE, ['cpu']);
+      expect((await failure(INSERT_STATE, ['cpu'])).code).toBeUndefined();
       const row = await pool.query('SELECT above_streak, below_streak FROM resource_alert_state');
       expect(row.rows).toEqual([{ above_streak: 0, below_streak: 0 }]);
       expect((await failure('UPDATE resource_alert_state SET above_streak = NULL')).code).toBe('23502');
       expect((await failure('UPDATE resource_alert_state SET below_streak = NULL')).code).toBe('23502');
+    });
+
+    it('DM-46: above_streak và below_streak là smallint thật: 32767 cộng 1 bị 22003, nên máy đếm của RZ-100 phải cạp ở 5', async () => {
+      expect((await failure(INSERT_STATE, ['cpu'])).code).toBeUndefined();
+      for (const name of ['above_streak', 'below_streak']) {
+        expect((await failure(`UPDATE resource_alert_state SET ${name} = 32767`)).code).toBeUndefined();
+        expect((await failure(`UPDATE resource_alert_state SET ${name} = ${name} + 1`)).code).toBe('22003');
+        // Cạp ở 5 thì không bao giờ chạm giới hạn.
+        expect((await failure(`UPDATE resource_alert_state SET ${name} = LEAST(${name} + 1, 5)`)).code).toBeUndefined();
+        expect((await pool.query(`SELECT ${name} AS n FROM resource_alert_state`)).rows).toEqual([{ n: 5 }]);
+      }
     });
 
     it('DM-46: last_measured_at bắt buộc và không mặc định (dòng chỉ sinh ra khi có lần đo đầu tiên), thiếu bị từ chối (23502)', async () => {

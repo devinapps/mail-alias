@@ -2,8 +2,9 @@
 
 -- CMP-13: mỗi lượt job theo lịch đã chạy xong ghi một dòng. Khi khởi động, mốc lịch gần nhất đã qua mà chưa có dòng
 -- (job, scheduled_for) thì chạy bù đúng một lượt (DEC-06).
--- Có chủ đích KHÔNG có khóa chính hay UNIQUE: DSN-1 chỉ nêu ba cột và việc tra "đã có dòng chưa", không đòi một dòng duy nhất
--- cho mỗi mốc (một lượt chạy tay hay chạy lại cùng mốc vẫn phải ghi được); task sau không được giả định một dòng mỗi mốc.
+-- Có chủ đích KHÔNG có khóa chính hay UNIQUE: DSN-1 không đòi (CMP-13, DEC-06 chỉ đòi "chưa có dòng"). TK-25/TK-26 quyết
+-- định nếu cần chống trùng và thêm bằng migration mới. Cũng không có chỉ mục (job, scheduled_for) vì chưa có truy vấn
+-- thật; TK-26 thêm khi cần. Task sau không được giả định một dòng mỗi mốc.
 CREATE TABLE job_run (
   job text NOT NULL,
   scheduled_for timestamptz NOT NULL,
@@ -35,6 +36,8 @@ CREATE UNIQUE INDEX alert_incident_open_key
 
 -- DM-46: bộ đếm lần đo liên tiếp của RZ-100, mỗi chỉ số một dòng, để không mất khi worker khởi động lại.
 -- Dòng của một chỉ số chỉ sinh ra khi có lần đo đầu tiên, nên last_measured_at không có DEFAULT.
+-- Giới hạn smallint (32767): máy đếm của RZ-100 phải cạp ở 5, ví dụ `LEAST(above_streak + 1, 5)`, vì chỉ so với 5.
+-- Không cạp thì sau khoảng 22,7 ngày liên tục trên 70 % (32767 lần đo, mỗi phút một lần) sẽ lỗi 22003.
 CREATE TABLE resource_alert_state (
   metric text PRIMARY KEY CHECK (metric IN ('cpu', 'memory')),
   above_streak smallint NOT NULL DEFAULT 0,
