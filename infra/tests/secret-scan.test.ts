@@ -2,10 +2,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
-const script = resolve(dirname(fileURLToPath(import.meta.url)), '../scripts/secret-scan.sh');
+const script = resolve(__dirname, '../scripts/secret-scan.sh');
 const tmpRoot = mkdtempSync(join(tmpdir(), 'secret-scan-'));
 
 // Khóa riêng giả hoàn toàn: thân chỉ là chữ FAKE mã hóa base64, không phải khóa thật.
