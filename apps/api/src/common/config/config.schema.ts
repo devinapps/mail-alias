@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+// Thông báo schema và refine không bao giờ được chứa giá trị nhận được: config-check in issue.message ra pipeline.
 // Khoảng thời gian trong tệp YAML viết kèm đơn vị ("15m", "24h"); sau khi đọc là số giây.
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
 
