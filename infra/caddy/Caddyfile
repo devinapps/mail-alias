@@ -1,0 +1,33 @@
+# Caddyfile của môi trường (DSN-1/DEC-08, DSN-1/CMP-16). Mọi giá trị riêng của môi trường
+# đến từ biến môi trường của container Caddy, không có địa chỉ nào viết cứng ở đây:
+#   SITE_ADDRESS    tên miền của môi trường; Caddy tự cấp chứng chỉ và chuyển HTTP sang HTTPS
+#                   (với `localhost` Caddy dùng CA nội bộ, dành cho test)
+#   API_UPSTREAM    host:port của api trong mạng Compose
+#   WEB_ROOT        thư mục chứa file tĩnh của web (build của apps/web)
+#   MAX_BODY_BYTES  giới hạn body của request /api, tính bằng byte
+# Không biến nào có giá trị mặc định. Thiếu hoặc rỗng biến nào thì `caddy validate` đều báo lỗi:
+# SITE_ADDRESS và MAX_BODY_BYTES vì Caddy từ chối cú pháp thiếu đối số; API_UPSTREAM và WEB_ROOT
+# vì được đặt ở dạng `to <giá trị>` và `vars root <giá trị>` (xem bên dưới) thay vì dạng viết gọn
+# `reverse_proxy <giá trị>` và `root * <giá trị>`, vốn vẫn hợp lệ khi giá trị rỗng.
+
+{$SITE_ADDRESS} {
+	# SPEC-4/R-13: chỉ phục vụ qua HTTPS (HTTP được Caddy tự chuyển sang HTTPS) và phản hồi có HSTS.
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# SPEC-4/R-08: Caddy giới hạn body; file lớn đi thẳng lên Google nên không qua đây.
+	@api path /api /api/*
+	handle @api {
+		request_body {
+			max_size {$MAX_BODY_BYTES}
+		}
+		reverse_proxy {
+			to {$API_UPSTREAM}
+		}
+	}
+
+	handle {
+		vars root {$WEB_ROOT}
+		try_files {path} /index.html
+		file_server
+	}
+}
