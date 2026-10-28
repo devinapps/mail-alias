@@ -4,9 +4,11 @@
 // Điểm vào chỉ chạy khi tệp này là module chính của tiến trình (require.main === module). Nạp theo cách khác
 // (ESM, hay qua `node --import`) thì báo lỗi và exit 1 thay vì thoát 0 im lặng.
 import 'reflect-metadata';
+import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Logger } from 'pino';
 import { createLogger } from './common/logging/logger';
+import { PG_POOL } from './db/db.module';
 import {
   EXIT_FAILURE,
   EXIT_OK,
@@ -15,7 +17,8 @@ import {
   runWorkerCommand,
   workerCommands,
 } from './jobs/commands';
-import { JobScheduler, type StopResult } from './jobs/job-registry';
+import { PgJobRunLookup, withCatchUp } from './jobs/catch-up';
+import { JobRegistry, JobScheduler, type StopResult } from './jobs/job-registry';
 import { JobsModule } from './jobs/jobs.module';
 
 // Giá trị do kỹ sư chọn, không lấy từ spec: thời gian chờ job đang chạy xong khi nhận SIGTERM. `docker stop` mặc định chờ
@@ -43,7 +46,17 @@ export interface WorkerDeps {
 async function bootstrapNest(): Promise<WorkerRuntime> {
   // abortOnError: false để lỗi dựng module (thiếu DATABASE_URL, cấu hình sai) tới được runWorker và thành exit 1 có log đã che.
   const context = await NestFactory.createApplicationContext(JobsModule, { logger: false, abortOnError: false });
-  return { scheduler: context.get(JobScheduler), close: () => context.close() };
+  return workerRuntime(context);
+}
+
+// Scheduler được bọc để chạy bù lượt lỡ lúc khởi động (DEC-06, jobs/catch-up.ts).
+export function workerRuntime(context: Pick<INestApplicationContext, 'get' | 'close'>): WorkerRuntime {
+  const scheduler = withCatchUp(context.get(JobScheduler), {
+    registry: context.get(JobRegistry),
+    lookup: new PgJobRunLookup(context.get(PG_POOL)),
+    logger: createLogger().child({ component: 'worker' }),
+  });
+  return { scheduler, close: () => context.close() };
 }
 
 function withTimeout(task: Promise<void>, ms: number): Promise<'done' | 'timeout'> {
