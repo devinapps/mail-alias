@@ -103,14 +103,19 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
       )
     ).rows.map((row: { attname: string }) => row.attname);
 
-  const indexedColumns = async (table: string): Promise<string[]> =>
+  // Chỉ mục ngoài khóa chính: mọi cột theo đúng thứ tự trong chỉ mục, và có UNIQUE hay không.
+  const secondaryIndexes = async (table: string): Promise<{ columns: string[]; unique: boolean }[]> =>
     (
       await query(
-        `SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-          WHERE i.indrelid = $1::regclass AND NOT i.indisprimary ORDER BY a.attname`,
+        `SELECT array_agg(a.attname::text ORDER BY k.ord) AS columns, i.indisunique AS unique
+           FROM pg_index i
+           CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+           JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+          WHERE i.indrelid = $1::regclass AND NOT i.indisprimary
+          GROUP BY i.indexrelid, i.indisunique ORDER BY array_agg(a.attname::text ORDER BY k.ord)`,
         [table],
       )
-    ).rows.map((row: { attname: string }) => row.attname);
+    ).rows as { columns: string[]; unique: boolean }[];
 
   const insertRow = async (table: string, fields: Record<string, unknown>): Promise<string> => {
     const names = Object.keys(fields);
@@ -151,8 +156,9 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
   }, STARTUP_TIMEOUT_MS);
 
   afterAll(async () => {
-    await pool.end();
-    await database.drop();
+    // Dấu ? để lỗi gốc của beforeAll (pool hay database chưa dựng được) không bị che bởi lỗi ở đây.
+    await pool?.end();
+    await database?.drop();
     rmSync(dir, { recursive: true, force: true });
   }, STARTUP_TIMEOUT_MS);
 
@@ -272,8 +278,18 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
       expect(count.rows).toEqual([{ n: 2 }]);
     });
 
-    it('DM-31: có chỉ mục trên alias_id (khóa ngoại RESTRICT, SUM của DM-32) và last_used_at (lượt dọn mỗi 1 phút)', async () => {
-      expect(await indexedColumns('staged_file')).toEqual(['alias_id', 'last_used_at']);
+    it('DM-31: hai tệp tạm cùng last_used_at đều ghi được (chỉ mục last_used_at không UNIQUE)', async () => {
+      const alias = await insertAccount();
+      await insertStaged(alias, { last_used_at: '2026-10-28T10:00:00Z' });
+      await insertStaged(alias, { last_used_at: '2026-10-28T10:00:00Z', original_name: 'b.pdf' });
+      expect((await query('SELECT count(*)::int AS n FROM staged_file')).rows).toEqual([{ n: 2 }]);
+    });
+
+    it('DM-31: có chỉ mục không UNIQUE trên alias_id (khóa ngoại RESTRICT, SUM của DM-32) và last_used_at (lượt dọn mỗi 1 phút)', async () => {
+      expect(await secondaryIndexes('staged_file')).toEqual([
+        { columns: ['alias_id'], unique: false },
+        { columns: ['last_used_at'], unique: false },
+      ]);
     });
   });
 
@@ -371,8 +387,15 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
       ]);
     });
 
-    it('DM-33: có chỉ mục trên target_alias_id (khóa ngoại SET NULL và tra theo alias đích)', async () => {
-      expect(await indexedColumns('import_run')).toEqual(['target_alias_id']);
+    it('DM-33: hai lượt chạy cùng target_alias_id đều ghi được (chạy thử rồi chạy thật cùng alias, chỉ mục không UNIQUE)', async () => {
+      const alias = await insertAccount();
+      await insertRun({ target_alias_id: alias, dry_run: true });
+      await insertRun({ target_alias_id: alias, dry_run: false });
+      expect((await query('SELECT count(*)::int AS n FROM import_run WHERE target_alias_id = $1', [alias])).rows).toEqual([{ n: 2 }]);
+    });
+
+    it('DM-33: có chỉ mục không UNIQUE trên target_alias_id (khóa ngoại SET NULL và tra theo alias đích)', async () => {
+      expect(await secondaryIndexes('import_run')).toEqual([{ columns: ['target_alias_id'], unique: false }]);
     });
   });
 
@@ -411,7 +434,7 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
       expect(left.rows).toEqual([{ run_id: second, source_message_id: 'm-1' }]);
     });
 
-    it('DM-33: import_run_error chỉ có đúng một khóa ngoại (run_id → import_run.id CASCADE) và có chỉ mục trên run_id', async () => {
+    it('DM-33: import_run_error chỉ có đúng một khóa ngoại (run_id → import_run.id CASCADE) và có chỉ mục run_id không UNIQUE', async () => {
       expect(await foreignKeys('import_run_error')).toEqual([
         {
           name: 'import_run_error_run_id_fkey',
@@ -421,7 +444,7 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
           on_delete: 'c',
         },
       ]);
-      expect(await indexedColumns('import_run_error')).toEqual(['run_id']);
+      expect(await secondaryIndexes('import_run_error')).toEqual([{ columns: ['run_id'], unique: false }]);
     });
 
     it('DM-33: một lượt chạy ghi được nhiều lỗi, kể cả hai lỗi cho cùng một thư nguồn (DM không nêu khóa)', async () => {
@@ -463,7 +486,7 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
       expect(left.rows).toEqual([{ run_id: second, message_id: '<m1@x>' }]);
     });
 
-    it('DM-33: import_run_item chỉ có đúng một khóa ngoại (run_id → import_run.id CASCADE) và có chỉ mục trên run_id', async () => {
+    it('DM-33: import_run_item chỉ có đúng một khóa ngoại (run_id → import_run.id CASCADE) và có chỉ mục (run_id, message_id) không UNIQUE', async () => {
       expect(await foreignKeys('import_run_item')).toEqual([
         {
           name: 'import_run_item_run_id_fkey',
@@ -473,7 +496,14 @@ describe('migration 0006 nhập thư và tệp tạm (DSN-1/DM-31, DSN-1/DM-33)'
           on_delete: 'c',
         },
       ]);
-      expect(await indexedColumns('import_run_item')).toEqual(['run_id']);
+      expect(await secondaryIndexes('import_run_item')).toEqual([{ columns: ['run_id', 'message_id'], unique: false }]);
+    });
+
+    it('DM-33: cùng message_id ghi hai lần trong một lượt chạy đều được (không UNIQUE có chủ đích, DM không nêu khóa)', async () => {
+      const run = await insertRun();
+      await insertRow('import_run_item', { run_id: run, message_id: '<m1@x>' });
+      await insertRow('import_run_item', { run_id: run, message_id: '<m1@x>' });
+      expect((await query('SELECT count(*)::int AS n FROM import_run_item')).rows).toEqual([{ n: 2 }]);
     });
 
     it('DM-33: xóa account alias đích không xóa lượt chạy nên mục và lỗi của lượt vẫn còn (chạy lại không trùng)', async () => {

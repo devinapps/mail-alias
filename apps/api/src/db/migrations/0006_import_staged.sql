@@ -62,4 +62,6 @@ CREATE TABLE import_run_item (
   CONSTRAINT import_run_item_run_id_fkey FOREIGN KEY (run_id) REFERENCES import_run (id) ON DELETE CASCADE
 );
 
-CREATE INDEX import_run_item_run_id_idx ON import_run_item (run_id);
+-- Chỉ mục (run_id, message_id): tiền tố run_id phục vụ ON DELETE CASCADE, cả hai cột phục vụ tra message_id trong
+-- một lượt chạy (RZ-71). Cố ý không UNIQUE: DM không nêu khóa của bảng này.
+CREATE INDEX import_run_item_run_id_message_id_idx ON import_run_item (run_id, message_id);
