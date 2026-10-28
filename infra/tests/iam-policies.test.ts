@@ -7,6 +7,18 @@ import { describe, expect, it } from 'vitest';
 // điền chỗ trống cho từng môi trường rồi hỏi "hành động này trên tài nguyên này có được phép
 // không" theo luật IAM (Deny thắng Allow, mặc định từ chối).
 
+// Phạm vi: file này chỉ chứng minh các chính sách quyền (permission policy). Chính sách tin cậy OIDC
+// (trust policy: ai được nhận role, điều kiện sub/aud) và việc giới hạn role pipeline theo từng môi
+// trường KHÔNG được chứng minh ở đây, thuộc TK-47. Tên test chỉ nói điều đã chứng minh: không Allow
+// nào cấp iam:* hay sts:*.
+//
+// Ba điểm còn MỞ, chờ chủ dự án quyết bản sửa DSN-1; chúng KHÔNG phải test đã qua:
+//   1. Role EC2 chưa có quyền kéo ảnh ECR (ecr:GetAuthorizationToken, ecr:BatchGetImage,
+//      ecr:GetDownloadUrlForLayer).
+//   2. Role pipeline chưa có ssm:GetCommandInvocation (đọc kết quả SendCommand).
+//   3. rds-db:connect trong role EC2 chưa được xác nhận có đúng thiết kế hay không.
+// Không thêm hay đổi gì về ba điểm này trước khi DSN-1 được sửa.
+
 const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../aws/iam');
 
 interface Statement {
@@ -46,12 +58,27 @@ function fill(template: string, env: string): Policy {
   return JSON.parse(text);
 }
 
-const wildcard = (pattern: string, text: string): boolean =>
-  new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i').test(text);
+// Hành động IAM không phân biệt hoa thường; ARN tài nguyên thì phân biệt. `*` là chuỗi bất kỳ, `?` đúng một ký tự.
+const wildcard = (pattern: string, text: string, ignoreCase: boolean): boolean =>
+  new RegExp(
+    `^${pattern
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.')}$`,
+    ignoreCase ? 'i' : '',
+  ).test(text);
+
+const unsupported = ['Condition', 'NotAction', 'NotResource', 'Principal', 'NotPrincipal'] as const;
 
 function allowed(policy: Policy, action: string, resource: string): boolean {
+  // Bộ đánh giá này chỉ hiểu Effect/Action/Resource; phần tử khác không được lặng lẽ bỏ qua.
+  for (const s of policy.Statement) {
+    for (const key of unsupported) {
+      if (key in s) throw new Error(`Bộ đánh giá IAM không hỗ trợ ${key} (statement ${s.Sid ?? '?'})`);
+    }
+  }
   const matches = (s: Statement) =>
-    list(s.Action).some((a) => wildcard(a, action)) && list(s.Resource).some((r) => wildcard(r, resource));
+    list(s.Action).some((a) => wildcard(a, action, true)) && list(s.Resource).some((r) => wildcard(r, resource, false));
   const hit = policy.Statement.filter(matches);
   if (hit.some((s) => s.Effect === 'Deny')) return false;
   return hit.some((s) => s.Effect === 'Allow');
@@ -158,7 +185,7 @@ describe('mẫu chính sách IAM', () => {
     }
   });
 
-  it('SPEC-4/AC-81 role EC2 chỉ có RDS, SSM, SES, log, không ký tự đại diện ở hành động, không khóa dài hạn', () => {
+  it('SPEC-4/AC-81 role EC2 chỉ có RDS, SSM, SES, log, không ký tự đại diện ở hành động, không Allow nào cấp iam:* hay sts:*', () => {
     const allows = ec2Raw.Statement.filter((s) => s.Effect === 'Allow');
     const actions = allows.flatMap((s) => list(s.Action));
 
@@ -168,6 +195,8 @@ describe('mẫu chính sách IAM', () => {
       expect(a).not.toContain('*');
       expect(a.split(':')[0]).toMatch(/^(rds-db|ssm|ses|logs)$/);
     }
+    // Không Allow nào cấp hành động iam:* hay sts:* (không tạo khóa truy cập, không nhận role khác).
+    expect(actions.filter((a) => /^(iam|sts):/i.test(a))).toEqual([]);
     // RZ-81: SSM chỉ đọc tham số; RZ-99: không PutParameter.
     expect(actions.filter((a) => a.startsWith('ssm:')).sort()).toEqual(['ssm:GetParameter', 'ssm:GetParameterHistory']);
     const production = fill(ec2Template, 'production');
@@ -188,12 +217,14 @@ describe('mẫu chính sách IAM', () => {
     expect(ec2Template).not.toMatch(/\b(us|eu|ap|sa|ca|me|af)-[a-z]+-\d\b/);
   });
 
-  it('SPEC-4/AC-45 role OIDC của GitHub chỉ ECR push và ssm:SendCommand tới EC2 của môi trường, không khóa dài hạn', () => {
+  it('SPEC-4/AC-45 role OIDC của GitHub chỉ ECR push và ssm:SendCommand tới EC2 của môi trường, không Allow nào cấp iam:* hay sts:*', () => {
     const allows = oidcRaw.Statement.filter((s) => s.Effect === 'Allow');
     const actions = allows.flatMap((s) => list(s.Action));
 
     expect(oidcRaw.Version).toBe('2012-10-17');
     for (const a of actions) expect(a).not.toContain('*');
+    // Không Allow nào cấp hành động iam:* hay sts:*.
+    expect(actions.filter((a) => /^(iam|sts):/i.test(a))).toEqual([]);
     // ECR chỉ đẩy: không kéo về, không xóa ảnh.
     expect([...actions].sort()).toEqual(
       [
@@ -225,5 +256,90 @@ describe('mẫu chính sách IAM', () => {
     }
     expect(oidcTemplate).not.toMatch(/\b\d{12}\b/);
     expect(oidcTemplate).not.toMatch(/\b(us|eu|ap|sa|ca|me|af)-[a-z]+-\d\b/);
+  });
+});
+
+describe('bộ đánh giá IAM của test', () => {
+  const policy = (...statement: object[]): Policy => ({ Version: '2012-10-17', Statement: statement as Statement[] });
+  const allow = { Effect: 'Allow', Action: 'ssm:GetParameter', Resource: 'arn:aws:ssm:REGION:ACCOUNT:parameter/a' };
+
+  it('statement có Condition thì ném lỗi, không lặng lẽ bỏ qua', () => {
+    const p = policy({ ...allow, Condition: { StringEquals: { 'aws:RequestedRegion': 'x' } } });
+    expect(() => allowed(p, 'ssm:GetParameter', allow.Resource)).toThrow(/Condition/);
+  });
+
+  it('statement có NotAction, NotResource, Principal hay NotPrincipal thì ném lỗi nêu đúng phần tử', () => {
+    for (const key of ['NotAction', 'NotResource', 'Principal', 'NotPrincipal']) {
+      const p = policy({ ...allow, [key]: '*' });
+      expect(() => allowed(p, 'ssm:GetParameter', allow.Resource)).toThrow(new RegExp(`không hỗ trợ ${key}`));
+    }
+  });
+
+  it('phần tử không hỗ trợ ở bất kỳ statement nào cũng ném lỗi, kể cả khi statement đó không khớp', () => {
+    const p = policy(allow, { Effect: 'Deny', NotAction: 'ssm:*', Resource: '*' });
+    expect(() => allowed(p, 'ssm:GetParameter', allow.Resource)).toThrow(/NotAction/);
+  });
+
+  it('ARN tài nguyên phân biệt hoa thường, còn hành động thì không', () => {
+    const p = policy(allow);
+    expect(allowed(p, 'ssm:GetParameter', allow.Resource)).toBe(true);
+    expect(allowed(p, 'SSM:getparameter', allow.Resource)).toBe(true);
+    expect(allowed(p, 'ssm:GetParameter', allow.Resource.toUpperCase())).toBe(false);
+    expect(allowed(p, 'ssm:GetParameter', 'arn:aws:ssm:REGION:ACCOUNT:Parameter/a')).toBe(false);
+  });
+
+  it('`?` khớp đúng một ký tự', () => {
+    const p = policy({ Effect: 'Allow', Action: 'ssm:Get?arameter', Resource: 'arn:x:parameter/?' });
+    expect(allowed(p, 'ssm:GetParameter', 'arn:x:parameter/a')).toBe(true);
+    expect(allowed(p, 'ssm:GetParameter', 'arn:x:parameter/')).toBe(false);
+    expect(allowed(p, 'ssm:GetParameter', 'arn:x:parameter/ab')).toBe(false);
+    expect(allowed(p, 'ssm:GetXParameter', 'arn:x:parameter/a')).toBe(false);
+    expect(allowed(p, 'ssm:Get?arameter', 'arn:x:parameter/?')).toBe(true);
+  });
+});
+
+describe('mỗi dòng Allow cho đúng hành động trên đúng tài nguyên', () => {
+  const account = 'ACCOUNT';
+  const region = 'REGION';
+  const ec2Expected = (env: string): Record<string, string> => ({
+    ConnectToOwnDatabaseOnly: `arn:aws:rds-db:${region}:${account}:dbuser:db-${env}/app`,
+    ReadOwnEnvironmentSecrets: `arn:aws:ssm:${region}:${account}:parameter/${env}/secrets/google-key`,
+    ReadInviteProofSwitchHistory: `arn:aws:ssm:${region}:${account}:parameter/${env}/settings/invite_proof_enabled`,
+    SendAlertMailFromOwnIdentity: `arn:aws:ses:${region}:${account}:identity/ses-identity`,
+    WriteOwnEnvironmentLogs: `arn:aws:logs:${region}:${account}:log-group:/${env}/mail-alias`,
+  });
+  const oidcExpected = (env: string): Record<string, string> => ({
+    EcrLogin: '*',
+    EcrPushOnly: `arn:aws:ecr:${region}:${account}:repository/ecr-repo`,
+    DeployToOwnEnvironmentInstanceOnly: `arn:aws:ec2:${region}:${account}:instance/i-${env}`,
+  });
+
+  const check = (template: string, raw: Policy, expected: (env: string) => Record<string, string>) => {
+    const sids = raw.Statement.filter((s) => s.Effect === 'Allow').map((s) => s.Sid);
+    expect([...sids].sort()).toEqual(Object.keys(expected('staging')).sort());
+    for (const env of ['staging', 'production']) {
+      const filled = fill(template, env);
+      // Chỗ trống đã điền hết: không còn <tên-chỗ-trống> nào.
+      expect(JSON.stringify(filled)).not.toMatch(/<[a-z-]+>/);
+      for (const s of filled.Statement.filter((x) => x.Effect === 'Allow')) {
+        const resource = expected(env)[s.Sid as string];
+        for (const action of list(s.Action)) expect(allowed(filled, action, resource), `${s.Sid} ${action}`).toBe(true);
+      }
+    }
+  };
+
+  it('role EC2: SES gửi thư, log ghi, ssm đọc, rds-db kết nối đúng tài nguyên của môi trường', () => {
+    check(ec2Template, ec2Raw, ec2Expected);
+    const p = fill(ec2Template, 'staging');
+    expect(allowed(p, 'ses:SendEmail', `arn:aws:ses:${region}:${account}:identity/other`)).toBe(false);
+    expect(allowed(p, 'logs:CreateLogStream', 'arn:aws:logs:REGION:ACCOUNT:log-group:/production/mail-alias')).toBe(false);
+    expect(allowed(p, 'ssm:GetParameterHistory', ec2Expected('staging').ReadOwnEnvironmentSecrets)).toBe(false);
+  });
+
+  it('role OIDC: ECR đăng nhập và đẩy ảnh, SendCommand tới đúng EC2 của môi trường', () => {
+    check(oidcTemplate, oidcRaw, oidcExpected);
+    const p = fill(oidcTemplate, 'staging');
+    expect(allowed(p, 'ecr:PutImage', `arn:aws:ecr:${region}:${account}:repository/other`)).toBe(false);
+    expect(allowed(p, 'ecr:PutImage', '*')).toBe(false);
   });
 });
