@@ -2,15 +2,15 @@
 id: SRC-18
 title: Owner answers 2026-10-27 DSN-1 round 5
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-10-27
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-28
+approved_hash: sha256:c46a5711b5c5810a5d55e5fa
 ---
 Owner answers, DSN-1 decisions round 5, 2026-10-27 (owner: HoaNguyen)
 

@@ -2,15 +2,15 @@
 id: SRC-5
 title: Owner answers 2026-10-27 deadline approach
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-10-27
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-28
+approved_hash: sha256:b087c710025ac244a799dbc4
 ---
 Owner answers, deadline approach, 2026-10-27 (owner: HoaNguyen)
 

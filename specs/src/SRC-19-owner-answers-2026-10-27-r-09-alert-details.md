@@ -2,15 +2,15 @@
 id: SRC-19
 title: Owner answers 2026-10-27 R-09 alert details
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-10-27
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-28
+approved_hash: sha256:4152e594a37e793d37336956
 ---
 Owner answers, SPEC-4/R-09 CPU and memory alert details, 2026-10-27 (owner: HoaNguyen)
 

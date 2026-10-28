@@ -2,15 +2,15 @@
 id: DSN-1
 title: Kiến trúc Alias Mail App
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 risk: high
 review: specs/review/DSN-1-0.1.0.md
 parent: [SPEC-1@0.2.2, SPEC-2@0.2.0, SPEC-3@0.2.1, SPEC-4@0.1.1]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-10-28
+approved_hash: sha256:f54331a3f421fce2db5e61cd
 ---
 
 # DSN-1: Kiến trúc Alias Mail App
@@ -361,3 +361,4 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | 0.1.0 | 2026-10-27 | Claude | Sửa các phát hiện thiết kế của review DSN-1-0.1.0 lần hai (không cần owner quyết): N-01 RZ-12, DM-11 đăng nhập thành công chỉ ghi `login_account_reset`, không xóa `login_failure`, bộ đếm IP giữ nguyên, thêm test nguồn và đồng thời; N-02 RZ-19, RZ-94, DM-21 xóa khi `(at AT TIME ZONE tz) + interval '1 year' <= now() AT TIME ZONE tz` theo SPEC-4/T-10; N-05 RZ-78, RZ-79, RZ-99, API-97, API-99, DM-45, CMP-18 khóa phát hành là dòng bền `release_lock` có heartbeat, `release.lock_stale_after`, `abandon` của Operator, thứ tự config-check, `begin`, `end`; N-06 RZ-25 chỉ `create`, `move_target`, `convert`, `migrate` cho 409 "đang xử lý", `move_source` cho "hub đầy" (SPEC-2/AC-149); N-07 RZ-25 bước 5, RZ-29, RZ-40, DM-18, CMP-13 nhả chỗ giữ cùng giao dịch đổi trạng thái, khi xóa, và job quét mỗi 10 phút xóa dòng quá 30 phút; N-09 RZ-87, RZ-88, CMP-05, CMP-10 đường request mở sự cố hub bất đồng bộ; N-10 RZ-100 lần đo thiếu đặt `below_streak` = 0, thêm RSK-06; N-16 ON DELETE cho mọi khóa ngoại ở mục 3; N-18 sửa nguồn DEC-02, DEC-06, DEC-11, DEC-15 và trích dẫn SRC-19 của RZ-100; N-19 DM-42, RZ-83 deletion protection, final snapshot, giữ bản sao lưu 35 ngày độc lập với instance; N-21 RZ-51, RZ-74 lệnh batch metadata trong ngân sách SPEC-3/N-01 và N-02; Q03 RZ-83, DEC-20, DEC-21 thay "nên" bằng "vì vậy". Phát hiện không chặn cũng đã sửa: N-11 RZ-08 (thư cảnh báo alias neo vào thư trước), N-13 (scope-check mỗi 15 phút), N-14 API-92 (ba kiểm live), N-15 RZ-96 (360 px). Chưa sửa, chờ owner hoặc SPEC: N-03, N-04, N-08, F-21, Q7 CODEOWNERS ở RZ-80, N-12 (đặt lại bộ đếm khi admin gỡ khóa), N-17, N-20 |
 | 0.1.0 | 2026-10-27 | Claude | Áp dụng SRC-20 (trả lời SRC-20#L21 tới SRC-20#L23 cho SRC-20#L17 tới SRC-20#L19): A1 (SRC-20#L21) lỗi Gmail 5xx hoặc lỗi mạng đơn lẻ trên đường request không phải sự cố hub, RZ-87 và CMP-05 chỉ mở sự cố cho mạo danh thất bại và hub không tồn tại (bước `impersonation`), lỗi Gmail chỉ tính qua quy tắc 2 lượt health check ở RZ-88, thêm test lỗi Gmail đơn lẻ vào RZ-87 (N-09 của review); A2 (SRC-20#L22) API-08 chỉ gỡ `login_lock`, không đặt lại bộ đếm lần sai, sửa RZ-12, RZ-14, API-08, DM-11 và thêm test mở khóa ở RZ-12 (N-12 của review); A3 (SRC-20#L23) không tính trùng chuyển hub, RZ-25 bước 3 không cộng `move_source` khi địa chỉ còn trong tải Google, vẫn cộng sau khi địa chỉ rời hub cũ để giữ chỗ theo SPEC-2/R-19 và SPEC-2/AC-149, sửa RZ-25, RZ-32, RZ-33, RZ-40, DM-18 và thêm test không tính trùng. Không thêm DEC |
 | 0.1.0 | 2026-10-28 | Claude | Áp dụng SRC-21 (trả lời SRC-21#L24 "theo đề xuất" cho SRC-21#L19 tới SRC-21#L22), thay câu trả lời SRC-18#L20 và SRC-18#L21: Q1 (SRC-21#L19) DEC-07, DEC-21, DM-31, RZ-64, RSK-03, CMP-13 dọn tệp tạm mỗi 1 phút bản không dùng quá 59 phút, Retry và đọc bản tạm kiểm cùng điều kiện lúc gọi, test AC-136; Q2 (SRC-21#L20) DEC-20, API-95, RZ-83, DM-42 khôi phục xóa toàn bộ `session` trong cùng giao dịch, không chạm `audit_entry`, `security_history`, `release`, nêu danh sách bảng được khôi phục và xử lý dòng mới hơn điểm khôi phục (giải N-04 của review); Q3 (SRC-21#L21) RZ-19, RZ-94 một nghĩa duy nhất của "một năm" theo SPEC-4/T-10; Q4 (SRC-21#L22) RZ-86, DEC-15 hai kiểm tra nhiều bước mỗi phút ở mỗi môi trường bằng alias thử nghiệm mang dấu test T-05, nhà cung cấp chưa chọn (spike trong PLAN), thêm RSK-07. Thay chữ "nên" ở RZ-64 và API-95 |
+| 0.1.0 | 2026-10-28 | HoaNguyen | Approved; review skipped: Các thay đổi cuối theo câu trả lời owner (SRC-18..SRC-21), đã qua review độc lập ở các vòng trước; phát hiện còn lại ghi ở docs/phat-hien-chuyen-sang-dsn.md |
