@@ -8,6 +8,7 @@ import { ErrorCode, STANDARD_MESSAGE } from '../errors/error-codes';
 import { HttpExceptionFilter } from '../errors/http-exception.filter';
 import { createLogger } from '../logging/logger';
 import { ALIAS_OBJECT_LOOKUP, AliasIsolationGuard, IsolatedObject, type AliasObjectLookup, aliasObjectNotFound } from './alias-isolation.guard';
+import { GuardsModule } from './guards.module';
 import { Roles, RolesGuard } from './roles.guard';
 import { Public, SESSION_READER, SessionGuard, type Session, type SessionReader, getSession } from './session.guard';
 
@@ -65,6 +66,23 @@ class ObjectProbeController {
     return { ok: true, id };
   }
 
+  // Vừa @Roles('alias') vừa @IsolatedObject: admin phải nhận 404 (IC-05), không phải 403.
+  @Roles('alias')
+  @IsolatedObject('message')
+  @Get('mixed/:id')
+  mixed(@Param('id') id: string) {
+    handlerCalls.push(id);
+    return { ok: true, id };
+  }
+
+  // Tên tham số của decorator không khớp tham số đường dẫn.
+  @IsolatedObject('message', 'wrongName')
+  @Get('mismatch/:id')
+  mismatch(@Param('id') id: string) {
+    handlerCalls.push(id);
+    return { ok: true, id };
+  }
+
   @IsolatedObject('file', 'fileId')
   @Get('files/:fileId')
   file(@Param('fileId') id: string) {
@@ -76,30 +94,39 @@ class ObjectProbeController {
 interface Setup {
   reader?: SessionReader;
   lookup?: AliasObjectLookup;
+  // Bỏ trống: dựng từ GuardsModule (danh sách guard và thứ tự xuất chính thức). Có giá trị: chỉ các guard liệt kê, để thử từng guard riêng.
   guards?: ('session' | 'roles' | 'isolation')[];
 }
 
-function probeModule({ reader, lookup, guards = ['session', 'roles', 'isolation'] }: Setup): DynamicModule {
+function probeModule({ reader, lookup, guards }: Setup): DynamicModule {
+  const controllers = [ProbeController, MailProbeController, ObjectProbeController];
+  const tokens = [
+    ...(reader ? [{ provide: SESSION_READER, useValue: reader }] : []),
+    ...(lookup ? [{ provide: ALIAS_OBJECT_LOOKUP, useValue: lookup }] : []),
+  ];
+  if (guards === undefined) return { module: class ProbeModule {}, controllers, imports: [GuardsModule.register({ providers: tokens })] };
   const guardClass = { session: SessionGuard, roles: RolesGuard, isolation: AliasIsolationGuard };
   return {
     module: class ProbeModule {},
-    controllers: [ProbeController, MailProbeController, ObjectProbeController],
-    providers: [
-      ...(reader ? [{ provide: SESSION_READER, useValue: reader }] : []),
-      ...(lookup ? [{ provide: ALIAS_OBJECT_LOOKUP, useValue: lookup }] : []),
-      ...guards.map((name) => ({ provide: APP_GUARD, useClass: guardClass[name] })),
-    ],
+    controllers,
+    providers: [...tokens, ...guards.map((name) => ({ provide: APP_GUARD, useClass: guardClass[name] }))],
   };
 }
 
-const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
+const logChunks: string[] = [];
+const logStream = new Writable({
+  write(chunk, _encoding, done) {
+    logChunks.push(String(chunk));
+    done();
+  },
+});
 const open: NestExpressApplication[] = [];
 
 async function startApp(setup: Setup) {
   @Module({ imports: [probeModule(setup)] })
   class RootModule {}
   const app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false });
-  app.useGlobalFilters(new HttpExceptionFilter(createLogger({ stream: silent })));
+  app.useGlobalFilters(new HttpExceptionFilter(createLogger({ stream: logStream })));
   await app.listen(0, '127.0.0.1');
   open.push(app);
   return await app.getUrl();
@@ -107,6 +134,7 @@ async function startApp(setup: Setup) {
 
 afterEach(async () => {
   handlerCalls.length = 0;
+  logChunks.length = 0;
   await Promise.all(open.splice(0).map((app) => app.close()));
 });
 
@@ -195,6 +223,8 @@ describe('guard phiên (DSN-1/CMP-14)', () => {
     const result = await get(base, '/probe/protected');
     expect(result.status).toBeGreaterThanOrEqual(400);
     expect(result.raw).not.toMatch(/ECONNREFUSED|hunter2|10\.0\.0\.5/);
+    expect(logChunks.join('')).not.toMatch(/ECONNREFUSED|hunter2|10\.0\.0\.5/);
+    expect(logChunks.join('')).toContain(result.json.referenceId);
     expect(handlerCalls).toEqual([]);
   });
 
@@ -336,13 +366,16 @@ describe('guard cô lập alias (DSN-1/RZ-90, DSN-1/IC-05)', () => {
   it('RZ-90: tra cứu ném lỗi thì từ chối và không lộ chi tiết lỗi', async () => {
     const lookup: AliasObjectLookup = {
       async owns() {
-        throw new Error('relation "alias_message_state" does not exist password=hunter2');
+        throw new Error(`relation "alias_message_state" does not exist ECONNREFUSED password=hunter2 id=${OWNED_ID}`);
       },
     };
     const base = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
     const result = await get(base, `/objects/messages/${OWNED_ID}`);
     expect(result.status).toBeGreaterThanOrEqual(400);
     expect(result.raw).not.toMatch(/alias_message_state|hunter2/);
+    const log = logChunks.join('');
+    expect(log).toContain(result.json.referenceId);
+    for (const secret of ['hunter2', 'ECONNREFUSED', OWNED_ID, 'alias_message_state']) expect(log, secret).not.toContain(secret);
     expect(handlerCalls).toEqual([]);
   });
 
@@ -353,6 +386,45 @@ describe('guard cô lập alias (DSN-1/RZ-90, DSN-1/IC-05)', () => {
     expect(calls).toEqual([]);
   });
 
+  it('RZ-90: cổng tra trả giá trị khác true (1, {}, "true") thì từ chối 404, handler không chạy', async () => {
+    for (const truthy of [1, {}, 'true', [true]]) {
+      const lookup = { owns: async () => truthy } as unknown as AliasObjectLookup;
+      const base = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
+      const result = await get(base, `/objects/messages/${OWNED_ID}`);
+      expect(result.status, JSON.stringify(truthy)).toBe(404);
+    }
+    expect(handlerCalls).toEqual([]);
+  });
+
+  it('IC-05: tên param của decorator không khớp route thì 404 an toàn, không gọi tra cứu, handler không chạy', async () => {
+    const { lookup, calls } = ownedOnly(new Set([`alias-a:${OWNED_ID}`]));
+    const base = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
+    const result = await get(base, `/objects/mismatch/${OWNED_ID}`);
+    expect(result.status).toBe(404);
+    expect(result.json.code).toBe(ErrorCode.NOT_FOUND);
+    expect(calls).toEqual([]);
+    expect(handlerCalls).toEqual([]);
+  });
+
+  it('IC-05: id dài đúng 256 ký tự được tra, 257 ký tự bị 404 mà không tra', async () => {
+    const id256 = 'a'.repeat(256);
+    const { lookup, calls } = ownedOnly(new Set([`alias-a:${id256}`]));
+    const base = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
+    expect((await get(base, `/objects/messages/${id256}`)).status).toBe(200);
+    expect((await get(base, `/objects/messages/${'a'.repeat(257)}`)).status).toBe(404);
+    expect(calls.map((call) => call.id)).toEqual([id256]);
+  });
+
+  it('RZ-90: app chỉ có guard cô lập, không có phiên trên request, thì 401 và không tra cứu', async () => {
+    const { lookup, calls } = ownedOnly(new Set([`alias-a:${OWNED_ID}`]));
+    const base = await startApp({ lookup, guards: ['isolation'] });
+    const result = await get(base, `/objects/messages/${OWNED_ID}`);
+    expect(result.status).toBe(401);
+    expect(result.json.code).toBe(ErrorCode.UNAUTHORIZED);
+    expect(calls).toEqual([]);
+    expect(handlerCalls).toEqual([]);
+  });
+
   it('IC-05: lỗi NotFound là một dạng duy nhất, mỗi lần tạo cùng code, status và details', () => {
     const first = aliasObjectNotFound();
     const second = aliasObjectNotFound();
@@ -361,5 +433,44 @@ describe('guard cô lập alias (DSN-1/RZ-90, DSN-1/IC-05)', () => {
     expect(first.code).toBe(ErrorCode.NOT_FOUND);
     expect(first.details).toBeUndefined();
     expect([second.getStatus(), second.code, second.details]).toEqual([first.getStatus(), first.code, first.details]);
+  });
+});
+
+describe('GuardsModule: thứ tự guard xuất chính thức (DSN-1/RZ-06, RZ-16, RZ-90, IC-05)', () => {
+  it('IC-05: admin vào route vừa @Roles("alias") vừa @IsolatedObject nhận 404 cùng thân như id không tồn tại, không phải 403', async () => {
+    const { lookup, calls } = ownedOnly(new Set([`alias-a:${OWNED_ID}`]));
+    const adminBase = await startApp({ reader: { read: async () => ADMIN }, lookup });
+    const asAdmin = await get(adminBase, `/objects/mixed/${OWNED_ID}`);
+    const aliasBase = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
+    const missing = await get(aliasBase, `/objects/mixed/${MISSING_ID}`);
+    expect(asAdmin.status).toBe(404);
+    expect(asAdmin.json.code).toBe(ErrorCode.NOT_FOUND);
+    expect(asAdmin.headers).toEqual(missing.headers);
+    expect(withoutReferenceId(asAdmin)).toBe(withoutReferenceId(missing));
+    expect(calls.map((call) => call.aliasId)).toEqual(['alias-a']);
+    expect(handlerCalls).toEqual([]);
+  });
+
+  it('IC-05: alias sở hữu đi qua cả ba guard trên route vừa @Roles("alias") vừa @IsolatedObject', async () => {
+    const { lookup } = ownedOnly(new Set([`alias-a:${OWNED_ID}`]));
+    const base = await startApp({ reader: { read: async () => ALIAS_A }, lookup });
+    expect((await get(base, `/objects/mixed/${OWNED_ID}`)).status).toBe(200);
+  });
+
+  it('RZ-16: route @Roles("alias") không có @IsolatedObject, admin vẫn nhận 403', async () => {
+    const { lookup } = ownedOnly(new Set());
+    const base = await startApp({ reader: { read: async () => ADMIN }, lookup });
+    for (const path of ['/probe/alias-only', '/mail/inbox']) {
+      const result = await get(base, path);
+      expect(result.status, path).toBe(403);
+      expect(result.json.code).toBe(ErrorCode.FORBIDDEN);
+    }
+  });
+
+  it('RZ-06: GuardsModule mặc định bảo vệ mọi route (không có cổng đọc phiên thì 401), chỉ @Public() được miễn', async () => {
+    const base = await startApp({});
+    expect((await get(base, '/probe/any-role')).status).toBe(401);
+    expect((await get(base, `/objects/mixed/${OWNED_ID}`)).status).toBe(401);
+    expect((await get(base, '/probe/public')).status).toBe(200);
   });
 });

@@ -24,6 +24,11 @@ export interface IsolatedObjectMeta {
 // Gắn trên handler hay controller nhận id đối tượng trong tham số đường dẫn `param` (mặc định `id`).
 export const IsolatedObject = (kind: string, param = 'id') => SetMetadata(ISOLATED_OBJECT, { kind, param } satisfies IsolatedObjectMeta);
 
+// Phạm vi của guard: id không qua được bộ giải mã đường dẫn của Express (percent-encoding hỏng, ví dụ đường dẫn kết thúc bằng một dấu phần trăm đơn) bị Express từ chối
+// với 400 trước mọi guard, nên guard này không thấy và không sửa được lớp id đó; ánh xạ lỗi đó sang 404 hay 401 phải làm ở chỗ khác (chờ owner quyết).
+// Thời gian phản hồi: id sai định dạng (quá dài hoặc không phải chuỗi) trả sớm không chạm DB, còn id hợp lệ định dạng phải tra DB nên chậm hơn.
+// Chấp nhận vì chỉ lộ việc id hợp lệ về định dạng, không lộ id có tồn tại hay thuộc alias nào.
+//
 // Giới hạn độ dài id trước khi tra để id khổng lồ không chạm DB; mọi id dài hơn là "sai định dạng".
 const MAX_ID_LENGTH = 256;
 
@@ -46,7 +51,8 @@ export class AliasIsolationGuard implements CanActivate {
     const id = request.params?.[meta.param];
     // Phiên admin không có hộp thư: không alias nào để tra, trả cùng 404.
     if (session.role !== 'alias' || typeof id !== 'string' || id === '' || id.length > MAX_ID_LENGTH) throw aliasObjectNotFound();
-    if (!(await this.lookup.owns(meta.kind, session.accountId, id))) throw aliasObjectNotFound();
+    // Chỉ đúng `true` mới là sở hữu: giá trị truthy khác (1, {}, 'true') từ cổng lỗi kiểu bị từ chối.
+    if ((await this.lookup.owns(meta.kind, session.accountId, id)) !== true) throw aliasObjectNotFound();
     return true;
   }
 }
