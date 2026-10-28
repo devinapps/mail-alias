@@ -13,6 +13,7 @@ import {
   type ReleaseStore,
   type ReleaseVersion,
 } from '../../src/ops-cli/release/release.repository';
+import type { ReleaseLockStore } from '../../src/ops-cli/release/release-lock.repository';
 import { createReleaseStateCommand } from '../../src/ops-cli/release/release-state.command';
 import {
   ReleaseStateMachine,
@@ -55,6 +56,17 @@ function capture() {
     logged: () => logLines.map((line) => JSON.parse(line) as Record<string, unknown>),
   };
 }
+
+// Khóa phát hành giả: mọi run đều là holder, để test của TK-33 chỉ kiểm máy trạng thái và lệnh. Việc kiểm holder_run_id của
+// TK-34 (DSN-1/RZ-78) được test thật trên PostgreSQL ở release-lock.test.ts.
+const holderLocks: ReleaseLockStore = {
+  begin: async () => ({ acquired: true, takenOver: false, failedReleases: 0 }),
+  heartbeat: async () => true,
+  touchHolder: async () => true,
+  failUnfinished: async () => 0,
+  end: async () => ({ released: true, failedReleases: 0 }),
+  abandon: async () => ({ released: true, failedReleases: 0 }),
+};
 
 // Kho giả trong bộ nhớ (mẫu của test máy trạng thái), thêm createBuilt.
 class MemoryReleaseStore implements ReleaseStore {
@@ -128,6 +140,7 @@ function setup(store: MemoryReleaseStore) {
       store.opened += 1;
       return {
         store,
+        locks: holderLocks,
         close: async () => {
           store.closed += 1;
         },
@@ -763,7 +776,7 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
     const runRollback = async (target: string): Promise<{ code: number; err: string[]; out: string[] }> => {
       const cap = capture();
       const command = createReleaseStateCommand({
-        open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), close: async () => undefined }),
+        open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), locks: holderLocks, close: async () => undefined }),
         logger: cap.logger,
       });
       const code = await runOpsCli(['release-state', RUN, target, 'rollback'], [command], cap.io);
@@ -813,7 +826,7 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
     const before = await dump();
     const cap = capture();
     const command = createReleaseStateCommand({
-      open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), close: async () => undefined }),
+      open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), locks: holderLocks, close: async () => undefined }),
       logger: cap.logger,
     });
     const run = (argv: string[]) => runOpsCli(['release-state', ...argv], [command], cap.io);
@@ -829,7 +842,7 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
   it('API-97: lệnh trên PostgreSQL thật đi hết chuỗi built, staging, production, rồi rollback về bản trước', async () => {
     const cap = capture();
     const command = createReleaseStateCommand({
-      open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), close: async () => undefined }),
+      open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), locks: holderLocks, close: async () => undefined }),
       logger: cap.logger,
     });
     const run = (argv: string[]) => runOpsCli(['release-state', ...argv], [command], cap.io);
