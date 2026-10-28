@@ -288,6 +288,9 @@ importers:
       testcontainers:
         specifier: 12.2.1
         version: 12.2.1(supports-color@8.1.1)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
 packages:
 
