@@ -408,7 +408,7 @@ describe('release state machine, forward grid (SPEC-4 mục 4, DSN-1/DM-45)', ()
 
   it.each([
     ['an unknown event name', { event: 'rollback_all' }, 'unknown_event'],
-    ['an event of another direction (rollback belongs to the rollback task)', { event: 'rollback' }, 'unknown_event'],
+    ['an event name that is not forward and not rollback (rollback is covered by release-state-rollback.test.ts)', { event: 'rollback_all' }, 'unknown_event'],
     ['a missing event', {}, 'unknown_event'],
     ['an event that is not a string', { event: 1 }, 'unknown_event'],
     ['an event named like an object property', { event: 'constructor' }, 'unknown_event'],
