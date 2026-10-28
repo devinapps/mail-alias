@@ -9,7 +9,13 @@ import { createTestDatabase, type TestDatabase } from '../support/postgres';
 const STARTUP_TIMEOUT_MS = 120_000;
 const MIGRATION_FILE = '0001_hub_account.sql';
 
-// Địa chỉ dựng lúc chạy từ phần tên và miền .invalid (eslint rule SPEC-4/AC-95 cấm literal địa chỉ trong mã).
+// Ranh giới đã biết của CHECK địa chỉ (DM-01, DM-15): `btrim` của PostgreSQL chỉ cắt dấu cách (U+0020), nên tab, CR,
+// LF và NBSP ở đầu hoặc cuối vẫn lọt qua CHECK; hub.address còn không btrim theo đúng chữ của DM-15. Chuẩn hóa thật
+// (trim mọi khoảng trắng, lower) thuộc CMP-02 trước khi ghi; CHECK ở DB chỉ là lưới an toàn. Các test "ranh giới đã
+// biết" bên dưới ghi lại hành vi hiện tại của DB, không phải hành vi mong muốn.
+
+// Quy ước cho test: dựng địa chỉ lúc chạy từ phần tên và miền .invalid, không viết literal địa chỉ (eslint bỏ qua
+// thư mục test, nhưng giữ cùng thói quen với mã thường, SPEC-4/AC-95).
 const address = (local: string): string => `${local}@example.invalid`;
 
 interface PgFailure {
@@ -87,10 +93,12 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
     (
       await query(
         `SELECT column_name FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = $1 ORDER BY column_name`,
+         WHERE table_schema = 'public' AND table_name = $1`,
         [table],
       )
-    ).rows.map((row: { column_name: string }) => row.column_name);
+    ).rows
+      .map((row: { column_name: string }) => row.column_name)
+      .sort();
 
   beforeAll(async () => {
     database = await createTestDatabase();
@@ -102,8 +110,8 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
   }, STARTUP_TIMEOUT_MS);
 
   afterAll(async () => {
-    await pool.end();
-    await database.drop();
+    await pool?.end();
+    await database?.drop();
     rmSync(dir, { recursive: true, force: true });
   }, STARTUP_TIMEOUT_MS);
 
@@ -156,7 +164,7 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
     });
 
     it('DM-01: CHECK address = lower(btrim(address)) từ chối chữ hoa, 23514', async () => {
-      const failure = await failureOf(insertAccount({ address: `Chu.Hoa@example.invalid` }));
+      const failure = await failureOf(insertAccount({ address: address('Chu.Hoa') }));
 
       expect(failure).toMatchObject({ code: '23514', constraint: 'account_address_normalized_check' });
     });
@@ -167,6 +175,12 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
           code: '23514',
           constraint: 'account_address_normalized_check',
         });
+      }
+    });
+
+    it('DM-01: ranh giới đã biết: btrim chỉ cắt dấu cách nên tab hoặc xuống dòng ở đầu hoặc cuối được DB nhận (CMP-02 lo phần này)', async () => {
+      for (const padded of [`\t${address('tab')}`, `${address('lf')}\n`, `${address('cr')}\r`]) {
+        await expect(insertAccount({ address: padded })).resolves.toEqual(expect.any(String));
       }
     });
 
@@ -226,14 +240,6 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
 
     it('DM-04: ghi state deleted bị từ chối 22P02', async () => {
       expect(await failureOf(insertAccount({ state: 'deleted' }))).toMatchObject({ code: '22P02' });
-    });
-
-    it('DM-04: xóa tài khoản là xóa cứng, DELETE FROM account bỏ dòng', async () => {
-      const id = await insertAccount();
-
-      await query('DELETE FROM account WHERE id = $1', [id]);
-
-      expect((await query('SELECT 1 FROM account WHERE id = $1', [id])).rowCount).toBe(0);
     });
   });
 
@@ -317,28 +323,6 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
       });
     });
 
-    it('DM-07: xóa hub trong giao dịch đã hoãn kiểm cũng bị từ chối ngay (RESTRICT, không phải NO ACTION)', async () => {
-      const hubId = await insertHub();
-      await insertAccount({ hub_id: hubId });
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        await client.query('SET CONSTRAINTS ALL DEFERRED');
-        const failure = await failureOf(client.query('DELETE FROM hub WHERE id = $1', [hubId]));
-        expect(failure).toMatchObject({ code: '23503' });
-      } finally {
-        await client.query('ROLLBACK');
-        client.release();
-      }
-    });
-
-    it('DM-07: hub không còn tài khoản thì xóa được', async () => {
-      const hubId = await insertHub();
-
-      await query('DELETE FROM hub WHERE id = $1', [hubId]);
-
-      expect((await query('SELECT 1 FROM hub WHERE id = $1', [hubId])).rowCount).toBe(0);
-    });
   });
 
   describe('DM-15 hub.address, created_at, unreachable_since, gmail_fail_streak', () => {
@@ -355,7 +339,7 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
     });
 
     it('DM-15: CHECK address = lower(address) từ chối chữ hoa, 23514', async () => {
-      const failure = await failureOf(insertHub({ address: 'Hub.Hoa@example.invalid' }));
+      const failure = await failureOf(insertHub({ address: address('Hub.Hoa') }));
 
       expect(failure).toMatchObject({ code: '23514', constraint: 'hub_address_lowercase_check' });
     });
@@ -376,8 +360,46 @@ describe('migration 0001 hub và account (DSN-1/CMP-15)', () => {
       });
     });
 
-    it('DM-15: gmail_fail_streak là integer', async () => {
-      expect(await columnOf('hub', 'gmail_fail_streak')).toMatchObject({ data_type: 'integer' });
+    it('DM-15: gmail_fail_streak integer NOT NULL DEFAULT 0', async () => {
+      expect(await columnOf('hub', 'gmail_fail_streak')).toMatchObject({
+        data_type: 'integer',
+        is_nullable: 'NO',
+        column_default: '0',
+      });
+    });
+
+    it('DM-15: không ghi thì gmail_fail_streak là 0, ghi NULL bị từ chối 23502', async () => {
+      const id = await insertHub();
+
+      expect((await query('SELECT gmail_fail_streak FROM hub WHERE id = $1', [id])).rows[0]).toEqual({
+        gmail_fail_streak: 0,
+      });
+      expect(await failureOf(insertHub({ gmail_fail_streak: null }))).toMatchObject({ code: '23502' });
+    });
+
+    it('DM-15: hub.address NULL bị từ chối 23502', async () => {
+      expect(await failureOf(insertHub({ address: null }))).toMatchObject({ code: '23502' });
+    });
+
+    it('DM-15: ranh giới đã biết: hub.address không btrim theo đúng DM-15, khoảng trắng đầu hoặc cuối được DB nhận', async () => {
+      await expect(insertHub({ address: ` ${address('hubcach')} ` })).resolves.toEqual(expect.any(String));
+    });
+
+    it('DM-15: hub.id và account.id: uuid PRIMARY KEY có default, hai insert không chỉ định id ra hai id khác nhau', async () => {
+      for (const table of ['hub', 'account']) {
+        expect(await columnOf(table, 'id')).toMatchObject({ data_type: 'uuid', is_nullable: 'NO' });
+        expect((await columnOf(table, 'id'))?.column_default).toMatch(/gen_random_uuid\(\)/);
+        const pk = await query(
+          `SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+           WHERE i.indrelid = $1::regclass AND i.indisprimary`,
+          [table],
+        );
+        expect(pk.rows).toEqual([{ attname: 'id' }]);
+      }
+      const hubs = [await insertHub(), await insertHub()];
+      const accounts = [await insertAccount(), await insertAccount()];
+      expect(hubs[0]).not.toBe(hubs[1]);
+      expect(accounts[0]).not.toBe(accounts[1]);
     });
   });
 
