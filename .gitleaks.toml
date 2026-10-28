@@ -1,0 +1,6 @@
+# Cấu hình gitleaks cho bước quét bí mật (SPEC-4/R-05, DSN-1/RZ-81).
+# Dùng toàn bộ bộ luật mặc định; không có allowlist để mọi phát hiện đều làm bước quét lỗi.
+title = "mail-alias secret scan"
+
+[extend]
+useDefault = true
