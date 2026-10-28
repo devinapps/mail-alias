@@ -6,12 +6,15 @@ import 'reflect-metadata';
 import type { DestinationStream, Logger } from 'pino';
 import { ConfigError, loadConfig } from '../common/config/config.loader';
 import { createLogger } from '../common/logging/logger';
+import { createPoolFromEnv } from '../db/pool';
 import {
   AlertTestSetupError,
   buildSesAlertSender,
   createAlertTestCommand,
   type AlertSenderSettings,
 } from './alert-test.command';
+import { PostgresReleaseRepository } from './release/release.repository';
+import { createReleaseStateCommand } from './release/release-state.command';
 
 // Mỗi lệnh đăng ký một OpsCommand vào danh sách.
 export interface CliIo {
@@ -76,6 +79,14 @@ export function defaultCommands(
         const config = loadConfigOrThrow(env.CONFIG_FILE);
         if (!settings) throw new AlertTestSetupError('sender_settings_missing');
         return buildSesAlertSender(config, settings, logger);
+      },
+    }),
+    // DSN-1/API-97: DATABASE_URL (chuỗi kết nối) đọc từ môi trường; thiếu thì lệnh thoát 1 (fail-closed).
+    createReleaseStateCommand({
+      logger,
+      open: () => {
+        const pool = createPoolFromEnv(env, { logger });
+        return { store: new PostgresReleaseRepository(pool, logger), close: () => pool.end() };
       },
     }),
   ];
