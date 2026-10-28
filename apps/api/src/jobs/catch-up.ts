@@ -12,6 +12,12 @@ import { previousMark } from './schedule';
 // của JobScheduler.launch nên không bao giờ có hai lượt của một job chạy chồng nhau (mốc gần nhất đang chạy thì bỏ), và
 // stop() chờ cả lượt chạy bù. Lượt chạy bù đi đúng đường của lượt theo lịch (job lỗi thì không ghi job_run, đúng như
 // TK-25, nên lần khởi động sau còn thấy mốc đó chưa chạy).
+//
+// KHÔNG bảo vệ trước hai tiến trình worker cùng chạy: job_run không có UNIQUE (migration 0009) nên hai worker cùng khởi
+// động đều thấy "chưa có dòng" và cùng chạy bù một mốc (đối soát INSERT reconciliation_item và nhắc sự cố sẽ lặp). Muốn an
+// toàn thì cần migration UNIQUE (job, scheduled_for) và cách INSERT-claim trước khi chạy. Hiện Compose chạy đúng một worker
+// và deploy dừng container cũ (tối đa 60 giây) trước khi chạy container mới nên chưa có hai worker song song. Chỉ mục
+// (job, scheduled_for) cũng hoãn tới khi bảng đủ lớn để cần (mỗi lượt đã chạy một dòng, mỗi job một truy vấn lúc khởi động).
 
 // Có dòng job_run cho (job, mốc) chưa.
 export interface JobRunLookup {

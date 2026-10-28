@@ -1,8 +1,8 @@
 import { Cron } from 'croner';
 import type { Logger } from 'pino';
 
-// DSN-1/CMP-13, DEC-06: registry job theo lịch cron trong tiến trình worker. Chạy bù lúc khởi động là việc của TK-26,
-// không có ở đây.
+// DSN-1/CMP-13, DEC-06: registry job theo lịch cron trong tiến trình worker. Chạy bù lúc khởi động nằm ở catch-up.ts (dùng
+// JobScheduler.launch), không ở đây.
 
 const JOB_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 // setTimeout của Node đổi delay lớn hơn 2^31 - 1 ms thành 1 ms; delay dài hơn được chia thành nhiều đoạn.

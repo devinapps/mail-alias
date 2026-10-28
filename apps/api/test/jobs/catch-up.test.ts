@@ -184,6 +184,21 @@ describe('CMP-13: previousMark (mốc lịch gần nhất đã qua)', () => {
     }
   });
 
+  // Giới hạn đã biết của croner 10.0.1: ở giờ lặp của ngày lùi giờ, previousRuns có thể trả mốc của NGÀY TRƯỚC cho lịch có
+  // phút khác 0 (nextRun thì đúng). Chỉ lịch phút 0 và lịch dưới một ngày (UTC) được bảo đảm. Test ghim hành vi này để khi
+  // croner sửa, test đỏ và comment giới hạn ở schedule.ts được gỡ.
+  it('CMP-13: giới hạn đã biết: 30 1 * * * ở America/New_York trong giờ lặp 2026-11-01 croner trả mốc của ngày trước', () => {
+    // Mốc đúng là 2026-11-01T05:30:00Z (01:30 EDT).
+    expect(at('30 1 * * *', NEW_YORK, '2026-11-01T06:00:54Z')).toBe('2026-10-31T05:30:00.000Z');
+    expect(nextMark('30 1 * * *', NEW_YORK, new Date('2026-10-31T06:00:00Z')).toISOString()).toBe('2026-11-01T05:30:00.000Z');
+  });
+
+  it('CMP-13: giới hạn đã biết: 30 2 * * * ở Europe/Stockholm trong giờ lặp 2026-10-25 croner trả mốc của ngày trước', () => {
+    // Mốc đúng là 2026-10-25T00:30:00Z (02:30 CEST).
+    expect(at('30 2 * * *', 'Europe/Stockholm', '2026-10-25T01:05:00Z')).toBe('2026-10-24T00:30:00.000Z');
+    expect(nextMark('30 2 * * *', 'Europe/Stockholm', new Date('2026-10-24T12:00:00Z')).toISOString()).toBe('2026-10-25T00:30:00.000Z');
+  });
+
   it('CMP-13: lịch chỉ có mốc ngày 29/2 mà croner không tính lùi được thì ném lỗi, không trả mốc sai', () => {
     expect(() => previousMark('0 0 29 2 *', 'UTC', new Date('2026-10-28T00:00:00Z'))).toThrow();
   });
@@ -761,18 +776,20 @@ describe('DEC-06: worker.ts nối chạy bù vào scheduler', () => {
     try {
       const seen: string[] = [];
       const registry = context.get(JobRegistry);
-      // Mỗi phút có một mốc đã qua (mốc phút hiện tại), nên chắc chắn có mốc để chạy bù mà không cần đồng hồ giả.
-      registry.register(job({ name: 'wired', schedule: '* * * * *', run: async (c) => void seen.push(c.job) }));
-      registry.register(job({ name: 'not-wired', schedule: '* * * * *', catchUp: false, run: async (c) => void seen.push(c.job) }));
-      const runtime = workerRuntime(context);
+      // Lịch hằng năm 00:00 ngày 1/1 giờ công ty: mốc gần nhất cố định theo đồng hồ tiêm vào, mốc kế còn xa nên scheduler
+      // không chen thêm lượt nào trong lúc test; không sleep, không phụ thuộc giờ máy.
+      registry.register(job({ name: 'wired', schedule: '0 0 1 1 *', run: async (c) => void seen.push(c.job) }));
+      registry.register(job({ name: 'not-wired', schedule: '0 0 1 1 *', catchUp: false, run: async (c) => void seen.push(c.job) }));
+      const runtime = workerRuntime(context, { clock: new FakeClock(Date.parse('2027-06-15T12:00:00Z')) });
       runtime.scheduler.start();
+      await runtime.scheduler.whenCaughtUp();
       // stop() chờ lượt chạy bù đang chạy xong (kể cả ghi job_run).
-      await settle();
-      await new Promise((resolve) => setTimeout(resolve, 200));
       await runtime.scheduler.stop(10_000);
       expect(seen).toEqual(['wired']);
-      const result = await check.query<{ job: string }>('SELECT job FROM job_run');
-      expect(result.rows).toEqual([{ job: 'wired' }]);
+      const result = await check.query<{ job: string; scheduled_for: Date }>('SELECT job, scheduled_for FROM job_run');
+      expect(result.rows.map((row) => `${row.job}@${row.scheduled_for.toISOString()}`)).toEqual([
+        'wired@2027-01-01T05:00:00.000Z',
+      ]);
     } finally {
       await check.end();
       await context.close();

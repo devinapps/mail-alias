@@ -17,8 +17,8 @@ import {
   runWorkerCommand,
   workerCommands,
 } from './jobs/commands';
-import { PgJobRunLookup, withCatchUp } from './jobs/catch-up';
-import { JobRegistry, JobScheduler, type StopResult } from './jobs/job-registry';
+import { type CatchUpRuntime, PgJobRunLookup, withCatchUp } from './jobs/catch-up';
+import { type Clock, JobRegistry, JobScheduler, type StopResult } from './jobs/job-registry';
 import { JobsModule } from './jobs/jobs.module';
 
 // Giá trị do kỹ sư chọn, không lấy từ spec: thời gian chờ job đang chạy xong khi nhận SIGTERM. `docker stop` mặc định chờ
@@ -49,12 +49,16 @@ async function bootstrapNest(): Promise<WorkerRuntime> {
   return workerRuntime(context);
 }
 
-// Scheduler được bọc để chạy bù lượt lỡ lúc khởi động (DEC-06, jobs/catch-up.ts).
-export function workerRuntime(context: Pick<INestApplicationContext, 'get' | 'close'>): WorkerRuntime {
+// Scheduler được bọc để chạy bù lượt lỡ lúc khởi động (DEC-06, jobs/catch-up.ts). `clock` tiêm được để test cố định giờ.
+export function workerRuntime(
+  context: Pick<INestApplicationContext, 'get' | 'close'>,
+  options: { clock?: Clock } = {},
+): WorkerRuntime & { readonly scheduler: CatchUpRuntime } {
   const scheduler = withCatchUp(context.get(JobScheduler), {
     registry: context.get(JobRegistry),
     lookup: new PgJobRunLookup(context.get(PG_POOL)),
     logger: createLogger().child({ component: 'worker' }),
+    clock: options.clock,
   });
   return { scheduler, close: () => context.close() };
 }
