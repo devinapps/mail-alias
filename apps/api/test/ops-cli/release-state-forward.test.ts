@@ -5,6 +5,7 @@ import {
   ReleaseStateMachine,
   ReleaseTransitionError,
   decideForward,
+  parseForwardEvent,
   type ReleaseChange,
   type ReleaseRecord,
   type ReleaseRepository,
@@ -25,7 +26,7 @@ class MemoryReleaseRepository implements ReleaseRepository {
   staleOnApply = false;
 
   add(id: string, state: string, previousReleaseId: string | null = null): TestRecord {
-    const record = { id, state: state as ReleaseState, previousReleaseId, versionId: id };
+    const record = { id, state: state as ReleaseState, previousReleaseId, rolledBackOnce: false, versionId: id };
     this.records.set(id, record);
     return record;
   }
@@ -33,6 +34,10 @@ class MemoryReleaseRepository implements ReleaseRepository {
   async find(id: string): Promise<ReleaseRecord | null> {
     this.maybeFail('find');
     return this.records.get(id) ?? null;
+  }
+
+  async findLiveCheckFailed(): Promise<ReleaseRecord | null> {
+    return [...this.records.values()].find((record) => record.state === 'live_check_failed') ?? null;
   }
 
   async findLive(): Promise<ReleaseRecord | null> {
@@ -406,9 +411,12 @@ describe('release state machine, forward grid (SPEC-4 mục 4, DSN-1/DM-45)', ()
     expect(decide(null)).toEqual({ ok: false, code: 'invalid_input' });
   });
 
+  it('SPEC-4/R-02 rollback is not a forward event: the forward parser refuses it as unknown_event', () => {
+    expect(() => parseForwardEvent({ event: 'rollback' })).toThrow(expect.objectContaining({ code: 'unknown_event' }));
+  });
+
   it.each([
     ['an unknown event name', { event: 'rollback_all' }, 'unknown_event'],
-    ['an event of another direction (rollback belongs to the rollback task)', { event: 'rollback' }, 'unknown_event'],
     ['a missing event', {}, 'unknown_event'],
     ['an event that is not a string', { event: 1 }, 'unknown_event'],
     ['an event named like an object property', { event: 'constructor' }, 'unknown_event'],
