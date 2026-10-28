@@ -2,10 +2,16 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ConnectToOwnDatabaseOnly",
+      "Sid": "EcrLogin",
       "Effect": "Allow",
-      "Action": ["rds-db:connect"],
-      "Resource": ["arn:aws:rds-db:<aws-region>:<aws-account-id>:dbuser:<db-resource-id>/<db-user>"]
+      "Action": ["ecr:GetAuthorizationToken"],
+      "Resource": ["*"]
+    },
+    {
+      "Sid": "ReadOwnEnvironmentEcrImage",
+      "Effect": "Allow",
+      "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
+      "Resource": ["arn:aws:ecr:<aws-region>:<aws-account-id>:repository/<ecr-repository>"]
     },
     {
       "Sid": "ReadOwnEnvironmentSecrets",

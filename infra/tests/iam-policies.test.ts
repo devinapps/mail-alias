@@ -11,12 +11,14 @@ import { describe, expect, it } from 'vitest';
 // trường KHÔNG được chứng minh ở đây, thuộc TK-47. Tên test chỉ nói điều đã chứng minh: không Allow
 // nào cấp iam:* hay sts:*.
 //
-// Ba điểm còn MỞ, chờ chủ dự án quyết bản sửa DSN-1; chúng KHÔNG phải test đã qua:
-//   1. Role EC2 chưa có quyền kéo ảnh ECR (ecr:GetAuthorizationToken, ecr:BatchGetImage,
-//      ecr:GetDownloadUrlForLayer).
-//   2. Role pipeline chưa có ssm:GetCommandInvocation (đọc kết quả SendCommand).
-//   3. rds-db:connect trong role EC2 chưa được xác nhận có đúng thiết kế hay không.
-// Không thêm hay đổi gì về ba điểm này trước khi DSN-1 được sửa.
+// DSN-1 0.1.1 (SRC-23, owner duyệt 2026-10-28) chốt ba điểm từng mở:
+//   - Role EC2 có quyền đọc ECR để `docker pull` trên instance (RZ-92): ecr:GetAuthorizationToken
+//     trên "*", ecr:BatchGetImage và ecr:GetDownloadUrlForLayer chỉ trên kho ảnh của dự án. Kho ảnh
+//     là MỘT kho chung cho cả hai môi trường (DSN-1/DM-36, SPEC-4/R-02: build một lần, staging và
+//     production dùng cùng digest; PLAN-1/TK-47: một repo ECR), nên hai môi trường dùng cùng
+//     `<ecr-repository>` và test này KHÔNG chứng minh "không kéo được ảnh của môi trường kia".
+//   - Role pipeline có ssm:GetCommandInvocation để đọc kết quả SendCommand (RZ-92).
+//   - Role EC2 KHÔNG có rds-db:connect (DEC-23): mật khẩu role DB lấy từ SSM prefix `/<env>/`.
 
 const dir = resolve(__dirname, '../aws/iam');
 
@@ -44,8 +46,6 @@ const values = (env: string): Record<string, string> => ({
   '<env>': env,
   '<aws-account-id>': 'ACCOUNT',
   '<aws-region>': 'REGION',
-  '<db-resource-id>': `db-${env}`,
-  '<db-user>': 'app',
   '<ec2-instance-id>': `i-${env}`,
   '<ses-identity>': 'ses-identity',
   '<ecr-repository>': 'ecr-repo',
@@ -86,10 +86,11 @@ function allowed(policy: Policy, action: string, resource: string): boolean {
 const arn = (env: string) => ({
   parameter: `arn:aws:ssm:REGION:ACCOUNT:parameter/${env}/secrets/google-key`,
   logGroup: `arn:aws:logs:REGION:ACCOUNT:log-group:/${env}/mail-alias:log-stream:api`,
-  dbUser: `arn:aws:rds-db:REGION:ACCOUNT:dbuser:db-${env}/app`,
+  ecrRepo: 'arn:aws:ecr:REGION:ACCOUNT:repository/ecr-repo',
   instance: `arn:aws:ec2:REGION:ACCOUNT:instance/i-${env}`,
 });
 
+const dbUserArn = (env: string) => `arn:aws:rds-db:REGION:ACCOUNT:dbuser:db-${env}/app`;
 const rdsInstance = (env: string) => `arn:aws:rds:REGION:ACCOUNT:db:${env}-mail-alias`;
 const rdsSnapshot = (env: string) => `arn:aws:rds:REGION:ACCOUNT:snapshot:${env}-mail-alias-snapshot`;
 const rdsAutoBackup = (env: string) => `arn:aws:rds:REGION:ACCOUNT:auto-backup:ab-${env}`;
@@ -125,6 +126,32 @@ describe('mẫu chính sách IAM', () => {
       expect(denied).toContain(action);
     }
 
+    // DSN-1/RZ-92: role EC2 không có hành động ECR nào ngoài ba hành động owner đã duyệt ở SRC-23
+    // (GetAuthorizationToken, BatchGetImage, GetDownloadUrlForLayer): không push, không xóa, không
+    // quản trị kho. Danh sách dưới đây gồm cả hành động push/xóa/quản trị lẫn BatchCheckLayerAvailability
+    // (không phải push hay xóa, nhưng nằm ngoài ba hành động đã duyệt).
+    for (const env of ['staging', 'production']) {
+      const policy = fill(ec2Template, env);
+      for (const action of [
+        'ecr:PutImage',
+        'ecr:InitiateLayerUpload',
+        'ecr:UploadLayerPart',
+        'ecr:CompleteLayerUpload',
+        'ecr:BatchCheckLayerAvailability',
+        'ecr:BatchDeleteImage',
+        'ecr:DeleteRepository',
+        'ecr:PutLifecyclePolicy',
+        'ecr:SetRepositoryPolicy',
+      ]) {
+        expect(allowed(policy, action, arn(env).ecrRepo), action).toBe(false);
+        expect(allowed(policy, action, '*'), action).toBe(false);
+      }
+      // DSN-1/DEC-23: không còn rds-db:connect, không dòng Allow nào đụng RDS.
+      expect(allowed(policy, 'rds-db:connect', dbUserArn(env))).toBe(false);
+    }
+    expect(ec2Template).not.toMatch(/rds-db:connect/i);
+    expect(ec2Raw.Statement.some((s) => s.Effect === 'Allow' && list(s.Action).some((a) => /^rds/i.test(a)))).toBe(false);
+
     // RZ-92, RZ-83: role pipeline không có quyền RDS nào.
     for (const env of ['staging', 'production']) {
       const oidc = fill(oidcTemplate, env);
@@ -140,20 +167,25 @@ describe('mẫu chính sách IAM', () => {
     const production = fill(ec2Template, 'production');
     const staging = fill(ec2Template, 'staging');
 
-    // Chính môi trường mình thì được.
-    expect(allowed(production, 'rds-db:connect', arn('production').dbUser)).toBe(true);
-    expect(allowed(staging, 'rds-db:connect', arn('staging').dbUser)).toBe(true);
+    // DSN-1/DEC-23: đăng nhập DB bằng mật khẩu role DB lấy từ SSM prefix của môi trường mình, nên
+    // quyền tới kho dữ liệu là quyền đọc tham số `/<env>/*`: đọc của mình được, của môi trường kia không.
+    expect(allowed(production, 'ssm:GetParameter', arn('production').parameter)).toBe(true);
+    expect(allowed(staging, 'ssm:GetParameter', arn('staging').parameter)).toBe(true);
+    expect(allowed(production, 'ssm:GetParameter', arn('staging').parameter)).toBe(false);
+    expect(allowed(staging, 'ssm:GetParameter', arn('production').parameter)).toBe(false);
 
-    // Môi trường kia thì không: không kết nối, không đọc mô tả, không đọc bản sao lưu.
-    expect(allowed(production, 'rds-db:connect', arn('staging').dbUser)).toBe(false);
-    expect(allowed(production, 'rds:DescribeDBInstances', rdsInstance('staging'))).toBe(false);
-    expect(allowed(production, 'rds:DescribeDBSnapshots', rdsSnapshot('staging'))).toBe(false);
-    expect(allowed(staging, 'rds-db:connect', arn('production').dbUser)).toBe(false);
+    // Không kết nối bằng IAM (rds-db:connect) vào bất kỳ kho nào, không đọc mô tả, không đọc bản sao lưu.
+    for (const [self, other] of pairs) {
+      const policy = fill(ec2Template, self);
+      expect(allowed(policy, 'rds-db:connect', dbUserArn(self))).toBe(false);
+      expect(allowed(policy, 'rds-db:connect', dbUserArn(other))).toBe(false);
+      expect(allowed(policy, 'rds:DescribeDBInstances', rdsInstance(other))).toBe(false);
+      expect(allowed(policy, 'rds:DescribeDBSnapshots', rdsSnapshot(other))).toBe(false);
+    }
 
-    // Mọi dòng Allow đụng tới RDS đều gắn vào danh tính kho dữ liệu của môi trường, không có "*" trần.
+    // Không dòng Allow nào đụng tới RDS (rds:* hay rds-db:*).
     for (const s of ec2Raw.Statement.filter((x) => x.Effect === 'Allow')) {
-      if (!list(s.Action).some((a) => /^rds/i.test(a))) continue;
-      for (const r of list(s.Resource)) expect(r).toContain('<db-resource-id>');
+      expect(list(s.Action).filter((a) => /^rds/i.test(a))).toEqual([]);
     }
   });
 
@@ -184,7 +216,7 @@ describe('mẫu chính sách IAM', () => {
     }
   });
 
-  it('SPEC-4/AC-81 role EC2 chỉ có RDS, SSM, SES, log, không ký tự đại diện ở hành động, không Allow nào cấp iam:* hay sts:*', () => {
+  it('SPEC-4/AC-81 role EC2 chỉ có đọc ECR, SSM, SES, log, không ký tự đại diện ở hành động, không Allow nào cấp iam:* hay sts:*', () => {
     const allows = ec2Raw.Statement.filter((s) => s.Effect === 'Allow');
     const actions = allows.flatMap((s) => list(s.Action));
 
@@ -192,10 +224,28 @@ describe('mẫu chính sách IAM', () => {
     expect(actions.length).toBeGreaterThan(0);
     for (const a of actions) {
       expect(a).not.toContain('*');
-      expect(a.split(':')[0]).toMatch(/^(rds-db|ssm|ses|logs)$/);
+      expect(a.split(':')[0]).toMatch(/^(ecr|ssm|ses|logs)$/);
     }
     // Không Allow nào cấp hành động iam:* hay sts:* (không tạo khóa truy cập, không nhận role khác).
     expect(actions.filter((a) => /^(iam|sts):/i.test(a))).toEqual([]);
+    // DSN-1/RZ-92: ECR đúng ba hành động đã duyệt ở SRC-23 để `docker pull`; không hành động nào khác.
+    expect(actions.filter((a) => a.startsWith('ecr:')).sort()).toEqual([
+      'ecr:BatchGetImage',
+      'ecr:GetAuthorizationToken',
+      'ecr:GetDownloadUrlForLayer',
+    ]);
+    for (const env of ['staging', 'production']) {
+      const p = fill(ec2Template, env);
+      expect(allowed(p, 'ecr:GetAuthorizationToken', '*')).toBe(true);
+      expect(allowed(p, 'ecr:BatchGetImage', arn(env).ecrRepo)).toBe(true);
+      expect(allowed(p, 'ecr:GetDownloadUrlForLayer', arn(env).ecrRepo)).toBe(true);
+      // Kéo ảnh chỉ trên kho ảnh của dự án (kho chung của hai môi trường), không trên kho khác hay mọi kho.
+      const other = 'arn:aws:ecr:REGION:ACCOUNT:repository/other';
+      expect(allowed(p, 'ecr:BatchGetImage', other)).toBe(false);
+      expect(allowed(p, 'ecr:GetDownloadUrlForLayer', other)).toBe(false);
+      expect(allowed(p, 'ecr:BatchGetImage', '*')).toBe(false);
+      expect(allowed(p, 'ecr:GetDownloadUrlForLayer', '*')).toBe(false);
+    }
     // RZ-81: SSM chỉ đọc tham số; RZ-99: không PutParameter.
     expect(actions.filter((a) => a.startsWith('ssm:')).sort()).toEqual(['ssm:GetParameter', 'ssm:GetParameterHistory']);
     const production = fill(ec2Template, 'production');
@@ -205,10 +255,14 @@ describe('mẫu chính sách IAM', () => {
       expect(allowed(production, a, '*')).toBe(false);
     }
     // Tài nguyên: không "*" trần, mọi dòng Allow gắn với môi trường, kho dữ liệu hoặc danh tính SES.
+    // Ngoại lệ duy nhất: ecr:GetAuthorizationToken dùng "*" (đăng nhập ECR không có tài nguyên con).
     for (const s of allows) {
       for (const r of list(s.Resource)) {
-        expect(r).not.toBe('*');
-        expect(r).toMatch(/<env>|<db-resource-id>|<ses-identity>/);
+        if (r === '*') {
+          expect(list(s.Action)).toEqual(['ecr:GetAuthorizationToken']);
+          continue;
+        }
+        expect(r).toMatch(/<env>|<ecr-repository>|<ses-identity>/);
       }
     }
     // Không id tài khoản hay vùng thật: chỉ chỗ trống.
@@ -216,7 +270,7 @@ describe('mẫu chính sách IAM', () => {
     expect(ec2Template).not.toMatch(/\b(us|eu|ap|sa|ca|me|af)-[a-z]+-\d\b/);
   });
 
-  it('SPEC-4/AC-45 role OIDC của GitHub chỉ ECR push và ssm:SendCommand tới EC2 của môi trường, không Allow nào cấp iam:* hay sts:*', () => {
+  it('SPEC-4/AC-45 role OIDC của GitHub chỉ ECR push, ssm:SendCommand tới EC2 của môi trường và ssm:GetCommandInvocation, không Allow nào cấp iam:* hay sts:*', () => {
     const allows = oidcRaw.Statement.filter((s) => s.Effect === 'Allow');
     const actions = allows.flatMap((s) => list(s.Action));
 
@@ -233,18 +287,36 @@ describe('mẫu chính sách IAM', () => {
         'ecr:InitiateLayerUpload',
         'ecr:PutImage',
         'ecr:UploadLayerPart',
+        'ssm:GetCommandInvocation',
         'ssm:SendCommand',
       ].sort(),
     );
-    // Chỉ ecr:GetAuthorizationToken được dùng Resource "*" (đăng nhập ECR không có tài nguyên con).
+    // Chỉ hai hành động được dùng Resource "*", mỗi hành động một dòng riêng:
+    //  - ecr:GetAuthorizationToken: đăng nhập ECR không có tài nguyên con.
+    //  - ssm:GetCommandInvocation (DSN-1/RZ-92): CHƯA xác nhận được IAM có hỗ trợ giới hạn theo
+    //    tài nguyên cho hành động này (chưa kiểm được bảng Service Authorization Reference của
+    //    Systems Manager; chưa thấy condition key riêng). Các chính sách do AWS quản lý (ví dụ
+    //    AmazonSSMServiceRolePolicy) cấp hành động này trên "*", nên mẫu cũng để "*" trong một
+    //    statement riêng, chỉ một hành động đọc. Rủi ro còn lại: role OIDC của một môi trường đọc được
+    //    kết quả lệnh SSM của môi trường kia nếu hai role chung tài khoản; giảm bằng tách role theo
+    //    môi trường ở TK-47 và tách tài khoản nếu có. Test này không chứng minh phạm vi theo môi trường
+    //    cho hành động này.
     for (const s of allows) {
-      if (list(s.Resource).includes('*')) expect(list(s.Action)).toEqual(['ecr:GetAuthorizationToken']);
+      if (list(s.Resource).includes('*')) {
+        expect(['ecr:GetAuthorizationToken', 'ssm:GetCommandInvocation']).toContain(list(s.Action)[0]);
+        expect(list(s.Action)).toHaveLength(1);
+      }
     }
 
     for (const [self, other] of pairs) {
       const p = fill(oidcTemplate, self);
       expect(allowed(p, 'ssm:SendCommand', arn(self).instance)).toBe(true);
       expect(allowed(p, 'ssm:SendCommand', 'arn:aws:ssm:REGION::document/AWS-RunShellScript')).toBe(true);
+      // Đọc kết quả lệnh để dừng chuỗi khi một bước lỗi; chỉ đọc, không hủy lệnh, không liệt kê lệnh.
+      expect(allowed(p, 'ssm:GetCommandInvocation', '*')).toBe(true);
+      for (const a of ['ssm:CancelCommand', 'ssm:ListCommands', 'ssm:ListCommandInvocations', 'ssm:SendAutomationSignal']) {
+        expect(allowed(p, a, '*'), a).toBe(false);
+      }
       // Không gửi lệnh tới EC2 của môi trường kia, không gửi tới mọi EC2.
       expect(allowed(p, 'ssm:SendCommand', arn(other).instance)).toBe(false);
       expect(allowed(p, 'ssm:SendCommand', 'arn:aws:ec2:REGION:ACCOUNT:instance/*')).toBe(false);
@@ -301,7 +373,8 @@ describe('mỗi dòng Allow cho đúng hành động trên đúng tài nguyên',
   const account = 'ACCOUNT';
   const region = 'REGION';
   const ec2Expected = (env: string): Record<string, string> => ({
-    ConnectToOwnDatabaseOnly: `arn:aws:rds-db:${region}:${account}:dbuser:db-${env}/app`,
+    EcrLogin: '*',
+    ReadOwnEnvironmentEcrImage: `arn:aws:ecr:${region}:${account}:repository/ecr-repo`,
     ReadOwnEnvironmentSecrets: `arn:aws:ssm:${region}:${account}:parameter/${env}/secrets/google-key`,
     ReadInviteProofSwitchHistory: `arn:aws:ssm:${region}:${account}:parameter/${env}/settings/invite_proof_enabled`,
     SendAlertMailFromOwnIdentity: `arn:aws:ses:${region}:${account}:identity/ses-identity`,
@@ -311,6 +384,7 @@ describe('mỗi dòng Allow cho đúng hành động trên đúng tài nguyên',
     EcrLogin: '*',
     EcrPushOnly: `arn:aws:ecr:${region}:${account}:repository/ecr-repo`,
     DeployToOwnEnvironmentInstanceOnly: `arn:aws:ec2:${region}:${account}:instance/i-${env}`,
+    ReadCommandResult: '*',
   });
 
   const check = (template: string, raw: Policy, expected: (env: string) => Record<string, string>) => {
@@ -327,7 +401,7 @@ describe('mỗi dòng Allow cho đúng hành động trên đúng tài nguyên',
     }
   };
 
-  it('role EC2: SES gửi thư, log ghi, ssm đọc, rds-db kết nối đúng tài nguyên của môi trường', () => {
+  it('role EC2: ECR kéo ảnh, SES gửi thư, log ghi, ssm đọc đúng tài nguyên của môi trường, không có rds-db', () => {
     check(ec2Template, ec2Raw, ec2Expected);
     const p = fill(ec2Template, 'staging');
     expect(allowed(p, 'ses:SendEmail', `arn:aws:ses:${region}:${account}:identity/other`)).toBe(false);
@@ -335,7 +409,7 @@ describe('mỗi dòng Allow cho đúng hành động trên đúng tài nguyên',
     expect(allowed(p, 'ssm:GetParameterHistory', ec2Expected('staging').ReadOwnEnvironmentSecrets)).toBe(false);
   });
 
-  it('role OIDC: ECR đăng nhập và đẩy ảnh, SendCommand tới đúng EC2 của môi trường', () => {
+  it('role OIDC: ECR đăng nhập và đẩy ảnh, SendCommand tới đúng EC2 của môi trường, đọc kết quả lệnh', () => {
     check(oidcTemplate, oidcRaw, oidcExpected);
     const p = fill(oidcTemplate, 'staging');
     expect(allowed(p, 'ecr:PutImage', `arn:aws:ecr:${region}:${account}:repository/other`)).toBe(false);

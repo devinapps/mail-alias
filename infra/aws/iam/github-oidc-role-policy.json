@@ -29,6 +29,12 @@
       ]
     },
     {
+      "Sid": "ReadCommandResult",
+      "Effect": "Allow",
+      "Action": ["ssm:GetCommandInvocation"],
+      "Resource": ["*"]
+    },
+    {
       "Sid": "NoDatabaseAccess",
       "Effect": "Deny",
       "Action": ["rds:*", "rds-db:*"],
