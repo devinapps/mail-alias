@@ -125,7 +125,7 @@ describe('Caddyfile', () => {
     expect(String(reply.headers['strict-transport-security'])).toMatch(/max-age=\d+/);
   });
 
-  it('SPEC-4/AC-39: file tĩnh của web được phục vụ, đường dẫn của SPA rơi về index.html', async () => {
+  it('PLAN-1/TK-36: file tĩnh của web được phục vụ, đường dẫn của SPA rơi về index.html', async () => {
     const root = await sendHttpsWhenReady(caddy, '/');
     expect(root.body).toBe(INDEX_HTML);
     const route = await sendHttpsWhenReady(caddy, '/inbox/abc');
@@ -133,13 +133,19 @@ describe('Caddyfile', () => {
     expect(route.body).toBe(INDEX_HTML);
   });
 
-  it('SPEC-4/AC-39: /api được proxy tới api, nguyên đường dẫn', async () => {
+  it('PLAN-1/TK-36: /api được proxy tới api, nguyên đường dẫn', async () => {
     const reply = await sendHttpsWhenReady(caddy, '/api/auth/login');
     expect(reply.status).toBe(200);
     expect(reply.body).toBe('api-nhan:/api/auth/login');
   });
 
-  it('SPEC-4/AC-39: body lớn hơn giới hạn từ biến môi trường bị từ chối 413, bằng giới hạn thì qua', async () => {
+  it('PLAN-1/TK-36: /api không kèm đường dẫn con cũng được proxy tới api', async () => {
+    const reply = await sendHttpsWhenReady(caddy, '/api');
+    expect(reply.status).toBe(200);
+    expect(reply.body).toBe('api-nhan:/api');
+  });
+
+  it('SPEC-4/R-08: body lớn hơn giới hạn từ biến môi trường bị từ chối 413, bằng giới hạn thì qua', async () => {
     const over = await sendHttpsWhenReady(caddy, '/api/mail/send', {
       method: 'POST',
       body: 'x'.repeat(MAX_BODY_BYTES + 1),
@@ -152,19 +158,20 @@ describe('Caddyfile', () => {
     expect(equal.status).toBe(200);
   });
 
-  it('SPEC-4/AC-39: Caddyfile hợp lệ khi đủ biến môi trường, và không hợp lệ khi thiếu giới hạn body', async () => {
-    const sleeper = (vars: Record<string, string>): Promise<StartedTestContainer> =>
-      caddyContainer(vars).withEntrypoint(['sleep', 'infinity']).start();
-    const validate = ['caddy', 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'];
-
-    const complete = await sleeper(env);
-    const { MAX_BODY_BYTES: _omitted, ...withoutLimit } = env;
-    const incomplete = await sleeper(withoutLimit);
+  it('PLAN-1/TK-36: caddy validate đạt khi đủ bốn biến, và thất bại khi thiếu hoặc rỗng bất kỳ biến nào', async () => {
+    const sleeper = await caddyContainer(env).withEntrypoint(['sleep', 'infinity']).start();
+    const validate = (envArgs: string[]) =>
+      sleeper.exec(['env', ...envArgs, 'caddy', 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile']);
     try {
-      expect((await complete.exec(validate)).exitCode).toBe(0);
-      expect((await incomplete.exec(validate)).exitCode).not.toBe(0);
+      expect((await validate([])).exitCode).toBe(0);
+      for (const name of Object.keys(env)) {
+        expect((await validate(['-u', name])).exitCode, `thiếu ${name}`).not.toBe(0);
+        if (name !== 'SITE_ADDRESS') {
+          expect((await validate([`${name}=`])).exitCode, `${name} rỗng`).not.toBe(0);
+        }
+      }
     } finally {
-      await Promise.all([complete.stop(), incomplete.stop()]);
+      await sleeper.stop();
     }
   });
 });
