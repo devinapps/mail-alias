@@ -1,10 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/common/logging/logger';
 import { runWorkerCommand, workerCommands, type WorkerCommandIo } from '../../src/jobs/commands';
 import {
+  createDefaultLiveCheckCommand,
   createLiveCheckCommand,
   type LiveCheckDeps,
   type ScopeGate,
@@ -84,8 +88,8 @@ function capture() {
   return { io, out, err, logger: createLogger({ stream }), log: () => logLines.join('') };
 }
 
+// Caddy phục vụ web và proxy /api cùng một origin: một máy chủ giả đóng cả hai vai.
 let api: FakeServer;
-let web: FakeServer;
 let store: MemoryStore;
 let opened = 0;
 let closed = 0;
@@ -93,7 +97,7 @@ let closed = 0;
 function healthy(): void {
   api.routes.set('/api/health/live', (_req, res) => json(res, 200, { status: 'ok', version: VERSION }));
   api.routes.set('/api/auth/session', (_req, res) => json(res, 401, { error: 'unauthorized' }));
-  web.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl: api.origin }));
+  api.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl: api.origin }));
 }
 
 function setup(overrides: Partial<LiveCheckDeps> = {}) {
@@ -108,13 +112,13 @@ function setup(overrides: Partial<LiveCheckDeps> = {}) {
         },
       };
     },
-    webOrigin: () => web.origin,
+    webOrigin: () => api.origin,
     logger: cap.logger,
     httpTimeoutMs: TIMEOUT_MS,
     gateTimeoutMs: TIMEOUT_MS,
     ...overrides,
   });
-  const args = (apiUrl = api.origin, releaseId = RELEASE_ID) => ['production', releaseId, `--api-url=${apiUrl}`];
+  const args = (releaseId = RELEASE_ID) => ['production', releaseId];
   return { ...cap, command, run: (argv = args()) => runWorkerCommand([command], 'live-check', argv, cap.io), args };
 }
 
@@ -125,15 +129,14 @@ const passingGate: ScopeGate = async () => [
 
 beforeEach(async () => {
   api = new FakeServer();
-  web = new FakeServer();
-  await Promise.all([api.start(), web.start()]);
+  await api.start();
   store = new MemoryStore();
   opened = 0;
   closed = 0;
 });
 
 afterEach(async () => {
-  await Promise.all([api.stop(), web.stop()]);
+  await api.stop();
 });
 
 describe('lệnh worker live-check', () => {
@@ -208,12 +211,12 @@ describe('lệnh worker live-check', () => {
     expect(api.count('/login')).toBe(0);
   });
 
-  it('SPEC-4/AC-07: config.json của web trỏ backend của môi trường khác thì kiểm lỗi và exit 1', async () => {
+  it('SPEC-4/AC-07: config.json của web trỏ backend của môi trường khác (apiUrl khác web.origin) thì kiểm lỗi và exit 1', async () => {
     healthy();
     const staging = new FakeServer();
     await staging.start();
     try {
-      web.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl: staging.origin }));
+      api.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl: staging.origin }));
       const t = setup({ gmailScopeGate: passingGate });
 
       const code = await t.run();
@@ -231,7 +234,7 @@ describe('lệnh worker live-check', () => {
   it('SPEC-4/AC-07: so khớp chính xác, dấu / cuối, hoa thường, đường dẫn, kiểu khác chuỗi đều lỗi', async () => {
     for (const apiUrl of [`${api.origin}/`, `${api.origin}/api`, api.origin.toUpperCase(), '/api', '', null, 5, [api.origin]]) {
       healthy();
-      web.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl }));
+      api.routes.set('/config.json', (_req, res) => json(res, 200, { apiUrl }));
       const t = setup({ gmailScopeGate: passingGate });
       expect(await t.run()).toBe(1);
       expect(t.out.some((line) => line.startsWith('config-json: lỗi'))).toBe(true);
@@ -254,26 +257,36 @@ describe('lệnh worker live-check', () => {
     ];
     for (const [reason, handler] of cases) {
       healthy();
-      web.routes.set('/config.json', handler);
+      api.routes.set('/config.json', handler);
       const t = setup({ gmailScopeGate: passingGate });
       expect(await t.run()).toBe(1);
       expect(t.out).toContain(`config-json: lỗi (${reason})`);
     }
   });
 
-  it('API-92: không đọc được origin web từ cấu hình thì chỉ kiểm config-json lỗi, các kiểm khác vẫn chạy', async () => {
+  it('API-92: không đọc được web.origin (thiếu, ném lỗi, không phải origin trần) thì ba kiểm HTTP lỗi config_unavailable, cổng scope vẫn chạy', async () => {
     healthy();
-    const t = setup({
-      gmailScopeGate: passingGate,
-      webOrigin: () => {
+    const origins: Array<() => string> = [
+      () => {
         throw new Error(`cấu hình lỗi ${SECRET_DSN}`);
       },
-    });
+      () => undefined as unknown as string,
+      () => `${api.origin}/`,
+      () => `${api.origin}/api`,
+      () => 'ftp://x.example',
+      () => '',
+    ];
+    for (const webOrigin of origins) {
+      const t = setup({ gmailScopeGate: passingGate, webOrigin });
 
-    expect(await t.run()).toBe(1);
-    expect(t.out).toContain('config-json: lỗi (config_unavailable)');
-    expect(t.out).toContain('version: ok');
-    expect(t.log() + t.out.join('\n') + t.err.join('\n')).not.toContain('s3cret-pw');
+      expect(await t.run()).toBe(1);
+      expect(t.out).toContain('version: lỗi (config_unavailable)');
+      expect(t.out).toContain('auth-session: lỗi (config_unavailable)');
+      expect(t.out).toContain('config-json: lỗi (config_unavailable)');
+      expect(t.out).toContain('scope-gmail H1 gmail.modify: ok');
+      expect(t.log() + t.out.join('\n') + t.err.join('\n')).not.toContain('s3cret-pw');
+    }
+    expect(api.seen).toEqual([]);
   });
 
   it('API-92: version của API-90 khác version_id của bản trong bảng release thì lỗi', async () => {
@@ -338,7 +351,7 @@ describe('lệnh worker live-check', () => {
     healthy();
     const t = setup({ gmailScopeGate: passingGate });
 
-    expect(await t.run(t.args(api.origin, MISSING_RELEASE_ID))).toBe(1);
+    expect(await t.run(t.args(MISSING_RELEASE_ID))).toBe(1);
     expect(t.out).toContain('version: lỗi (release_not_found)');
   });
 
@@ -367,7 +380,7 @@ describe('lệnh worker live-check', () => {
   it('API-92: máy chủ không trả lời trong hạn thì lỗi timeout và lệnh không treo', async () => {
     healthy();
     for (const path of ['/api/health/live', '/api/auth/session']) api.routes.set(path, () => undefined);
-    web.routes.set('/config.json', () => undefined);
+    api.routes.set('/config.json', () => undefined);
     const t = setup({ gmailScopeGate: passingGate });
     const started = Date.now();
 
@@ -382,13 +395,13 @@ describe('lệnh worker live-check', () => {
 
   it('API-92: không kết nối được tới máy chủ thì lỗi unreachable', async () => {
     healthy();
-    const t = setup({ gmailScopeGate: passingGate });
     const dead = new FakeServer();
     await dead.start();
     const deadOrigin = dead.origin;
     await dead.stop();
+    const t = setup({ gmailScopeGate: passingGate, webOrigin: () => deadOrigin });
 
-    expect(await t.run(t.args(deadOrigin))).toBe(1);
+    expect(await t.run()).toBe(1);
     expect(t.out).toContain('version: lỗi (unreachable)');
     expect(t.out).toContain('auth-session: lỗi (unreachable)');
   });
@@ -419,7 +432,7 @@ describe('lệnh worker live-check', () => {
     expect(t.err.join('\n')).toContain('chưa kiểm');
   });
 
-  it('API-92: cổng scope Gmail ném lỗi, quá hạn, trả rỗng hay trả ok không phải true thì lỗi', async () => {
+  it('API-92: cổng scope Gmail ném lỗi, quá hạn, trả sai hình dạng hay trả ok không phải true thì lỗi', async () => {
     healthy();
     const gates: Array<[string, ScopeGate]> = [
       [
@@ -429,9 +442,10 @@ describe('lệnh worker live-check', () => {
         },
       ],
       ['gate_timeout', () => new Promise<never>(() => undefined)],
-      ['gate_no_results', async () => []],
       ['gate_bad_result', async () => [{ hub: 'H1', scope: 'gmail.modify', ok: 'yes' as unknown as boolean }]],
       ['gate_bad_result', (async () => 'ok') as unknown as ScopeGate],
+      ['gate_bad_result', async () => [{ hub: 'H1', scope: 'gmail.modify', ok: true, blocking: 'no' as unknown as boolean }]],
+      ['gate_bad_result', (async () => null) as unknown as ScopeGate],
     ];
     for (const [reason, gate] of gates) {
       const t = setup({ gmailScopeGate: gate });
@@ -464,7 +478,7 @@ describe('lệnh worker live-check', () => {
       },
     });
 
-    expect(await t.run(['staging', RELEASE_ID, `--api-url=${api.origin}`])).toBe(0);
+    expect(await t.run(['staging', RELEASE_ID])).toBe(0);
     expect(seen).toEqual(['staging']);
   });
 
@@ -474,15 +488,12 @@ describe('lệnh worker live-check', () => {
     const bad: string[][] = [
       [],
       ['production'],
-      ['production', RELEASE_ID],
-      ['production', RELEASE_ID, `--api-url=${api.origin}/`],
-      ['production', RELEASE_ID, `--api-url=${api.origin}/api`],
-      ['production', RELEASE_ID, '--api-url=ftp://x.example'],
+      // Địa chỉ API chỉ lấy từ web.origin của CONFIG_FILE: không có cách truyền qua tham số.
+      ['production', RELEASE_ID, `--api-url=${api.origin}`],
       ['production', RELEASE_ID, '--api-url='],
-      ['production', RELEASE_ID, `--api-url=${api.origin}`, '--api-url=http://127.0.0.1:1'],
-      ['production', RELEASE_ID, `--api-url=${api.origin}`, 'thừa'],
-      ['production', 'không-phải-uuid', `--api-url=${api.origin}`],
-      ['Production!', RELEASE_ID, `--api-url=${api.origin}`],
+      ['production', RELEASE_ID, 'thừa'],
+      ['production', 'không-phải-uuid'],
+      ['Production!', RELEASE_ID],
     ];
     for (const argv of bad) {
       t.err.length = 0;
@@ -490,14 +501,190 @@ describe('lệnh worker live-check', () => {
       expect(t.err.join('\n')).toContain('Usage: live-check');
     }
     expect(api.seen).toEqual([]);
-    expect(web.seen).toEqual([]);
-    expect(opened).toBe(0);
+        expect(opened).toBe(0);
+  });
+
+  it('API-92: cổng scope Gmail trả mảng rỗng (không hub nào cần kiểm) thì đạt và nói rõ', async () => {
+    healthy();
+    const t = setup({ gmailScopeGate: async () => [] });
+
+    expect(await t.run()).toBe(0);
+    expect(t.out).toContain('scope-gmail: không có hub cần kiểm');
+    expect(t.out).toContain('live-check: đạt');
+  });
+
+  it('SPEC-4/AC-123: dòng ok:false blocking:false (Calendar) in cảnh báo nhưng không làm lỗi hay exit 1', async () => {
+    healthy();
+    const t = setup({
+      gmailScopeGate: async () => [
+        { hub: 'H1', scope: 'gmail.modify', ok: true },
+        { hub: 'H1', scope: 'calendar.readonly', ok: false, blocking: false, reason: 'scope_not_authorized' },
+      ],
+    });
+
+    expect(await t.run()).toBe(0);
+    expect(t.out).toContain('scope-gmail H1 calendar.readonly: cảnh báo (scope_not_authorized)');
+    expect(t.out).toContain('live-check: đạt');
+  });
+
+  it('SPEC-4/AC-92: blocking:true tường minh hoặc bỏ trống với ok:false vẫn chặn', async () => {
+    healthy();
+    for (const blocking of [true, undefined]) {
+      const t = setup({
+        gmailScopeGate: async () => [
+          { hub: 'H1', scope: 'gmail.modify', ok: false, blocking, reason: 'scope_not_authorized' },
+          { hub: 'H1', scope: 'calendar.readonly', ok: false, blocking: false, reason: 'x' },
+        ],
+      });
+      expect(await t.run()).toBe(1);
+      expect(t.out).toContain('scope-gmail H1 gmail.modify: lỗi (scope_not_authorized)');
+    }
+  });
+
+  it('API-92: cổng nhận AbortSignal và signal bị abort khi quá hạn', async () => {
+    healthy();
+    let seen: AbortSignal | undefined;
+    const t = setup({
+      gmailScopeGate: ({ signal }) => {
+        seen = signal;
+        return new Promise<never>(() => undefined);
+      },
+    });
+
+    expect(await t.run()).toBe(1);
+    expect(t.out).toContain('scope-gmail: lỗi (gate_timeout)');
+    expect(seen).toBeDefined();
+    expect(seen?.aborted).toBe(true);
+  });
+
+  it('API-92: cổng chạy đạt thì signal chưa bị abort lúc cổng đang chạy', async () => {
+    healthy();
+    let abortedDuring: boolean | undefined;
+    const t = setup({
+      gmailScopeGate: async ({ signal }) => {
+        abortedDuring = signal.aborted;
+        return [{ hub: 'H1', scope: 'gmail.modify', ok: true }];
+      },
+    });
+
+    expect(await t.run()).toBe(0);
+    expect(abortedDuring).toBe(false);
+  });
+
+  it('API-92: thân chảy chậm sau header vượt hạn thì lỗi timeout (hạn gồm cả đọc thân)', async () => {
+    healthy();
+    api.routes.set('/api/health/live', (_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.write('{"status":"ok",');
+      // không bao giờ kết thúc thân
+    });
+    const t = setup({ gmailScopeGate: passingGate });
+    const started = Date.now();
+
+    expect(await t.run()).toBe(1);
+    expect(Date.now() - started).toBeLessThan(TIMEOUT_MS * 10);
+    expect(t.out).toContain('version: lỗi (timeout)');
+  });
+
+  it('API-92: thân đúng 65 536 byte đạt, 65 537 byte lỗi bad_body', async () => {
+    healthy();
+    const body = JSON.stringify({ status: 'ok', version: VERSION });
+    for (const [size, expected] of [
+      [65_536, 'version: ok'],
+      [65_537, 'version: lỗi (bad_body)'],
+    ] as const) {
+      api.routes.set('/api/health/live', (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(body + ' '.repeat(size - body.length));
+      });
+      const t = setup({ gmailScopeGate: passingGate });
+      await t.run();
+      expect(t.out).toContain(expected);
+    }
+  });
+
+  it('API-92: hai kiểm cùng treo tốn khoảng một hạn chứ không hai (chạy song song)', async () => {
+    healthy();
+    for (const path of ['/api/health/live', '/api/auth/session']) api.routes.set(path, () => undefined);
+    const hang = 400;
+    const t = setup({ gmailScopeGate: passingGate, httpTimeoutMs: hang });
+    const started = Date.now();
+
+    expect(await t.run()).toBe(1);
+    const elapsed = Date.now() - started;
+    expect(elapsed).toBeGreaterThanOrEqual(hang - 50);
+    expect(elapsed).toBeLessThan(hang * 1.8);
+  });
+
+  describe('createDefaultLiveCheckCommand với env giả', () => {
+    let dir: string;
+    const writeConfig = (text: string): string => {
+      const file = join(dir, 'config.yaml');
+      writeFileSync(file, text);
+      return file;
+    };
+    // Cấu hình hợp lệ, web.origin trỏ máy chủ giả; địa chỉ ops.mailbox ghép lúc chạy (lint cấm literal địa chỉ email).
+    const validConfig = (): string =>
+      [
+        `ops:\n  mailbox: ${['ops', 'example.test'].join('@')}`,
+        'release:\n  lock_stale_after: 15m',
+        `web:\n  origin: ${api.origin}`,
+        'http:\n  body_limit_bytes: 1048576',
+      ].join('\n');
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'live-check-'));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    async function runDefault(env: Record<string, string | undefined>) {
+      const cap = capture();
+      const code = await runWorkerCommand([createDefaultLiveCheckCommand(env)], 'live-check', ['production', RELEASE_ID], cap.io);
+      return { code, out: cap.out, err: cap.err };
+    }
+
+    it('API-92: thiếu CONFIG_FILE thì ba kiểm HTTP lỗi config_unavailable và exit 1', async () => {
+      healthy();
+      const { code, out } = await runDefault({ DATABASE_URL: SECRET_DSN });
+
+      expect(code).toBe(1);
+      expect(out).toContain('version: lỗi (config_unavailable)');
+      expect(out).toContain('auth-session: lỗi (config_unavailable)');
+      expect(out).toContain('config-json: lỗi (config_unavailable)');
+      expect(out).toContain('scope-gmail: lỗi (gate_not_wired)');
+      expect(api.seen).toEqual([]);
+    });
+
+    it('API-92: CONFIG_FILE không hợp lệ hoặc không đọc được thì config_unavailable, không lộ nội dung', async () => {
+      healthy();
+      const invalid = writeConfig('web:\n  origin: không-phải-url\n');
+      for (const CONFIG_FILE of [invalid, join(dir, 'khong-co.yaml')]) {
+        const { code, out, err } = await runDefault({ CONFIG_FILE, DATABASE_URL: SECRET_DSN });
+
+        expect(code).toBe(1);
+        expect(out).toContain('version: lỗi (config_unavailable)');
+        expect(out).toContain('config-json: lỗi (config_unavailable)');
+        expect((out.join('\n') + err.join('\n'))).not.toContain('s3cret-pw');
+      }
+      expect(api.seen).toEqual([]);
+    });
+
+    it('API-92: thiếu DATABASE_URL thì chỉ kiểm version lỗi store_unavailable, kiểm HTTP khác vẫn chạy', async () => {
+      healthy();
+      const { code, out } = await runDefault({ CONFIG_FILE: writeConfig(validConfig()) });
+
+      expect(code).toBe(1);
+      expect(out).toContain('version: lỗi (store_unavailable)');
+      expect(out).toContain('auth-session: ok');
+      expect(out).toContain('config-json: ok');
+      expect(out).toContain('scope-gmail: lỗi (gate_not_wired)');
+    });
   });
 
   it('API-92: lệnh live-check được đăng ký vào workerCommands', () => {
     const command = workerCommands.find((candidate) => candidate.name === 'live-check');
     expect(command).toBeDefined();
-    expect(command?.usage).toContain('live-check');
+    expect(command?.usage).toBe('live-check <env> <release_id>');
   });
 
   it('API-92: log không chứa chuỗi nhạy cảm và không có cookie hay token', async () => {

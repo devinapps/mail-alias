@@ -1,5 +1,8 @@
 // Lệnh worker `live-check` (DSN-1/API-92, SPEC-4/T-06): kiểm live sau khi triển khai production.
-//   node dist/worker.js live-check <env> <release_id> --api-url=<origin của backend của môi trường>
+//   node dist/worker.js live-check <env> <release_id>
+// Địa chỉ API của môi trường là `web.origin` trong CONFIG_FILE của máy đang chạy lệnh: Caddy phục vụ web và proxy `/api` cùng
+// một origin (DSN-1/RZ-77, infra/caddy/Caddyfile). Không nhận địa chỉ qua tham số nên không có cách truyền nhầm địa chỉ của
+// môi trường khác; workflow phải chạy lệnh trên đúng máy của môi trường (CONFIG_FILE quyết định, `env` không chọn nguồn).
 // Ba kiểm của SPEC-4/T-06, rồi cổng kiểm scope Gmail (SPEC-4/R-06); mỗi kiểm in một dòng, exit 1 khi bất kỳ kiểm lỗi.
 // Cảnh báo hộp thư vận hành và việc đặt "live, kiểm lỗi" là việc của workflow (PLAN-1/TK-43) từ exit code của lệnh này.
 import type { Logger } from 'pino';
@@ -30,21 +33,30 @@ const ENV_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 // Định danh hub, scope, lý do do cổng trả: chỉ in khi đúng dạng định danh ngắn (không địa chỉ email, không xuống dòng).
 const SAFE_IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/;
 
-const USAGE = 'Usage: live-check <env> <release_id> --api-url=<origin của backend, ví dụ https://host>';
+const USAGE = 'Usage: live-check <env> <release_id>';
 
-// Một dòng kết quả của cổng kiểm scope Gmail (DSN-1/API-93 sẽ cấp, thuộc PLAN sau).
+// Một dòng kết quả của cổng kiểm scope (DSN-1/API-93 sẽ cấp, thuộc PLAN sau).
 export interface ScopeResult {
+  // `hub.id` hoặc nhãn không phải địa chỉ email: định danh in ra phải khớp ^[A-Za-z0-9_.-]{1,64}$, không thì lệnh in `?`.
   hub: string;
   scope: string;
   // Chỉ `true` thật mới là đạt.
   ok: boolean;
+  // Mặc định true. `false` cùng `ok: false`: lệnh in "cảnh báo" nhưng không tính lỗi, không làm exit 1
+  // (SPEC-4/AC-123: Calendar và Drive lỗi thì v2 vẫn ở live).
+  blocking?: boolean;
+  // Mã lý do ngắn khớp cùng regex định danh; không thì lệnh in `unspecified`.
   reason?: string;
 }
 
-// Cổng kiểm scope Gmail ở mọi hub enabled không mang dấu (SPEC-4/R-06, SPEC-4/AC-92). Cổng phải tự lấy token mới
-// (SPEC-4/AC-124) và tự loại hub mang dấu "không truy cập được" (SPEC-4/R-12). Kiểm Calendar và Drive không làm live-check
-// lỗi (SPEC-4/AC-123) nên không thuộc cổng này.
-export type ScopeGate = (context: { env: string }) => Promise<readonly ScopeResult[]>;
+// Hợp đồng của cổng kiểm scope (SPEC-4/R-06, SPEC-4/AC-92):
+// - Chỉ xét hub enabled không mang dấu "không truy cập được" (SPEC-4/R-12); luôn lấy token mới (SPEC-4/AC-124).
+// - Mảng rỗng HỢP LỆ nghĩa là "không hub nào cần kiểm" và được coi là đạt: nếu rỗng bị coi là lỗi thì lần phát hành production
+//   đầu tiên (chưa có hub) hay ca mọi hub đang mang dấu sẽ kẹt mãi ở live_check_failed.
+// - Scope Gmail lỗi là `ok: false` (chặn); Calendar và Drive lỗi là `ok: false, blocking: false` (SPEC-4/AC-123).
+// - `signal` bị abort khi quá hạn: cổng phải dừng việc đang làm (hủy HTTP, nhả kết nối).
+// - Ném lỗi, quá hạn hay trả sai hình dạng đều là lỗi.
+export type ScopeGate = (context: { env: string; signal: AbortSignal }) => Promise<readonly ScopeResult[]>;
 
 export interface LiveCheckStoreHandle {
   store: Pick<ReleaseStore, 'findDigest'>;
@@ -53,7 +65,8 @@ export interface LiveCheckStoreHandle {
 
 export interface LiveCheckDeps {
   open(): LiveCheckStoreHandle;
-  // Origin của web (`web.origin` trong cấu hình môi trường, DSN-1/DM-37). Ném lỗi thì kiểm config-json lỗi.
+  // Origin của web và cũng là địa chỉ API của môi trường (`web.origin` trong cấu hình, DSN-1/DM-37). Ném lỗi hay không phải
+  // origin trần http(s) thì cả ba kiểm HTTP lỗi `config_unavailable`.
   webOrigin(): string;
   // Chưa nối (mặc định) thì kiểm scope Gmail lỗi `gate_not_wired`: chưa kiểm không bao giờ là đạt.
   gmailScopeGate?: ScopeGate;
@@ -67,10 +80,15 @@ interface CheckResult {
   name: string;
   ok: boolean;
   reason?: string;
+  // Lỗi không chặn: in "cảnh báo", không tính vào exit code.
+  warning?: boolean;
+  // Thay cho "ok" ở dòng đạt.
+  message?: string;
 }
 
-const pass = (name: string): CheckResult => ({ name, ok: true });
+const pass = (name: string, message?: string): CheckResult => ({ name, ok: true, ...(message ? { message } : {}) });
 const fail = (name: string, reason: string): CheckResult => ({ name, ok: false, reason });
+const warn = (name: string, reason: string): CheckResult => ({ name, ok: false, warning: true, reason });
 
 type Fetched = { ok: true; status: number; body: string | null } | { ok: false; reason: 'timeout' | 'unreachable' };
 
@@ -141,7 +159,6 @@ async function readCapped(response: Response): Promise<string | null> {
 interface Invocation {
   env: string;
   releaseId: string;
-  apiUrl: string;
 }
 
 function isBareOrigin(value: string): boolean {
@@ -151,11 +168,10 @@ function isBareOrigin(value: string): boolean {
 }
 
 function parseInvocation(args: readonly string[]): Invocation | null {
-  if (args.length !== 3) return null;
-  const [env, releaseId, flag] = args as [string, string, string];
-  const apiUrl = /^--api-url=(.*)$/s.exec(flag)?.[1];
-  if (!ENV_NAME.test(env) || !RELEASE_ID.test(releaseId) || apiUrl === undefined || !isBareOrigin(apiUrl)) return null;
-  return { env, releaseId, apiUrl };
+  if (args.length !== 2) return null;
+  const [env, releaseId] = args as [string, string];
+  if (!ENV_NAME.test(env) || !RELEASE_ID.test(releaseId)) return null;
+  return { env, releaseId };
 }
 
 export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
@@ -163,10 +179,22 @@ export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
   const probe = new HttpProbe(deps.fetch ?? fetch, deps.httpTimeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS);
   const gateTimeoutMs = deps.gateTimeoutMs ?? DEFAULT_GATE_TIMEOUT_MS;
 
+  // Địa chỉ API của môi trường = web.origin; null khi không đọc được hay không phải origin trần.
+  function apiOrigin(): string | null {
+    try {
+      const origin = deps.webOrigin();
+      return typeof origin === 'string' && isBareOrigin(origin) ? origin : null;
+    } catch {
+      return null;
+    }
+  }
+
   // (1) DSN-1/API-92: `version` của API-90 bằng `version_id` của bản `release_id` trong bảng `release` (DSN-1/DM-36).
   // Bản cần kiểm là bản pipeline truyền vào qua release_id, không suy ra từ trạng thái: lúc kiểm live chạy, bản vừa deploy còn
   // ở passed_staging (event deploy_production đi kèm kết quả kiểm) hoặc ở live_check_failed (chạy lại kiểm live).
   async function checkVersion(invocation: Invocation): Promise<CheckResult> {
+    const origin = apiOrigin();
+    if (origin === null) return fail('version', 'config_unavailable');
     let versionId: string | undefined;
     try {
       const handle = deps.open();
@@ -180,7 +208,7 @@ export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
     }
     if (typeof versionId !== 'string' || versionId === '') return fail('version', 'release_not_found');
 
-    const fetched = await probe.getJsonObject(`${invocation.apiUrl}/api/health/live`);
+    const fetched = await probe.getJsonObject(`${origin}/api/health/live`);
     if ('reason' in fetched) return fail('version', fetched.reason);
     const keys = Object.keys(fetched.value).sort();
     const { status, version } = fetched.value;
@@ -192,40 +220,42 @@ export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
 
   // (2) DSN-1/API-92: API-03 không kèm cookie phiên phải trả 401; 200 (hay bất kỳ mã nào khác) là lỗi.
   // SPEC-4/AC-06: route được bảo vệ trả 200 khi chưa đăng nhập.
-  async function checkAuthSession(invocation: Invocation): Promise<CheckResult> {
-    const fetched = await probe.get(`${invocation.apiUrl}/api/auth/session`, false);
+  async function checkAuthSession(): Promise<CheckResult> {
+    const origin = apiOrigin();
+    if (origin === null) return fail('auth-session', 'config_unavailable');
+    const fetched = await probe.get(`${origin}/api/auth/session`, false);
     if (!fetched.ok) return fail('auth-session', fetched.reason);
     return fetched.status === 401 ? pass('auth-session') : fail('auth-session', 'unexpected_status');
   }
 
   // (3) DSN-1/API-92: `config.json` lấy từ origin web của môi trường phải có địa chỉ API đúng bằng địa chỉ backend của chính
-  // môi trường (so khớp chuỗi chính xác). SPEC-4/AC-07: web production gọi backend của staging.
-  async function checkConfigJson(invocation: Invocation): Promise<CheckResult> {
-    let webOrigin: string;
-    try {
-      webOrigin = deps.webOrigin();
-    } catch {
-      return fail('config-json', 'config_unavailable');
-    }
-    const fetched = await probe.getJsonObject(`${webOrigin}/config.json`);
+  // môi trường, tức chính `web.origin` (so khớp chuỗi chính xác). SPEC-4/AC-07: web production gọi backend của staging.
+  async function checkConfigJson(): Promise<CheckResult> {
+    const origin = apiOrigin();
+    if (origin === null) return fail('config-json', 'config_unavailable');
+    const fetched = await probe.getJsonObject(`${origin}/config.json`);
     if ('reason' in fetched) return fail('config-json', fetched.reason);
     const apiUrl = fetched.value[CONFIG_JSON_API_KEY];
     if (apiUrl === undefined) return fail('config-json', 'api_url_missing');
-    return apiUrl === invocation.apiUrl ? pass('config-json') : fail('config-json', 'api_url_mismatch');
+    return apiUrl === origin ? pass('config-json') : fail('config-json', 'api_url_mismatch');
   }
 
-  // Kiểm scope Gmail (SPEC-4/R-06, SPEC-4/AC-92): chưa nối cổng, cổng lỗi, quá hạn, không trả dòng nào hay trả sai hình dạng
-  // đều là lỗi (fail-closed); không hub nào được kiểm thì không có gì để báo đạt.
+  // Kiểm scope (SPEC-4/R-06, SPEC-4/AC-92): chưa nối cổng, cổng lỗi, quá hạn hay trả sai hình dạng đều là lỗi (fail-closed).
+  // Mảng rỗng là "không hub nào cần kiểm" và đạt (xem hợp đồng của ScopeGate). Dòng ok:false blocking:false chỉ là cảnh báo.
   async function checkGmailScopes(invocation: Invocation): Promise<CheckResult[]> {
     const name = 'scope-gmail';
     if (!deps.gmailScopeGate) return [fail(name, 'gate_not_wired')];
     let timer: NodeJS.Timeout | undefined;
+    const controller = new AbortController();
     let results: unknown;
     try {
       results = await Promise.race([
-        deps.gmailScopeGate({ env: invocation.env }),
+        deps.gmailScopeGate({ env: invocation.env, signal: controller.signal }),
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new GateTimeout()), gateTimeoutMs);
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new GateTimeout());
+          }, gateTimeoutMs);
         }),
       ]);
     } catch (error) {
@@ -234,18 +264,18 @@ export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
       clearTimeout(timer);
     }
     if (!Array.isArray(results) || !results.every(isScopeResult)) return [fail(name, 'gate_bad_result')];
-    if (results.length === 0) return [fail(name, 'gate_no_results')];
+    if (results.length === 0) return [pass(name, 'không có hub cần kiểm')];
     return results.map((result) => {
       const label = `${name} ${identifier(result.hub)} ${identifier(result.scope)}`;
-      return result.ok === true
-        ? pass(label)
-        : fail(label, typeof result.reason === 'string' && SAFE_IDENTIFIER.test(result.reason) ? result.reason : 'unspecified');
+      if (result.ok === true) return pass(label);
+      const reason = typeof result.reason === 'string' && SAFE_IDENTIFIER.test(result.reason) ? result.reason : 'unspecified';
+      return result.blocking === false ? warn(label, reason) : fail(label, reason);
     });
   }
 
   return {
     name: 'live-check',
-    usage: 'live-check <env> <release_id> --api-url=<origin của backend>',
+    usage: 'live-check <env> <release_id>',
     async run(args: string[], io: WorkerCommandIo): Promise<number> {
       const invocation = parseInvocation(args);
       if (invocation === null) {
@@ -256,17 +286,19 @@ export function createLiveCheckCommand(deps: LiveCheckDeps): WorkerCommand {
       // Ba kiểm HTTP độc lập nên chạy song song; cổng scope chạy cùng lúc vì nó cũng có hạn riêng.
       const [version, authSession, configJson, scopes] = await Promise.all([
         checkVersion(invocation),
-        checkAuthSession(invocation),
-        checkConfigJson(invocation),
+        checkAuthSession(),
+        checkConfigJson(),
         checkGmailScopes(invocation),
       ]);
       const results = [version, authSession, configJson, ...scopes];
 
       for (const result of results) {
-        io.out(result.ok ? `${result.name}: ok` : `${result.name}: lỗi (${result.reason})`);
-        if (!result.ok) logger.warn({ check: result.name, reason: result.reason }, 'live-check: một kiểm lỗi');
+        if (result.ok) io.out(`${result.name}: ${result.message ?? 'ok'}`);
+        else if (result.warning) io.out(`${result.name}: cảnh báo (${result.reason})`);
+        else io.out(`${result.name}: lỗi (${result.reason})`);
+        if (!result.ok) logger.warn({ check: result.name, reason: result.reason }, 'live-check: một kiểm lỗi hay cảnh báo');
       }
-      const failed = results.filter((result) => !result.ok);
+      const failed = results.filter((result) => !result.ok && !result.warning);
       if (failed.length === 0) {
         io.out('live-check: đạt');
         return EXIT_OK;
@@ -284,8 +316,13 @@ class GateTimeout extends Error {}
 
 function isScopeResult(value: unknown): value is ScopeResult {
   if (typeof value !== 'object' || value === null) return false;
-  const { hub, scope, ok } = value as Record<string, unknown>;
-  return typeof hub === 'string' && typeof scope === 'string' && typeof ok === 'boolean';
+  const { hub, scope, ok, blocking } = value as Record<string, unknown>;
+  return (
+    typeof hub === 'string' &&
+    typeof scope === 'string' &&
+    typeof ok === 'boolean' &&
+    (blocking === undefined || typeof blocking === 'boolean')
+  );
 }
 
 function identifier(value: string): string {
