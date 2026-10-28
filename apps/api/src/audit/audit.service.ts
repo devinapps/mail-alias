@@ -33,7 +33,7 @@ const MAX_ACTION_RESULT_LENGTH = 64;
 export interface AuditEntryInput {
   actor: string;
   target: string;
-  // Địa chỉ nguồn của request; vắng với sự kiện do job hay lệnh ops tạo.
+  // Địa chỉ nguồn của request (không nhận zone id dạng fe80::1%eth0); vắng với sự kiện do job hay lệnh ops tạo.
   sourceIp?: string | null;
   action: string;
   result: string;
@@ -71,7 +71,7 @@ function validate(input: unknown): { actor: string; target: string; sourceIp: st
   if (extra !== undefined) throw new AuditAppendError(`Bản ghi audit không hợp lệ: trường không được phép ${extra}`);
 
   const sourceIp = entry.sourceIp ?? null;
-  if (sourceIp !== null && (typeof sourceIp !== 'string' || isIP(sourceIp) === 0)) {
+  if (sourceIp !== null && (typeof sourceIp !== 'string' || sourceIp.includes('%') || isIP(sourceIp) === 0)) {
     throw new AuditAppendError('Bản ghi audit không hợp lệ: sourceIp');
   }
   return {
