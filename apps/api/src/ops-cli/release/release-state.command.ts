@@ -39,10 +39,11 @@ const USAGE = [
 const SETUP_FAILED = 'release-state: không dựng được kết nối tới kho bản ghi, kiểm tra DATABASE_URL';
 const STORE_FAILED = 'release-state: kho bản ghi lỗi';
 const NOT_HOLDER = 'release-state: run này không còn giữ khóa phát hành';
+const LOST_HOLDER = 'release-state: run này không còn giữ khóa phát hành, bản vừa ghi đã bị đánh failed';
 const NO_SUCH_LOCK = 'release-state: không có khóa của môi trường này với holder_run_id đã nêu';
 const STALE_AFTER_MISSING = 'release-state: thiếu hoặc sai khóa cấu hình release.lock_stale_after (CONFIG_FILE), không lấy khóa';
 const BEGIN_REJECTIONS: Record<BeginLockRejection, string> = {
-  lock_held: 'release-state: khóa phát hành đang do run khác giữ (còn heartbeat trong release.lock_stale_after), lần này bị từ chối',
+  lock_held: 'release-state: khóa phát hành đang được giữ và chưa quá hạn (release.lock_stale_after), lần này bị từ chối',
   holder_passed_staging: 'release-state: khóa quá hạn nhưng bản của holder cũ ở passed_staging, Operator chạy abandon trước',
   unfinished_release: 'release-state: còn bản phát hành ở built, passed_staging hoặc live_check_failed, lần phát hành mới bị từ chối',
 };
@@ -264,8 +265,22 @@ async function execute(
     }
     // DSN-1/RZ-78: run chỉ đổi được trạng thái khi còn là holder_run_id; kiểm trước mọi đọc hay ghi bản phát hành.
     if ((await locks.touchHolder(invocation.runId)) !== true) return refuse(io, logger, 'not_holder', NOT_HOLDER);
+    // Hai bước (kiểm rồi ghi) không nằm trong một giao dịch (kho TK-33 và máy trạng thái không nhận khóa), nên giữa hai bước
+    // `end` hay `abandon` của run có thể chen vào. Sau mỗi lần ghi thành công kiểm holder LẦN HAI (`stillHolder`); không còn
+    // là holder thì bù trừ: đánh failed mọi dòng built và passed_staging của run rồi exit 1. Hai chiều đều được phủ:
+    // Nếu `end` chạy SAU lần ghi thì chính `end` đánh failed bản built vừa ghi (kho khóa, một giao dịch). Nếu `end` chạy TRƯỚC
+    // lần ghi (lệnh đến muộn, ví dụ qua SSM sau khi workflow bị hủy) thì lần kiểm thứ hai thấy khóa đã mất.
+    // Không có bù trừ thì dòng built mồ côi chặn mọi `begin` kind release (SPEC-4/AC-105) và `abandon` không gỡ được vì cần dòng khóa.
+    // Lần kiểm này cũng cập nhật heartbeat của khóa còn giữ.
+    const stillHolder = async (): Promise<boolean> => {
+      if ((await locks.touchHolder(invocation.runId)) === true) return true;
+      await locks.failUnfinished(invocation.runId);
+      return false;
+    };
     if (invocation.kind === 'built') {
-      io.out(`release_id=${await store.createBuilt(invocation.input)}`);
+      const releaseId = await store.createBuilt(invocation.input);
+      if (!(await stillHolder())) return refuse(io, logger, 'lost_holder', LOST_HOLDER);
+      io.out(`release_id=${releaseId}`);
       return EXIT_OK;
     }
     const machine = new ReleaseStateMachine(store);
@@ -283,6 +298,7 @@ async function execute(
     } else {
       result = await machine.apply(invocation.releaseId, invocation.event);
     }
+    if (!(await stillHolder())) return refuse(io, logger, 'lost_holder', LOST_HOLDER);
     logger.info({ releaseId: result.releaseId, from: result.from, to: result.to }, 'release-state: đã áp dụng sự kiện');
     // Dòng key=value để pipeline chuyển thẳng vào $GITHUB_OUTPUT. Digest và version_id không phải bí mật nhưng không vào log.
     io.out(`from_state=${result.from}`);

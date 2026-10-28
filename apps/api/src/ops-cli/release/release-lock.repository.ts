@@ -40,6 +40,9 @@ export interface ReleaseLockStore {
   // Kiểm của mọi lệnh API-97 có `run_id` mà không nêu env: true khi `runId` đang giữ ít nhất một khóa (heartbeat_at của
   // các khóa đó được cập nhật); false thì run đã mất khóa (hay chưa từng có) và lệnh phải bị từ chối.
   touchHolder(runId: string): Promise<boolean>;
+  // Đánh failed mọi dòng built và passed_staging của run (không đụng live_check_failed), không đụng dòng khóa; trả số dòng.
+  // Dùng để bù trừ khi một lệnh event ghi xong mà run đã mất khóa (xem `execute` của lệnh release-state).
+  failUnfinished(runId: string): Promise<number>;
   // `end` của run: bản của run ở built hoặc passed_staging đánh failed rồi xóa dòng khóa của chính run. Không phải holder
   // thì không đổi gì (`released: false`).
   end(env: string, runId: string): Promise<FinishLockResult>;
@@ -58,6 +61,9 @@ class BeginRejected extends Error {
 const ERROR_CODE = /^[A-Za-z0-9_]{1,32}$/;
 
 // SPEC-4/X-02 (built, staging lỗi) và SPEC-4/X-09 (passed_staging, deploy lỗi): bản dở của run thành failed.
+// Hàm này (và do đó `end`, `abandon`, tiếp quản của `begin`, `failUnfinished`) UPDATE state = 'failed' TRỰC TIẾP, ngoài
+// ReleaseStateMachine: trạng thái nguồn bị giới hạn bằng SQL ở tham số `states` (chỉ built và passed_staging). Nếu lưới
+// SPEC-4 mục 4 đổi (ví dụ thêm trạng thái nguồn cho X-02 hay X-09) thì phải sửa ở đây cùng với máy trạng thái.
 // Một run có thể có nhiều dòng `release` (createBuilt không idempotent, GitHub re-run giữ run_id), nên đánh failed MỌI dòng.
 // Khóa các dòng theo `ORDER BY id` như `apply` của kho release để không khóa chết nhau.
 async function failUnfinishedReleases(tx: Tx, runId: string, states: readonly ('built' | 'passed_staging')[]): Promise<number> {
@@ -80,6 +86,9 @@ export class PostgresReleaseLockRepository implements ReleaseLockStore {
     private readonly logger: Logger,
   ) {}
 
+  // `begin` KHÔNG idempotent theo run_id (SPEC-4/R-02, DSN-1/RZ-78 đọc theo chữ): chính run đang giữ khóa còn hạn gọi lại
+  // `begin` cũng bị từ chối `lock_held`; chỉ khóa quá hạn mới bị tiếp quản. Một GitHub re-run dùng lại run_id vì vậy phải chờ
+  // khóa quá hạn hoặc `end` trước. DSN-1/API-97 ghi "run khác" nên cần owner xác nhận nếu muốn idempotent.
   async begin({ env, runId, kind, staleAfterSeconds }: BeginLockInput): Promise<BeginLockResult> {
     return this.guard('begin', async () => {
       try {
@@ -111,6 +120,9 @@ export class PostgresReleaseLockRepository implements ReleaseLockStore {
           const previousHolder = previous.rows[0]?.holder_run_id;
           const takenOver = previousHolder !== undefined;
           if (previousHolder !== undefined) {
+            // Từ chối ở MỌI kind (cần owner xác nhận): `abandon` đòi holder_run_id khớp dòng khóa HIỆN CÓ, nên nếu kind
+            // rollback hay rerun_live_check tiếp quản được thì bản passed_staging của holder cũ thành mồ côi, không còn đường
+            // gỡ và chặn mọi `begin` kind release về sau (SPEC-4/AC-105). RZ-78 chỉ cho tiếp quản khi bản đó ở built.
             const waiting = await tx.query(
               "SELECT 1 FROM release WHERE run_id = $1 AND state = 'passed_staging' LIMIT 1",
               [previousHolder],
@@ -153,10 +165,19 @@ export class PostgresReleaseLockRepository implements ReleaseLockStore {
     });
   }
 
+  async failUnfinished(runId: string): Promise<number> {
+    return this.guard('failUnfinished', () =>
+      withTransaction(this.pool, (tx) => failUnfinishedReleases(tx, runId, ['built', 'passed_staging'])),
+    );
+  }
+
   end(env: string, runId: string): Promise<FinishLockResult> {
     return this.finish('end', env, runId);
   }
 
+  // KHÔNG ghi audit dù DSN-1/API-97 ghi "ghi audit theo RZ-44": DM-47 chưa có loại sự kiện cho `abandon` (mâu thuẫn giữa
+  // API-97 và DM-47, chờ owner) và chưa rõ actor của lệnh chạy trên máy Operator. KHÔNG kiểm MFA ở đây: MFA của phiên
+  // Identity Center là chính sách IAM (như API-96), lệnh chỉ cần kết nối được DB.
   abandon(env: string, holderRunId: string): Promise<FinishLockResult> {
     return this.finish('abandon', env, holderRunId);
   }

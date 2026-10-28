@@ -63,6 +63,7 @@ const holderLocks: ReleaseLockStore = {
   begin: async () => ({ acquired: true, takenOver: false, failedReleases: 0 }),
   heartbeat: async () => true,
   touchHolder: async () => true,
+  failUnfinished: async () => 0,
   end: async () => ({ released: true, failedReleases: 0 }),
   abandon: async () => ({ released: true, failedReleases: 0 }),
 };

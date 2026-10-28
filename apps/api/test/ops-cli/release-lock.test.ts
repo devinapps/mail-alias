@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/common/logging/logger';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { defaultCommands, runOpsCli, type CliIo } from '../../src/ops-cli/main';
-import { PostgresReleaseLockRepository } from '../../src/ops-cli/release/release-lock.repository';
+import { PostgresReleaseLockRepository, type ReleaseLockStore } from '../../src/ops-cli/release/release-lock.repository';
 import { PostgresReleaseRepository } from '../../src/ops-cli/release/release.repository';
 import { createReleaseStateCommand } from '../../src/ops-cli/release/release-state.command';
 import type { ReleaseState } from '../../src/ops-cli/release/release-state.machine';
@@ -45,7 +45,11 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
   };
 
   // Mỗi lần gọi là một lần chạy lệnh thật `ops-cli release-state ...` trên `on` (mỗi pool là một kết nối thật).
-  function runner(on: Pool = pool, staleAfter: (() => number) | null = () => STALE_AFTER) {
+  function runner(
+    on: Pool = pool,
+    staleAfter: (() => number) | null = () => STALE_AFTER,
+    wrapLocks: (locks: ReleaseLockStore) => ReleaseLockStore = (locks) => locks,
+  ) {
     const out: string[] = [];
     const err: string[] = [];
     const logLines: string[] = [];
@@ -64,7 +68,7 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
         opened += 1;
         return {
           store: new PostgresReleaseRepository(on, logger),
-          locks: new PostgresReleaseLockRepository(on, logger),
+          locks: wrapLocks(new PostgresReleaseLockRepository(on, logger)),
           close: async () => undefined,
         };
       },
@@ -105,6 +109,29 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
     );
   };
 
+  // Seam của cửa sổ đua: sau lần kiểm holder ĐẦU TIÊN của một lệnh event, chạy `afterFirstCheck` (ví dụ nhả khóa như một lệnh
+  // `end` đến giữa chừng) rồi mới để lệnh ghi. Không sleep: thứ tự do chính lời gọi quyết định.
+  const lockLostAfterFirstCheck =
+    (afterFirstCheck: () => Promise<unknown>) =>
+    (inner: ReleaseLockStore): ReleaseLockStore => {
+      let checks = 0;
+      return {
+        begin: (input) => inner.begin(input),
+        heartbeat: (env, runId) => inner.heartbeat(env, runId),
+        touchHolder: async (runId) => {
+          const holder = await inner.touchHolder(runId);
+          checks += 1;
+          if (checks === 1) await afterFirstCheck();
+          return checks === 1 ? holder : inner.touchHolder(runId);
+        },
+        failUnfinished: (runId) => inner.failUnfinished(runId),
+        end: (env, runId) => inner.end(env, runId),
+        abandon: (env, holderRunId) => inner.abandon(env, holderRunId),
+      };
+    };
+  const releaseTheLock = () => pool.query('DELETE FROM release_lock');
+  const LOST = 'release-state: run này không còn giữ khóa phát hành, bản vừa ghi đã bị đánh failed';
+
   const dumpReleases = async (): Promise<string> =>
     JSON.stringify((await pool.query('SELECT * FROM release ORDER BY id')).rows);
   const dumpLocks = async (): Promise<string> => JSON.stringify(await locks());
@@ -140,7 +167,7 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
       expect(await v3.run('3001', 'begin', `--env=${ENV}`, '--kind=release')).toBe(1);
 
       expect(v3.err).toEqual([
-        'release-state: khóa phát hành đang do run khác giữ (còn heartbeat trong release.lock_stale_after), lần này bị từ chối',
+        'release-state: khóa phát hành đang được giữ và chưa quá hạn (release.lock_stale_after), lần này bị từ chối',
       ]);
       expect(await dumpLocks()).toBe(before);
       expect(await stateOf(v2Id)).toBe('built');
@@ -434,6 +461,48 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
       expect(await runner().run('9501', V2, 'run_staging', '--staging-ok=true')).toBe(1);
 
       expect(await dumpReleases()).toBe(before);
+    });
+  });
+
+  describe('RZ-78: lệnh event đến muộn sau khi khóa đã nhả (cửa sổ giữa lần kiểm holder và lần ghi)', () => {
+    it('RZ-78: built đến muộn (khóa bị nhả sau lần kiểm holder đầu, trước lần ghi) exit 1, dòng built vừa tạo ở failed (không mồ côi) và begin kind release kế tiếp được nhận', async () => {
+      await seedLock('3101');
+      const t = runner(pool, () => STALE_AFTER, lockLostAfterFirstCheck(releaseTheLock));
+
+      expect(await t.run('3101', 'built', `--version-id=${SHA}`, `--digest=${DIGEST}`)).toBe(1);
+
+      expect(t.err).toEqual([LOST]);
+      expect(t.out).toEqual([]);
+      const rows = await pool.query<{ state: string; run_id: string }>('SELECT state, run_id FROM release');
+      expect(rows.rows).toEqual([{ state: 'failed', run_id: '3101' }]);
+      expect(await locks()).toEqual([]);
+      expect(await runner().run('3102', 'begin', `--env=${ENV}`, '--kind=release')).toBe(0);
+    });
+
+    it('RZ-78: run_staging đến muộn: bản vừa sang passed_staging bị đánh failed, bản live_check_failed và bản của run khác không bị đụng, exit 1', async () => {
+      await seedLock('3201');
+      await insert(V2, 'built', '3201');
+      await insert(V3, 'live_check_failed', '3201');
+      await insert(V4, 'built', '3299');
+      const t = runner(pool, () => STALE_AFTER, lockLostAfterFirstCheck(releaseTheLock));
+
+      expect(await t.run('3201', V2, 'run_staging', '--staging-ok=true')).toBe(1);
+
+      expect(t.err).toEqual([LOST]);
+      expect(t.out).toEqual([]);
+      expect(await stateOf(V2)).toBe('failed');
+      expect(await stateOf(V3)).toBe('live_check_failed');
+      expect(await stateOf(V4)).toBe('built');
+    });
+
+    it('RZ-78: lệnh event của holder còn khóa ở cả hai lần kiểm thì giữ nguyên kết quả (không bị đánh failed)', async () => {
+      await seedLock('3301');
+      const t = runner(pool, () => STALE_AFTER, lockLostAfterFirstCheck(async () => undefined));
+
+      expect(await t.run('3301', 'built', `--version-id=${SHA}`, `--digest=${DIGEST}`)).toBe(0);
+
+      expect((await pool.query<{ state: string }>('SELECT state FROM release')).rows).toEqual([{ state: 'built' }]);
+      expect(t.out).toHaveLength(1);
     });
   });
 
