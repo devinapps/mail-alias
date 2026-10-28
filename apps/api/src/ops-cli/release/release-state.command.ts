@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 // Chỉ import kiểu từ main (main import tệp này) để tránh vòng phụ thuộc lúc chạy.
 import type { CliIo, OpsCommand } from '../main';
-import type { BuiltReleaseInput, ReleaseStore } from './release.repository';
+import type { BuiltReleaseInput, ReleaseStore, ReleaseVersion } from './release.repository';
 import {
   ReleaseStateMachine,
   ReleaseTransitionError,
@@ -112,7 +112,8 @@ function parseInvocation(args: readonly string[]): ParsedInvocation | null {
 export function createReleaseStateCommand({ open, logger }: ReleaseStateDeps): OpsCommand {
   return {
     name: 'release-state',
-    usage: 'release-state <run_id> (built --version-id=… --digest=… | <release_id> <event> [--guard=…])',
+    usage:
+      'release-state <run_id> built --version-id=<sha> --digest=sha256:<hex> | <run_id> <release_id> run_staging --staging-ok=<true|false> | deploy_production --deploy-ok=<true|false> [--live-check-ok=<true|false>] | rerun_live_check --live-check-ok=<true|false> | rollback',
     async run(args: string[], io: CliIo): Promise<number> {
       const invocation = parseInvocation(args);
       if (invocation === null) {
@@ -149,17 +150,28 @@ async function execute(store: ReleaseStore, invocation: ParsedInvocation, io: Cl
     }
     const machine = new ReleaseStateMachine(store);
     let result: ReleaseTransitionResult;
+    let restored: ReleaseVersion | null = null;
     if (invocation.kind === 'rollback') {
       // TK-32: máy nhận bản BỊ rollback (bản đang phục vụ production: live_check_failed nếu có, không thì live).
       const serving = (await store.findLiveCheckFailed()) ?? (await store.findLive());
       if (serving === null) throw new ReleaseTransitionError('release_not_found');
+      // version_id và digest của bản đích đọc TRƯỚC khi ghi: đọc lỗi thì chưa đổi gì, thay vì đã rollback mà không có gì để
+      // TK-44 triển khai lại. Máy chỉ chấp nhận đích là bản trước, nên đây cũng là bản được khôi phục.
+      restored = await store.findDigest(invocation.targetReleaseId);
+      if (restored === null) throw new ReleaseTransitionError('release_not_found');
       result = await machine.apply(serving.id, { event: 'rollback', target_release_id: invocation.targetReleaseId });
     } else {
       result = await machine.apply(invocation.releaseId, invocation.event);
     }
     logger.info({ releaseId: result.releaseId, from: result.from, to: result.to }, 'release-state: đã áp dụng sự kiện');
-    io.out(`release-state: ${result.from} -> ${result.to}`);
-    if (result.restoredReleaseId !== undefined) io.out(`release_id=${result.restoredReleaseId}`);
+    // Dòng key=value để pipeline chuyển thẳng vào $GITHUB_OUTPUT. Digest và version_id không phải bí mật nhưng không vào log.
+    io.out(`from_state=${result.from}`);
+    io.out(`to_state=${result.to}`);
+    if (result.restoredReleaseId !== undefined && restored !== null) {
+      io.out(`restored_release_id=${result.restoredReleaseId}`);
+      io.out(`restored_version_id=${restored.versionId}`);
+      io.out(`restored_digest=${restored.digest}`);
+    }
     return EXIT_OK;
   } catch (error) {
     if (error instanceof ReleaseTransitionError) {

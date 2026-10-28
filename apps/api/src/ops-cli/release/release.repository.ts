@@ -17,8 +17,17 @@ export interface BuiltReleaseInput {
   runId: string;
 }
 
-// ReleaseRepository của máy cộng phần tạo bản ghi mà máy không có (máy chỉ đổi trạng thái của bản đã tồn tại).
+// version_id và digest của một bản (DSN-1/DM-36): thứ rollback cần để triển khai lại bản trước. Không nằm trong
+// `ReleaseRecord` của máy vì máy không cần chúng.
+export interface ReleaseVersion {
+  versionId: string;
+  digest: string;
+}
+
+// ReleaseRepository của máy cộng phần mà máy không có: tạo bản ghi và đọc version_id, digest.
 export interface ReleaseStore extends ReleaseRepository {
+  // null khi không có bản.
+  findDigest(id: string): Promise<ReleaseVersion | null>;
   // Trả id của dòng mới.
   createBuilt(input: BuiltReleaseInput): Promise<string>;
 }
@@ -66,6 +75,17 @@ export class PostgresReleaseRepository implements ReleaseStore {
     });
   }
 
+  async findDigest(id: string): Promise<ReleaseVersion | null> {
+    return this.guard('findDigest', async () => {
+      const result = await this.pool.query<{ version_id: string; digest: string }>(
+        'SELECT version_id, digest FROM release WHERE id = $1',
+        [id],
+      );
+      const found = result.rows[0];
+      return found ? { versionId: found.version_id, digest: found.digest } : null;
+    });
+  }
+
   findLive(): Promise<ReleaseRecord | null> {
     return this.findByState('findLive', 'live');
   }
@@ -87,8 +107,11 @@ export class PostgresReleaseRepository implements ReleaseStore {
     });
   }
 
-  // So-sánh-rồi-ghi trong MỘT giao dịch: khóa các dòng sắp đổi (`SELECT ... FOR UPDATE`, theo thứ tự id để hai lần ghi
-  // chéo nhau không khóa chết nhau), kiểm mọi dòng còn ở `from`, rồi mới ghi. Trả đúng `true` khi áp xong.
+  // So-sánh-rồi-ghi trong MỘT giao dịch: khóa các dòng sắp đổi (`SELECT ... FOR UPDATE ... ORDER BY id`: mọi lần ghi khóa
+  // theo cùng một thứ tự nên hai lần ghi đổi cùng các bản theo thứ tự ngược nhau không khóa chết nhau), kiểm mọi dòng còn
+  // ở `from`, rồi mới ghi. Trả đúng `true` khi áp xong.
+  // Lớp chính chặn hai lần phát hành chạy chen nhau là khóa phát hành bền (TK-34, DSN-1/RZ-78). Phần này là lớp dự phòng:
+  // `AND state = from` ở UPDATE cùng `StaleReleaseError` làm một lần ghi lọt qua khóa phát hành vẫn không ghi đè.
   async apply(changes: readonly ReleaseChange[]): Promise<boolean> {
     return this.guard('apply', async () => {
       const ids = changes.map((change) => change.id);
@@ -134,7 +157,8 @@ export class PostgresReleaseRepository implements ReleaseStore {
   private findByState(operation: string, state: ReleaseState): Promise<ReleaseRecord | null> {
     return this.guard(operation, async () => {
       const result = await this.pool.query<ReleaseRow>(
-        `SELECT ${COLUMNS} FROM release WHERE state = $1::release_state ORDER BY created_at, id LIMIT 2`,
+        // LIMIT 2 chỉ để phân biệt "một" với "nhiều": nhiều dòng là lỗi dữ liệu (ném), nên thứ tự không có nghĩa.
+        `SELECT ${COLUMNS} FROM release WHERE state = $1::release_state LIMIT 2`,
         [state],
       );
       if (result.rows.length > 1) throw new ReleaseDataError();

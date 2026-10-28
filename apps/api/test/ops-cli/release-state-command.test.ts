@@ -7,7 +7,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/common/logging/logger';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { defaultCommands, runOpsCli, type CliIo } from '../../src/ops-cli/main';
-import { PostgresReleaseRepository, type BuiltReleaseInput, type ReleaseStore } from '../../src/ops-cli/release/release.repository';
+import {
+  PostgresReleaseRepository,
+  type BuiltReleaseInput,
+  type ReleaseStore,
+  type ReleaseVersion,
+} from '../../src/ops-cli/release/release.repository';
 import { createReleaseStateCommand } from '../../src/ops-cli/release/release-state.command';
 import {
   ReleaseStateMachine,
@@ -23,6 +28,7 @@ const STARTUP_TIMEOUT_MS = 120_000;
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 const OTHER_DIGEST = `sha256:${'b'.repeat(64)}`;
 const SHA = 'c'.repeat(40);
+const PREVIOUS_SHA = 'e'.repeat(40);
 const RUN = '9876543210';
 const UUID_A = '00000000-0000-4000-8000-00000000000a';
 const UUID_B = '00000000-0000-4000-8000-00000000000b';
@@ -54,7 +60,7 @@ function capture() {
 class MemoryReleaseStore implements ReleaseStore {
   readonly records = new Map<string, ReleaseRecord>();
   readonly built: BuiltReleaseInput[] = [];
-  failOn: 'find' | 'findLive' | 'findLiveCheckFailed' | 'apply' | 'createBuilt' | null = null;
+  failOn: 'find' | 'findLive' | 'findLiveCheckFailed' | 'findDigest' | 'apply' | 'createBuilt' | null = null;
   closed = 0;
   opened = 0;
   nextId = UUID_C;
@@ -92,6 +98,15 @@ class MemoryReleaseStore implements ReleaseStore {
       if (change.rolledBackOnce !== undefined) record.rolledBackOnce = change.rolledBackOnce;
     }
     return true;
+  }
+
+  // Version và digest của từng bản (mặc định SHA, DIGEST); đặt riêng để phân biệt bản trước với bản đang phục vụ.
+  readonly versions = new Map<string, ReleaseVersion>();
+
+  async findDigest(id: string): Promise<ReleaseVersion | null> {
+    this.maybeFail('findDigest');
+    if (!this.records.has(id)) return null;
+    return this.versions.get(id) ?? { versionId: SHA, digest: DIGEST };
   }
 
   async createBuilt(input: BuiltReleaseInput): Promise<string> {
@@ -148,7 +163,7 @@ describe('lệnh release-state với kho giả', () => {
 
     expect(store.records.get(UUID_A)?.state).toBe('passed_staging');
     expect(store.records.get(UUID_B)?.state).toBe('failed');
-    expect(t.out).toEqual(['release-state: built -> passed_staging', 'release-state: built -> failed']);
+    expect(t.out).toEqual(['from_state=built', 'to_state=passed_staging', 'from_state=built', 'to_state=failed']);
   });
 
   it('API-97: deploy_production ghi previous_release_id là bản đang live và đổi bản đó sang replaced', async () => {
@@ -180,6 +195,7 @@ describe('lệnh release-state với kho giả', () => {
     const store = new MemoryReleaseStore();
     store.add(UUID_A, 'replaced');
     store.add(UUID_B, 'live', UUID_A);
+    store.versions.set(UUID_A, { versionId: PREVIOUS_SHA, digest: OTHER_DIGEST });
     const t = setup(store);
 
     const code = await t.run([RUN, UUID_A, 'rollback']);
@@ -187,7 +203,17 @@ describe('lệnh release-state với kho giả', () => {
     expect(code).toBe(0);
     expect(store.records.get(UUID_B)?.state).toBe('rolled_back');
     expect(store.records.get(UUID_A)).toMatchObject({ state: 'live', rolledBackOnce: true });
-    expect(t.out).toEqual(['release-state: live -> rolled_back', `release_id=${UUID_A}`]);
+    // key=value để chuyển thẳng vào $GITHUB_OUTPUT; TK-44 triển khai lại bản trước bằng version_id và digest này.
+    expect(t.out).toEqual([
+      'from_state=live',
+      'to_state=rolled_back',
+      `restored_release_id=${UUID_A}`,
+      `restored_version_id=${PREVIOUS_SHA}`,
+      `restored_digest=${OTHER_DIGEST}`,
+    ]);
+    // version_id và digest được in ra stdout nhưng không vào log.
+    expect(t.log()).not.toContain(OTHER_DIGEST);
+    expect(t.log()).not.toContain(PREVIOUS_SHA);
   });
 
   it('API-97: rollback khi có bản live_check_failed thì bản đang phục vụ là bản đó, không đặt rolled_back_once', async () => {
@@ -212,6 +238,33 @@ describe('lệnh release-state với kho giả', () => {
 
     expect(store.records.get(UUID_B)?.state).toBe('rolled_back');
     expect(store.records.get(UUID_A)).toMatchObject({ state: 'live', rolledBackOnce: false });
+  });
+
+  it('API-97: không đọc được version_id và digest của bản đích thì rollback exit 1 và chưa đổi gì (đọc trước khi ghi)', async () => {
+    const store = new MemoryReleaseStore();
+    store.add(UUID_A, 'replaced');
+    store.add(UUID_B, 'live', UUID_A);
+    store.failOn = 'findDigest';
+    const before = store.snapshot();
+    const t = setup(store);
+
+    expect(await t.run([RUN, UUID_A, 'rollback'])).toBe(1);
+
+    expect(store.snapshot()).toBe(before);
+    expect(t.out).toEqual([]);
+    expect(t.err).toEqual(['release-state: kho bản ghi lỗi']);
+  });
+
+  it('API-97: rollback với release_id không tồn tại thì exit 1 và chưa đổi gì', async () => {
+    const store = new MemoryReleaseStore();
+    store.add(UUID_A, 'replaced');
+    store.add(UUID_B, 'live', UUID_A);
+    const before = store.snapshot();
+    const t = setup(store);
+
+    expect(await t.run([RUN, UUID_MISSING, 'rollback'])).toBe(1);
+
+    expect(store.snapshot()).toBe(before);
   });
 
   it('API-97: rollback không có bản đang phục vụ thì exit 1 và không đổi gì', async () => {
@@ -259,6 +312,16 @@ describe('lệnh release-state với kho giả', () => {
     expect(await t.run([RUN, UUID_A, 'run_staging', '--staging-ok=true'])).toBe(1);
 
     expect(t.err).toEqual(['release-state: bản phát hành vừa bị đổi bởi một lần ghi khác']);
+  });
+
+  it('API-97: usage chỉ nêu các cờ có thật (không có --guard)', async () => {
+    const t = setup(new MemoryReleaseStore());
+
+    expect(await runOpsCli([], [createReleaseStateCommand({ open: () => { throw new Error('x'); }, logger: t.logger })], t.io)).toBe(2);
+
+    const usage = t.err.join('\n');
+    for (const flag of ['--version-id', '--digest', '--staging-ok', '--deploy-ok', '--live-check-ok']) expect(usage).toContain(flag);
+    expect(usage).not.toContain('--guard');
   });
 
   it('API-97: newer_release_live là sự kiện nội bộ của máy, lệnh không nhận (dùng sai, exit 2)', async () => {
@@ -328,16 +391,21 @@ describe('lệnh release-state với kho giả', () => {
     }
   });
 
-  it('API-97: thành công hay bị từ chối đều không ghi digest hay run_id vào log', async () => {
+  it('API-97: thành công hay bị từ chối đều không ghi digest, version_id hay run_id vào log (chạy lệnh thật với đối số chứa chúng)', async () => {
     const store = new MemoryReleaseStore();
-    store.add(UUID_A, 'live');
+    store.nextId = UUID_A;
+    store.add(UUID_B, 'replaced');
+    store.add(UUID_C, 'live', UUID_B);
+    store.versions.set(UUID_B, { versionId: PREVIOUS_SHA, digest: OTHER_DIGEST });
     const t = setup(store);
 
-    await t.run([RUN, 'built', `--version-id=${SHA}`, `--digest=${DIGEST}`]);
-    await t.run([RUN, UUID_A, 'run_staging', '--staging-ok=true']);
+    expect(await t.run([RUN, 'built', `--version-id=${SHA}`, `--digest=${DIGEST}`])).toBe(0);
+    expect(await t.run([RUN, UUID_A, 'run_staging', '--staging-ok=true'])).toBe(0);
+    expect(await t.run([RUN, UUID_B, 'rollback'])).toBe(0);
+    expect(await t.run([RUN, UUID_C, 'run_staging', '--staging-ok=true'])).toBe(1);
 
-    expect(t.log()).not.toContain(DIGEST);
-    expect(t.log()).not.toContain(RUN);
+    expect(t.log()).not.toBe('');
+    for (const value of [DIGEST, OTHER_DIGEST, SHA, PREVIOUS_SHA, RUN]) expect(t.log()).not.toContain(value);
   });
 
   it('API-97: không dựng được kết nối kho thì exit 1 với thông báo cố định', async () => {
@@ -470,6 +538,14 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
     expect(await repo.find(UUID_B)).toEqual({ id: UUID_B, state: 'live', previousReleaseId: UUID_A, rolledBackOnce: true });
     expect(await repo.find(UUID_C)).toEqual({ id: UUID_C, state: 'built', previousReleaseId: null, rolledBackOnce: false });
     expect(await repo.find(UUID_MISSING)).toBeNull();
+  });
+
+  it('DM-36: findDigest trả version_id và digest của bản, không có bản thì null', async () => {
+    await pool.query("INSERT INTO release (id, version_id, digest, state, run_id) VALUES ($1, $2, $3, 'replaced', '1')", [UUID_A, SHA, OTHER_DIGEST]);
+    const repo = new PostgresReleaseRepository(pool, capture().logger);
+
+    expect(await repo.findDigest(UUID_A)).toEqual({ versionId: SHA, digest: OTHER_DIGEST });
+    expect(await repo.findDigest(UUID_MISSING)).toBeNull();
   });
 
   it('DM-45: findLive và findLiveCheckFailed tìm theo state, không có thì null', async () => {
@@ -643,6 +719,94 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
     expect((await row(UUID_A))?.state).toBe(winner);
   });
 
+  // `FOR UPDATE ... ORDER BY id` khóa các dòng theo một thứ tự chung nên hai `apply` đổi hai bản theo thứ tự ngược nhau không
+  // khóa chết nhau. Trigger thử (chỉ trong test này) làm mỗi UPDATE chậm đi để hai giao dịch chắc chắn chen nhau.
+  it('DM-45: hai apply song song đổi cùng hai bản theo thứ tự ngược nhau không khóa chết (không 40P01): đúng một bên true, dòng đúng', async () => {
+    await pool.query(`CREATE FUNCTION slow_release_update() RETURNS trigger LANGUAGE plpgsql AS
+      $fn$ BEGIN PERFORM pg_sleep(0.03); RETURN NEW; END $fn$`);
+    await pool.query(
+      'CREATE TRIGGER slow_release_update BEFORE UPDATE ON release FOR EACH ROW EXECUTE FUNCTION slow_release_update()',
+    );
+    try {
+      const repoA = new PostgresReleaseRepository(newPool(), capture().logger);
+      const repoB = new PostgresReleaseRepository(newPool(), capture().logger);
+      for (let round = 0; round < 8; round += 1) {
+        await pool.query('TRUNCATE release, release_lock CASCADE');
+        await insert(UUID_A, 'built');
+        await insert(UUID_B, 'built');
+
+        const results = await Promise.allSettled([
+          repoA.apply([
+            { id: UUID_A, from: 'built', to: 'failed' },
+            { id: UUID_B, from: 'built', to: 'failed' },
+          ]),
+          repoB.apply([
+            { id: UUID_B, from: 'built', to: 'passed_staging' },
+            { id: UUID_A, from: 'built', to: 'passed_staging' },
+          ]),
+        ]);
+
+        const codes = results.map((result) => (result.status === 'rejected' ? (result.reason as { code?: string }).code : 'ok'));
+        expect(codes, `vòng ${round}`).not.toContain('40P01');
+        expect(results.map((result) => (result.status === 'fulfilled' ? result.value : 'lỗi')).sort(), `vòng ${round}`).toEqual([false, true]);
+        const winner = results[0]?.status === 'fulfilled' && results[0].value === true ? 'failed' : 'passed_staging';
+        expect((await row(UUID_A))?.state, `vòng ${round}`).toBe(winner);
+        expect((await row(UUID_B))?.state, `vòng ${round}`).toBe(winner);
+      }
+    } finally {
+      await pool.query('DROP TRIGGER slow_release_update ON release');
+      await pool.query('DROP FUNCTION slow_release_update()');
+    }
+  });
+
+  describe('rollback với đối số sai trên PostgreSQL thật: exit 1 và dòng không đổi (đọc lại từ DB)', () => {
+    const runRollback = async (target: string): Promise<{ code: number; err: string[]; out: string[] }> => {
+      const cap = capture();
+      const command = createReleaseStateCommand({
+        open: () => ({ store: new PostgresReleaseRepository(pool, cap.logger), close: async () => undefined }),
+        logger: cap.logger,
+      });
+      const code = await runOpsCli(['release-state', RUN, target, 'rollback'], [command], cap.io);
+      return { code, err: cap.err, out: cap.out };
+    };
+    const UUID_D = '00000000-0000-4000-8000-00000000000d';
+    const UUID_E = '00000000-0000-4000-8000-00000000000e';
+
+    it.each([
+      ['đích là chính bản đang phục vụ', UUID_B],
+      ['đích là bản không liên quan', UUID_C],
+      ['đích là bản trước của một bản khác', UUID_D],
+      ['đích không tồn tại', UUID_MISSING],
+    ])('API-97: %s', async (_label, target) => {
+      await insert(UUID_A, 'replaced');
+      await insert(UUID_B, 'live', UUID_A);
+      await insert(UUID_C, 'failed');
+      await insert(UUID_D, 'replaced');
+      await insert(UUID_E, 'rolled_back', UUID_D);
+      const before = await dump();
+
+      const result = await runRollback(target);
+
+      expect(result.code).toBe(1);
+      expect(result.out).toEqual([]);
+      expect(result.err).toHaveLength(1);
+      expect(await dump()).toBe(before);
+    });
+
+    it('API-97: hai bản cùng ở live_check_failed (dữ liệu bất nhất) thì exit 1 và dòng không đổi', async () => {
+      await insert(UUID_A, 'replaced');
+      await insert(UUID_B, 'live_check_failed', UUID_A);
+      await insert(UUID_C, 'live_check_failed', UUID_A);
+      const before = await dump();
+
+      const result = await runRollback(UUID_A);
+
+      expect(result.code).toBe(1);
+      expect(result.out).toEqual([]);
+      expect(await dump()).toBe(before);
+    });
+  });
+
   it('API-97: lệnh trên PostgreSQL thật: event bị lưới từ chối thì exit 1 và dòng không đổi (đọc lại từ DB)', async () => {
     await insert(UUID_A, 'live');
     await insert(UUID_B, 'passed_staging', UUID_A);
@@ -687,6 +851,14 @@ describe('kho release trên PostgreSQL (DSN-1/DM-36, DSN-1/DM-45)', () => {
 
     expect(await row(second)).toMatchObject({ state: 'rolled_back' });
     expect(await row(first)).toMatchObject({ state: 'live', rolled_back_once: true });
+    // stdout của rollback mang version_id và digest của bản được khôi phục (bản đầu) để TK-44 triển khai lại.
+    expect(cap.out.slice(-5)).toEqual([
+      'from_state=live',
+      'to_state=rolled_back',
+      `restored_release_id=${first}`,
+      `restored_version_id=${SHA}`,
+      `restored_digest=${DIGEST}`,
+    ]);
     expect(cap.log()).not.toContain(DIGEST);
   });
 });
