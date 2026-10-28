@@ -11,6 +11,7 @@ import {
   ALERT_TRANSPORT,
   AlertSender,
   SesAlertTransport,
+  createSesClient,
   type AlertMessage,
   type AlertTransport,
 } from '../../src/alerts/alert-sender';
@@ -22,6 +23,7 @@ import { createLogger } from '../../src/common/logging/logger';
 // Địa chỉ dưới đây chỉ là giá trị thử trong test; địa chỉ gửi thật do owner chốt (PLAN-1, điểm còn mở).
 const OPS = 'ops@example.test';
 const FROM = 'from-sender@example.test';
+const REGION = 'test-region-1';
 
 const configWith = (mailbox: string) => ({ ops: { mailbox } }) as AppConfig;
 
@@ -84,6 +86,7 @@ describe('DSN-1/CMP-10 AlertSender gửi cảnh báo tới ops.mailbox qua kênh
       level: 50,
       msg: 'Không gửi được cảnh báo qua kênh SES',
       err: { type: 'Error', code: 'MessageRejected' },
+      reason: 'Error',
     });
     for (const secret of [OPS, FROM, 'AKIA-SECRET-VALUE', 'Tiêu đề bí mật', 'Nội dung bí mật']) {
       expect(output()).not.toContain(secret);
@@ -103,6 +106,140 @@ describe('DSN-1/CMP-10 AlertSender gửi cảnh báo tới ops.mailbox qua kênh
 
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0]!)).toMatchObject({ level: 50, err: { type: 'Error' } });
+  });
+
+  it('SPEC-4/R-11: kênh gửi không bao giờ trả lời thì send vẫn kết thúc sau timeoutMs, trả false, ghi đúng một dòng log và không để lại timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const transport: AlertTransport = { send: () => new Promise<void>(() => {}) };
+      const { logger, lines } = captureLogger();
+      const sender = new AlertSender(configWith(OPS), FROM, transport, logger, 50);
+
+      let settled: boolean | undefined;
+      const pending = sender.send({ subject: 's', text: 't' }).then((value) => (settled = value));
+
+      await vi.advanceTimersByTimeAsync(49);
+      expect(settled).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+
+      expect(settled).toBe(false);
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0]!)).toMatchObject({ level: 50, msg: 'Không gửi được cảnh báo qua kênh SES' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('SPEC-4/R-11: không truyền timeoutMs thì mặc định 10000 ms', async () => {
+    vi.useFakeTimers();
+    try {
+      const transport: AlertTransport = { send: () => new Promise<void>(() => {}) };
+      const { logger } = captureLogger();
+      const sender = new AlertSender(configWith(OPS), FROM, transport, logger);
+
+      let settled: boolean | undefined;
+      const pending = sender.send({ subject: 's', text: 't' }).then((value) => (settled = value));
+
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(settled).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(settled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('SPEC-4/R-11: gửi thành công hoặc lỗi trước hạn thì timer được dọn', async () => {
+    vi.useFakeTimers();
+    try {
+      const { logger } = captureLogger();
+      await new AlertSender(configWith(OPS), FROM, new FakeTransport(), logger, 50).send({ subject: 's', text: 't' });
+      expect(vi.getTimerCount()).toBe(0);
+
+      const failing: AlertTransport = { send: () => Promise.reject(new Error('x')) };
+      await new AlertSender(configWith(OPS), FROM, failing, logger, 50).send({ subject: 's', text: 't' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('SPEC-4/R-11: kênh gửi từ chối muộn sau khi đã quá hạn không tạo unhandled rejection và không ghi thêm log', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let rejectLate: (reason: unknown) => void = () => {};
+      const transport: AlertTransport = {
+        send: () => new Promise<void>((_resolve, reject) => (rejectLate = reject)),
+      };
+      const { logger, lines } = captureLogger();
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        const pending = new AlertSender(configWith(OPS), FROM, transport, logger, 50).send({ subject: 's', text: 't' });
+        await vi.advanceTimersByTimeAsync(50);
+        await pending;
+        rejectLate(new Error('muộn'));
+        await vi.advanceTimersByTimeAsync(0);
+        await new Promise((resolve) => setImmediate(resolve));
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+
+      expect(unhandled).toEqual([]);
+      expect(lines).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['ThrottlingException', 'ThrottlingException'],
+    ['MessageRejected', 'MessageRejected'],
+  ])('SPEC-4/R-11: log lỗi có reason lấy từ name của lỗi (%s) để phân biệt nguyên nhân', async (name, expected) => {
+    const failure = Object.assign(new Error('mô tả có ops@example.test'), { name });
+    const transport: AlertTransport = { send: () => Promise.reject(failure) };
+    const { logger, lines } = captureLogger();
+
+    await new AlertSender(configWith(OPS), FROM, transport, logger).send({ subject: 's', text: 't' });
+
+    expect(JSON.parse(lines[0]!)).toMatchObject({ reason: expected });
+  });
+
+  it('SPEC-4/R-11: lỗi Error thường (Region is missing) có reason Error; hết hạn có reason riêng', async () => {
+    const { logger, lines } = captureLogger();
+    const missing: AlertTransport = { send: () => Promise.reject(new Error('Region is missing')) };
+    await new AlertSender(configWith(OPS), FROM, missing, logger).send({ subject: 's', text: 't' });
+    expect(JSON.parse(lines[0]!)).toMatchObject({ reason: 'Error' });
+    expect(lines[0]).not.toContain('Region is missing');
+
+    vi.useFakeTimers();
+    try {
+      const hang: AlertTransport = { send: () => new Promise<void>(() => {}) };
+      const pending = new AlertSender(configWith(OPS), FROM, hang, logger, 5).send({ subject: 's', text: 't' });
+      await vi.advanceTimersByTimeAsync(5);
+      await pending;
+      expect(JSON.parse(lines[1]!)).toMatchObject({ reason: 'AlertSendTimeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('SPEC-4/R-11: name của lỗi không khớp mẫu định danh thì bỏ reason (không rò rỉ nội dung tuỳ ý)', async () => {
+    const hostile = Object.assign(new Error('x'), { name: 'ops@example.test\nSecret token=abc' });
+    const transport: AlertTransport = { send: () => Promise.reject(hostile) };
+    const { logger, lines, output } = captureLogger();
+
+    await new AlertSender(configWith(OPS), FROM, transport, logger).send({ subject: 'Tiêu đề bí mật', text: 'Nội dung bí mật' });
+
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).not.toHaveProperty('reason');
+    for (const secret of [OPS, 'Secret', 'abc', 'Tiêu đề bí mật', 'Nội dung bí mật']) {
+      expect(output()).not.toContain(secret);
+    }
   });
 
   it('SPEC-4/R-11: gửi thành công không ghi dòng log lỗi nào', async () => {
@@ -135,11 +272,46 @@ describe('DSN-1/DEC-13 SesAlertTransport chuyển thư sang Amazon SES', () => {
     });
   });
 
+  it('SPEC-4/R-17: tiêu đề chứa CR/LF hoặc ký tự điều khiển được gộp thành một khoảng trắng trước khi gửi (chống chèn header)', async () => {
+    const send = vi.fn().mockResolvedValue({});
+    const transport = new SesAlertTransport({ send } as unknown as SESv2Client);
+
+    await transport.send({
+      from: FROM,
+      to: OPS,
+      subject: 'Hub H1\r\nBcc: kẻ-xấu@example.test\u0000\u0007\t\u007f lỗi',
+      text: 'Dòng 1\nDòng 2',
+    });
+
+    const command = send.mock.calls[0]![0] as SendEmailCommand;
+    expect(command.input.Content?.Simple?.Subject?.Data).toBe('Hub H1 Bcc: kẻ-xấu@example.test lỗi');
+    expect(command.input.Content?.Simple?.Body?.Text?.Data).toBe('Dòng 1\nDòng 2');
+  });
+
   it('DSN-1/DEC-13: lỗi của client SES được chuyển nguyên cho AlertSender xử lý (reject)', async () => {
     const failure = new Error('throttled');
     const transport = new SesAlertTransport({ send: () => Promise.reject(failure) } as unknown as SESv2Client);
 
     await expect(transport.send({ from: FROM, to: OPS, subject: 's', text: 't' })).rejects.toBe(failure);
+  });
+});
+
+describe('DSN-1/DEC-13 createSesClient', () => {
+  it('SPEC-4/R-11: client được dựng với đúng region truyền vào (không phụ thuộc AWS_REGION) và có timeout kết nối, timeout yêu cầu', async () => {
+    vi.stubEnv('AWS_REGION', '');
+    try {
+      const client = createSesClient('test-region-1');
+
+      await expect(client.config.region()).resolves.toBe('test-region-1');
+      const handler = client.config.requestHandler as unknown as {
+        configProvider: Promise<{ connectionTimeout?: number; requestTimeout?: number }>;
+      };
+      const options = await handler.configProvider;
+      expect(options.connectionTimeout).toBeGreaterThan(0);
+      expect(options.requestTimeout).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
@@ -161,8 +333,8 @@ describe('DSN-1/CMP-10 AlertsModule', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('DSN-1/DEC-13: register({ fromAddress }) dựng AlertSender dùng kênh SES', async () => {
-    @Module({ imports: [ConfigModule, AlertsModule.register({ fromAddress: FROM })] })
+  it('DSN-1/DEC-13: register({ fromAddress, region }) dựng AlertSender dùng kênh SES', async () => {
+    @Module({ imports: [ConfigModule, AlertsModule.register({ fromAddress: FROM, region: REGION })] })
     class ProbeModule {}
 
     const context = await NestFactory.createApplicationContext(ProbeModule, { logger: false });
@@ -175,7 +347,13 @@ describe('DSN-1/CMP-10 AlertsModule', () => {
   });
 
   it('DSN-1/CMP-10: địa chỉ gửi không phải địa chỉ email hợp lệ thì register ném lỗi lúc dựng module (không đoán địa chỉ)', () => {
-    expect(() => AlertsModule.register({ fromAddress: '' })).toThrow('fromAddress');
-    expect(() => AlertsModule.register({ fromAddress: 'khong-phai-dia-chi' })).toThrow('fromAddress');
+    expect(() => AlertsModule.register({ fromAddress: '', region: REGION })).toThrow('fromAddress');
+    expect(() => AlertsModule.register({ fromAddress: 'khong-phai-dia-chi', region: REGION })).toThrow('fromAddress');
+  });
+
+  it('DSN-1/DEC-13: thiếu region hoặc region rỗng thì register ném lỗi lúc dựng module (không có mặc định)', () => {
+    expect(() => AlertsModule.register({ fromAddress: FROM } as never)).toThrow('region');
+    expect(() => AlertsModule.register({ fromAddress: FROM, region: '' })).toThrow('region');
+    expect(() => AlertsModule.register({ fromAddress: FROM, region: '   ' })).toThrow('region');
   });
 });
