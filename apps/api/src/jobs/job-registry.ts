@@ -40,8 +40,15 @@ function parseSchedule(schedule: string, timezone?: string): Cron {
 
 export class JobRegistry {
   private readonly jobs: JobDefinition[] = [];
+  private sealed = false;
+
+  // Scheduler.start() niêm phong registry: job đăng ký sau đó sẽ không bao giờ chạy, nên từ chối thay vì nhận im lặng.
+  seal(): void {
+    this.sealed = true;
+  }
 
   register(job: JobDefinition): void {
+    if (this.sealed) throw new Error('Không đăng ký thêm job được sau khi scheduler đã start');
     if (typeof job.name !== 'string' || !JOB_NAME.test(job.name)) {
       throw new Error('Tên job phải khớp [a-z][a-z0-9-]{0,63}');
     }
@@ -57,6 +64,17 @@ export class JobRegistry {
   list(): readonly JobDefinition[] {
     return [...this.jobs];
   }
+}
+
+// Múi giờ tính mốc của một lịch. croner bỏ qua giờ lặp khi lùi giờ DST, nên lịch chu kỳ ngắn tính theo giờ địa phương sẽ
+// hở (ví dụ `*/15` ở America/New_York hở 75 phút, `0 * * * *` hở 120 phút). Vì vậy lịch dưới một ngày (trường giờ là `*`
+// hoặc `*/n`) tính theo UTC, không có DST; lịch có giờ cố định (hằng ngày như `0 2 * * *`) tính theo múi giờ công ty,
+// vì nghĩa của nó là giờ trên đồng hồ công ty (SPEC-4/T-10). Lịch giờ cố định vào giờ không tồn tại (tiến giờ) hay lặp
+// (lùi giờ) vẫn chạy đúng một lần mỗi ngày. Lịch `0 * * * *` ở múi giờ lệch nửa giờ (ví dụ Asia/Kolkata) rơi vào phút 30
+// giờ địa phương; chu kỳ vẫn đúng một giờ.
+export function scheduleTimezone(schedule: string, companyTimezone: string): string {
+  const hour = schedule.trim().split(/\s+/)[1];
+  return hour === '*' || /^\*\/\d+$/.test(hour) ? 'UTC' : companyTimezone;
 }
 
 // Mốc lịch đầu tiên sau `after` (chặt: đúng mốc thì lấy mốc kế), theo múi giờ IANA `timezone`.
@@ -100,6 +118,8 @@ export interface JobSchedulerOptions {
   clock?: Clock;
 }
 
+// Không có hạn thời gian cho mỗi lượt chạy: scheduler không hủy job chạy lâu (job treo chỉ khiến các mốc kế của chính nó
+// bị bỏ qua và log). Job tự đặt timeout cho mọi lời gọi ra ngoài (mạng, DB) của mình.
 export class JobScheduler {
   readonly timezone: string;
   private readonly registry: JobRegistry;
@@ -122,8 +142,9 @@ export class JobScheduler {
   start(): void {
     if (this.started) throw new Error('Scheduler đã khởi động');
     this.started = true;
+    this.registry.seal();
     for (const job of this.registry.list()) {
-      this.wait(job, nextMark(job.schedule, this.timezone, this.clock.now()));
+      this.wait(job, this.markAfter(job, this.clock.now()));
     }
   }
 
@@ -157,19 +178,29 @@ export class JobScheduler {
     this.timers.add(cancel);
   }
 
+  private markAfter(job: JobDefinition, after: Date): Date {
+    return nextMark(job.schedule, scheduleTimezone(job.schedule, this.timezone), after);
+  }
+
   private due(job: JobDefinition, mark: Date): void {
     // Hẹn mốc kế trước khi chạy để một lỗi bên dưới không làm job ngừng theo lịch.
-    const now = this.clock.now();
-    let next = nextMark(job.schedule, this.timezone, mark);
-    if (next.getTime() < now.getTime()) {
-      // Timer trễ cả chu kỳ: bỏ các mốc đã lỡ thay vì chạy dồn (chạy bù là việc của TK-26 lúc khởi động).
-      next = nextMark(job.schedule, this.timezone, now);
-      this.logger.warn(
-        { job: job.name, scheduledFor: mark.toISOString(), resumeAt: next.toISOString() },
-        'Job bỏ qua các mốc lịch đã lỡ do timer trễ',
-      );
+    // Callback của timer không được ném (lỗi không bắt sẽ làm sập cả worker): tính mốc kế lỗi thì log, lượt này vẫn chạy
+    // nhưng lịch của job dừng ở đây.
+    try {
+      const now = this.clock.now();
+      let next = this.markAfter(job, mark);
+      if (next.getTime() < now.getTime()) {
+        // Timer trễ cả chu kỳ: bỏ các mốc đã lỡ thay vì chạy dồn (chạy bù là việc của TK-26 lúc khởi động).
+        next = this.markAfter(job, now);
+        this.logger.warn(
+          { job: job.name, scheduledFor: mark.toISOString(), resumeAt: next.toISOString() },
+          'Job bỏ qua các mốc lịch đã lỡ do timer trễ',
+        );
+      }
+      this.wait(job, next);
+    } catch (error) {
+      this.logger.error({ job: job.name, scheduledFor: mark.toISOString(), err: error }, 'Không tính được mốc lịch kế tiếp, job dừng theo lịch');
     }
-    this.wait(job, next);
 
     if (this.running.has(job.name)) {
       this.logger.warn({ job: job.name, scheduledFor: mark.toISOString() }, 'Job còn đang chạy, bỏ qua mốc lịch này');

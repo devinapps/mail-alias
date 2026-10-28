@@ -17,6 +17,7 @@ import {
   JobScheduler,
   type JobRunRecorder,
   nextMark,
+  scheduleTimezone,
 } from '../../src/jobs/job-registry';
 import { JobRunRepository } from '../../src/jobs/job-run.repository';
 import { JobsModule } from '../../src/jobs/jobs.module';
@@ -429,6 +430,119 @@ describe('CMP-13: scheduler', () => {
     await scheduler.stop(1_000);
     await clock.advance(5 * MINUTE);
     expect(runs.rows).toEqual([]);
+  });
+});
+
+describe('CMP-13: múi giờ của lịch và đổi giờ DST', () => {
+  const NEW_YORK = 'America/New_York';
+  const STOCKHOLM = 'Europe/Stockholm';
+
+  // Chạy một job tới hết `spanMs` và trả mọi mốc lịch job nhận được.
+  async function marks(schedule: string, timezone: string, startIso: string, spanMs: number): Promise<string[]> {
+    const seen: string[] = [];
+    const { clock, scheduler } = build(
+      [job({ name: 'probe', schedule, run: async (c) => void seen.push(c.scheduledFor.toISOString()) })],
+      { timezone, start: Date.parse(startIso) },
+    );
+    scheduler.start();
+    await clock.advance(spanMs);
+    await scheduler.stop(1_000);
+    return seen;
+  }
+
+  const gaps = (iso: string[]) => iso.slice(1).map((value, i) => Date.parse(value) - Date.parse(iso[i]));
+
+  it.each([
+    ['*/15 * * * *', 'UTC'],
+    ['* * * * *', 'UTC'],
+    ['*/10 * * * *', 'UTC'],
+    ['0 * * * *', 'UTC'],
+    ['30 */2 * * *', 'UTC'],
+    ['0 2 * * *', 'America/New_York'],
+    ['*/15 2 * * *', 'America/New_York'],
+    ['0 2,14 * * *', 'America/New_York'],
+    ['0 1-5 * * *', 'America/New_York'],
+    ['0 2 * * 1', 'America/New_York'],
+  ])('CMP-13: scheduleTimezone(%j) với múi giờ công ty America/New_York cho %s', (schedule, expected) => {
+    expect(scheduleTimezone(schedule, 'America/New_York')).toBe(expected);
+  });
+
+  it('CMP-13: scheduleTimezone trả đúng múi giờ công ty được đưa vào, không cố định một múi giờ', () => {
+    expect(scheduleTimezone('0 2 * * *', HO_CHI_MINH)).toBe(HO_CHI_MINH);
+    expect(scheduleTimezone('*/15 * * * *', HO_CHI_MINH)).toBe('UTC');
+  });
+
+  it('CMP-13: */15 ở America/New_York không hở sau khi lùi giờ 2026-11-01 (mọi khoảng đúng 15 phút)', async () => {
+    const seen = await marks('*/15 * * * *', NEW_YORK, '2026-11-01T04:00:00Z', 4 * HOUR);
+    expect(seen).toHaveLength(16);
+    expect(seen[0]).toBe('2026-11-01T04:15:00.000Z');
+    expect(new Set(gaps(seen))).toEqual(new Set([15 * MINUTE]));
+  });
+
+  it('CMP-13: 0 * * * * ở America/New_York không hở sau khi lùi giờ 2026-11-01 (mỗi giờ một mốc)', async () => {
+    const seen = await marks('0 * * * *', NEW_YORK, '2026-11-01T03:00:00Z', 6 * HOUR);
+    expect(seen).toHaveLength(6);
+    expect(new Set(gaps(seen))).toEqual(new Set([HOUR]));
+  });
+
+  it('CMP-13: */15 ở America/New_York không hở và không lặp khi tiến giờ 2026-03-08', async () => {
+    const seen = await marks('*/15 * * * *', NEW_YORK, '2026-03-08T06:00:00Z', 4 * HOUR);
+    expect(seen).toHaveLength(16);
+    expect(new Set(gaps(seen))).toEqual(new Set([15 * MINUTE]));
+  });
+
+  it('CMP-13: */15 ở Europe/Stockholm không hở sau khi lùi giờ 2026-10-25', async () => {
+    const seen = await marks('*/15 * * * *', STOCKHOLM, '2026-10-24T23:00:00Z', 4 * HOUR);
+    expect(seen).toHaveLength(16);
+    expect(new Set(gaps(seen))).toEqual(new Set([15 * MINUTE]));
+  });
+
+  it('CMP-13: 0 2 * * * ở America/New_York ngày tiến giờ 2026-03-08 chạy đúng một lần (dời sang 03:00)', async () => {
+    const seen = await marks('0 2 * * *', NEW_YORK, '2026-03-07T12:00:00Z', 72 * HOUR);
+    // 03-08: 02:00 không tồn tại, croner dời sang 03:00 EDT = 07:00Z; 03-09: 02:00 EDT = 06:00Z
+    expect(seen).toEqual(['2026-03-08T07:00:00.000Z', '2026-03-09T06:00:00.000Z', '2026-03-10T06:00:00.000Z']);
+  });
+
+  it('CMP-13: 0 2 * * * ở America/New_York ngày lùi giờ 2026-11-01 chạy đúng một lần', async () => {
+    const seen = await marks('0 2 * * *', NEW_YORK, '2026-10-31T12:00:00Z', 72 * HOUR);
+    // 10-31 02:00 EDT đã qua trước lúc bắt đầu; 11-01 02:00 EST = 07:00Z; 11-02 02:00 EST = 07:00Z
+    expect(seen).toEqual(['2026-11-01T07:00:00.000Z', '2026-11-02T07:00:00.000Z', '2026-11-03T07:00:00.000Z']);
+  });
+
+  it('CMP-13: 0 2 * * * ở Asia/Ho_Chi_Minh không đổi qua các ngày đổi giờ của múi giờ khác', async () => {
+    for (const start of ['2026-03-07T12:00:00Z', '2026-10-24T12:00:00Z', '2026-10-31T12:00:00Z']) {
+      const seen = await marks('0 2 * * *', HO_CHI_MINH, start, 72 * HOUR);
+      expect(seen.map((value) => value.slice(11))).toEqual(['19:00:00.000Z', '19:00:00.000Z', '19:00:00.000Z']);
+      expect(new Set(gaps(seen))).toEqual(new Set([24 * HOUR]));
+    }
+  });
+});
+
+describe('CMP-13: scheduler an toàn khi tính mốc lỗi và khi đăng ký muộn', () => {
+  it('CMP-13: nextMark ném trong callback timer thì log, dừng lịch của job đó và worker không sập', async () => {
+    const { clock, registry, runs, scheduler, log } = build([
+      job({ name: 'broken', schedule: '* * * * *' }),
+      job({ name: 'healthy', schedule: '* * * * *' }),
+    ]);
+    scheduler.start();
+    // Đổi lịch sau start thành lịch không bao giờ đến hạn: lần tính mốc kế tiếp trong `due` sẽ ném.
+    (registry.list().find((j) => j.name === 'broken') as { schedule: string }).schedule = '0 0 31 2 *';
+    await clock.advance(3 * MINUTE);
+    expect(runs.rows.filter((row) => row.job === 'healthy')).toHaveLength(3);
+    // Lượt đang đến hạn vẫn chạy; sau đó lịch của job dừng (không có mốc 00:02 và 00:03).
+    expect(runs.rows.filter((row) => row.job === 'broken')).toEqual([
+      { job: 'broken', scheduledFor: '2026-03-10T00:01:00.000Z' },
+    ]);
+    expect(log.text()).toContain('broken');
+    expect(log.text()).not.toContain('0 0 31 2 *');
+    await scheduler.stop(1_000);
+  });
+
+  it('CMP-13: register sau start() bị từ chối', () => {
+    const { registry, scheduler } = build([job({ name: 'a' })]);
+    scheduler.start();
+    expect(() => registry.register(job({ name: 'late' }))).toThrow(/late|start/);
+    expect(registry.list().map((j) => j.name)).toEqual(['a']);
   });
 });
 
