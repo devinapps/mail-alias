@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,17 @@ function commitFile(dir: string, file: string, content: string, message: string)
 
 function scan(dir: string) {
   return spawnSync('bash', [script, dir], { encoding: 'utf8', timeout: 110_000 });
+}
+
+// Thư mục bin chỉ chứa các công cụ script cần (bash, git, dirname), cố ý không có gitleaks lẫn docker.
+function minimalBin(name: string): string {
+  const bin = join(tmpRoot, name);
+  mkdirSync(bin);
+  for (const tool of ['bash', 'git', 'dirname']) {
+    const found = execFileSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim();
+    symlinkSync(found, join(bin, tool));
+  }
+  return bin;
 }
 
 afterAll(() => rmSync(tmpRoot, { recursive: true, force: true }));
@@ -97,4 +108,52 @@ describe('secret-scan', () => {
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toMatch(/shallow|fetch-depth/);
   }, 120_000);
+
+  it('SPEC-4/AC-15 thiếu cả gitleaks lẫn docker thì bước quét lỗi exit 2 với thông báo rõ', () => {
+    const dir = makeRepo('no-tools');
+    commitFile(dir, 'README.md', 'sạch\n', 'commit sạch');
+    const bin = minimalBin('bin-no-tools');
+
+    const result = spawnSync(join(bin, 'bash'), [script, dir], {
+      encoding: 'utf8',
+      env: { PATH: bin, HOME: tmpRoot },
+    });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/cần gitleaks hoặc docker/);
+  });
+
+  it('SPEC-4/AC-15 có gitleaks cài sẵn thì gọi `gitleaks git` với --exit-code 1 và .gitleaks.toml, và giữ nguyên exit code của nó', () => {
+    const dir = makeRepo('native');
+    commitFile(dir, 'README.md', 'sạch\n', 'commit sạch');
+    const bin = minimalBin('bin-fake-gitleaks');
+    const argsFile = join(tmpRoot, 'gitleaks-args.txt');
+    const fake = join(bin, 'gitleaks');
+    writeFileSync(fake, `#!/bin/sh\nfor a in "$@"; do echo "$a"; done > "${argsFile}"\nexit 7\n`);
+    chmodSync(fake, 0o755);
+
+    const result = spawnSync(join(bin, 'bash'), [script, dir], {
+      encoding: 'utf8',
+      env: { PATH: bin, HOME: tmpRoot },
+    });
+
+    const args = readFileSync(argsFile, 'utf8').trim().split('\n');
+    const configIdx = args.indexOf('--config');
+    const exitCodeIdx = args.indexOf('--exit-code');
+    expect(result.status).toBe(7);
+    expect(args[0]).toBe('git');
+    expect(args[exitCodeIdx + 1]).toBe('1');
+    expect(resolve(args[configIdx + 1])).toBe(resolve(dirname(script), '../../.gitleaks.toml'));
+    expect(args[args.length - 1]).toBe(dir);
+  });
+
+  it('SPEC-4/AC-15 đối số không phải repo git thì bước quét lỗi exit 2 với thông báo rõ', () => {
+    const notRepo = join(tmpRoot, 'not-a-repo');
+    mkdirSync(notRepo);
+
+    const result = scan(notRepo);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/không phải repo git/);
+  });
 });
