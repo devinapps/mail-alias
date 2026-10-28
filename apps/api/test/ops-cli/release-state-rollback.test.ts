@@ -19,8 +19,8 @@ interface TestRecord extends ReleaseRecord {
 class MemoryReleaseRepository implements ReleaseRepository {
   readonly records = new Map<string, TestRecord>();
   readonly applied: ReleaseChange[][] = [];
-  failOn: { method: 'find' | 'findLive' | 'apply'; nth: number; error: Error } | null = null;
-  private readonly calls = { find: 0, findLive: 0, apply: 0 };
+  failOn: { method: 'find' | 'findLive' | 'findLiveCheckFailed' | 'apply'; nth: number; error: Error } | null = null;
+  private readonly calls = { find: 0, findLive: 0, findLiveCheckFailed: 0, apply: 0 };
   staleOnApply = false;
 
   add(id: string, state: string, previousReleaseId: string | null = null, rolledBackOnce = false): TestRecord {
@@ -39,6 +39,11 @@ class MemoryReleaseRepository implements ReleaseRepository {
     return [...this.records.values()].find((record) => record.state === 'live') ?? null;
   }
 
+  async findLiveCheckFailed(): Promise<ReleaseRecord | null> {
+    this.maybeFail('findLiveCheckFailed');
+    return [...this.records.values()].find((record) => record.state === 'live_check_failed') ?? null;
+  }
+
   async apply(changes: readonly ReleaseChange[]): Promise<boolean> {
     this.maybeFail('apply');
     if (this.staleOnApply) return false;
@@ -55,7 +60,7 @@ class MemoryReleaseRepository implements ReleaseRepository {
     return true;
   }
 
-  private maybeFail(method: 'find' | 'findLive' | 'apply'): void {
+  private maybeFail(method: 'find' | 'findLive' | 'findLiveCheckFailed' | 'apply'): void {
     this.calls[method] += 1;
     if (this.failOn?.method === method && this.failOn.nth === this.calls[method]) throw this.failOn.error;
   }
@@ -253,7 +258,7 @@ describe('release state machine, rollback direction', () => {
     expect(repo.liveVersion()).toBe('v1');
   });
 
-  it('SPEC-4/AC-116 v1 live, v2 live_check_failed: rollback gives v2 rolled_back, v1 live and live version v1; rolling back again right after is refused', async () => {
+  it('SPEC-4/AC-116 (only the case where v1 is the first release; SPEC lets v1 with a previous be rolled back again, see the AC-137 grid reading below) v1 live, v2 live_check_failed: rollback gives v2 rolled_back, v1 live and live version v1; rolling back again right after is refused', async () => {
     const repo = new MemoryReleaseRepository();
     const machine = new ReleaseStateMachine(repo);
     await releaseLive(machine, repo, 'v1');
@@ -361,6 +366,8 @@ describe('release state machine, rollback direction', () => {
     expect(repo.liveVersion()).toBe('v1');
   });
 
+  // Cách đọc theo lưới SPEC-4 mục 4 và AC-137 (rollback từ "live, kiểm lỗi" không tính là restored): bản live được giữ lại
+  // vẫn rollback được về bản trước của nó. AC-116 và AC-98 đọc khác đi; chờ owner xác nhận mâu thuẫn trong SPEC.
   it('SPEC-4/AC-137 a live release rolled back from live_check_failed can itself be rolled back to its previous (not restored)', async () => {
     const repo = new MemoryReleaseRepository();
     repo.add('v0', 'replaced');
@@ -563,35 +570,86 @@ describe('release state machine, rollback grid (SPEC-4 mục 4, DSN-1/DM-45)', (
     },
   );
 
-  it('SPEC-4/R-03 machine: restored comes from rolled_back_once of the live release; a missing or non-boolean value is treated as restored (fail-closed)', async () => {
-    for (const flag of [undefined, null, 'false', 0, 1, 'true']) {
-      const repo = new MemoryReleaseRepository();
-      repo.add('p', 'replaced');
-      repo.add('r', 'live', 'p');
-      (repo.records.get('r') as { rolledBackOnce?: unknown }).rolledBackOnce = flag;
-      const machine = new ReleaseStateMachine(repo);
-      const before = repo.snapshot();
-
-      expect((await rejection(machine.apply('r', ROLLBACK))).code).toBe('transition_forbidden');
-      expect(repo.snapshot()).toBe(before);
-    }
-    // Chỉ đúng `false` mới là chưa restored.
+  it('SPEC-4/R-03 machine: restored comes from rolled_back_once of the live release (false: not restored, true: restored)', async () => {
     const repo = new MemoryReleaseRepository();
     repo.add('p', 'replaced');
     repo.add('r', 'live', 'p', false);
     await expect(new ReleaseStateMachine(repo).apply('r', ROLLBACK)).resolves.toMatchObject({ to: 'rolled_back' });
+
+    const restored = new MemoryReleaseRepository();
+    restored.add('p', 'replaced');
+    restored.add('r', 'live', 'p', true);
+    expect((await rejection(new ReleaseStateMachine(restored).apply('r', ROLLBACK))).code).toBe('transition_forbidden');
   });
 
-  it('SPEC-4/R-03 machine: restored does not block live_check_failed (X-10 has no `not restored`), even with a missing flag', async () => {
+  it.each(['live', 'live_check_failed'] as const)(
+    'SPEC-4/R-03 fail-closed: a %s release whose rolled_back_once is missing or not a boolean is refused with repository_failed (the repository broke its contract)',
+    async (state) => {
+      for (const flag of [undefined, null, 'false', 0, 1, 'true']) {
+        const repo = new MemoryReleaseRepository();
+        repo.add('p', 'replaced');
+        repo.add('r', state, 'p');
+        (repo.records.get('r') as { rolledBackOnce?: unknown }).rolledBackOnce = flag;
+        const machine = new ReleaseStateMachine(repo);
+        const before = repo.snapshot();
+
+        expect((await rejection(machine.apply('r', ROLLBACK))).code).toBe('repository_failed');
+        expect(repo.snapshot()).toBe(before);
+        expect(repo.applied).toEqual([]);
+      }
+    },
+  );
+
+  it('SPEC-4/R-03 machine: restored does not block live_check_failed (X-10 has no `not restored`)', async () => {
     const repo = new MemoryReleaseRepository();
     repo.add('p', 'live', null, true);
     repo.add('r', 'live_check_failed', 'p');
-    delete (repo.records.get('r') as { rolledBackOnce?: boolean }).rolledBackOnce;
     const machine = new ReleaseStateMachine(repo);
 
     await expect(machine.apply('r', ROLLBACK)).resolves.toMatchObject({ to: 'rolled_back', restoredReleaseId: 'p' });
     // Bản được giữ live vẫn restored: X-10 không xoá dấu.
     expect(repo.records.get('p')?.rolledBackOnce).toBe(true);
+  });
+
+  it('SPEC-4/R-03 has_previous is a non-empty string: an undefined or empty previous_release_id means there is no previous release', async () => {
+    for (const state of ['live', 'live_check_failed'] as const) {
+      for (const previous of [undefined, '', null]) {
+        const repo = new MemoryReleaseRepository();
+        repo.add('p', 'replaced');
+        repo.add('r', state, 'p');
+        (repo.records.get('r') as { previousReleaseId?: unknown }).previousReleaseId = previous;
+        const before = repo.snapshot();
+
+        expect((await rejection(new ReleaseStateMachine(repo).apply('r', ROLLBACK))).code).toBe('transition_forbidden');
+        expect((await rejection(new ReleaseStateMachine(repo).apply('r', { event: 'rollback', target_release_id: 'p' }))).code).toBe(
+          'transition_forbidden',
+        );
+        expect(repo.snapshot()).toBe(before);
+        expect(repo.applied).toEqual([]);
+      }
+    }
+  });
+
+  // SPEC-4 mục 4: rollback áp dụng cho bản đang phục vụ production, là bản live_check_failed nếu có, không thì bản live.
+  it('SPEC-4/R-03 while a release is live_check_failed, rolling back the live release is refused and nothing changes; rolling back the live_check_failed one works', async () => {
+    const repo = new MemoryReleaseRepository();
+    repo.add('v0', 'replaced');
+    repo.add('v1', 'live', 'v0');
+    repo.add('v2', 'live_check_failed', 'v1');
+    const machine = new ReleaseStateMachine(repo);
+    const before = repo.snapshot();
+
+    const error = await rejection(machine.apply('v1', ROLLBACK));
+
+    expect(error.code).toBe('transition_forbidden');
+    expect((await rejection(machine.apply('v1', { event: 'rollback', target_release_id: 'v0' }))).code).toBe(
+      'transition_forbidden',
+    );
+    expect(repo.snapshot()).toBe(before);
+    expect(repo.applied).toEqual([]);
+
+    await expect(machine.apply('v2', ROLLBACK)).resolves.toMatchObject({ to: 'rolled_back', restoredReleaseId: 'v1' });
+    expect(repo.liveVersion()).toBe('v1');
   });
 
   it('SPEC-4/R-03 fail-closed: the pure decision refuses guards that are truthy but not boolean true or false', () => {
@@ -665,6 +723,7 @@ describe('release state machine, rollback grid (SPEC-4 mục 4, DSN-1/DM-45)', (
   it.each([
     { method: 'find', nth: 1 },
     { method: 'find', nth: 2 },
+    { method: 'findLiveCheckFailed', nth: 1 },
     { method: 'apply', nth: 1 },
   ] as const)(
     'SPEC-4/R-03 a failure of repository.$method (call $nth) is refused with repository_failed and leaks no internal detail',

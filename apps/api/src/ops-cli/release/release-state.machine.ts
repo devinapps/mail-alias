@@ -213,12 +213,12 @@ export function parseForwardEvent(input: unknown): ForwardEvent {
 
 // Bản ghi tối thiểu mà máy cần từ bảng `release` (DM-45): id, state, previous_release_id (SPEC-4/T-11) và
 // rolled_back_once (DSN-1/RZ-79: đặt trên bản live được khôi phục bởi rollback từ live, tức guard `restored`). Kho phải
-// trả boolean thật; thiếu hoặc sai kiểu thì máy coi là đã restored (fail-closed).
+// trả boolean thật; sai kiểu lúc chạy là kho sai hợp đồng, máy từ chối `repository_failed` (không đoán `restored`).
 export interface ReleaseRecord {
   id: string;
   state: ReleaseState;
   previousReleaseId: string | null;
-  rolledBackOnce?: boolean;
+  rolledBackOnce: boolean;
 }
 
 // Một thay đổi so-sánh-rồi-ghi: chỉ áp khi bản ghi đang ở `from`. `previousReleaseId` chỉ ghi khi có mặt.
@@ -231,6 +231,8 @@ export interface ReleaseChange {
   rolledBackOnce?: boolean;
 }
 
+// Khi bản đích đã ở `live` (rollback từ bản live_check_failed) thì không có ReleaseChange nào cho nó, nên so-sánh-rồi-ghi
+// của `apply` không phát hiện nếu nó bị đổi đồng thời; `release_lock` (TK-34) bảo đảm không có lần ghi khác chen vào.
 // Tính loại trừ giữa `findLive` và `apply` (chỉ một lần phát hành chạy, SPEC-4/R-02) do `release_lock` (TK-34) bảo đảm,
 // không do máy này. Kho thật (TK-33) vẫn phải so-sánh-rồi-ghi trong một giao dịch, để bản ghi bị đổi bởi nơi khác thì
 // `apply` trả `false` thay vì ghi đè.
@@ -238,6 +240,9 @@ export interface ReleaseRepository {
   find(id: string): Promise<ReleaseRecord | null>;
   // Bản đang ở trạng thái live (S-03) của môi trường, nếu có.
   findLive(): Promise<ReleaseRecord | null>;
+  // Bản đang ở live_check_failed (S-08) của môi trường, nếu có. Máy dùng nó để ép SPEC-4 mục 4: rollback áp dụng cho
+  // bản đang phục vụ production (S-08 nếu có, nếu không mới là S-03). TK-33 hiện thực bằng một truy vấn theo `state`.
+  findLiveCheckFailed(): Promise<ReleaseRecord | null>;
   // Áp mọi thay đổi trong một giao dịch, hoặc không thay đổi gì. Trả đúng `true` khi áp xong; `false` khi một bản
   // ghi không còn ở `from` (bị đổi bởi lần ghi khác).
   apply(changes: readonly ReleaseChange[]): Promise<boolean>;
@@ -302,12 +307,23 @@ export class ReleaseStateMachine {
 
   // X-05, X-10 trên bản đang phục vụ production và X-06 (hoặc "giữ S-03") trên bản đích, trong một lần ghi.
   private async rollback(record: ReleaseRecord, event: RollbackEvent): Promise<ReleaseTransitionResult> {
+    // Kho sai hợp đồng (rolled_back_once không phải boolean): từ chối, không đoán restored.
+    if (typeof record.rolledBackOnce !== 'boolean') throw new ReleaseTransitionError('repository_failed');
     const previousId = record.previousReleaseId;
-    // restored: chỉ đúng `false` mới là chưa restored (fail-closed).
-    const restored = record.rolledBackOnce !== false;
-    const serving = decideRollback(record.state, { has_previous: previousId !== null, is_previous: false, restored });
+    // has_previous: một id không rỗng; undefined hay chuỗi rỗng nghĩa là không có bản trước.
+    const hasPrevious = typeof previousId === 'string' && previousId !== '';
+    const serving = decideRollback(record.state, {
+      has_previous: hasPrevious,
+      is_previous: false,
+      restored: record.rolledBackOnce,
+    });
     if (!serving.ok) throw new ReleaseTransitionError(serving.code);
-    // Chỉ bản trước (SPEC-4/T-11) là đích; tới đây previousId khác null vì has_previous là true.
+    if (record.state === 'live') {
+      // SPEC-4 mục 4: có bản live_check_failed thì chính nó mới là bản đang phục vụ production, không phải bản live.
+      const failedCheck = await viaRepository(() => this.repository.findLiveCheckFailed());
+      if (failedCheck !== null) throw new ReleaseTransitionError('transition_forbidden');
+    }
+    // Chỉ bản trước (SPEC-4/T-11) là đích; tới đây previousId là chuỗi không rỗng vì has_previous là true.
     const targetId = event.target_release_id ?? (previousId as string);
     if (targetId !== previousId) throw new ReleaseTransitionError('transition_forbidden');
 
