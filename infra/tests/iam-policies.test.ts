@@ -13,7 +13,10 @@ import { describe, expect, it } from 'vitest';
 //
 // DSN-1 0.1.1 (SRC-23, owner duyệt 2026-10-28) chốt ba điểm từng mở:
 //   - Role EC2 có quyền đọc ECR để `docker pull` trên instance (RZ-92): ecr:GetAuthorizationToken
-//     trên "*", ecr:BatchGetImage và ecr:GetDownloadUrlForLayer chỉ trên kho ảnh của môi trường.
+//     trên "*", ecr:BatchGetImage và ecr:GetDownloadUrlForLayer chỉ trên kho ảnh của dự án. Kho ảnh
+//     là MỘT kho chung cho cả hai môi trường (DSN-1/DM-36, SPEC-4/R-02: build một lần, staging và
+//     production dùng cùng digest; PLAN-1/TK-47: một repo ECR), nên hai môi trường dùng cùng
+//     `<ecr-repository>` và test này KHÔNG chứng minh "không kéo được ảnh của môi trường kia".
 //   - Role pipeline có ssm:GetCommandInvocation để đọc kết quả SendCommand (RZ-92).
 //   - Role EC2 KHÔNG có rds-db:connect (DEC-23): mật khẩu role DB lấy từ SSM prefix `/<env>/`.
 
@@ -123,7 +126,10 @@ describe('mẫu chính sách IAM', () => {
       expect(denied).toContain(action);
     }
 
-    // DSN-1/RZ-92: role EC2 chỉ đọc ECR, không quyền push hay xóa (kể cả ghi đè hay xóa ảnh).
+    // DSN-1/RZ-92: role EC2 không có hành động ECR nào ngoài ba hành động owner đã duyệt ở SRC-23
+    // (GetAuthorizationToken, BatchGetImage, GetDownloadUrlForLayer): không push, không xóa, không
+    // quản trị kho. Danh sách dưới đây gồm cả hành động push/xóa/quản trị lẫn BatchCheckLayerAvailability
+    // (không phải push hay xóa, nhưng nằm ngoài ba hành động đã duyệt).
     for (const env of ['staging', 'production']) {
       const policy = fill(ec2Template, env);
       for (const action of [
@@ -222,7 +228,7 @@ describe('mẫu chính sách IAM', () => {
     }
     // Không Allow nào cấp hành động iam:* hay sts:* (không tạo khóa truy cập, không nhận role khác).
     expect(actions.filter((a) => /^(iam|sts):/i.test(a))).toEqual([]);
-    // DSN-1/RZ-92: ECR chỉ đọc đúng ba hành động để `docker pull`; không push, không xóa.
+    // DSN-1/RZ-92: ECR đúng ba hành động đã duyệt ở SRC-23 để `docker pull`; không hành động nào khác.
     expect(actions.filter((a) => a.startsWith('ecr:')).sort()).toEqual([
       'ecr:BatchGetImage',
       'ecr:GetAuthorizationToken',
@@ -233,7 +239,7 @@ describe('mẫu chính sách IAM', () => {
       expect(allowed(p, 'ecr:GetAuthorizationToken', '*')).toBe(true);
       expect(allowed(p, 'ecr:BatchGetImage', arn(env).ecrRepo)).toBe(true);
       expect(allowed(p, 'ecr:GetDownloadUrlForLayer', arn(env).ecrRepo)).toBe(true);
-      // Kéo ảnh chỉ trên kho của môi trường, không trên kho khác hay mọi kho.
+      // Kéo ảnh chỉ trên kho ảnh của dự án (kho chung của hai môi trường), không trên kho khác hay mọi kho.
       const other = 'arn:aws:ecr:REGION:ACCOUNT:repository/other';
       expect(allowed(p, 'ecr:BatchGetImage', other)).toBe(false);
       expect(allowed(p, 'ecr:GetDownloadUrlForLayer', other)).toBe(false);
@@ -287,11 +293,14 @@ describe('mẫu chính sách IAM', () => {
     );
     // Chỉ hai hành động được dùng Resource "*", mỗi hành động một dòng riêng:
     //  - ecr:GetAuthorizationToken: đăng nhập ECR không có tài nguyên con.
-    //  - ssm:GetCommandInvocation (DSN-1/RZ-92): chưa chắc IAM cho giới hạn theo instance hay
-    //    môi trường như SendCommand (kiểm lại bảng "Actions, resources, and condition keys for AWS
-    //    Systems Manager" trước khi triển khai); giới hạn theo tài nguyên không chứng minh được trong
-    //    mẫu này nên để "*", chỉ đọc kết quả lệnh. Phạm vi theo môi trường còn lại ở SendCommand (chỉ
-    //    gửi được tới EC2 của môi trường) và ở role theo môi trường (TK-47).
+    //  - ssm:GetCommandInvocation (DSN-1/RZ-92): CHƯA xác nhận được IAM có hỗ trợ giới hạn theo
+    //    tài nguyên cho hành động này (chưa kiểm được bảng Service Authorization Reference của
+    //    Systems Manager; chưa thấy condition key riêng). Các chính sách do AWS quản lý (ví dụ
+    //    AmazonSSMServiceRolePolicy) cấp hành động này trên "*", nên mẫu cũng để "*" trong một
+    //    statement riêng, chỉ một hành động đọc. Rủi ro còn lại: role OIDC của một môi trường đọc được
+    //    kết quả lệnh SSM của môi trường kia nếu hai role chung tài khoản; giảm bằng tách role theo
+    //    môi trường ở TK-47 và tách tài khoản nếu có. Test này không chứng minh phạm vi theo môi trường
+    //    cho hành động này.
     for (const s of allows) {
       if (list(s.Resource).includes('*')) {
         expect(['ecr:GetAuthorizationToken', 'ssm:GetCommandInvocation']).toContain(list(s.Action)[0]);
