@@ -1,0 +1,20 @@
+# Ngữ cảnh build của infra/docker/Dockerfile (gốc repo). Loại mọi thứ không vào image:
+# bí mật, lịch sử git, tài liệu, và node_modules cùng bản build của máy dev.
+.git
+.github
+.claude
+.env
+.env.*
+.skyline
+specs
+docs
+audit
+e2e
+tools
+**/node_modules
+**/dist
+**/test
+**/coverage
+test-results
+playwright-report
+graft
