@@ -8,37 +8,58 @@ const duration = z
   .regex(/^[1-9]\d*[smhd]$/, 'phải có dạng số kèm đơn vị s, m, h hoặc d (ví dụ 15m, 24h)')
   .transform((value) => Number(value.slice(0, -1)) * UNIT_SECONDS[value.slice(-1) as keyof typeof UNIT_SECONDS]);
 
-const bytes = (fallback: number) => z.number().int().positive().default(fallback);
+const bytes = z.number().int().positive();
+
+// DSN-1/RZ-89: CORS so khớp nguyên văn với header Origin nên chỉ nhận origin trần (không dấu / cuối, không đường dẫn).
+const origin = z
+  .url()
+  .refine(
+    (value) => URL.canParse(value) && new URL(value).origin === value,
+    'phải là origin trần dạng https://host[:cổng], không có đường dẫn hay dấu / ở cuối',
+  );
+
+// DSN-1/DM-44: múi giờ IANA có thật, Intl từ chối tên không biết bằng RangeError.
+const timezone = z.string().refine((value) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}, 'phải là tên múi giờ IANA có thật (ví dụ Asia/Ho_Chi_Minh)');
 
 // Mục vắng mặt coi như {} để khóa bắt buộc bên trong báo thiếu theo tên đầy đủ (ví dụ ops.mailbox).
+// Strict: khóa lạ (gõ sai tên) làm khởi động thất bại thay vì bị bỏ qua (SPEC-4/R-04).
 const section = <T extends z.ZodRawShape>(shape: T) =>
-  z.preprocess((value) => value ?? {}, z.object(shape));
+  z.preprocess((value) => value ?? {}, z.object(shape).strict());
 
 // SPEC-4/R-04, DSN-1/RZ-80: schema của tệp cấu hình theo môi trường (DSN-1/DM-37).
-export const configSchema = z.object({
-  // Khóa bắt buộc, không có mặc định: không mặc định nào trỏ tới một hộp thư hay một người cụ thể.
-  ops: section({ mailbox: z.email() }),
-  // DSN-1/DM-45: bắt buộc, không có giá trị mặc định (owner chốt sau khi đo ở staging).
-  release: section({ lock_stale_after: duration }),
-  // DSN-1/RZ-89: origin web của môi trường, dùng cho CORS.
-  web: section({ origin: z.url() }),
+export const configSchema = z
+  .object({
+    // Khóa bắt buộc, không có mặc định: không mặc định nào trỏ tới một hộp thư hay một người cụ thể.
+    ops: section({ mailbox: z.email() }),
+    // DSN-1/DM-45: bắt buộc, không có giá trị mặc định (owner chốt sau khi đo ở staging).
+    release: section({ lock_stale_after: duration }),
+    // DSN-1/RZ-89: origin web của môi trường, dùng cho CORS.
+    web: section({ origin }),
 
-  // DSN-1/DM-10: SESSION_TTL mặc định 24h.
-  session: section({ ttl: duration.prefault('24h') }),
-  // DSN-1/RZ-93: giới hạn body của request qua backend (trả 413 khi vượt).
-  http: section({ body_limit_bytes: bytes(1_048_576) }),
-  // DSN-1/DM-38..DM-41
-  limits: section({
-    attachment_per_mail_bytes: bytes(26_214_400),
-    drive_upload_bytes: bytes(268_435_456),
-    unsent_upload_per_alias_bytes: bytes(52_428_800),
-    drive_quota_per_alias_bytes: bytes(10_737_418_240),
-  }),
-  // DSN-1/DM-44
-  company: section({ timezone: z.string().min(1).default('Asia/Ho_Chi_Minh') }),
+    // DSN-1/DM-10: SESSION_TTL mặc định 24h.
+    session: section({ ttl: duration.prefault('24h') }),
+    // DSN-1/RZ-93: giới hạn body của request qua backend (trả 413 khi vượt); bắt buộc, không nguồn nào cho mặc định.
+    http: section({ body_limit_bytes: bytes }),
+    // DSN-1/DM-38..DM-41
+    limits: section({
+      attachment_per_mail_bytes: bytes.default(26_214_400),
+      drive_upload_bytes: bytes.default(268_435_456),
+      unsent_upload_per_alias_bytes: bytes.default(52_428_800),
+      drive_quota_per_alias_bytes: bytes.default(10_737_418_240),
+    }),
+    // DSN-1/DM-44
+    company: section({ timezone: timezone.default('Asia/Ho_Chi_Minh') }),
 
-  // SPEC-4/R-04: feature switch không đặt thì tắt; gỡ khỏi tệp thì tắt tính năng mà không đổi code.
-  features: section({ mail_search: z.boolean().default(false) }),
-});
+    // SPEC-4/R-04: feature switch không đặt thì tắt; gỡ khỏi tệp thì tắt tính năng mà không đổi code.
+    features: section({ mail_search: z.boolean().default(false) }),
+  })
+  .strict();
 
 export type AppConfig = z.output<typeof configSchema>;
