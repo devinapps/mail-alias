@@ -173,5 +173,6 @@ describe('Caddyfile', () => {
     } finally {
       await sleeper.stop();
     }
-  });
+    // Chín lần `docker exec` nối tiếp: mặc định 5 giây không đủ khi máy bận (đã gặp ở nhiều lần chạy toàn bộ).
+  }, 60_000);
 });
