@@ -1,8 +1,8 @@
 import { Cron } from 'croner';
 import type { Logger } from 'pino';
 
-// DSN-1/CMP-13, DEC-06: registry job theo lịch cron trong tiến trình worker. Chạy bù lúc khởi động là việc của TK-26,
-// không có ở đây.
+// DSN-1/CMP-13, DEC-06: registry job theo lịch cron trong tiến trình worker. Chạy bù lúc khởi động nằm ở catch-up.ts (dùng
+// JobScheduler.launch), không ở đây.
 
 const JOB_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 // setTimeout của Node đổi delay lớn hơn 2^31 - 1 ms thành 1 ms; delay dài hơn được chia thành nhiều đoạn.
@@ -19,7 +19,7 @@ export interface JobDefinition {
   readonly name: string;
   // Biểu thức cron 5 trường, tính theo múi giờ công ty của scheduler (`0 2 * * *` là 02:00 giờ công ty).
   readonly schedule: string;
-  // Có chạy bù lượt lỡ lúc khởi động không (DEC-06; TK-26 dùng, scheduler này chưa đọc).
+  // Có chạy bù lượt lỡ lúc khởi động không (DEC-06; catch-up.ts đọc, scheduler thì không).
   readonly catchUp: boolean;
   run(context: JobContext): Promise<void>;
 }
@@ -129,6 +129,7 @@ export class JobScheduler {
   private readonly timers = new Set<() => void>();
   private readonly running = new Map<string, Promise<void>>();
   private started = false;
+  private stopped = false;
 
   constructor(options: JobSchedulerOptions) {
     this.timezone = options.timezone;
@@ -150,6 +151,7 @@ export class JobScheduler {
 
   // Dừng nhận mốc mới, chờ job đang chạy xong tối đa graceMs. Job chạy xong trong hạn vẫn được ghi job_run.
   async stop(graceMs: number): Promise<StopResult> {
+    this.stopped = true;
     for (const cancel of this.timers) cancel();
     this.timers.clear();
     if (this.running.size === 0) return { timedOut: false, running: [] };
@@ -202,12 +204,20 @@ export class JobScheduler {
       this.logger.error({ job: job.name, scheduledFor: mark.toISOString(), err: error }, 'Không tính được mốc lịch kế tiếp, job dừng theo lịch');
     }
 
-    if (this.running.has(job.name)) {
+    if (this.launch(job, mark) === 'busy') {
       this.logger.warn({ job: job.name, scheduledFor: mark.toISOString() }, 'Job còn đang chạy, bỏ qua mốc lịch này');
-      return;
     }
-    const execution = this.execute(job, mark).finally(() => this.running.delete(job.name));
+  }
+
+  // Bắt đầu một lượt của job cho mốc `scheduledFor`, như một lượt theo lịch: cùng đường execute (lỗi chỉ log, ghi job_run
+  // sau khi xong) và cùng bảng `running`, nên không bao giờ có hai lượt của một job chạy chồng nhau và stop() chờ lượt này.
+  // Chạy bù lúc khởi động (catch-up.ts, DEC-06) dùng đây. 'busy': job đang chạy; 'stopped': scheduler đã nhận lệnh dừng.
+  launch(job: JobDefinition, scheduledFor: Date): 'started' | 'busy' | 'stopped' {
+    if (this.stopped) return 'stopped';
+    if (this.running.has(job.name)) return 'busy';
+    const execution = this.execute(job, scheduledFor).finally(() => this.running.delete(job.name));
     this.running.set(job.name, execution);
+    return 'started';
   }
 
   // Không bao giờ reject: lỗi của job hay của việc ghi job_run chỉ được log, và log chỉ mang tên job và mốc lịch
