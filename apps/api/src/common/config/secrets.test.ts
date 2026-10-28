@@ -19,7 +19,8 @@ const MISSING_SIGNING_KEY =
   'Không đọc được bí mật signing_key từ tham số SSM /staging/secrets/signing-key: tham số không tồn tại hoặc rỗng';
 
 describe('DSN-1/RZ-81 bí mật được đọc từ SSM mỗi lần khởi động', () => {
-  it('RZ-81: mỗi lần gọi đọc lại giá trị mới nhất từ SSM, không cache giữa các lần (K1 rồi K2 với cùng cấu hình)', async () => {
+  // Mức bộ nạp: chưa có người dùng cuối của khóa ký, nên "app dùng K2" mới được chứng minh ở phần bộ nạp, chưa ở đường chạy thật.
+  it('SPEC-4/AC-16 RZ-81: mỗi lần gọi đọc lại giá trị mới nhất từ SSM, không cache giữa các lần (K1 rồi K2 với cùng cấu hình)', async () => {
     const ssm = new FakeSsm({ '/staging/secrets/signing-key': 'K1' });
 
     const first = await loadSecrets(REFS, ssm, ['signing_key']);
