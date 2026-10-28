@@ -13,6 +13,7 @@ import {
   createAlertTestCommand,
   type AlertSenderSettings,
 } from './alert-test.command';
+import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
 import { createReleaseStateCommand } from './release/release-state.command';
 
@@ -86,7 +87,16 @@ export function defaultCommands(
       logger,
       open: () => {
         const pool = createPoolFromEnv(env, { logger });
-        return { store: new PostgresReleaseRepository(pool, logger), close: () => pool.end() };
+        return {
+          store: new PostgresReleaseRepository(pool, logger),
+          locks: new PostgresReleaseLockRepository(pool, logger),
+          close: () => pool.end(),
+        };
+      },
+      // DSN-1/DM-45: release.lock_stale_after không có mặc định; thiếu CONFIG_FILE hay khóa thì ném, lệnh `begin` exit 1.
+      lockStaleAfterSeconds: () => {
+        if (!env.CONFIG_FILE) throw new Error('CONFIG_FILE missing');
+        return loadConfig(env.CONFIG_FILE).release.lock_stale_after;
       },
     }),
   ];

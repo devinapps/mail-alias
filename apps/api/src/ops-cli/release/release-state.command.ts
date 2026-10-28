@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 // Chỉ import kiểu từ main (main import tệp này) để tránh vòng phụ thuộc lúc chạy.
 import type { CliIo, OpsCommand } from '../main';
+import { LOCK_KINDS, type BeginLockRejection, type LockKind, type ReleaseLockStore } from './release-lock.repository';
 import type { BuiltReleaseInput, ReleaseStore, ReleaseVersion } from './release.repository';
 import {
   ReleaseStateMachine,
@@ -20,6 +21,8 @@ const RUN_ID = /^\d{1,20}$/;
 const RELEASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
+// env của khóa (DSN-1/DM-45 `release_lock.env`): tên môi trường dạng `production`, `staging`.
+const ENV_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 const USAGE = [
   'Usage: ops-cli release-state <run_id> built --version-id=<git sha> --digest=sha256:<64 hex>',
@@ -27,27 +30,49 @@ const USAGE = [
   '       ops-cli release-state <run_id> <release_id> deploy_production --deploy-ok=<true|false> [--live-check-ok=<true|false>]',
   '       ops-cli release-state <run_id> <release_id> rerun_live_check --live-check-ok=<true|false>',
   '       ops-cli release-state <run_id> <release_id> rollback',
+  '       ops-cli release-state <run_id> begin --env=<env> --kind=<release|rollback|rerun_live_check>',
+  '       ops-cli release-state <run_id> heartbeat --env=<env>',
+  '       ops-cli release-state <run_id> end --env=<env>',
+  '       ops-cli release-state abandon <env> <holder_run_id>',
 ];
 
 const SETUP_FAILED = 'release-state: không dựng được kết nối tới kho bản ghi, kiểm tra DATABASE_URL';
 const STORE_FAILED = 'release-state: kho bản ghi lỗi';
+const NOT_HOLDER = 'release-state: run này không còn giữ khóa phát hành';
+const NO_SUCH_LOCK = 'release-state: không có khóa của môi trường này với holder_run_id đã nêu';
+const STALE_AFTER_MISSING = 'release-state: thiếu hoặc sai khóa cấu hình release.lock_stale_after (CONFIG_FILE), không lấy khóa';
+const BEGIN_REJECTIONS: Record<BeginLockRejection, string> = {
+  lock_held: 'release-state: khóa phát hành đang do run khác giữ (còn heartbeat trong release.lock_stale_after), lần này bị từ chối',
+  holder_passed_staging: 'release-state: khóa quá hạn nhưng bản của holder cũ ở passed_staging, Operator chạy abandon trước',
+  unfinished_release: 'release-state: còn bản phát hành ở built, passed_staging hoặc live_check_failed, lần phát hành mới bị từ chối',
+};
 
 // `store` được mở sau khi đầu vào đã hợp lệ và đóng sau mỗi lần chạy.
 export interface ReleaseStoreHandle {
   store: ReleaseStore;
+  // Khóa phát hành bền (DSN-1/RZ-78): mọi lệnh có run_id kiểm holder qua đây.
+  locks: ReleaseLockStore;
   close(): Promise<void>;
 }
 
 export interface ReleaseStateDeps {
   open(): ReleaseStoreHandle;
+  // release.lock_stale_after theo giây, đọc từ cấu hình (DSN-1/DM-45: không có mặc định). Thiếu nguồn, hoặc nguồn ném lỗi,
+  // hoặc không trả số hữu hạn dương thì `begin` exit 1 và không lấy khóa.
+  lockStaleAfterSeconds?: () => number;
   // Logger của CLI (stderr).
   logger: Logger;
 }
 
-type ParsedInvocation =
+type ParsedInvocation = { runId: string } & (
   | { kind: 'built'; input: BuiltReleaseInput }
   | { kind: 'event'; releaseId: string; event: Record<string, unknown> }
-  | { kind: 'rollback'; targetReleaseId: string };
+  | { kind: 'rollback'; targetReleaseId: string }
+  | { kind: 'begin'; env: string; lockKind: LockKind }
+  | { kind: 'heartbeat'; env: string }
+  | { kind: 'end'; env: string }
+  | { kind: 'abandon'; env: string }
+);
 
 // Cờ dạng `--tên=giá trị`, mỗi cờ tối đa một lần, chỉ các tên cho phép; sai thì null.
 function parseFlags(tokens: readonly string[], allowed: readonly string[]): Map<string, string> | null {
@@ -65,16 +90,37 @@ function parseBoolean(value: string | undefined): boolean | undefined {
 }
 
 // Sự kiện `newer_release_live` là sự kiện nội bộ của máy (do `apply` phát ra khi bản mới qua kiểm live), nên lệnh không nhận.
+// `runId` của lệnh abandon là holder_run_id (run đang giữ khóa), không phải run của người gọi.
 function parseInvocation(args: readonly string[]): ParsedInvocation | null {
+  if (args[0] === 'abandon') {
+    const [, env, holderRunId, ...extra] = args;
+    if (env === undefined || holderRunId === undefined || extra.length > 0) return null;
+    if (!ENV_NAME.test(env) || !RUN_ID.test(holderRunId)) return null;
+    return { kind: 'abandon', runId: holderRunId, env };
+  }
+  return parseRunInvocation(args);
+}
+
+function parseRunInvocation(args: readonly string[]): ParsedInvocation | null {
   const [runId, second, ...rest] = args;
   if (runId === undefined || second === undefined || !RUN_ID.test(runId)) return null;
+
+  if (second === 'begin' || second === 'heartbeat' || second === 'end') {
+    const flags = parseFlags(rest, second === 'begin' ? ['env', 'kind'] : ['env']);
+    const env = flags?.get('env');
+    if (flags === null || env === undefined || !ENV_NAME.test(env)) return null;
+    if (second !== 'begin') return { kind: second, runId, env };
+    const lockKind = flags.get('kind');
+    if (lockKind === undefined || !(LOCK_KINDS as readonly string[]).includes(lockKind)) return null;
+    return { kind: 'begin', runId, env, lockKind: lockKind as LockKind };
+  }
 
   if (second === 'built') {
     const flags = parseFlags(rest, ['version-id', 'digest']);
     const versionId = flags?.get('version-id');
     const digest = flags?.get('digest');
     if (versionId === undefined || digest === undefined || !VERSION_ID.test(versionId) || !DIGEST.test(digest)) return null;
-    return { kind: 'built', input: { runId, versionId, digest } };
+    return { kind: 'built', runId, input: { runId, versionId, digest } };
   }
 
   const [name, ...tokens] = rest;
@@ -82,7 +128,7 @@ function parseInvocation(args: readonly string[]): ParsedInvocation | null {
   switch (name) {
     case 'run_staging': {
       const stagingOk = parseBoolean(parseFlags(tokens, ['staging-ok'])?.get('staging-ok'));
-      return stagingOk === undefined ? null : { kind: 'event', releaseId: second, event: { event: name, staging_ok: stagingOk } };
+      return stagingOk === undefined ? null : { kind: 'event', runId, releaseId: second, event: { event: name, staging_ok: stagingOk } };
     }
     case 'deploy_production': {
       const flags = parseFlags(tokens, ['deploy-ok', 'live-check-ok']);
@@ -91,15 +137,15 @@ function parseInvocation(args: readonly string[]): ParsedInvocation | null {
       if (deployOk === undefined || (flags?.has('live-check-ok') && liveCheckOk === undefined)) return null;
       if (deployOk && liveCheckOk === undefined) return null;
       const event = liveCheckOk === undefined ? { event: name, deploy_ok: deployOk } : { event: name, deploy_ok: deployOk, live_check_ok: liveCheckOk };
-      return { kind: 'event', releaseId: second, event };
+      return { kind: 'event', runId, releaseId: second, event };
     }
     case 'rerun_live_check': {
       const liveCheckOk = parseBoolean(parseFlags(tokens, ['live-check-ok'])?.get('live-check-ok'));
-      return liveCheckOk === undefined ? null : { kind: 'event', releaseId: second, event: { event: name, live_check_ok: liveCheckOk } };
+      return liveCheckOk === undefined ? null : { kind: 'event', runId, releaseId: second, event: { event: name, live_check_ok: liveCheckOk } };
     }
     case 'rollback':
       // `release_id` của rollback là bản đích (DSN-1/API-99 "release_id đích"); bản đang phục vụ do lệnh tự tìm.
-      return tokens.length === 0 ? { kind: 'rollback', targetReleaseId: second } : null;
+      return tokens.length === 0 ? { kind: 'rollback', runId, targetReleaseId: second } : null;
     default:
       return null;
   }
@@ -108,12 +154,14 @@ function parseInvocation(args: readonly string[]): ParsedInvocation | null {
 // DSN-1/API-97 (SPEC-4/R-02, SPEC-4/R-03): pipeline đổi trạng thái một bản phát hành theo lưới của SPEC-4 mục 4.
 // Event bị lưới từ chối thì exit 1 và không đổi trạng thái (máy chỉ ghi qua `apply`, so-sánh-rồi-ghi trong một giao dịch).
 // Thông báo ra màn hình là câu cố định; digest, run_id, chuỗi kết nối và chi tiết lỗi của kho không vào màn hình hay log của
-// lệnh (kho tự ghi log nguyên nhân gốc đã che). `begin`, `heartbeat`, `end`, `abandon` của khóa phát hành thuộc TK-34.
-export function createReleaseStateCommand({ open, logger }: ReleaseStateDeps): OpsCommand {
+// lệnh (kho tự ghi log nguyên nhân gốc đã che).
+// DSN-1/RZ-78: `begin`, `heartbeat`, `end`, `abandon` lấy, giữ và nhả dòng `release_lock`; mọi lệnh khác có run_id kiểm run đó
+// còn là holder (và cập nhật heartbeat) trước khi chạm vào bản phát hành, nên run đã mất khóa không đổi được trạng thái nào.
+export function createReleaseStateCommand({ open, logger, lockStaleAfterSeconds }: ReleaseStateDeps): OpsCommand {
   return {
     name: 'release-state',
     usage:
-      'release-state <run_id> built --version-id=<sha> --digest=sha256:<hex> | <run_id> <release_id> run_staging --staging-ok=<true|false> | deploy_production --deploy-ok=<true|false> [--live-check-ok=<true|false>] | rerun_live_check --live-check-ok=<true|false> | rollback',
+      'release-state <run_id> built --version-id=<sha> --digest=sha256:<hex> | <run_id> <release_id> run_staging --staging-ok=<true|false> | deploy_production --deploy-ok=<true|false> [--live-check-ok=<true|false>] | rerun_live_check --live-check-ok=<true|false> | rollback | <run_id> begin --env=<env> --kind=<release|rollback|rerun_live_check> | <run_id> heartbeat --env=<env> | <run_id> end --env=<env> | abandon <env> <holder_run_id>',
     async run(args: string[], io: CliIo): Promise<number> {
       const invocation = parseInvocation(args);
       if (invocation === null) {
@@ -130,7 +178,7 @@ export function createReleaseStateCommand({ open, logger }: ReleaseStateDeps): O
         return EXIT_FAILURE;
       }
       try {
-        return await execute(handle.store, invocation, io, logger);
+        return await execute(handle, invocation, io, logger, lockStaleAfterSeconds);
       } finally {
         try {
           await handle.close();
@@ -142,8 +190,80 @@ export function createReleaseStateCommand({ open, logger }: ReleaseStateDeps): O
   };
 }
 
-async function execute(store: ReleaseStore, invocation: ParsedInvocation, io: CliIo, logger: Logger): Promise<number> {
+// Kết quả của một lệnh khóa: mã thoát và câu cố định trên màn hình (không mang run_id hay chi tiết kho).
+function refuse(io: CliIo, logger: Logger, code: string, message: string): number {
+  logger.warn({ code }, 'release-state: lệnh khóa bị từ chối');
+  io.err(message);
+  return EXIT_FAILURE;
+}
+
+// `lockStaleAfterSeconds` thiếu, ném lỗi hay không phải số hữu hạn dương: fail-closed, không lấy khóa.
+function readStaleAfter(source: (() => number) | undefined): number | null {
+  if (source === undefined) return null;
   try {
+    const seconds = source();
+    return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  } catch {
+    return null;
+  }
+}
+
+async function executeLockCommand(
+  locks: ReleaseLockStore,
+  invocation: Extract<ParsedInvocation, { kind: 'begin' | 'heartbeat' | 'end' | 'abandon' }>,
+  io: CliIo,
+  logger: Logger,
+  lockStaleAfterSeconds: (() => number) | undefined,
+): Promise<number> {
+  switch (invocation.kind) {
+    case 'begin': {
+      const staleAfterSeconds = readStaleAfter(lockStaleAfterSeconds);
+      if (staleAfterSeconds === null) return refuse(io, logger, 'lock_stale_after_missing', STALE_AFTER_MISSING);
+      const result = await locks.begin({ env: invocation.env, runId: invocation.runId, kind: invocation.lockKind, staleAfterSeconds });
+      if (!result.acquired) return refuse(io, logger, result.reason, BEGIN_REJECTIONS[result.reason]);
+      logger.info({ lockKind: invocation.lockKind, takenOver: result.takenOver }, 'release-state: đã lấy khóa phát hành');
+      io.out(`lock_kind=${invocation.lockKind}`);
+      io.out(`lock_taken_over=${result.takenOver}`);
+      io.out(`failed_releases=${result.failedReleases}`);
+      return EXIT_OK;
+    }
+    case 'heartbeat':
+      if ((await locks.heartbeat(invocation.env, invocation.runId)) !== true) return refuse(io, logger, 'not_holder', NOT_HOLDER);
+      return EXIT_OK;
+    case 'end':
+    case 'abandon': {
+      const result =
+        invocation.kind === 'end'
+          ? await locks.end(invocation.env, invocation.runId)
+          : await locks.abandon(invocation.env, invocation.runId);
+      if (result.released !== true) {
+        return refuse(io, logger, 'not_holder', invocation.kind === 'end' ? NOT_HOLDER : NO_SUCH_LOCK);
+      }
+      logger.info({ failedReleases: result.failedReleases }, `release-state: đã nhả khóa phát hành (${invocation.kind})`);
+      io.out(`failed_releases=${result.failedReleases}`);
+      return EXIT_OK;
+    }
+  }
+}
+
+async function execute(
+  { store, locks }: ReleaseStoreHandle,
+  invocation: ParsedInvocation,
+  io: CliIo,
+  logger: Logger,
+  lockStaleAfterSeconds: (() => number) | undefined,
+): Promise<number> {
+  try {
+    if (
+      invocation.kind === 'begin' ||
+      invocation.kind === 'heartbeat' ||
+      invocation.kind === 'end' ||
+      invocation.kind === 'abandon'
+    ) {
+      return await executeLockCommand(locks, invocation, io, logger, lockStaleAfterSeconds);
+    }
+    // DSN-1/RZ-78: run chỉ đổi được trạng thái khi còn là holder_run_id; kiểm trước mọi đọc hay ghi bản phát hành.
+    if ((await locks.touchHolder(invocation.runId)) !== true) return refuse(io, logger, 'not_holder', NOT_HOLDER);
     if (invocation.kind === 'built') {
       io.out(`release_id=${await store.createBuilt(invocation.input)}`);
       return EXIT_OK;
