@@ -125,13 +125,26 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       )
     ).rows;
 
-  const indexedColumns = async (table: string): Promise<string[]> =>
+  interface IndexInfo {
+    name: string;
+    columns: string[];
+    unique: boolean;
+  }
+  // Index phụ của bảng (không tính khóa chính): tên, cột theo đúng thứ tự trong index, và có UNIQUE hay không.
+  const secondaryIndexes = async (table: string): Promise<IndexInfo[]> =>
     (
       await query(
-        `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1 AND indexname NOT LIKE '%pkey'`,
+        `SELECT c.relname AS name, i.indisunique AS "unique",
+                array_agg(a.attname::text ORDER BY k.ord) AS columns
+         FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indexrelid
+         CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+         WHERE i.indrelid = $1::regclass AND NOT i.indisprimary
+         GROUP BY c.relname, i.indisunique ORDER BY c.relname`,
         [table],
       )
-    ).rows.map((row: { indexdef: string }) => row.indexdef);
+    ).rows as IndexInfo[];
 
   beforeAll(async () => {
     database = await createTestDatabase();
@@ -188,7 +201,7 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       expect(names.filter((name) => /token/.test(name))).toEqual(['token_hash']);
     });
 
-    it('DM-08: lưu và đọc lại đúng 32 byte băm SHA-256', async () => {
+    it('DM-08: bytea round-trip, đọc lại đúng byte đã ghi (DB không ép độ dài băm)', async () => {
       const accountId = await insertAccount();
       const hash = tokenHash('doc-lai');
       await insertSession({ token_hash: hash, account_id: accountId });
@@ -196,7 +209,6 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       const row = await query('SELECT token_hash FROM session WHERE account_id = $1', [accountId]);
 
       expect((row.rows[0] as { token_hash: Buffer }).token_hash.equals(hash)).toBe(true);
-      expect((row.rows[0] as { token_hash: Buffer }).token_hash.length).toBe(32);
     });
   });
 
@@ -239,10 +251,12 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       });
     });
 
-    it('DM-09: index trên account_id (pg_indexes)', async () => {
-      const defs = await indexedColumns('session');
-
-      expect(defs.some((def) => /\(account_id\)/.test(def))).toBe(true);
+    it('DM-09: index session_account_id_idx trên account_id, không UNIQUE (một tài khoản nhiều phiên)', async () => {
+      expect(await secondaryIndexes('session')).toContainEqual({
+        name: 'session_account_id_idx',
+        columns: ['account_id'],
+        unique: false,
+      });
     });
   });
 
@@ -263,14 +277,19 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       });
     });
 
-    it('DM-10: index trên expires_at cho job dọn (pg_indexes)', async () => {
-      const defs = await indexedColumns('session');
-
-      expect(defs.some((def) => /\(expires_at\)/.test(def))).toBe(true);
+    it('DM-10: index session_expires_at_idx trên expires_at cho job dọn, không UNIQUE', async () => {
+      expect(await secondaryIndexes('session')).toContainEqual({
+        name: 'session_expires_at_idx',
+        columns: ['expires_at'],
+        unique: false,
+      });
     });
 
     it('DM-10: session chỉ có hai index phụ, trên account_id và expires_at', async () => {
-      expect(await indexedColumns('session')).toHaveLength(2);
+      expect((await secondaryIndexes('session')).map((index) => index.name)).toEqual([
+        'session_account_id_idx',
+        'session_expires_at_idx',
+      ]);
     });
   });
 
@@ -317,6 +336,29 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       expect((await query('SELECT count(*)::int AS n FROM login_failure')).rows).toEqual([{ n: 1 }]);
     });
 
+    it('DM-11: index login_failure_account_key_at_idx (account_key, at), không UNIQUE, cho bộ đếm theo tài khoản (RZ-12)', async () => {
+      expect(await secondaryIndexes('login_failure')).toContainEqual({
+        name: 'login_failure_account_key_at_idx',
+        columns: ['account_key', 'at'],
+        unique: false,
+      });
+    });
+
+    it('DM-11: index login_failure_source_key_at_idx (source_key, at), không UNIQUE, cho bộ đếm theo nguồn (RZ-12)', async () => {
+      expect(await secondaryIndexes('login_failure')).toContainEqual({
+        name: 'login_failure_source_key_at_idx',
+        columns: ['source_key', 'at'],
+        unique: false,
+      });
+    });
+
+    it('DM-11: login_failure chỉ có hai index phụ đó', async () => {
+      expect((await secondaryIndexes('login_failure')).map((index) => index.name)).toEqual([
+        'login_failure_account_key_at_idx',
+        'login_failure_source_key_at_idx',
+      ]);
+    });
+
     it('DM-11: nhiều lần thất bại của cùng địa chỉ và nguồn đều được ghi (không UNIQUE)', async () => {
       await insertFailure({});
       await insertFailure({});
@@ -332,12 +374,22 @@ describe('migration 0002 phiên và khóa đăng nhập (DSN-1/DM-08..DM-11)', (
       await insertLock({ scope: 'account' });
       await insertLock({ scope: 'source', key: '203.0.113.7' });
 
-      for (const scope of ['ip', 'Account', '']) {
+      for (const scope of ['ip', 'Account', '', 'global']) {
         expect(await failureOf(insertLock({ scope }))).toMatchObject({
           code: '23514',
           constraint: 'login_lock_scope_check',
         });
       }
+    });
+
+    it('DM-11: CHECK login_lock_scope_check chỉ liệt kê đúng hai giá trị account và source', async () => {
+      const definition = (
+        await query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'login_lock_scope_check'`)
+      ).rows[0] as { def: string };
+
+      const values = [...definition.def.matchAll(/'([^']*)'::text/g)].map((match) => match[1]).sort();
+
+      expect(values).toEqual(['account', 'source']);
     });
 
     it('DM-11: key, locked_at, locked_until đều NOT NULL, thiếu bị từ chối 23502', async () => {

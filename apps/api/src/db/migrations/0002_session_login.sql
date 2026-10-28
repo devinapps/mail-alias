@@ -4,7 +4,7 @@
 CREATE TABLE session (
   -- DSN-1/DM-08: SHA-256 của token; token gốc chỉ nằm trong cookie, lộ DB không lộ phiên.
   token_hash bytea PRIMARY KEY,
-  -- DSN-1/DM-09: xóa cứng tài khoản xóa theo mọi phiên của nó (SPEC-1/R-15).
+  -- DSN-1/DM-09: ON DELETE CASCADE, xóa cứng tài khoản xóa theo mọi phiên của nó.
   account_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   -- DSN-1/DM-10: = created_at + SESSION_TTL, do ứng dụng tính từ cấu hình (IC-07).
@@ -28,6 +28,11 @@ CREATE TABLE login_failure (
   -- Không có mặc định: ứng dụng ghi at = $t của lượt thử (DSN-1/RZ-12).
   at timestamptz NOT NULL
 );
+
+-- DSN-1/RZ-12: mỗi lần thất bại đếm theo account_key (at > reset_at, trong cửa sổ) và theo source_key (trong cửa sổ);
+-- không UNIQUE vì một khóa có nhiều lần thất bại.
+CREATE INDEX login_failure_account_key_at_idx ON login_failure (account_key, at);
+CREATE INDEX login_failure_source_key_at_idx ON login_failure (source_key, at);
 
 CREATE TABLE login_lock (
   scope text NOT NULL,
