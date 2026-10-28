@@ -1,0 +1,73 @@
+# Workflow `ci` (DSN-1/CMP-17, RZ-97, RZ-96, RZ-81, DEC-12; SPEC-4/R-05, R-20, R-21).
+# Chạy ở mọi push và mọi pull request. Không có job nào dùng continue-on-error: một job lỗi là cả
+# workflow lỗi. Workflow này không đụng AWS nên không cần id-token; chỉ đọc mã nguồn.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  # Branch protection (DSN-1/RZ-80, TK-49) bắt buộc job này pass; `release` (TK-41) `needs:` nó.
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit
+
+  # SPEC-4/R-05: quét toàn bộ lịch sử, nên lấy đủ lịch sử (fetch-depth: 0); script từ chối bản clone nông.
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: infra/scripts/secret-scan.sh
+
+  # DSN-1/RZ-96, DEC-12: ba engine (Chromium, WebKit, Firefox) và bề rộng 375 px; E2E_ALL_BROWSERS=1
+  # bật các project đó trong playwright.config.ts.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [unit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit firefox
+      - run: pnpm test:e2e
+        env:
+          E2E_ALL_BROWSERS: '1'
