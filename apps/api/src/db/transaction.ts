@@ -1,4 +1,6 @@
 import type { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { logConnectionError } from './pool';
+import { maskSql } from './sql-scan';
 
 declare const txBrand: unique symbol;
 
@@ -17,38 +19,70 @@ export class LockBusyError extends Error {
 }
 
 const LOCK_NOT_AVAILABLE = '55P03';
+const LOCKING_CLAUSE = /\bFOR\s+(?:UPDATE|SHARE|NO\s+KEY\s+UPDATE|KEY\s+SHARE)\b/i;
 
 // Pool chỉ nghe lỗi của kết nối rảnh. Kết nối đang cho mượn mà bị cắt khi không có câu lệnh nào chạy (ví dụ trong lúc
-// fn làm việc khác) sẽ phát 'error' không ai nghe và làm sập tiến trình; lỗi vẫn hiện ở câu lệnh kế tiếp.
-const ignoreClientError = (): void => undefined;
+// fn làm việc khác) sẽ phát 'error' không ai nghe và làm sập tiến trình; lỗi được ghi log (tên và thông điệp) và vẫn hiện
+// ở câu lệnh kế tiếp.
+function listenToClientErrors(pool: Pool, client: PoolClient): () => void {
+  const onError = (error: Error): void => logConnectionError(pool, error);
+  client.on('error', onError);
+  return () => void client.off('error', onError);
+}
+
+const TX_CLOSED_MESSAGE = 'Giao dịch đã kết thúc: không được dùng tx ngoài hàm của withTransaction';
 
 function hasCode(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === code;
 }
 
 // BEGIN, chạy fn, COMMIT; fn ném lỗi (hay COMMIT lỗi) thì ROLLBACK rồi ném lại đúng lỗi đó.
-// Kết nối luôn được trả về pool; nếu ROLLBACK cũng lỗi thì kết nối bị hủy thay vì trả về với giao dịch dở.
+// Kết nối luôn được trả về pool, nhưng bị HỦY thay vì trả về khi không chắc trạng thái của nó: BEGIN lỗi, COMMIT lỗi
+// (không biết đã commit hay chưa) hoặc ROLLBACK lỗi (giao dịch có thể còn dở).
+// Tx chỉ dùng được trong fn: gọi tx.query sau khi withTransaction trả về (tx đã lưu lại, truy vấn bắn rồi quên) ném lỗi,
+// vì lúc đó kết nối đã thuộc về người dùng khác của pool.
 export async function withTransaction<T>(pool: Pool, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const client = await pool.connect();
-  client.on('error', ignoreClientError);
-  const tx = { query: (text: string, values?: unknown[]) => client.query(text, values) } as unknown as Tx;
+  const stopListening = listenToClientErrors(pool, client);
+  let closed = false;
+  const tx = {
+    query: async (text: string, values?: unknown[]) => {
+      if (closed) throw new Error(TX_CLOSED_MESSAGE);
+      return client.query(text, values);
+    },
+  } as unknown as Tx;
   let discard = false;
   try {
-    await client.query('BEGIN');
+    try {
+      await client.query('BEGIN');
+    } catch (error) {
+      discard = true;
+      throw error;
+    }
     try {
       const value = await fn(tx);
-      await client.query('COMMIT');
+      closed = true;
+      try {
+        await client.query('COMMIT');
+      } catch (error) {
+        discard = true;
+        throw error;
+      }
       return value;
     } catch (error) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        discard = true;
+      closed = true;
+      if (!discard) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discard = true;
+        }
       }
       throw error;
     }
   } finally {
-    client.off('error', ignoreClientError);
+    closed = true;
+    stopListening();
     client.release(discard ? true : undefined);
   }
 }
@@ -65,10 +99,14 @@ export async function selectForUpdate<R extends QueryResultRow = QueryResultRow>
   values: unknown[] = [],
   { nowait = false }: { nowait?: boolean } = {},
 ): Promise<QueryResult<R>> {
-  if (/\bFOR\s+(UPDATE|SHARE)\b/i.test(sql)) {
-    throw new Error('selectForUpdate tự thêm FOR UPDATE, câu truy vấn không được có sẵn FOR UPDATE hay FOR SHARE');
+  // Chú thích, chuỗi và tên trong "..." không tính: chỉ khóa dòng thật trong mã mới bị từ chối.
+  if (LOCKING_CLAUSE.test(maskSql(sql))) {
+    throw new Error(
+      'selectForUpdate tự thêm FOR UPDATE, câu truy vấn không được có sẵn FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE hay FOR KEY SHARE',
+    );
   }
-  const statement = `${sql.trim().replace(/;+$/, '')} FOR UPDATE${nowait ? ' NOWAIT' : ''}`;
+  // Xuống dòng trước FOR UPDATE để chú thích -- ở cuối câu không nuốt mất nó (khi đó dòng không bị khóa mà không ai biết).
+  const statement = `${sql.trim().replace(/;+$/, '')}\nFOR UPDATE${nowait ? ' NOWAIT' : ''}`;
   try {
     return await tx.query<R>(statement, values);
   } catch (error) {
@@ -89,7 +127,7 @@ export async function withSessionAdvisoryLock<T>(
   fn: () => Promise<T>,
 ): Promise<SessionLockResult<T>> {
   const client: PoolClient = await pool.connect();
-  client.on('error', ignoreClientError);
+  const stopListening = listenToClientErrors(pool, client);
   let discard = false;
   try {
     let got: boolean;
@@ -113,7 +151,7 @@ export async function withSessionAdvisoryLock<T>(
       }
     }
   } finally {
-    client.off('error', ignoreClientError);
+    stopListening();
     client.release(discard ? true : undefined);
   }
 }
