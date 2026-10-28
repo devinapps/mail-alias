@@ -132,25 +132,66 @@ describe('DSN-1/RZ-80 config-check nêu tên khóa, không bao giờ in giá tr�
     expect(err).toEqual(['Cách dùng: config-check <đường dẫn tệp cấu hình>']);
   });
 
-  it('DSN-1/RZ-80: tệp không tồn tại thì exit 1, thông báo cố định nêu đường dẫn', () => {
+  it('DSN-1/RZ-80: tệp không tồn tại thì exit 1, thông báo cố định nêu đường dẫn và mã lỗi ENOENT', () => {
     const missing = join(dir, 'khong-co.yaml');
-    const { code, err } = run([missing]);
+    const { code, out, err } = run([missing]);
     expect(code).toBe(1);
-    expect(err).toEqual([`config-check: không đọc được tệp cấu hình ${missing}`]);
+    expect(out).toEqual([]);
+    expect(err).toEqual([`config-check: không đọc được tệp cấu hình ${missing} (ENOENT)`]);
   });
+
+  it('DSN-1/RZ-80: đường dẫn là thư mục thì exit 1 kèm mã lỗi EISDIR, không lộ nội dung thư mục', () => {
+    writeFileSync(join(dir, 'gia-tri-bi-mat.yaml'), 'gia-tri-bi-mat');
+    const { code, out, err } = run([dir]);
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([`config-check: không đọc được tệp cấu hình ${dir} (EISDIR)`]);
+    expect(err.join('\n')).not.toContain('gia-tri-bi-mat');
+  });
+
+  it('DSN-1/RZ-80: lỗi không phải lỗi hệ thống tệp là lỗi lập trình, được ném lại chứ không báo là tệp không đọc được', () => {
+    expect(() => run(['khong\0hop-le'])).toThrow(TypeError);
+  });
+
+  it.each([
+    ['tệp rỗng', ''],
+    ['danh sách YAML ở mức cao nhất', '- gia-tri-bi-mat\n'],
+  ])('DSN-1/RZ-80: %s thì exit 1 với thông báo cố định "phải là một mapping", không lộ nội dung', (_name, content) => {
+    writeFileSync(file, content);
+    const { code, out, err } = run([file]);
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual(['config-check: tệp cấu hình không hợp lệ\nTệp cấu hình phải là một mapping']);
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'DSN-1/RZ-80: khóa lạ ở mức cao nhất trùng tên thuộc tính của Object (%s) chỉ được nêu tên, không có mục "Tên gọi" và không in hàm',
+    (name) => {
+      writeFileSync(file, `${REQUIRED}${name}: 1\n`);
+      const { code, err } = run([file]);
+      const text = err.join('\n');
+      expect(code).toBe(1);
+      expect(text).toContain(`Khóa cấu hình không được biết: ${name}`);
+      expect(text).not.toContain('function');
+      expect(text).not.toContain('Tên gọi của cài đặt');
+    },
+  );
 });
 
 describe('DSN-1/RZ-80 config-check chạy như một lệnh độc lập', () => {
+  const apiRoot = resolve(__dirname, '../../..');
   let outDir: string;
   let cli: string;
+  let env: NodeJS.ProcessEnv;
 
   beforeAll(() => {
     outDir = mkdtempSync(join(tmpdir(), 'config-check-build-'));
-    const apiRoot = resolve(__dirname, '../../..');
     const tsc = resolve(apiRoot, 'node_modules/.bin/tsc');
     const build = spawnSync(tsc, ['-p', 'tsconfig.json', '--outDir', outDir], { cwd: apiRoot, encoding: 'utf8' });
     expect(build.status, build.stdout + build.stderr).toBe(0);
     cli = join(outDir, 'common/config/config-check.js');
+    // Bản dịch nằm ngoài gói nên không tự tìm thấy yaml và zod; không dựa vào NODE_PATH do trình chạy (pnpm) đặt sẵn.
+    env = { ...process.env, NODE_PATH: resolve(apiRoot, 'node_modules') };
   }, 120_000);
 
   afterAll(() => {
@@ -159,7 +200,7 @@ describe('DSN-1/RZ-80 config-check chạy như một lệnh độc lập', () =>
 
   it('DSN-1/RZ-80: tiến trình thật thoát mã 1, stderr nêu ops.mailbox, stdout trống', () => {
     writeFileSync(file, withoutLine(REQUIRED, 'mailbox: ops@example.test'));
-    const result = spawnSync(process.execPath, [cli, file], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [cli, file], { encoding: 'utf8', env });
     expect(result.status).toBe(1);
     expect(result.stdout).toBe('');
     expect(result.stderr).toBe(
@@ -172,7 +213,7 @@ describe('DSN-1/RZ-80 config-check chạy như một lệnh độc lập', () =>
 
   it('SPEC-4/AC-117: tiến trình thật thoát mã 0 với cấu hình hợp lệ', () => {
     writeFileSync(file, REQUIRED);
-    const result = spawnSync(process.execPath, [cli, file], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [cli, file], { encoding: 'utf8', env });
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('config-check: cấu hình hợp lệ\n');
     expect(result.stderr).toBe('');
