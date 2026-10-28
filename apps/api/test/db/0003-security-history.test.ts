@@ -1,8 +1,8 @@
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 
@@ -109,9 +109,11 @@ describe('migration 0003 password_reset_notice và security_history (DSN-1/DM-13
     rmSync(dir, { recursive: true, force: true });
   }, STARTUP_TIMEOUT_MS);
 
-  // Schema dựng một lần ở beforeAll; TRUNCATE không chạy trigger dòng nên dọn được cả bảng chỉ thêm.
+  // Schema dựng một lần ở beforeAll. Không TRUNCATE được (security_history chặn TRUNCATE): xóa account, cascade dọn
+  // security_history và password_reset_notice.
   beforeEach(async () => {
-    await pool.query('TRUNCATE security_history, password_reset_notice, account, hub CASCADE');
+    await pool.query('DELETE FROM account');
+    await pool.query('DELETE FROM hub');
   });
 
   it('DM-13: áp dụng tệp 0003_security_history và tạo hai bảng password_reset_notice, security_history', async () => {
@@ -134,11 +136,12 @@ describe('migration 0003 password_reset_notice và security_history (DSN-1/DM-13
       ]);
     });
 
-    it('DM-13: id tự sinh, at mặc định là lúc ghi (so với now() của DB), dòng đọc lại đúng admin_id và admin_address', async () => {
+    it('DM-13: id có mặc định gen_random_uuid(), at mặc định là lúc ghi (so với now() của DB), dòng đọc lại đúng admin_id và admin_address', async () => {
       const accountId = await insertAccount();
       const adminId = await insertAccount('admin');
       const id = await insertNotice(accountId, adminId, address('admin.mot'));
       const row = (await pool.query('SELECT * FROM password_reset_notice WHERE id = $1', [id])).rows[0];
+      expect((await columns('password_reset_notice')).find((c) => c.column_name === 'id')?.column_default).toBe('gen_random_uuid()');
       expect(row).toMatchObject({ id, account_id: accountId, admin_id: adminId, admin_address: address('admin.mot') });
       const recent = await pool.query(
         "SELECT at <= now() AND at > now() - interval '1 minute' AS ok FROM password_reset_notice WHERE id = $1",
@@ -218,17 +221,18 @@ describe('migration 0003 password_reset_notice và security_history (DSN-1/DM-13
       expect((await columns('security_history')).map((row) => [row.column_name, row.udt_name, row.is_nullable])).toEqual([
         ['id', 'uuid', 'NO'],
         ['account_id', 'uuid', 'NO'],
-        ['kind', 'text', 'NO'],
+        ['kind', 'security_history_kind', 'NO'],
         ['actor', 'text', 'NO'],
         ['at', 'timestamptz', 'NO'],
-        ['source_ip', 'text', 'NO'],
+        ['source_ip', 'inet', 'NO'],
       ]);
     });
 
-    it('DM-14: id tự sinh, at mặc định là lúc ghi (so với now() của DB), dòng đọc lại đúng kind, actor, source_ip', async () => {
+    it('DM-14: id có mặc định gen_random_uuid(), at mặc định là lúc ghi (so với now() của DB), dòng đọc lại đúng kind, actor, source_ip', async () => {
       const accountId = await insertAccount();
       const id = await insertHistory(accountId, { kind: 'password_reset', actor: address('admin.mot'), sourceIp: '198.51.100.9' });
       const row = (await pool.query('SELECT * FROM security_history WHERE id = $1', [id])).rows[0];
+      expect((await columns('security_history')).find((c) => c.column_name === 'id')?.column_default).toBe('gen_random_uuid()');
       expect(row).toMatchObject({
         id,
         account_id: accountId,
@@ -257,12 +261,38 @@ describe('migration 0003 password_reset_notice và security_history (DSN-1/DM-13
       expect(await count('security_history', accountId)).toBe(1);
     });
 
+    // kind là enum (không phải CHECK) để thêm giá trị sau bằng ADD VALUE: bộ dò migration cấm DROP CONSTRAINT.
+    it('DM-14: kind là enum security_history_kind đúng hai giá trị password_reset, login', async () => {
+      const labels = await pool.query<{ enumlabel: string }>(
+        `SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+          WHERE t.typname = 'security_history_kind' ORDER BY e.enumsortorder`,
+      );
+      expect(labels.rows.map((row) => row.enumlabel)).toEqual(['password_reset', 'login']);
+    });
+
     it.each([['logout'], ['Login'], ['password-reset'], ['']])(
-      'DM-14: kind "%s" ngoài hai giá trị bị từ chối (23514, security_history_kind_check)',
+      'DM-14: kind "%s" ngoài enum bị từ chối (22P02)',
       async (kind) => {
         const accountId = await insertAccount();
         const failure = await failureOf(insertHistory(accountId, { kind }));
-        expect([failure.code, failure.constraint]).toEqual(['23514', 'security_history_kind_check']);
+        expect(failure.code).toBe('22P02');
+      },
+    );
+
+    // source_ip là inet cho nhất quán với audit_entry; ClientIpResolver (PLAN-2/TK-07) phải luôn trả IP hợp lệ.
+    it.each([['203.0.113.7'], ['2001:db8::1'], ['::1']])('DM-14: source_ip %s là IP hợp lệ, đọc lại đúng', async (ip) => {
+      const accountId = await insertAccount();
+      const id = await insertHistory(accountId, { sourceIp: ip });
+      const row = (await pool.query('SELECT source_ip FROM security_history WHERE id = $1', [id])).rows[0];
+      expect(row).toEqual({ source_ip: ip });
+    });
+
+    it.each([['not-an-ip'], ['unknown'], ['203.0.113.256'], ['203.0.113.7:443'], ['']])(
+      'DM-14: source_ip "%s" không phải IP bị từ chối (22P02)',
+      async (ip) => {
+        const accountId = await insertAccount();
+        const failure = await failureOf(insertHistory(accountId, { sourceIp: ip }));
+        expect(failure.code).toBe('22P02');
       },
     );
 
@@ -432,6 +462,163 @@ describe('migration 0003 password_reset_notice và security_history (DSN-1/DM-13
         await pool.query('DROP TRIGGER aaa_probe_depth ON security_history');
         await pool.query('DROP FUNCTION aaa_probe_depth()');
       }
+    });
+  });
+
+  describe('trigger chạy cả khi session_replication_role = replica, và chặn TRUNCATE (DM-14, SPEC-1/R-15)', () => {
+    const asReplica = async (run: (client: PoolClient) => Promise<void>): Promise<void> => {
+      const client = await pool.connect();
+      try {
+        const superuser = await client.query<{ rolsuper: boolean }>('SELECT rolsuper FROM pg_roles WHERE rolname = current_user');
+        expect(superuser.rows).toEqual([{ rolsuper: true }]);
+        await client.query('SET session_replication_role = replica');
+        await run(client);
+      } finally {
+        await client.query('RESET session_replication_role');
+        client.release();
+      }
+    };
+
+    it('DM-14: TRUNCATE security_history bị từ chối (23001) kể cả superuser, mọi dòng còn nguyên', async () => {
+      const accountId = await insertAccount();
+      await insertHistory(accountId);
+      const failure = await failureOf(pool.query('TRUNCATE security_history'));
+      expect(failure.code).toBe(RESTRICT_VIOLATION);
+      expect(failure.message).toContain('security_history');
+      expect(await count('security_history', accountId)).toBe(1);
+    });
+
+    it('DM-14: TRUNCATE account CASCADE bị từ chối (23001) vì chạm security_history, account và lịch sử còn nguyên', async () => {
+      const accountId = await insertAccount();
+      await insertHistory(accountId);
+      const failure = await failureOf(pool.query('TRUNCATE account CASCADE'));
+      expect(failure.code).toBe(RESTRICT_VIOLATION);
+      expect(await count('security_history', accountId)).toBe(1);
+      expect((await pool.query('SELECT 1 FROM account WHERE id = $1', [accountId])).rowCount).toBe(1);
+    });
+
+    it('DM-14: TRUNCATE password_reset_notice (không chạm security_history) không bị từ chối', async () => {
+      const accountId = await insertAccount();
+      await insertNotice(accountId, '00000000-0000-4000-8000-000000000001');
+      await insertHistory(accountId);
+      await pool.query('TRUNCATE password_reset_notice');
+      expect(await count('password_reset_notice', accountId)).toBe(0);
+      expect(await count('security_history', accountId)).toBe(1);
+    });
+
+    it('DM-14: session_replication_role = replica không vượt được trigger UPDATE', async () => {
+      const accountId = await insertAccount();
+      const id = await insertHistory(accountId, { actor: address('goc') });
+      await asReplica(async (client) => {
+        const failure = await failureOf(client.query("UPDATE security_history SET actor = 'x' WHERE id = $1", [id]));
+        expect(failure.code).toBe(RESTRICT_VIOLATION);
+      });
+      expect((await pool.query('SELECT actor FROM security_history WHERE id = $1', [id])).rows).toEqual([{ actor: address('goc') }]);
+    });
+
+    it('DM-14: session_replication_role = replica không vượt được trigger DELETE', async () => {
+      const accountId = await insertAccount();
+      const id = await insertHistory(accountId);
+      await asReplica(async (client) => {
+        const failure = await failureOf(client.query('DELETE FROM security_history WHERE id = $1', [id]));
+        expect(failure.code).toBe(RESTRICT_VIOLATION);
+      });
+      expect(await count('security_history', accountId)).toBe(1);
+    });
+
+    it('DM-14: session_replication_role = replica không vượt được trigger TRUNCATE', async () => {
+      const accountId = await insertAccount();
+      await insertHistory(accountId);
+      await asReplica(async (client) => {
+        const failure = await failureOf(client.query('TRUNCATE security_history'));
+        expect(failure.code).toBe(RESTRICT_VIOLATION);
+      });
+      expect(await count('security_history', accountId)).toBe(1);
+    });
+  });
+
+  describe('DELETE trong trigger khác chỉ qua khi account không còn (DM-14)', () => {
+    afterEach(async () => {
+      await pool.query('DROP TABLE IF EXISTS probe_source');
+      await pool.query('DROP FUNCTION IF EXISTS probe_delete_history()');
+    });
+
+    it('DM-14: trigger của bảng khác (độ sâu 2) xóa dòng lịch sử của account CÒN SỐNG bị từ chối (23001), dòng còn nguyên', async () => {
+      await pool.query('CREATE TABLE probe_source (account_id uuid)');
+      await pool.query(`
+        CREATE FUNCTION probe_delete_history() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        BEGIN
+          DELETE FROM security_history WHERE account_id = NEW.account_id;
+          RETURN NEW;
+        END
+        $fn$`);
+      await pool.query(
+        'CREATE TRIGGER probe_delete_history AFTER INSERT ON probe_source FOR EACH ROW EXECUTE FUNCTION probe_delete_history()',
+      );
+      const accountId = await insertAccount();
+      await insertHistory(accountId);
+      const failure = await failureOf(pool.query('INSERT INTO probe_source (account_id) VALUES ($1)', [accountId]));
+      expect(failure.code).toBe(RESTRICT_VIOLATION);
+      expect(await count('security_history', accountId)).toBe(1);
+    });
+
+    it('DM-14: xóa account (cascade, account đã không còn thấy trong trigger) vẫn xóa được dòng lịch sử', async () => {
+      const accountId = await insertAccount();
+      await insertHistory(accountId);
+      await insertHistory(accountId, { kind: 'password_reset' });
+      await pool.query('DELETE FROM account WHERE id = $1', [accountId]);
+      expect(await count('security_history', accountId)).toBe(0);
+    });
+  });
+
+  describe('chỉ mục theo account (DM-13, DM-14)', () => {
+    const indexes = async (table: string) =>
+      (
+        await pool.query(
+          `SELECT i.indexname AS name, i.indexdef AS def, x.indisunique AS "unique"
+             FROM pg_indexes i JOIN pg_class c ON c.relname = i.indexname JOIN pg_index x ON x.indexrelid = c.oid
+            WHERE i.schemaname = 'public' AND i.tablename = $1 AND NOT x.indisprimary ORDER BY 1`,
+          [table],
+        )
+      ).rows;
+
+    it('DM-14: index security_history_account_id_at_idx trên (account_id, at DESC), không unique', async () => {
+      expect(await indexes('security_history')).toEqual([
+        {
+          name: 'security_history_account_id_at_idx',
+          def: 'CREATE INDEX security_history_account_id_at_idx ON public.security_history USING btree (account_id, at DESC)',
+          unique: false,
+        },
+      ]);
+    });
+
+    it('DM-13: index password_reset_notice_account_id_at_idx trên (account_id, at), không unique', async () => {
+      expect(await indexes('password_reset_notice')).toEqual([
+        {
+          name: 'password_reset_notice_account_id_at_idx',
+          def: 'CREATE INDEX password_reset_notice_account_id_at_idx ON public.password_reset_notice USING btree (account_id, at)',
+          unique: false,
+        },
+      ]);
+    });
+  });
+
+  // DM-13 không nêu trigger: PLAN-5/TK-13 (khôi phục từ sao lưu) cần thay nội dung bảng này, nên UPDATE và DELETE trực
+  // tiếp phải còn dùng được. Test ghim hành vi đó để không ai vô tình áp bất biến của security_history sang đây.
+  describe('password_reset_notice không bị chặn sửa và xóa (DM-13)', () => {
+    it('DM-13: UPDATE trực tiếp một dòng password_reset_notice thành công', async () => {
+      const accountId = await insertAccount();
+      const id = await insertNotice(accountId, '00000000-0000-4000-8000-000000000001', address('cu'));
+      await pool.query('UPDATE password_reset_notice SET admin_address = $2 WHERE id = $1', [id, address('moi')]);
+      const row = (await pool.query('SELECT admin_address FROM password_reset_notice WHERE id = $1', [id])).rows[0];
+      expect(row).toEqual({ admin_address: address('moi') });
+    });
+
+    it('DM-13: DELETE trực tiếp một dòng password_reset_notice thành công', async () => {
+      const accountId = await insertAccount();
+      const id = await insertNotice(accountId, '00000000-0000-4000-8000-000000000001');
+      await pool.query('DELETE FROM password_reset_notice WHERE id = $1', [id]);
+      expect(await count('password_reset_notice', accountId)).toBe(0);
     });
   });
 });
