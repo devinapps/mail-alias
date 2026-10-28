@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+// yaml được parse bằng đúng bản đã ghim ở apps/api (2.9.1), không phát sinh quyết định mới.
+
 // Workflow `ci` (DSN-1/CMP-17, RZ-97, RZ-96, RZ-81, DEC-12; SPEC-4/R-02, R-05, R-20, R-21).
 // Test chỉ đọc cấu trúc YAML; workflow chạy thật lần đầu khi có pull request trên GitHub.
 
@@ -23,6 +25,7 @@ interface Job {
   needs?: string | string[];
   permissions?: Record<string, string>;
   env?: Record<string, unknown>;
+  'timeout-minutes'?: number;
   steps: Step[];
   [key: string]: unknown;
 }
@@ -164,10 +167,25 @@ describe('workflow ci', () => {
     }
   });
 
-  it('DSN-1/DEC-09 mọi action ghim theo tag phiên bản lớn của chủ sở hữu GitHub chính thức', () => {
+  it('DSN-1/RZ-97 quyền tối thiểu và chuỗi cung ứng: mọi action ghim theo tag phiên bản lớn @v<N> hoặc commit SHA đủ 40 hex', () => {
     const uses = jobs.flatMap(([, job]) => job.steps.flatMap((s) => (s.uses === undefined ? [] : [s.uses])));
     expect(uses.length).toBeGreaterThan(0);
-    for (const u of uses) expect(u).toMatch(/^actions\/[a-z-]+@v\d+$/);
+    for (const u of uses) expect(u).toMatch(/^actions\/[a-z-]+@(v\d+|[0-9a-f]{40})$/);
+  });
+
+  it('DSN-1/RZ-97 mọi job có timeout-minutes dương, để một bước treo không chạy hết 6 giờ mặc định', () => {
+    for (const [id, job] of jobs) {
+      expect(typeof job['timeout-minutes'], id).toBe('number');
+      expect(job['timeout-minutes'], id).toBeGreaterThan(0);
+    }
+  });
+
+  it('DSN-1/RZ-97 quyền tối thiểu: mọi actions/checkout đặt persist-credentials: false', () => {
+    for (const [id, job] of jobs) {
+      const checkouts = job.steps.filter((s) => s.uses?.startsWith('actions/checkout@'));
+      expect(checkouts.length, id).toBeGreaterThan(0);
+      for (const checkout of checkouts) expect(checkout.with?.['persist-credentials'], id).toBe(false);
+    }
   });
 
   it('DSN-1/RZ-97 mỗi job chạy trên ubuntu-latest và dùng Node 24 theo engines của package.json', () => {

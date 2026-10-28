@@ -13,8 +13,11 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -24,8 +27,11 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -37,8 +43,11 @@ jobs:
   unit:
     name: unit
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -49,19 +58,24 @@ jobs:
   # SPEC-4/R-05: quét toàn bộ lịch sử, nên lấy đủ lịch sử (fetch-depth: 0); script từ chối bản clone nông.
   secret-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - run: infra/scripts/secret-scan.sh
 
   # DSN-1/RZ-96, DEC-12: ba engine (Chromium, WebKit, Firefox) và bề rộng 375 px; E2E_ALL_BROWSERS=1
   # bật các project đó trong playwright.config.ts.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [unit]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
