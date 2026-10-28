@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Mẫu chính sách IAM (SPEC-4/R-16, DSN-1/RZ-92, RZ-81, RZ-83, DM-42). Test phân tích JSON:
@@ -19,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 //   3. rds-db:connect trong role EC2 chưa được xác nhận có đúng thiết kế hay không.
 // Không thêm hay đổi gì về ba điểm này trước khi DSN-1 được sửa.
 
-const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../aws/iam');
+const dir = resolve(__dirname, '../aws/iam');
 
 interface Statement {
   Sid?: string;
