@@ -19,7 +19,9 @@ interface TestRecord extends ReleaseRecord {
 class MemoryReleaseRepository implements ReleaseRepository {
   readonly records = new Map<string, TestRecord>();
   readonly applied: ReleaseChange[][] = [];
-  failWith: Error | null = null;
+  // Chỉ đúng một phương thức (và lần gọi thứ `nth` của nó) ném lỗi.
+  failOn: { method: 'find' | 'findLive' | 'apply'; nth: number; error: Error } | null = null;
+  private readonly calls = { find: 0, findLive: 0, apply: 0 };
   staleOnApply = false;
 
   add(id: string, state: string, previousReleaseId: string | null = null): TestRecord {
@@ -29,17 +31,17 @@ class MemoryReleaseRepository implements ReleaseRepository {
   }
 
   async find(id: string): Promise<ReleaseRecord | null> {
-    if (this.failWith) throw this.failWith;
+    this.maybeFail('find');
     return this.records.get(id) ?? null;
   }
 
   async findLive(): Promise<ReleaseRecord | null> {
-    if (this.failWith) throw this.failWith;
+    this.maybeFail('findLive');
     return [...this.records.values()].find((record) => record.state === 'live') ?? null;
   }
 
   async apply(changes: readonly ReleaseChange[]): Promise<boolean> {
-    if (this.failWith) throw this.failWith;
+    this.maybeFail('apply');
     if (this.staleOnApply) return false;
     for (const change of changes) {
       if (this.records.get(change.id)?.state !== change.from) return false;
@@ -51,6 +53,11 @@ class MemoryReleaseRepository implements ReleaseRepository {
       if (change.previousReleaseId !== undefined) record.previousReleaseId = change.previousReleaseId;
     }
     return true;
+  }
+
+  private maybeFail(method: 'find' | 'findLive' | 'apply'): void {
+    this.calls[method] += 1;
+    if (this.failOn?.method === method && this.failOn.nth === this.calls[method]) throw this.failOn.error;
   }
 
   state(id: string): string | undefined {
@@ -191,6 +198,9 @@ describe('release state machine, forward direction', () => {
 
     expect(repo.state('v2')).toBe('live');
     expect(repo.state('v1')).toBe('rolled_back');
+    // Chỉ một thay đổi, của v2: bản trước "không đổi" thì không có dòng ghi nào cho nó.
+    expect(repo.applied).toHaveLength(1);
+    expect(repo.applied[0]).toEqual([{ id: 'v2', from: 'live_check_failed', to: 'live' }]);
   });
 
   it('SPEC-4/AC-110 v2 live_check_failed: rerun live check fails again leaves v2 live_check_failed, v1 live and no automatic rollback', async () => {
@@ -221,7 +231,7 @@ describe('release state machine, forward direction', () => {
     expect(repo.applied).toEqual([]);
   });
 
-  it('SPEC-4/AC-04 staging failure (X-02): built with staging_ok false becomes failed', async () => {
+  it('SPEC-4/X-02 staging failure: built with staging_ok false becomes failed', async () => {
     const repo = new MemoryReleaseRepository();
     repo.add('v2', 'built');
     const machine = new ReleaseStateMachine(repo);
@@ -519,18 +529,61 @@ describe('release state machine, forward grid (SPEC-4 mục 4, DSN-1/DM-45)', ()
     expect(error.code).toBe('concurrent_change');
   });
 
-  it('SPEC-4/R-02 a repository failure is refused with a stable code and leaks no internal detail', async () => {
+  // Mỗi ca chỉ cho đúng một phương thức của kho ném; mọi chỗ gọi kho đều phải đi qua cùng một lớp bọc.
+  it.each([
+    {
+      method: 'find',
+      nth: 1,
+      id: 'v1',
+      setup: (repo: MemoryReleaseRepository) => repo.add('v1', 'built'),
+      event: VALID_EVENT.run_staging,
+    },
+    {
+      method: 'findLive',
+      nth: 1,
+      id: 'v2',
+      setup: (repo: MemoryReleaseRepository) => {
+        repo.add('v1', 'live');
+        repo.add('v2', 'passed_staging');
+      },
+      event: VALID_EVENT.deploy_production,
+    },
+    {
+      method: 'find (the previous release, second call)',
+      nth: 2,
+      id: 'v2',
+      setup: (repo: MemoryReleaseRepository) => {
+        repo.add('v1', 'live');
+        repo.add('v2', 'live_check_failed', 'v1');
+      },
+      event: VALID_EVENT.rerun_live_check,
+    },
+    {
+      method: 'apply',
+      nth: 1,
+      id: 'v1',
+      setup: (repo: MemoryReleaseRepository) => repo.add('v1', 'built'),
+      event: VALID_EVENT.run_staging,
+    },
+  ])('SPEC-4/R-02 a failure of repository.$method is refused with repository_failed and leaks no internal detail', async (c) => {
     const repo = new MemoryReleaseRepository();
-    repo.add('v1', 'built');
-    repo.failWith = new Error('connect ECONNREFUSED postgres://user:hunter2@db.internal:5432/app');
+    c.setup(repo);
+    const name = c.method.startsWith('find (') ? 'find' : (c.method as 'find' | 'findLive' | 'apply');
+    repo.failOn = {
+      method: name,
+      nth: c.nth,
+      error: new Error('connect ECONNREFUSED postgres://user:hunter2@db.internal:5432/app'),
+    };
     const machine = new ReleaseStateMachine(repo);
+    const before = repo.snapshot();
 
-    const error = await rejection(machine.apply('v1', VALID_EVENT.run_staging));
+    const error = await rejection(machine.apply(c.id, c.event));
 
     expect(error.code).toBe('repository_failed');
     const surface = `${error.message} ${error.stack ?? ''} ${JSON.stringify(error)} ${String(error.cause ?? '')}`;
     expect(surface).not.toContain('hunter2');
     expect(surface).not.toContain('db.internal');
+    expect(repo.snapshot()).toBe(before);
   });
 
   it('SPEC-4/R-02 refusal messages are fixed sentences that never echo the input (release id, event name, state)', async () => {

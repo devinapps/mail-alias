@@ -105,11 +105,11 @@ export function decideForward(state: ReleaseState, event: ForwardEvent): Forward
   switch (event.event) {
     case 'run_staging':
       // X-01 (staging_ok), X-02 (not staging_ok); mọi trạng thái khác từ chối.
-      // SPEC-4/R-01
       if (state !== 'built') return forbidden;
       return target(event.staging_ok === true ? 'passed_staging' : 'failed');
     case 'deploy_production':
-      // SPEC-4/R-02: bản chưa qua staging (built), failed hay rolled_back không được đưa lên production.
+      // Bản chưa qua staging (built), failed hay rolled_back không được đưa lên production.
+      // SPEC-4/R-01 SPEC-4/R-02
       if (state !== 'passed_staging') return forbidden;
       // X-09 (not deploy_ok), X-03 (deploy_ok and live_check_ok), X-04 (deploy_ok and not live_check_ok).
       if (event.deploy_ok !== true) return target('failed');
@@ -119,6 +119,8 @@ export function decideForward(state: ReleaseState, event: ForwardEvent): Forward
       if (state !== 'live_check_failed') return forbidden;
       return target(event.live_check_ok === true ? 'live' : 'live_check_failed');
     case 'newer_release_live':
+      // Sự kiện nội bộ của máy (X-07: do chính máy phát ra khi bản mới qua kiểm live, xem `apply`) cho tới khi TK-33
+      // quyết định có lộ nó ra lệnh `release-state` hay không.
       // X-07: bản live thành replaced khi bản mới qua kiểm live; failed, rolled_back, replaced: không đổi.
       if (state === 'live') return target('replaced');
       if (state === 'failed' || state === 'rolled_back' || state === 'replaced') return target(state);
@@ -165,6 +167,9 @@ export interface ReleaseChange {
   previousReleaseId?: string | null;
 }
 
+// Tính loại trừ giữa `findLive` và `apply` (chỉ một lần phát hành chạy, SPEC-4/R-02) do `release_lock` (TK-34) bảo đảm,
+// không do máy này. Kho thật (TK-33) vẫn phải so-sánh-rồi-ghi trong một giao dịch, để bản ghi bị đổi bởi nơi khác thì
+// `apply` trả `false` thay vì ghi đè.
 export interface ReleaseRepository {
   find(id: string): Promise<ReleaseRecord | null>;
   // Bản đang ở trạng thái live (S-03) của môi trường, nếu có.
@@ -184,7 +189,8 @@ async function viaRepository<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch {
-    // Lỗi của kho (chuỗi kết nối, SQL, địa chỉ máy) không đi lên: chỉ mã cố định.
+    // Lỗi của kho (chuỗi kết nối, SQL, địa chỉ máy) không đi lên: chỉ mã cố định. Máy cố ý bỏ nguyên nhân gốc (không
+    // log, không `cause`), nên kho (TK-33) phải tự ghi log nguyên nhân gốc, đã che bí mật, trước khi ném.
     throw new ReleaseTransitionError('repository_failed');
   }
 }
@@ -208,6 +214,8 @@ export class ReleaseStateMachine {
     if (event.event === 'deploy_production' && decision.to !== 'failed') {
       // SPEC-4/T-11, SPEC-4/AC-108: bản trước là bản đang live lúc này; ghi ngay khi lên production (kể cả
       // "live, kiểm lỗi") để nó là đích rollback; nó chỉ thành replaced khi bản mới qua kiểm live (X-07).
+      // `findLive` rồi `apply` không nguyên tử: release_lock (TK-34) bảo đảm không có lần phát hành khác chen vào,
+      // còn so-sánh-rồi-ghi của `apply` là lớp chặn cuối nếu khóa bị bỏ lỡ.
       const live = await viaRepository(() => this.repository.findLive());
       changes[0].previousReleaseId = live === null ? null : live.id;
       if (decision.to === 'live' && live !== null) changes.push(this.replacement(live));
