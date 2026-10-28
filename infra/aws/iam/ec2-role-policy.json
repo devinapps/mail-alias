@@ -1,0 +1,52 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ConnectToOwnDatabaseOnly",
+      "Effect": "Allow",
+      "Action": ["rds-db:connect"],
+      "Resource": ["arn:aws:rds-db:<aws-region>:<aws-account-id>:dbuser:<db-resource-id>/<db-user>"]
+    },
+    {
+      "Sid": "ReadOwnEnvironmentSecrets",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter"],
+      "Resource": ["arn:aws:ssm:<aws-region>:<aws-account-id>:parameter/<env>/*"]
+    },
+    {
+      "Sid": "ReadInviteProofSwitchHistory",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameterHistory"],
+      "Resource": ["arn:aws:ssm:<aws-region>:<aws-account-id>:parameter/<env>/settings/invite_proof_enabled"]
+    },
+    {
+      "Sid": "SendAlertMailFromOwnIdentity",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": ["arn:aws:ses:<aws-region>:<aws-account-id>:identity/<ses-identity>"]
+    },
+    {
+      "Sid": "WriteOwnEnvironmentLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": ["arn:aws:logs:<aws-region>:<aws-account-id>:log-group:/<env>/*"]
+    },
+    {
+      "Sid": "NeverDeleteOrChangeDatabaseOrBackups",
+      "Effect": "Deny",
+      "Action": [
+        "rds:DeleteDBSnapshot",
+        "rds:DeleteDBInstanceAutomatedBackup",
+        "rds:ModifyDBInstance",
+        "rds:DeleteDBInstance"
+      ],
+      "Resource": ["*"]
+    },
+    {
+      "Sid": "NeverWriteParameters",
+      "Effect": "Deny",
+      "Action": ["ssm:PutParameter", "ssm:DeleteParameter", "ssm:DeleteParameters"],
+      "Resource": ["*"]
+    }
+  ]
+}
