@@ -1,0 +1,139 @@
+# Compose của một môi trường (DSN-1/CMP-16, DEC-01, DEC-08, DEC-14): một EC2, bốn service.
+#   api         NestJS, nhận /api qua Caddy
+#   worker      cùng image với api, chạy job theo lịch (DSN-1/CMP-13)
+#   web-static  cùng image, chép web tĩnh vào volume `web` và sinh config.json rồi thoát
+#   caddy       cấp chứng chỉ, phục vụ web từ volume `web`, proxy /api tới api
+#
+# Không có giá trị riêng của môi trường hay bí mật nào viết ở đây: mọi giá trị đến từ biến môi trường
+# của tiến trình chạy `docker compose` (script triển khai, SPEC-4/R-05, đọc từ SSM) và thiếu biến nào
+# thì Compose từ chối (`:?`). Biến cần có:
+#   APP_IMAGE              image đã phát hành, dạng <repo>@sha256:<digest> (DSN-1/DM-36: một artifact,
+#                          staging và production dùng cùng digest); api, worker và web-static dùng chung
+#   DATABASE_URL           chuỗi kết nối PostgreSQL (bí mật, SSM SecureString)
+#   CONFIG_HOST_PATH       đường dẫn trên máy chủ tới tệp infra/config/<env>.yaml (DSN-1/DM-37)
+#   AWSLOGS_REGION         region CloudWatch Logs của môi trường (DSN-1/DM-43)
+#   AWSLOGS_GROUP          log group của môi trường; hạ tầng tạo sẵn kèm thời hạn giữ 90 ngày
+#   SITE_ADDRESS           tên miền của môi trường (Caddyfile)
+#   MAX_BODY_BYTES         giới hạn body của /api (Caddyfile, SPEC-4/R-08)
+#   API_URL                địa chỉ API của chính môi trường, ghi vào config.json (khóa apiUrl): origin trần của
+#                          web (web.origin trong tệp cấu hình), vì Caddy phục vụ web và proxy /api cùng origin
+#   SUPPORT_CONTACT_EMAIL  địa chỉ liên hệ hỗ trợ, ghi vào config.json (DSN-1/RZ-13)
+# RELEASE_VERSION không phải biến của Compose: nó được nạp vào image lúc build (DSN-1/DM-36).
+# Đường dẫn bind mount tính từ thư mục chứa tệp này: giữ nguyên cấu trúc infra/ khi chép lên EC2.
+
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ${AWSLOGS_REGION:?AWSLOGS_REGION là region CloudWatch Logs của môi trường}
+    awslogs-group: ${AWSLOGS_GROUP:?AWSLOGS_GROUP là log group của môi trường}
+    awslogs-create-group: "false"
+    tag: "{{.Name}}"
+
+x-app-image: &app-image ${APP_IMAGE:?APP_IMAGE là image đã phát hành, dạng repo@sha256:digest}
+
+# Hạn chế đã biết: DATABASE_URL (có mật khẩu) nằm trong environment của container nên đọc được qua `docker inspect`
+# và `docker compose config`. Hướng tốt hơn: container chỉ nhận tên tham số SSM và app lấy mật khẩu qua bộ nạp bí mật
+# (TK-08). Cho tới lúc đó, script triển khai không được in `docker compose config`, không bật `set -x`, và mọi tài
+# khoản được chạy `docker inspect` trên EC2 coi như được đọc mật khẩu DB.
+x-app-env: &app-env
+  CONFIG_FILE: /etc/mail-alias/config.yaml
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL là chuỗi kết nối PostgreSQL của môi trường}
+
+x-app-volumes: &app-volumes
+  - type: bind
+    source: ${CONFIG_HOST_PATH:?CONFIG_HOST_PATH là tệp cấu hình của môi trường trên máy chủ}
+    target: /etc/mail-alias/config.yaml
+    read_only: true
+
+services:
+  api:
+    image: *app-image
+    command: ["node", "dist/main.js"]
+    # Có init để SIGTERM tới được Node (PID 1 không có xử lý tín hiệu mặc định).
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      PORT: "3000"
+    volumes: *app-volumes
+    # Chỉ expose trong mạng Compose cho Caddy; không publish cổng ra máy chủ.
+    expose:
+      - "3000"
+    logging: *logging
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    image: *app-image
+    command: ["node", "dist/worker.js"]
+    init: true
+    restart: unless-stopped
+    # Worker tắt êm tối đa 30 giây cho job đang chạy rồi 10 giây đóng pool (apps/api/src/worker.ts);
+    # mặc định 10 giây của `docker stop` sẽ SIGKILL giữa chừng.
+    stop_grace_period: 50s
+    environment: *app-env
+    volumes: *app-volumes
+    logging: *logging
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  web-static:
+    image: *app-image
+    entrypoint: ["/usr/local/bin/web-static-entrypoint.sh"]
+    # Chạy một lần mỗi lần triển khai rồi thoát; Caddy chờ nó xong.
+    restart: "no"
+    environment:
+      WEB_SOURCE_DIR: /opt/web
+      WEB_TARGET_DIR: /srv/web
+      API_URL: ${API_URL:?API_URL là địa chỉ API của chính môi trường (origin trần của web)}
+      SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:?SUPPORT_CONTACT_EMAIL là địa chỉ liên hệ hỗ trợ}
+    volumes:
+      - web:/srv/web
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS là tên miền của môi trường}
+      API_UPSTREAM: api:3000
+      WEB_ROOT: /srv/web
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:?MAX_BODY_BYTES là giới hạn body của /api, tính bằng byte}
+    # Cổng duy nhất mở ra ngoài (SPEC-4/R-13: HTTP chuyển sang HTTPS).
+    ports:
+      - "80:80"
+      - "443:443"
+    # Chỉ giữ capability bind cổng 80 và 443 (đã chạy thử: Caddy bind được, cấp chứng chỉ và ghi vào volume caddy-data,
+    # đọc web từ volume `web`). Tệp Caddyfile trên máy chủ phải đọc được bởi mọi người dùng (0644): root trong container
+    # không còn CAP_DAC_OVERRIDE nên không đọc được tệp 0600 của người khác.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - type: bind
+        source: ../caddy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+      - type: volume
+        source: web
+        target: /srv/web
+        read_only: true
+      # Chứng chỉ và khóa tài khoản ACME: mất thì Caddy xin lại và chạm giới hạn của nhà cấp.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_started
+      web-static:
+        condition: service_completed_successfully
+    logging: *logging
+
+volumes:
+  web:
+  caddy-data:
+  caddy-config:
