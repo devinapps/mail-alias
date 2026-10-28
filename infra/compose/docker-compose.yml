@@ -31,6 +31,10 @@ x-logging: &logging
 
 x-app-image: &app-image ${APP_IMAGE:?APP_IMAGE là image đã phát hành, dạng repo@sha256:digest}
 
+# Hạn chế đã biết: DATABASE_URL (có mật khẩu) nằm trong environment của container nên đọc được qua `docker inspect`
+# và `docker compose config`. Hướng tốt hơn: container chỉ nhận tên tham số SSM và app lấy mật khẩu qua bộ nạp bí mật
+# (TK-08). Cho tới lúc đó, script triển khai không được in `docker compose config`, không bật `set -x`, và mọi tài
+# khoản được chạy `docker inspect` trên EC2 coi như được đọc mật khẩu DB.
 x-app-env: &app-env
   CONFIG_FILE: /etc/mail-alias/config.yaml
   DATABASE_URL: ${DATABASE_URL:?DATABASE_URL là chuỗi kết nối PostgreSQL của môi trường}
@@ -103,6 +107,13 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    # Chỉ giữ capability bind cổng 80 và 443 (đã chạy thử: Caddy bind được, cấp chứng chỉ và ghi vào volume caddy-data,
+    # đọc web từ volume `web`). Tệp Caddyfile trên máy chủ phải đọc được bởi mọi người dùng (0644): root trong container
+    # không còn CAP_DAC_OVERRIDE nên không đọc được tệp 0600 của người khác.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - type: bind
         source: ../caddy/Caddyfile

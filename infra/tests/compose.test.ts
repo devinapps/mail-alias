@@ -41,6 +41,9 @@ interface Service {
   logging?: { driver: string; options: Record<string, string> };
   depends_on?: Record<string, { condition: string }>;
   user?: string;
+  cap_drop?: string[];
+  cap_add?: string[];
+  security_opt?: string[];
 }
 interface Rendered {
   services: Record<string, Service>;
@@ -232,6 +235,22 @@ describe('docker-compose.yml', () => {
     expect(Object.keys(rendered.volumes)).toContain(data?.source);
   });
 
+  it('DSN-1/CMP-16: api, worker và web-static bỏ mọi capability và cấm nâng quyền', () => {
+    for (const name of ['api', 'worker', 'web-static', 'caddy']) {
+      expect(service(name).cap_drop, name).toEqual(['ALL']);
+      expect(service(name).security_opt, name).toEqual(['no-new-privileges:true']);
+    }
+  });
+
+  it('DSN-1/CMP-16: caddy chỉ thêm lại NET_BIND_SERVICE (bind 80 và 443), api và worker không thêm capability nào', () => {
+    expect(service('caddy').cap_add).toEqual(['NET_BIND_SERVICE']);
+    for (const name of ['api', 'worker', 'web-static']) expect(service(name).cap_add ?? [], name).toEqual([]);
+  });
+
+  it('DM-36: image caddy ghim phiên bản chính xác kèm digest, không latest', () => {
+    expect(service('caddy').image).toMatch(/^caddy:\d+\.\d+\.\d+-alpine@sha256:[0-9a-f]{64}$/);
+  });
+
   it('DSN-1/CMP-16: api là upstream của caddy ở cổng PORT và caddy chạy sau api', () => {
     expect(service('caddy').environment?.API_UPSTREAM).toBe(`api:${service('api').environment?.PORT}`);
     expect(service('caddy').depends_on?.api).toBeTruthy();
@@ -297,6 +316,11 @@ describe('Dockerfile', () => {
     expect(text).toMatch(/nest build|pnpm[^\n]*build/);
   });
 
+  it('DSN-1/CMP-16: node_modules của image chỉ có dependencies chạy (pnpm deploy --prod) và dist không chứa file test', () => {
+    expect(text).toMatch(/pnpm [^\n]*--filter @mail-alias\/api deploy --prod /);
+    expect(text).toMatch(/find apps\/api\/dist -name '\*\.test\.\*' -delete/);
+  });
+
   it('DSN-1/CMP-16: thư mục volume web thuộc người dùng không root để web-static ghi được vào volume mới', () => {
     expect(finalStage.some((line) => /mkdir[^\n]*\/srv\/web/.test(line) && /chown/.test(line))).toBe(true);
   });
@@ -314,7 +338,7 @@ describe('.dockerignore', () => {
       .split('\n')
       .map((line) => line.trim())
       .filter((line) => line !== '' && !line.startsWith('#'));
-    for (const needed of ['.env', '.env.*', '.git', 'specs', '**/node_modules']) {
+    for (const needed of ['.env', '.env.*', '.git', '.github', '.claude', '.skyline', 'specs', '**/node_modules', '**/dist']) {
       expect(entries, needed).toContain(needed);
     }
   });
@@ -395,6 +419,21 @@ describe('web-static-entrypoint.sh', () => {
     writeFileSync(join(target, 'keep.txt'), 'giu');
     const bad = [
       '',
+      // Không được lỏng hơn schema web.origin (`new URL(v).origin === v`): live-check so chuỗi tuyệt đối.
+      'https://App.example.invalid',
+      'HTTPS://app.example.invalid',
+      'Https://app.example.invalid',
+      'https://a:443',
+      'http://a:80',
+      'http://a:08080',
+      'https://a:0443',
+      'https://a:65536',
+      'https://a:99999',
+      'https://a:',
+      'https://a:00',
+      'https://1.2.3',
+      'http://0x7f.1',
+      'https://a..b',
       'https://app.example.invalid/',
       'https://app.example.invalid/api',
       'https://app.example.invalid/api/',
@@ -433,6 +472,24 @@ describe('web-static-entrypoint.sh', () => {
     }
   });
 
+  it('DM-43: API_URL hợp lệ đúng bằng web.origin của schema (new URL(v).origin === v) thì được ghi nguyên văn', () => {
+    const good = [
+      'https://app.example.invalid:8443',
+      'http://localhost:3000',
+      'http://localhost',
+      'https://app.example.invalid',
+      'http://a:8080',
+      'http://1.2.3.4:3000',
+      'https://a.b-c.example.invalid:65535',
+    ];
+    for (const value of good) {
+      expect(new URL(value).origin, value).toBe(value);
+      const result = run({ API_URL: value });
+      expect(result.status, `${value}: ${result.stderr}`).toBe(0);
+      expect(config().apiUrl, value).toBe(value);
+    }
+  });
+
   it('DM-43: SUPPORT_CONTACT_EMAIL phải là một địa chỉ gọn; giá trị sai thì thoát khác 0 và không đụng gì vào volume', () => {
     writeFileSync(join(target, 'keep.txt'), 'giu');
     const bad = [
@@ -448,6 +505,10 @@ describe('web-static-entrypoint.sh', () => {
       ['$(touch pwned)', 'example.invalid'].join('@'),
       ['a', 'example.invalid\n"x":"y"'].join('@'),
       ['a', 'example.invalid>'].join('@'),
+      ['a%b', 'example.invalid'].join('@'),
+      ['a', 'exam%ple.invalid'].join('@'),
+      ['a', 'exam_ple.invalid'].join('@'),
+      ['a', 'exam+ple.invalid'].join('@'),
       ['a', '.example.invalid'].join('@'),
       ['a', 'example.invalid.'].join('@'),
     ];
@@ -465,7 +526,7 @@ describe('web-static-entrypoint.sh', () => {
   });
 
   it('DM-43: giá trị hợp lệ có ký tự đặc biệt của shell không bị diễn giải và JSON vẫn hợp lệ', () => {
-    const email = ['first.last+tag_1%x', 'sub-domain.example.invalid'].join('@');
+    const email = ['first.last+tag_1', 'sub-domain.example.invalid'].join('@');
     const url = 'http://api-1.internal:3000';
     expect(run({ SUPPORT_CONTACT_EMAIL: email, API_URL: url }).status).toBe(0);
     expect(config()).toEqual({ apiUrl: url, supportContactEmail: email });
@@ -479,17 +540,71 @@ describe('web-static-entrypoint.sh', () => {
     expect(new URL(String(parsed.apiUrl)).origin).toBe(parsed.apiUrl);
   });
 
-  it('DM-43: lỗi khi chép thì không để tệp tạm .config.json.* trong volume', () => {
+  it('DM-43: cp lỗi giữa chừng thì index.html, config.json và tệp cũ còn nguyên, không còn .config.json.*; chạy lại hai lần vẫn đúng', () => {
     if (process.getuid?.() === 0) return; // root đọc được mọi tệp nên không gây được lỗi chép
+    const oldConfig = '{"apiUrl":"https://cu.invalid","supportContactEmail":"cu"}';
+    writeFileSync(join(target, 'index.html'), 'dang-phuc-vu');
+    writeFileSync(join(target, 'config.json'), oldConfig);
+    mkdirSync(join(target, 'assets'));
+    writeFileSync(join(target, 'assets/old-hash.js'), 'cu');
     mkdirSync(join(source, 'khoa'));
     writeFileSync(join(source, 'khoa/x'), 'x');
     chmodSync(join(source, 'khoa'), 0o000);
     try {
       expect(run().status).not.toBe(0);
+      expect(readFileSync(join(target, 'index.html'), 'utf8')).toBe('dang-phuc-vu');
+      expect(readFileSync(join(target, 'config.json'), 'utf8')).toBe(oldConfig);
+      expect(readFileSync(join(target, 'assets/old-hash.js'), 'utf8')).toBe('cu');
       expect(readdirSync(target).filter((name) => name.startsWith('.config.json'))).toEqual([]);
     } finally {
       chmodSync(join(source, 'khoa'), 0o755);
     }
+    expect(run().status).toBe(0);
+    const first = listing(target);
+    expect(run().status).toBe(0);
+    expect(listing(target)).toEqual(first);
+    expect(first).toEqual(['assets/', 'assets/app-1.js', 'config.json', 'index.html', 'khoa/', 'khoa/x']);
+    expect(readFileSync(join(target, 'index.html'), 'utf8')).toBe('<!doctype html><title>web</title>');
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+  });
+
+  // `mv` giả: chỉ cho qua bước đặt config.json lần đầu (nguồn tên *.first), từ chối bước thay config.json cuối cùng.
+  function pathWithFailingFinalMv(): string {
+    const bin = join(root, 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'mv'), '#!/bin/sh\ncase $2 in *.first) exec /bin/mv "$@" ;; esac\nexit 1\n', { mode: 0o755 });
+    return `${bin}:${process.env.PATH}`;
+  }
+
+  it('DM-43: bước thay config.json cuối cùng lỗi thì config.json cũ còn nguyên và không lấy config.json của bản build', () => {
+    const oldConfig = '{"apiUrl":"https://cu.invalid","supportContactEmail":"cu"}';
+    writeFileSync(join(target, 'config.json'), oldConfig);
+    writeFileSync(join(source, 'config.json'), '{"apiUrl":"https://khac.invalid"}');
+    expect(run({ PATH: pathWithFailingFinalMv() }).status).not.toBe(0);
+    // /config.json không bao giờ vắng mặt (nếu vắng, Caddy trả index.html của SPA cho /config.json).
+    expect(readFileSync(join(target, 'config.json'), 'utf8')).toBe(oldConfig);
+    expect(readdirSync(target).filter((name) => name.startsWith('.config.json'))).toEqual([]);
+  });
+
+  it('DM-43: lần chạy đầu mà bước cuối lỗi thì config.json đã có từ trước khi bản web mới xuất hiện', () => {
+    expect(run({ PATH: pathWithFailingFinalMv() }).status).not.toBe(0);
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+    expect(readdirSync(target).filter((name) => name.startsWith('.config.json'))).toEqual([]);
+  });
+
+  it('DM-43: tệp cũ nằm sâu trong thư mục của bản web trước cũng bị bỏ, config.json cũ được thay đúng một lần', () => {
+    mkdirSync(join(target, 'assets'));
+    writeFileSync(join(target, 'assets/old-hash.js'), 'cu');
+    writeFileSync(join(target, 'config.json'), '{"apiUrl":"https://cu.invalid"}');
+    expect(run().status).toBe(0);
+    expect(listing(target)).toEqual(['assets/', 'assets/app-1.js', 'config.json', 'index.html']);
+    expect(config().apiUrl).toBe(GOOD.API_URL);
+  });
+
+  it('DM-43: lần chạy đầu (chưa có config.json) cũng sinh config.json và không để tệp tạm', () => {
+    expect(existsSync(join(target, 'config.json'))).toBe(false);
+    expect(run().status).toBe(0);
+    expect(readdirSync(target).sort()).toEqual(['assets', 'config.json', 'index.html']);
   });
 
   it('DM-43: thư mục đích không an toàn thì từ chối, không xóa gì', () => {
