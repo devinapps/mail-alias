@@ -82,6 +82,7 @@ describe('migration 0008 phát hành (DSN-1/DM-36, DSN-1/DM-45)', () => {
     pool = new Pool({ connectionString: database.connectionUri });
     dir = mkdtempSync(join(tmpdir(), 'migration-0008-'));
     copyFileSync(join(MIGRATIONS_DIR, '0008_release.sql'), join(dir, '0008_release.sql'));
+    await runMigrations(pool, { dir });
   }, STARTUP_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -90,9 +91,9 @@ describe('migration 0008 phát hành (DSN-1/DM-36, DSN-1/DM-45)', () => {
     rmSync(dir, { recursive: true, force: true });
   }, STARTUP_TIMEOUT_MS);
 
+  // Schema dựng một lần ở beforeAll; mỗi test bắt đầu từ hai bảng rỗng nên không phụ thuộc thứ tự.
   beforeEach(async () => {
-    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
-    await runMigrations(pool, { dir });
+    await pool.query('TRUNCATE release, release_lock CASCADE');
   });
 
   it('DM-36: áp dụng tệp 0008_release và tạo hai bảng release, release_lock', async () => {
@@ -122,6 +123,12 @@ describe('migration 0008 phát hành (DSN-1/DM-36, DSN-1/DM-45)', () => {
     it('DM-36: id tự sinh uuid, thời điểm tự ghi, dòng đọc lại đúng version_id, digest, state, run_id', async () => {
       const id = await insertRelease({ version_id: '2026.11.01-1', run_id: '987654321' });
       const row = (await pool.query('SELECT * FROM release WHERE id = $1', [id])).rows[0];
+      // So với now() của chính DB, không dùng đồng hồ máy chạy test.
+      const recent = await pool.query(
+        "SELECT created_at <= now() AND created_at > now() - interval '1 minute' AS ok FROM release WHERE id = $1",
+        [id],
+      );
+      expect(recent.rows).toEqual([{ ok: true }]);
       expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
       expect(row).toMatchObject({
         version_id: '2026.11.01-1',
@@ -131,8 +138,6 @@ describe('migration 0008 phát hành (DSN-1/DM-36, DSN-1/DM-45)', () => {
         previous_release_id: null,
         rolled_back_once: false,
       });
-      expect(row.created_at).toBeInstanceOf(Date);
-      expect(Math.abs(Date.now() - row.created_at.getTime())).toBeLessThan(60_000);
     });
 
     it.each([['version_id'], ['digest'], ['run_id'], ['state']])(
@@ -272,9 +277,12 @@ describe('migration 0008 phát hành (DSN-1/DM-36, DSN-1/DM-45)', () => {
 
     it('DM-45: acquired_at và heartbeat_at bắt buộc (NULL sẽ làm khóa không bao giờ quá hạn), mặc định là lúc ghi dòng', async () => {
       await pool.query(INSERT_LOCK, ['production', '1001', 'release']);
-      const row = (await pool.query('SELECT acquired_at, heartbeat_at FROM release_lock')).rows[0];
-      expect(Math.abs(Date.now() - row.acquired_at.getTime())).toBeLessThan(60_000);
-      expect(Math.abs(Date.now() - row.heartbeat_at.getTime())).toBeLessThan(60_000);
+      const recent = await pool.query(
+        `SELECT acquired_at <= now() AND acquired_at > now() - interval '1 minute' AS acquired_ok,
+                heartbeat_at <= now() AND heartbeat_at > now() - interval '1 minute' AS heartbeat_ok
+           FROM release_lock`,
+      );
+      expect(recent.rows).toEqual([{ acquired_ok: true, heartbeat_ok: true }]);
       expect(await sqlstate("UPDATE release_lock SET heartbeat_at = NULL WHERE env = 'production'")).toBe('23502');
       expect(await sqlstate("UPDATE release_lock SET acquired_at = NULL WHERE env = 'production'")).toBe('23502');
     });

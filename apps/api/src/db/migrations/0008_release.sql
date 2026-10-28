@@ -13,6 +13,8 @@ CREATE TYPE release_state AS ENUM (
 );
 
 -- DM-36: version_id, digest, thời điểm. DM-45: state, run_id, previous_release_id, rolled_back_once.
+-- Có chủ đích KHÔNG có UNIQUE trên run_id hay (run_id, version_id): GitHub re-run giữ nguyên run_id nên một run có thể
+-- có nhiều dòng; task sau không được giả định một dòng mỗi run.
 CREATE TABLE release (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   version_id text NOT NULL,
