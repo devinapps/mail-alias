@@ -402,8 +402,8 @@ describe('migration 0007 thư (DSN-1/DM-27, DM-28, DM-29, DM-30, DM-35)', () => 
         ['id', 'text', 'NO'],
         ['thread_id', 'text', 'NO'],
         ['internal_date', 'int8', 'NO'],
-        ['to_addresses', '_text', 'YES'],
-        ['cc_addresses', '_text', 'YES'],
+        ['to_addresses', '_text', 'NO'],
+        ['cc_addresses', '_text', 'NO'],
         ['delivered_to', '_text', 'NO'],
         ['from_address', 'text', 'YES'],
         ['labels', '_text', 'NO'],
@@ -412,18 +412,17 @@ describe('migration 0007 thư (DSN-1/DM-27, DM-28, DM-29, DM-30, DM-35)', () => 
       expect(names.filter((name) => /subject|snippet|display|body|content|name/i.test(name))).toEqual([]);
     });
 
-    it('DM-35: delivered_to và labels mặc định mảng rỗng, to_addresses và cc_addresses không có mặc định', async () => {
-      expect((await column('message_index', 'delivered_to')).column_default).toBe("'{}'::text[]");
-      expect((await column('message_index', 'labels')).column_default).toBe("'{}'::text[]");
-      expect((await column('message_index', 'to_addresses')).column_default).toBeNull();
-      expect((await column('message_index', 'cc_addresses')).column_default).toBeNull();
+    it('DM-35: to_addresses, cc_addresses, delivered_to và labels đều mặc định mảng rỗng (theo ý DSN-1 0.1.2: ba danh sách địa chỉ NOT NULL DEFAULT)', async () => {
+      for (const name of ['to_addresses', 'cc_addresses', 'delivered_to', 'labels']) {
+        expect((await column('message_index', name)).column_default, name).toBe("'{}'::text[]");
+      }
       const hub = await insertHub();
       await insertIndex(hub);
       const row = (await query('SELECT delivered_to, labels, to_addresses, cc_addresses, from_address FROM message_index')).rows[0];
-      expect(row).toEqual({ delivered_to: [], labels: [], to_addresses: null, cc_addresses: null, from_address: null });
+      expect(row).toEqual({ delivered_to: [], labels: [], to_addresses: [], cc_addresses: [], from_address: null });
     });
 
-    it.each([['hub_id'], ['id'], ['thread_id'], ['internal_date'], ['delivered_to'], ['labels']])(
+    it.each([['hub_id'], ['id'], ['thread_id'], ['internal_date'], ['to_addresses'], ['cc_addresses'], ['delivered_to'], ['labels']])(
       'DM-35: %s bắt buộc, NULL bị từ chối (23502)',
       async (name) => {
         const hub = await insertHub();
@@ -469,6 +468,17 @@ describe('migration 0007 thư (DSN-1/DM-27, DM-28, DM-29, DM-30, DM-35)', () => 
       const hub = await insertHub();
       const failure = await failureOf(insertIndex(hub, { from_address: value }));
       expect(failure).toMatchObject({ code: '23514', constraint: 'message_index_from_address_normalized_check' });
+    });
+
+    // Ranh giới đã biết, chuẩn hóa thật ở CMP-07 theo RZ-46: btrim của Postgres chỉ cắt dấu cách nên CHECK không chặn
+    // chuỗi rỗng và khoảng trắng khác dấu cách (tab); CHECK chỉ là lớp chặn cuối cho chữ hoa và dấu cách.
+    it.each([
+      ['chuỗi rỗng', ''],
+      ['tab cuối', `${address('nguoi.gui')}\t`],
+    ])('DM-35: from_address có %s qua CHECK (ranh giới đã biết, chuẩn hóa thật ở CMP-07 theo RZ-46)', async (_label, value) => {
+      const hub = await insertHub();
+      await insertIndex(hub, { from_address: value });
+      expect((await query('SELECT from_address FROM message_index')).rows).toEqual([{ from_address: value }]);
     });
 
     it('DM-35: khóa chính là (hub_id, id) theo thứ tự đó, trùng bị từ chối (23505, message_index_pkey), cùng id ở hub khác là dòng khác', async () => {

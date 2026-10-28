@@ -42,8 +42,9 @@ CREATE TABLE message_index (
   -- internalDate của Gmail, mili giây.
   internal_date bigint NOT NULL,
   -- Địa chỉ đã tách theo header To, Cc, Delivered-To, Bcc không lưu (RZ-45, RZ-52).
-  to_addresses text[],
-  cc_addresses text[],
+  -- Cả ba danh sách NOT NULL DEFAULT '{}' theo ý DSN-1 0.1.2 (DM-35).
+  to_addresses text[] NOT NULL DEFAULT '{}',
+  cc_addresses text[] NOT NULL DEFAULT '{}',
   delivered_to text[] NOT NULL DEFAULT '{}',
   -- Chỉ địa chỉ, không tên hiển thị, chỉ dùng khi label có SENT (RZ-45).
   from_address text NULL,
@@ -51,7 +52,8 @@ CREATE TABLE message_index (
   CONSTRAINT message_index_pkey PRIMARY KEY (hub_id, id),
   -- RESTRICT: xóa hub còn chỉ mục bị từ chối.
   CONSTRAINT message_index_hub_id_fkey FOREIGN KEY (hub_id) REFERENCES hub (id) ON DELETE RESTRICT,
-  -- RZ-46: địa chỉ chuẩn hóa trim().toLowerCase(). NULL qua được CHECK.
+  -- RZ-46: địa chỉ chuẩn hóa trim().toLowerCase(). NULL qua được CHECK. Ranh giới đã biết: btrim của Postgres chỉ cắt
+  -- dấu cách nên chuỗi rỗng và tab cuối qua CHECK; chuẩn hóa thật ở CMP-07 theo RZ-46, CHECK chỉ là lớp chặn cuối.
   CONSTRAINT message_index_from_address_normalized_check CHECK (from_address = lower(btrim(from_address)))
 );
 
