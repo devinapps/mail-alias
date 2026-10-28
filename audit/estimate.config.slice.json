@@ -1,0 +1,54 @@
+{
+  "project": "Alias Mail App",
+  "project_type": "internal",
+  "tf_items": [
+    {
+      "name": "Tích hợp lõi: Google Workspace Directory và Gmail API qua ủy quyền không key, đọc lại có thử lại (BRIEF-1/K-04, K-05, DSN-1/DEC-11)",
+      "value": 0.1
+    },
+    {
+      "name": "Tích hợp ngoài: Gmail push qua Pub/Sub (DSN-1/DEC-05)",
+      "value": 0.05
+    },
+    {
+      "name": "Tích hợp ngoài: Amazon SES gửi cảnh báo (DSN-1/DEC-13)",
+      "value": 0.05
+    },
+    {
+      "name": "Security và compliance: cô lập nội dung từng alias, audit chỉ thêm, RBAC, khóa đăng nhập (SPEC-1/R-12, R-19, SPEC-3/R-01)",
+      "value": 0.1
+    },
+    {
+      "name": "Performance và SLA có số liệu: N-01 1,5 s, N-02 1 s, 99,5 % (SPEC-3/N-01, N-02, SPEC-4/N-05)",
+      "value": 0.1
+    },
+    {
+      "name": "Migration dữ liệu từ app cũ (SPEC-1/R-20, SPEC-2/R-22, SPEC-3/R-26)",
+      "value": 0.1
+    }
+  ],
+  "bp_adjust": {
+    "SPEC-2": {
+      "delta": -9,
+      "why": "Phần để sau theo SRC-22#L25: R-14 đối soát, R-17 thông báo, R-18 chuyển đổi, R-19 chuyển hub, R-20 nâng cấp, R-21 retire (audit/slice-15-11.json)"
+    },
+    "SPEC-3": {
+      "delta": -4,
+      "why": "Phần để sau theo SRC-22#L25: R-26, R-27 nhập thư cũ, R-32 quay lại hộp thư thật (audit/slice-15-11.json)"
+    },
+    "SPEC-4": {
+      "delta": -2,
+      "why": "Phần để sau: R-23 công tắc bằng chứng mời mail, gắn với pha Calendar và Drive (phán đoán trong audit/slice-15-11.json)"
+    }
+  },
+  "clarity": {},
+  "coefficients": {
+    "team": {
+      "ba": 2,
+      "design": 2,
+      "dev": 2,
+      "qc": 2
+    }
+  },
+  "baseline": {}
+}

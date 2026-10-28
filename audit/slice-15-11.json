@@ -1,0 +1,95 @@
+{
+  "basis": "SRC-22 A4 (L19-L22), SRC-6#L23/L24; approved SPEC-1..4, PLAN-1..5, DSN-1. Slice = login+password, create/delete alias, mail (list, open, send, delete, search), pipeline + basic health check, plus what 60-alias launch needs (account/hub/mail-state migration). LATER = move hub, retire, convert, upgrade, bulk announcements, import of old mail (and Calendar/Drive).",
+  "counts": {
+    "rules": {
+      "SPEC-1": {"slice": 21, "later": 0},
+      "SPEC-2": {"slice": 17, "later": 6},
+      "SPEC-3": {"slice": 29, "later": 3},
+      "SPEC-4": {"slice": 23, "later": 1},
+      "total": {"slice": 90, "later": 10}
+    },
+    "acceptance_criteria": {
+      "SPEC-1": {"slice": 108, "later": 0},
+      "SPEC-2": {"slice": 99, "later": 56},
+      "SPEC-3": {"slice": 115, "later": 18},
+      "SPEC-4": {"slice": 137, "later": 11},
+      "total": {"slice": 459, "later": 85}
+    },
+    "tasks": {
+      "PLAN-1": {"slice": 49, "later": 0},
+      "PLAN-2": {"slice": 27, "later": 0},
+      "PLAN-3": {"slice": 32, "later": 18},
+      "PLAN-4": {"slice": 53, "later": 7},
+      "PLAN-5": {"slice": 44, "later": 6},
+      "total": {"slice": 205, "later": 31}
+    }
+  },
+  "later_rules": {
+    "SPEC-1": [],
+    "SPEC-2": ["R-14", "R-17", "R-18", "R-19", "R-20", "R-21"],
+    "SPEC-3": ["R-26", "R-27", "R-32"],
+    "SPEC-4": ["R-23"]
+  },
+  "slice_rules": {
+    "SPEC-1": ["R-01","R-02","R-03","R-04","R-05","R-06","R-07","R-08","R-09","R-10","R-11","R-12","R-13","R-14","R-15","R-16","R-17","R-18","R-19","R-20","R-21"],
+    "SPEC-2": ["R-01","R-02","R-03","R-04","R-05","R-06","R-07","R-08","R-09","R-10","R-11","R-12","R-13","R-15","R-16","R-22","R-23"],
+    "SPEC-3": ["R-01","R-02","R-03","R-04","R-05","R-06","R-07","R-08","R-09","R-10","R-11","R-12","R-13","R-14","R-15","R-16","R-17","R-18","R-19","R-20","R-21","R-22","R-23","R-24","R-25","R-28","R-29","R-30","R-31"],
+    "SPEC-4": ["R-01","R-02","R-03","R-04","R-05","R-06","R-07","R-08","R-09","R-10","R-11","R-12","R-13","R-14","R-15","R-16","R-17","R-18","R-19","R-20","R-21","R-22","R-24"]
+  },
+  "later_acs": {
+    "SPEC-2": ["AC-46","AC-50","AC-51","AC-52","AC-53","AC-54","AC-55","AC-56","AC-57","AC-58","AC-59","AC-60","AC-71","AC-77","AC-79","AC-80","AC-84","AC-85","AC-86","AC-87","AC-88","AC-89","AC-92","AC-93","AC-94","AC-95","AC-96","AC-109","AC-110","AC-111","AC-112","AC-113","AC-114","AC-115","AC-116","AC-117","AC-118","AC-119","AC-121","AC-122","AC-123","AC-133","AC-134","AC-135","AC-138","AC-140","AC-141","AC-142","AC-144","AC-149","AC-150","AC-151","AC-152","AC-153","AC-154","AC-155"],
+    "SPEC-3": ["AC-54","AC-55","AC-56","AC-60","AC-81","AC-82","AC-83","AC-113","AC-114","AC-115","AC-116","AC-126","AC-127","AC-128","AC-129","AC-130","AC-134","AC-135"],
+    "SPEC-4": ["AC-23","AC-24","AC-42","AC-56","AC-94","AC-106","AC-125","AC-126","AC-127","AC-134","AC-135"]
+  },
+  "slice_tasks": {
+    "PLAN-1": ["TK-01","TK-02","TK-03","TK-04","TK-05","TK-06","TK-07","TK-08","TK-09","TK-10","TK-11","TK-12","TK-13","TK-14","TK-15","TK-16","TK-17","TK-18","TK-19","TK-20","TK-21","TK-22","TK-23","TK-24","TK-25","TK-26","TK-27","TK-28","TK-29","TK-30","TK-31","TK-32","TK-33","TK-34","TK-35","TK-36","TK-37","TK-38","TK-39","TK-40","TK-41","TK-42","TK-43","TK-44","TK-45","TK-46","TK-47","TK-48","TK-49"],
+    "PLAN-2": ["TK-01","TK-02","TK-03","TK-04","TK-05","TK-06","TK-07","TK-08","TK-09","TK-10","TK-11","TK-12","TK-13","TK-14","TK-15","TK-16","TK-17","TK-18","TK-19","TK-20","TK-21","TK-22","TK-23","TK-24","TK-25","TK-26","TK-27"],
+    "PLAN-3": ["TK-01","TK-02","TK-03","TK-04","TK-05","TK-06","TK-07","TK-08","TK-09","TK-10","TK-11","TK-12","TK-13","TK-14","TK-15","TK-16","TK-17","TK-18","TK-19","TK-20","TK-24","TK-26","TK-27","TK-28","TK-29","TK-30","TK-31","TK-35","TK-36","TK-37","TK-38","TK-48"],
+    "PLAN-4": ["TK-01","TK-02","TK-03","TK-04","TK-05","TK-06","TK-07","TK-08","TK-09","TK-10","TK-11","TK-12","TK-13","TK-14","TK-15","TK-16","TK-17","TK-18","TK-19","TK-20","TK-21","TK-22","TK-23","TK-24","TK-25","TK-26","TK-27","TK-28","TK-29","TK-30","TK-31","TK-32","TK-33","TK-34","TK-35","TK-36","TK-37","TK-38","TK-39","TK-40","TK-41","TK-42","TK-43","TK-44","TK-45","TK-46","TK-47","TK-48","TK-49","TK-57","TK-58","TK-59","TK-60"],
+    "PLAN-5": ["TK-01","TK-02","TK-03","TK-04","TK-05","TK-06","TK-07","TK-08","TK-09","TK-10","TK-11","TK-12","TK-13","TK-14","TK-15","TK-19","TK-20","TK-22","TK-23","TK-24","TK-25","TK-26","TK-27","TK-28","TK-29","TK-30","TK-31","TK-33","TK-34","TK-35","TK-36","TK-37","TK-38","TK-39","TK-41","TK-42","TK-43","TK-44","TK-45","TK-46","TK-47","TK-48","TK-49","TK-50"]
+  },
+  "later_tasks": {
+    "PLAN-1": [],
+    "PLAN-2": [],
+    "PLAN-3": ["TK-21","TK-22","TK-23","TK-25","TK-32","TK-33","TK-34","TK-39","TK-40","TK-41","TK-42","TK-43","TK-44","TK-45","TK-46","TK-47","TK-49","TK-50"],
+    "PLAN-4": ["TK-50","TK-51","TK-52","TK-53","TK-54","TK-55","TK-56"],
+    "PLAN-5": ["TK-16","TK-17","TK-18","TK-21","TK-32","TK-40"]
+  },
+  "task_overrides_of_any_slice_ac_rule": {
+    "PLAN-3/TK-39": "LATER although it lists SPEC-2/AC-37 (R-08, deleted account answers not found to disable/enable/delete/move): AC-37 is incidental here, the other 8 ACs are move-hub. AC-37 then has no slice task; reassign its disable/enable/delete part to PLAN-3/TK-19 or TK-04.",
+    "PLAN-3/TK-44": "LATER although it lists SPEC-2/AC-145 (R-04/R-21/R-22: a full hub rejects an alias coming in from migration, retire or move): the migration clause belongs with PLAN-3/TK-36; body of TK-44 is retire-hub error and rerun. AC-145 then has no slice task: add it to PLAN-3/TK-36 or TK-37.",
+    "PLAN-3/TK-34": "LATER: its AC (SPEC-2/AC-110) schedules the daily 02:00 reconciliation (R-14, LATER); the daily delegation health check in the same task (R-16) is covered for the slice by PLAN-5/TK-06 (15 minute health check) and PLAN-3/TK-27 (on demand). Split the daily delegation schedule out if wanted in the slice."
+  },
+  "dependency_conflicts": [
+    {"task": "PLAN-3/TK-24", "depends_on_later": ["PLAN-3/TK-22"], "note": "admin accounts screen (slice AC-20/24/38) lists TK-22 (admin linked mailbox, announcements only) in Depends; drop it from Depends for the slice (linked mailbox is not shown or edited in the slice)."},
+    {"task": "PLAN-3/TK-48", "depends_on_later": ["PLAN-3/TK-23","PLAN-3/TK-33","PLAN-3/TK-39","PLAN-3/TK-43","PLAN-3/TK-45","PLAN-3/TK-47"], "note": "permission matrix SPEC-2/AC-02 covers P-01..P-14 (mixed). Slice version: cover only P-01..P-06 and P-12 and depend on TK-01/04/15/19/27/30 only; the rest of the matrix lands with the LATER tasks."},
+    {"task": "PLAN-5/TK-19", "depends_on_later": ["PLAN-5/TK-16"], "note": "'app has no operator function' (SPEC-4/AC-38, AC-112) lists TK-16 (invite-proof switch ops command, LATER). Slice version tests P-03..P-06 only; the invite-proof part (AC-38 clause P-08/R-23, AC-127) moves with TK-16."}
+  ],
+  "slice_acs_whose_only_tasks_are_later": ["SPEC-2/AC-37 (only in PLAN-3/TK-39)", "SPEC-2/AC-145 (only in PLAN-3/TK-44)"],
+  "judgement_calls": [
+    "SPEC-1/R-17 (grant/revoke admin role) SLICE: not in the LATER list and admin accounts migrate by R-20, but the owner could defer it (no admin creation of admins needed on day one); cheap to defer: PLAN-2/TK-16 and its ACs.",
+    "SPEC-1/R-14, R-15 SLICE: R-13 forbids email password reset, so admin temporary password is the only recovery for 60 aliases; R-15 notice/history is its BRIEF-1/G-06 safeguard.",
+    "SPEC-1/R-08 SLICE: alias without usable hub cannot log in; needs alert to ops mailbox (SPEC-4/R-11) which is slice.",
+    "SPEC-2/R-14 (reconciliation report, daily 02:00, confirm discrepancy) LATER: not a core item of SRC-22 A4, capacity decisions read Google live (R-12), so launch does not depend on it. PLAN-3 puts it right after its own first slice (TK-32..34), so this is the most arguable LATER rule; if made SLICE then PLAN-3/TK-32,33,34 and PLAN-5/TK-21 flip.",
+    "SPEC-2/R-21 (bulk change preview, retire hub, move, data transfer) LATER, but R-22 says the migration tool uses a preview per R-21: the preview/idempotent/per-item-result clause is needed by PLAN-3/TK-36 in the slice; only the retire/move batch parts are LATER.",
+    "SPEC-2/R-22 SLICE: migration of 60 aliases, hubs and hub config is required to launch (BRIEF-1/G-01); PLAN-3 orders it TK-36..38 right after its first slice.",
+    "SPEC-2/R-10 (disable/enable login) SLICE: needed by R-22 migrated_disabled alias (X-04 enable by hand) and R-08 admin rules.",
+    "SPEC-2/R-13 (add/disable/enable hub, capacity) SLICE: hubs are migrated, 60 aliases at capacity 30 need at least 2 hubs and a way to add a hub; retire is LATER (R-21).",
+    "SPEC-2/R-15 SLICE although four mailbox kinds include later flows (linked mailbox, converting employee); the gate itself is needed for hub/probe mailboxes.",
+    "SPEC-2/R-16 SLICE (basic health check) but its on-demand and daily delegation part overlaps SPEC-4/R-12; the daily 02:00 schedule is tied to R-14 (see PLAN-3/TK-34).",
+    "SPEC-2/R-23 (audit of admin actions) SLICE; audit lines for LATER operations (move, convert, upgrade, announce, reconcile confirm, retire) ship with those features.",
+    "SPEC-2/R-04 and R-11 SLICE; their clauses about move/retire/convert slots and the retiring flag are LATER sub-clauses (DF-11, DF-12, X-19..X-21, kind move_source in PLAN-3/TK-10).",
+    "SPEC-3/R-26, R-27 LATER (import of old mail), R-32 LATER (alias back to real mailbox). R-31 SLICE: mail-state migration of existing mail needs the Imported view and per-alias state (R-06), so the Imported view (T-03, F-10, R-01 ownership exception for DF-09, SPEC-3/AC-66/85/121) stays in the slice while the import tool is LATER.",
+    "SPEC-3/R-28 (DNS MX/SPF check before alias ready) SLICE: it is a condition of SPEC-2/R-07 ready, needed to create an alias. PLAN-4 schedules it as TK-58 after its first slice; it is slice here.",
+    "SPEC-3/R-18 (Spam view), R-17 (Undo/Restore/30 day Trash) SLICE: part of mail list and delete; R-19, R-20 (attachments send/download) SLICE: part of send and open, and SPEC-4/AC-24/25 smoke uses a 25 MB attachment; R-12 (Cc/Bcc) and R-15 (forward) SLICE as part of send.",
+    "SPEC-3/R-23 SLICE: only the Drive/Docs link to 'Drive viewer of the app' clause depends on the Drive phase (AC-50 kept SLICE as link-safety test); the plain-text linkify and emphasis clauses are slice.",
+    "SPEC-4/R-23 (invite-proof switch, BRIEF-1/C-53) LATER: mail invites as proof belong to sharing (Calendar/Drive phase, F-SHR-09). PLAN-5/TK-16, 17, 18 LATER; SPEC-4/AC-135 LATER.",
+    "SPEC-4/R-03 (rollback), R-07 (backup/restore), R-24 (CPU/memory alerts) SLICE: not named in A4, but pipeline safety and basic monitoring for a production launch with 60 real accounts. If the owner calls these LATER, PLAN-1/TK-32,44, PLAN-5/TK-03,04,13,14,15,20,49,50 would flip.",
+    "SPEC-4/R-08, R-09, R-10, R-12, R-14, R-19, R-20 SLICE as mixed rules: Drive/Calendar parts are LATER at AC level (SPEC-4/AC-23, 24, 42, 56, 106 set LATER; PLAN-5/TK-32, TK-40 LATER). R-12 hub check still reads Calendar/Drive but those errors never set the unreachable mark.",
+    "SPEC-4/R-10 maintenance rule uses the SPEC-2/R-17 announcement (LATER); in the slice the 24 hour notice is sent by hand, PLAN-5/TK-46 (pure checkMaintenance function and runbook) kept SLICE.",
+    "SPEC-4/AC-94 set LATER and PLAN-5/TK-21 LATER: it runs the SPEC-2/R-14 reconciliation report after restore; note PLAN-5/TK-21 Depends omits the reconciliation service its body requires (PLAN-3/TK-32).",
+    "AC classification: an AC is LATER when every item in its Covers is LATER. SPEC-2/AC-02 (permission matrix), AC-120, AC-145, SPEC-3/AC-66, AC-85, AC-121 and SPEC-4/AC-38 mix slice and later items and are SLICE. SPEC-2 AC-77, 85, 95, 111, 112, 113, 140, 141, 144, 149, 150, 151, 153, 155 and SPEC-3 AC-54, 114, 115, 134, 135 were set LATER by reading their text although one covered item is a slice rule (the slice rule is incidental).",
+    "Task classification: by ACs when the task lists any; by DSN items (RZ -> rule class, API/DM/CMP per feature) when it lists none. Tasks where the two disagree: PLAN-3/TK-22, 34, 39, 40; PLAN-5/TK-17, 18, 21, 32, 40 (all set LATER by AC). PLAN-1 migrations 0001, 0005, 0006 include later tables/columns (announcement, reconciliation_run, import_run, retiring, disabled_before_move, migrated flags) but stay SLICE because other columns in the same task are slice; same for PLAN-3/TK-02 (LINKED_MAILBOXES key) and PLAN-4/TK-04.",
+    "PLAN-3 states its own 15/11 boundary as TK-01..TK-26, which includes the announcement tasks TK-21..TK-25; per SRC-22 A4 those are LATER here, and TK-27..38 (health, hubs, migration tools) are SLICE here except TK-32..34 (reconciliation)."
+  ]
+}
