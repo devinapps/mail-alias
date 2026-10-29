@@ -7,8 +7,11 @@
 #   check-input -> begin (kind rerun_live_check) -> live-check (heartbeat, check, record, verdict) -> finish (end: nhả khóa)
 #   Khi lỗi hay bị hủy: end-on-failure (nhả khóa).
 #
-# Lựa chọn của TK-44 (owner duyệt), cùng mẫu với `rollback.yml`:
-#   - Environment `production-manual` (có người duyệt) và biến của nó; xem đầu `rollback.yml`.
+# Lựa chọn của TK-44 (đề xuất ở Notes TK-41, chờ owner xác nhận), cùng mẫu với `rollback.yml`:
+#   - Hai Environment như `rollback.yml` (xem đầu tệp đó: lý do, trust policy chấp nhận cả hai `sub`, mỗi job chờ duyệt riêng,
+#     gộp job là việc owner quyết): `production-manual` (có người duyệt) cho mọi job trừ `finish` và `end-on-failure`, hai job
+#     này dùng `production` (không duyệt) để nhả khóa không chờ duyệt. Các job id-token chạy `infra/scripts/ssm-run.sh` của ref
+#     được chọn khi kích hoạt `workflow_dispatch`; chốt chặn là deployment branch policy (chỉ `main`) và người duyệt (TK-49).
 #   - Input `release_id` BẮT BUỘC (uuid): bản ở "live, kiểm lỗi" cần chạy lại kiểm (lệnh `release-state <run_id> <release_id>
 #     rerun_live_check` và `live-check <env> <release_id>` đều nhận release_id; chưa có lệnh nào tự tìm bản đó). Bản không ở
 #     live_check_failed (ví dụ bản live, AC-111) thì máy trạng thái từ chối sự kiện: record lỗi sau 3 lần, job đỏ.
@@ -105,7 +108,7 @@ jobs:
       - name: check
         id: check
         run: |
-          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id không hợp lệ'; exit 1; }
+          [ "${#RELEASE_ID}" -eq 36 ] && printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id không hợp lệ'; exit 1; }
           code=0
           infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- live-check "$RELEASE_ENV" "$RELEASE_ID" || code=$?
           if [ "$code" -eq 0 ]; then
@@ -118,11 +121,13 @@ jobs:
         env:
           LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
         run: |
-          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id không hợp lệ'; exit 1; }
+          [ "${#RELEASE_ID}" -eq 36 ] && printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id không hợp lệ'; exit 1; }
           case $LIVE_CHECK_OK in
             true | false) ;;
             *) echo '::error::không có kết quả kiểm live hợp lệ để ghi'; exit 1 ;;
           esac
+          # Như release.yml: lần ghi đầu thành công mà mất phản hồi thì lần thử lại bị máy từ chối (bản đã rời live_check_failed), job
+          # đỏ dù trạng thái đã đúng; Operator đối chiếu bảng release trước khi chạy lại.
           code=0
           for attempt in 1 2 3; do
             code=0
@@ -144,7 +149,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [live-check]
-    environment: production-manual
+    environment: production
     permissions:
       contents: read
       id-token: write
@@ -170,7 +175,7 @@ jobs:
     timeout-minutes: 20
     if: (failure() || cancelled()) && needs.begin.result != 'skipped'
     needs: [begin, live-check, finish]
-    environment: production-manual
+    environment: production
     permissions:
       contents: read
       id-token: write

@@ -7,19 +7,32 @@
 #     -> live-check (heartbeat, kiểm live) -> finish (end: nhả khóa)
 #   Khi lỗi hay bị hủy: end-on-failure (nhả khóa).
 #
-# Lựa chọn của TK-44 (DSN-1 chưa nêu rõ, owner duyệt):
-#   - Environment `production-manual` (GitHub Environment có người duyệt, DSN-1/API-99 "environment production cần người duyệt";
-#     đề xuất của TK-41), khác `production` (không duyệt) của workflow `release`. Tên chỉ viết ở thuộc tính `environment:` của
-#     từng job (YAML không cho đặt tên environment ở một chỗ chung). Role OIDC và biến (AWS_OIDC_ROLE_ARN, AWS_REGION,
-#     EC2_INSTANCE_ID, ECR_REPOSITORY, LOG_GROUP, SUPPORT_CONTACT) lấy từ biến của Environment này; trust policy của role phải
-#     chấp nhận `sub` `...:environment:production-manual` (TK-47, TK-49). Mỗi job dùng environment này chờ duyệt riêng.
-#   - Một job giữ khóa mở đầu bằng heartbeat (checkout, nhận role, heartbeat) rồi mới làm việc. Không job nào cài phụ thuộc hay
-#     chạy mã của repo, nên heartbeat nằm ngay trong job giai đoạn (khác release.yml, nơi secret-scan và unit phải tách).
+# Lựa chọn của TK-44 (DSN-1 chưa nêu rõ; đề xuất ở Notes TK-41, chờ owner xác nhận):
+#   - Hai GitHub Environment (đề xuất của TK-41; DSN-1/API-99 "environment production cần người duyệt"):
+#       `production-manual` (có người duyệt) cho mọi job trừ hai job nhả khóa; `production` (không duyệt, như workflow `release`)
+#       cho `finish` và `end-on-failure`. Lý do: `end` chỉ xóa khóa của chính run này và không đánh failed bản nào của run
+#       rollback; nếu job nhả khóa cũng chờ duyệt thì run bị từ chối hoặc bị hủy giữ khóa tới `release.lock_stale_after`.
+#       Hai job đó chỉ gọi `end` (không event, không heartbeat). Tên chỉ viết ở thuộc tính `environment:` của từng job (YAML
+#       không cho đặt tên environment ở một chỗ chung). Role OIDC và biến (AWS_OIDC_ROLE_ARN, AWS_REGION, EC2_INSTANCE_ID,
+#       ECR_REPOSITORY, LOG_GROUP, SUPPORT_CONTACT) lấy từ biến của từng Environment; trust policy của role phải chấp nhận CẢ HAI
+#       `sub`: `...:environment:production-manual` và `...:environment:production` (TK-47, TK-49).
+#       Mỗi job dùng `production-manual` chờ duyệt riêng (suy luận: một lần duyệt không chắc áp cho các job tuần tự), và thời
+#       gian chờ nằm trong 15 phút của SPEC-4/N-01. Gộp các job thành một để chỉ duyệt một lần là phương án cấu trúc, cần owner
+#       quyết (chưa làm).
+#   - Một job giữ khóa mở đầu bằng heartbeat (checkout, nhận role, heartbeat) rồi mới làm việc. Không job nào cài phụ thuộc,
+#     nên heartbeat nằm ngay trong job giai đoạn (khác release.yml, nơi secret-scan và unit phải tách). `workflow_dispatch` chạy
+#     từ ref người dùng chọn, nên các job id-token chạy `infra/scripts/ssm-run.sh` của ref đó: chốt chặn là deployment branch
+#     policy của Environment (chỉ `main`) và người duyệt (TK-49); `sub` của role OIDC không mang ref.
 #   - Input `target_release_id` BẮT BUỘC (uuid): lệnh `release-state <run_id> <release_id> rollback` (TK-33) nhận release_id
 #     của bản ĐÍCH (bản trước, API-99 "release_id đích") rồi tự tìm bản đang phục vụ. Chưa có lệnh nào tra bản trước.
 #   - Thứ tự: event `rollback` ghi trước (đổi trạng thái, in digest và version_id của bản trước), rồi mới deploy lại bản trước
-#     (digest chỉ có từ kết quả của event). Nếu deploy lỗi sau khi event đã ghi, bảng `release` nói bản trước live trong khi máy
-#     còn chạy bản cũ: Operator đối chiếu `state/current-image` trên EC2.
+#     (digest chỉ có từ kết quả của event). Nếu deploy không chạy hoặc lỗi sau khi event đã ghi, bảng `release` nói bản trước
+#     live trong khi máy còn chạy bản mới. Hai kịch bản mồ côi: (a) job `deploy` chờ duyệt hoặc bị người duyệt từ chối hay hủy
+#     sau khi event `rollback` đã ghi; (b) không có đường phục hồi bằng workflow: chạy lại `rollback` bị máy từ chối hoặc nhắm
+#     sai bản, và "Re-run failed jobs" không chạy lại `begin` nên heartbeat bị từ chối. Phục hồi tay: Operator chạy `remote-deploy`
+#     của bản trước qua `ssm-run` rồi đối chiếu `state/current-image` trên EC2. Thứ tự đúng hơn (deploy trước, event sau) cần
+#     một lệnh đọc không ghi digest và version_id của bản đích; lệnh đó chưa có trong Files của TK-44 (chỉ ghi chú, không đổi
+#     hành vi).
 #   - Bản trước và cấu hình theo git SHA của nó: checkout đúng `restored_version_id` vào thư mục `restored` và đóng gói bundle từ
 #     đó (--repo-root); ssm-run.sh vẫn là của commit đang chạy workflow. `--migrate=no` (TK-38: migrate-cli của image cũ từ chối
 #     lịch sử có migration mà nó không còn; expand-contract của RZ-79 cho phép chạy bản cũ trên schema mới).
@@ -139,7 +152,8 @@ jobs:
   # RZ-79, SPEC-4/R-03: deploy lại digest của bản trước (kho ảnh lấy từ ECR_REPOSITORY của Environment) kèm cấu hình của chính
   # commit của nó: checkout đúng version_id của job rollback vào `restored` và kiểm HEAD trước khi đóng gói. `--migrate=no`
   # bắt buộc (TK-38). Chỉ checkout, nhận role, ecr-login và ssm-run: KHÔNG cài phụ thuộc. Biến của Environment: LOG_GROUP
-  # (dưới /production/), SUPPORT_CONTACT.
+  # (dưới /production/), SUPPORT_CONTACT. SPEC-4/N-01: `timeout-minutes` 30 và `ssm-run` mặc định 900 giây chưa bảo đảm rollback
+  # ≤ 15 phút; PLAN-5/TK-49 đòi `timeout-minutes` ≤ 15 và test cấu trúc.
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -226,7 +240,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [rollback, deploy, live-check]
-    environment: production-manual
+    environment: production
     permissions:
       contents: read
       id-token: write
@@ -252,7 +266,7 @@ jobs:
     timeout-minutes: 20
     if: (failure() || cancelled()) && needs.begin.result != 'skipped'
     needs: [begin, rollback, deploy, live-check, finish]
-    environment: production-manual
+    environment: production
     permissions:
       contents: read
       id-token: write

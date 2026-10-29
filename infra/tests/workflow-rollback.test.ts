@@ -9,10 +9,15 @@ import { parse } from 'yaml';
 // SPEC-4/R-02, R-03 (AC-91, AC-109, AC-110). Test đọc cấu trúc YAML và chạy thật từng bước `run` bằng bash với ssm-run, git và
 // sleep giả (cùng kiểu workflow-release.test.ts); workflow chạy thật lần đầu khi Operator kích hoạt trên GitHub.
 //
-// Lựa chọn của TK-44 (owner duyệt): cả hai workflow dùng GitHub Environment `production-manual` (có người duyệt, DSN-1/API-99),
-// khác `production` của workflow `release`. YAML không cho đặt tên environment ở một chỗ chung nên mỗi job ghi tên đó; test
-// đọc tên từ hằng ENVIRONMENT dưới đây, đổi tên thì sửa hằng này cùng các thuộc tính `environment:`.
+// Lựa chọn của TK-44 (đề xuất ở Notes TK-41, chờ owner xác nhận): cả hai workflow dùng GitHub Environment `production-manual`
+// (có người duyệt, DSN-1/API-99) cho mọi job trừ hai job nhả khóa (`finish`, `end-on-failure`), dùng `production` (không người
+// duyệt, như workflow `release`): `end` chỉ xóa khóa của chính run, nên không được để việc nhả khóa chờ duyệt. YAML không cho
+// đặt tên environment ở một chỗ chung nên mỗi job ghi tên đó; test đọc tên từ hai hằng dưới đây, đổi tên thì sửa hằng cùng các
+// thuộc tính `environment:`.
 const ENVIRONMENT = 'production-manual';
+const RELEASE_ENVIRONMENT = 'production';
+const RELEASING_JOBS = ['finish', 'end-on-failure'];
+const environmentFor = (id: string): string => (RELEASING_JOBS.includes(id) ? RELEASE_ENVIRONMENT : ENVIRONMENT);
 
 const root = resolve(__dirname, '../..');
 
@@ -163,9 +168,9 @@ function commonSuite(l: Loaded, kind: 'rollback' | 'rerun_live_check', input: st
     expect(l.allRuns()).not.toMatch(/\|\|\s*true\b/);
   });
 
-  it(`DSN-1/API-99 environment ${ENVIRONMENT} (người duyệt): mọi job chạm AWS dùng đúng một environment đó và chỉ chúng có id-token: write`, () => {
+  it(`DSN-1/API-99 environment: mọi job chạm AWS dùng đúng một environment (${ENVIRONMENT} có người duyệt; riêng finish và end-on-failure dùng ${RELEASE_ENVIRONMENT} để nhả khóa không chờ duyệt) và chỉ chúng có id-token: write`, () => {
     for (const id of AWS_JOBS) {
-      expect(environmentOf(wf.jobs[id]), id).toBe(ENVIRONMENT);
+      expect(environmentOf(wf.jobs[id]), id).toBe(environmentFor(id));
       expect(wf.jobs[id].permissions, id).toEqual({ contents: 'read', 'id-token': 'write' });
       const uses = wf.jobs[id].steps.map((s) => s.uses ?? '');
       expect(uses.some((u) => /^aws-actions\/configure-aws-credentials@/.test(u)), id).toBe(true);
@@ -183,6 +188,17 @@ function commonSuite(l: Loaded, kind: 'rollback' | 'rerun_live_check', input: st
       expect(step?.with?.['role-to-assume'], id).toBe('${{ vars.AWS_OIDC_ROLE_ARN }}');
       expect(step?.with?.['aws-region'], id).toBe('${{ vars.AWS_REGION }}');
       expect(wf.jobs[id].env?.INSTANCE_ID, id).toBe('${{ vars.EC2_INSTANCE_ID }}');
+    }
+  });
+
+  it(`DSN-1/RZ-79 việc nhả khóa không chờ duyệt: đúng finish và end-on-failure dùng environment ${RELEASE_ENVIRONMENT}, mọi job chạm AWS khác dùng ${ENVIRONMENT}`, () => {
+    const releasing = jobs.filter(([, job]) => environmentOf(job) === RELEASE_ENVIRONMENT).map(([id]) => id);
+    expect(releasing.sort()).toEqual([...RELEASING_JOBS].sort());
+    for (const id of AWS_JOBS.filter((job) => !RELEASING_JOBS.includes(job))) expect(environmentOf(wf.jobs[id]), id).toBe(ENVIRONMENT);
+    // Hai job nhả khóa chỉ gọi `end` (không event, không heartbeat): dùng environment không duyệt không mở thêm quyền đổi trạng thái.
+    for (const id of RELEASING_JOBS) {
+      expect(runs(wf.jobs[id]).join('\n'), id).toMatch(/release-state "\$RUN_ID" end /);
+      expect(runs(wf.jobs[id]).join('\n'), id).not.toMatch(/rollback|rerun_live_check|remote-deploy|live-check|heartbeat/);
     }
   });
 
@@ -229,7 +245,7 @@ function commonSuite(l: Loaded, kind: 'rollback' | 'rerun_live_check', input: st
     expect(job).toBeDefined();
     expect(job.if).toBeUndefined();
     expect([...needsOf(job)].sort()).toEqual(lockJobs.filter((id) => !['begin', 'finish'].includes(id)).sort());
-    expect(environmentOf(job)).toBe(ENVIRONMENT);
+    expect(environmentOf(job)).toBe(RELEASE_ENVIRONMENT);
     for (const id of lockJobs.filter((name) => name !== 'finish')) expect(ancestors('finish').has(id), id).toBe(true);
     for (const [id, other] of jobs) {
       if (id !== 'end-on-failure') expect(needsOf(other), id).not.toContain('finish');
@@ -313,7 +329,7 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     `from_state=live_check_failed\nto_state=rolled_back\nrestored_release_id=${id}\nrestored_version_id=${version}\nrestored_digest=${digest}\n`;
   const rollbackRun = (ssmOut: string, ssmExit = 0, target = UUID) => execute(rollbackStep(), { TARGET_RELEASE_ID: target }, { ssmOut, ssmExit });
 
-  it('SPEC-4/AC-91 rollback từ "live, kiểm lỗi": event rollback chạy với release_id đích trên máy production, ghi release_id, version_id, digest của bản được khôi phục vào outputs', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) rollback từ "live, kiểm lỗi": event rollback chạy với release_id đích trên máy production, ghi release_id, version_id, digest của bản được khôi phục vào outputs', () => {
     const result = rollbackRun(rollbackOut());
     expect(result.status).toBe(0);
     expect(result.calls).toEqual([`${SSM} --env production ${REGION} -- release-state 1234567890 ${UUID} rollback`]);
@@ -328,14 +344,14 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     expect(wf.jobs.rollback.env?.TARGET_RELEASE_ID).toBe('${{ inputs.target_release_id }}');
   });
 
-  it('SPEC-4/AC-91 rollback: version_id 64 hex được nhận; dòng lạ khác bị bỏ qua', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) rollback: version_id 64 hex được nhận; dòng lạ khác bị bỏ qua', () => {
     const long = 'c'.repeat(64);
     const result = rollbackRun(`ghi chú\n${rollbackOut(UUID, long)}`);
     expect(result.status).toBe(0);
     expect(result.written).toBe(`release_id=${UUID}\nversion_id=${long}\ndigest=${DIGEST}\n`);
   });
 
-  it('SPEC-4/AC-91 rollback: thiếu, trùng hay sai dạng restored_release_id, restored_version_id, restored_digest thì thất bại và KHÔNG ghi gì (digest kiểm regex trước khi dùng)', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) rollback: thiếu, trùng hay sai dạng restored_release_id, restored_version_id, restored_digest thì thất bại và KHÔNG ghi gì (digest kiểm regex trước khi dùng)', () => {
     const bad: string[] = [
       '',
       'noise\n',
@@ -388,7 +404,7 @@ describe('workflow rollback', { timeout: 60000 }, () => {
   const deployRun = (over: Record<string, string> = {}, fake: Parameters<typeof execute>[2] = { head: VERSION }) =>
     execute(stepRun('deploy', 'deploy'), { ...deployEnv, ...over }, fake);
 
-  it('SPEC-4/AC-91 deploy: bản trước và cấu hình theo git SHA của nó: remote-deploy với image repo@digest, gói đóng từ thư mục restored (checkout đúng version_id), --migrate=no', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) deploy: bản trước và cấu hình theo git SHA của nó: remote-deploy với image repo@digest, gói đóng từ thư mục restored (checkout đúng version_id), --migrate=no', () => {
     const result = deployRun();
     expect(result.status).toBe(0);
     expect(result.calls).toEqual([
@@ -417,7 +433,7 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     expect(l.allRuns()).not.toMatch(/--migrate=yes|--migrate=\$/);
   });
 
-  it('SPEC-4/AC-91 deploy: digest, version_id sai dạng hoặc thư mục restored không ở đúng commit thì thất bại và KHÔNG gọi ssm-run; ssm-run lỗi thì job lỗi', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) deploy: digest, version_id sai dạng hoặc thư mục restored không ở đúng commit thì thất bại và KHÔNG gọi ssm-run; ssm-run lỗi thì job lỗi', () => {
     for (const digest of ['', 'sha256:xyz', `sha256:${'A'.repeat(64)}`, `${DIGEST}x`, 'latest']) {
       const result = deployRun({ DIGEST: digest });
       expect(result.status, digest).not.toBe(0);
@@ -435,7 +451,7 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     expect(deployRun({}, { head: VERSION, ssmExit: 1 }).status).not.toBe(0);
   });
 
-  it('SPEC-4/AC-91 live-check: chạy `live-check production <release_id đã khôi phục>` trên máy production sau deploy; mã thoát khác 0 thì job đỏ với đúng mã đó', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) live-check: chạy `live-check production <release_id đã khôi phục>` trên máy production sau deploy; mã thoát khác 0 thì job đỏ với đúng mã đó', () => {
     const job = wf.jobs['live-check'];
     expect([...needsOf(job)].sort()).toEqual(['deploy', 'rollback']);
     expect(job.env?.RELEASE_ID).toBe('${{ needs.rollback.outputs.release_id }}');
@@ -457,10 +473,11 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     expect(runs(job).join('\n')).not.toMatch(/rerun_live_check|release-state "\$RUN_ID" "[^"]*" [a-z_]+|--live-check-ok/);
   });
 
-  it('SPEC-4/AC-91 trình tự: đường thành công chỉ qua rollback → deploy → live-check; chỉ rollback (một event), không rollback hai lần; mọi job giữ khóa dùng cùng environment', () => {
+  it('SPEC-4/AC-91 (nối dây; vế Then do máy TK-32 và PLAN-5/TK-49 chứng minh) trình tự: đường thành công chỉ qua rollback → deploy → live-check; chỉ rollback (một event), không rollback hai lần; job nhả khóa không chờ duyệt, các job còn lại chờ duyệt', () => {
     const events = runs({ steps: Object.values(wf.jobs).flatMap((j) => j.steps) }).flatMap((r) => r.match(/release-state "\$RUN_ID" "\$[A-Z_]+" [a-z_]+/g) ?? []);
     expect(events).toEqual(['release-state "$RUN_ID" "$TARGET_RELEASE_ID" rollback']);
-    expect(new Set(Object.values(wf.jobs).map((j) => environmentOf(j)).filter(Boolean))).toEqual(new Set([ENVIRONMENT]));
+    expect(new Set(Object.values(wf.jobs).map((j) => environmentOf(j)).filter(Boolean))).toEqual(new Set([ENVIRONMENT, RELEASE_ENVIRONMENT]));
+    expect(Object.entries(wf.jobs).filter(([, j]) => environmentOf(j) === RELEASE_ENVIRONMENT).map(([id]) => id).sort()).toEqual(['end-on-failure', 'finish']);
   });
 });
 
@@ -495,7 +512,7 @@ describe('workflow rerun-live-check', { timeout: 60000 }, () => {
     }
   });
 
-  it('SPEC-4/AC-109 chạy lại kiểm live và kiểm live đạt: ghi rerun_live_check --live-check-ok=true cho release_id (bản sang live, X-12), job đạt và finish nhả khóa', () => {
+  it('SPEC-4/AC-109 (nối dây; trạng thái do máy trạng thái chứng minh) chạy lại kiểm live và kiểm live đạt: ghi rerun_live_check --live-check-ok=true cho release_id (bản sang live, X-12), job đạt và finish nhả khóa', () => {
     const result = record('true');
     expect(result.status).toBe(0);
     expect(result.calls).toEqual([recordLine('true')]);
@@ -510,7 +527,7 @@ describe('workflow rerun-live-check', { timeout: 60000 }, () => {
     expect(steps.map((s) => s.name).filter(Boolean)).toEqual(['heartbeat', 'check', 'record', 'verdict']);
   });
 
-  it('SPEC-4/AC-110 chạy lại kiểm live và kiểm live lại lỗi: ghi --live-check-ok=false (vẫn "live, kiểm lỗi", X-13), job đỏ ở bước cuối, KHÔNG rollback tự động', () => {
+  it('SPEC-4/AC-110 (nối dây; trạng thái do máy trạng thái chứng minh) chạy lại kiểm live và kiểm live lại lỗi: ghi --live-check-ok=false (vẫn "live, kiểm lỗi", X-13), job đỏ ở bước cuối, KHÔNG rollback tự động', () => {
     const result = record('false');
     expect(result.status).toBe(0);
     expect(result.calls).toEqual([recordLine('false')]);
@@ -525,7 +542,7 @@ describe('workflow rerun-live-check', { timeout: 60000 }, () => {
     expect(l.allRuns()).not.toMatch(/remote-deploy/);
   });
 
-  it('SPEC-4/AC-110 record: guard chặn kết quả không phải đúng true hoặc false và release_id sai dạng: thất bại và KHÔNG gọi ssm-run', () => {
+  it('SPEC-4/AC-110 (nối dây; trạng thái do máy trạng thái chứng minh) record: guard chặn kết quả không phải đúng true hoặc false và release_id sai dạng: thất bại và KHÔNG gọi ssm-run', () => {
     for (const ok of ['', 'TRUE', 'yes', '1', 'true ', 'false;true']) {
       const result = record(ok);
       expect(result.status, JSON.stringify(ok)).not.toBe(0);
