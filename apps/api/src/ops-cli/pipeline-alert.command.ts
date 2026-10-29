@@ -31,6 +31,11 @@ export const PIPELINE_ALERT_STAGES = [
   'heartbeat-smoke',
   'smoke',
   'staging-ok',
+  'heartbeat-deploy-production',
+  'deploy-production',
+  'heartbeat-live-check',
+  'live-check',
+  'finish',
   'staging-failed',
   'unknown',
 ] as const;
