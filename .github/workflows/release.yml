@@ -607,9 +607,10 @@ jobs:
   # vì ssm-run không phân biệt máy trạng thái từ chối với lỗi vận chuyển (đều có thể là mã 1), và một lỗi SSM thoáng qua ở
   # đây làm `end` đánh failed bản ở passed_staging (SPEC-4/X-09) dù production đã chạy bản mới. Cửa sổ rủi ro còn lại,
   # workflow chưa có biện pháp: (a) heartbeat-live-check lỗi, hoặc checkout/OIDC của live-check lỗi, sau khi deploy-production
-  # đạt; (b) run bị hủy giữa deploy-production và record-live; (c) cả 3 lần ghi đều lỗi; (d) lần ghi đầu đã được máy ghi nhưng
-  # phản hồi mất, lần thử lại bị máy từ chối. Cả bốn để bản ở failed trong khi production chạy bản mới: Operator đối chiếu
-  # `state/current-image` trên EC2 với bản ghi release rồi rollback hay phát hành bản build mới. (3) verdict thoát 1 khi
+  # đạt; (b) run bị hủy giữa deploy-production và record-live; (c) cả 3 lần ghi đều lỗi. Cả ba để bản ở failed trong khi production chạy bản mới: Operator
+  # đối chiếu `state/current-image` trên EC2 với bản ghi release rồi rollback hay phát hành bản build mới. Còn (d) lần ghi đầu
+  # đã được máy ghi nhưng phản hồi mất, lần thử lại bị máy từ chối (không idempotent): bản đã ở live hay live_check_failed
+  # đúng, `end` không đánh failed nó; chỉ job đỏ và có một cảnh báo thừa. (3) verdict thoát 1 khi
   # kiểm lỗi: job đỏ, `finish` bị bỏ qua, alert gửi đúng một cảnh báo và end-on-failure nhả khóa. Không có bước hoàn tác tự
   # động. Cho tới PLAN-5/TK-09 nối cổng scope Gmail, live-check thật luôn thoát 1 (fail-closed, PLAN-1/TK-35): mọi lần phát
   # hành production thật kết thúc ở live_check_failed.
