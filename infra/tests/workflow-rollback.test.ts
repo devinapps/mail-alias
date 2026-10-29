@@ -55,7 +55,7 @@ const VERSION = 'b'.repeat(40);
 const IMAGE = '111111111111.dkr.ecr.eu-west-1.amazonaws.com/mail-alias';
 const SSM = '--instance-id i-0123456789abcdef0';
 const REGION = '--region eu-west-1';
-const SETUP_ACTIONS = /^(actions\/checkout|aws-actions\/configure-aws-credentials)@/;
+const SETUP_ACTIONS = /^(actions\/checkout|aws-actions\/configure-aws-credentials|aws-actions\/amazon-ecr-login)@/;
 
 function load(file: string) {
   const text = readFileSync(resolve(root, '.github/workflows', file), 'utf8');
@@ -234,10 +234,10 @@ function commonSuite(l: Loaded, kind: 'rollback' | 'rerun_live_check', input: st
     expect(l.execute(end.run as string, {}, { ssmExit: 1 }).status).not.toBe(0);
   });
 
-  it(`DSN-1/RZ-79 mỗi bước gọi ssm-run có timeout-minutes riêng, tổng nhỏ hơn timeout của job: bước quá giờ chỉ làm bước đó lỗi và end vẫn chạy`, () => {
-    const remote = job.steps.filter((s) => /ssm-run\.sh/.test(s.run ?? ''));
-    expect(remote.length).toBeGreaterThan(0);
-    for (const step of remote) expect(step['timeout-minutes'], step.name).toBeGreaterThan(0);
+  it(`DSN-1/RZ-79 mọi bước từ begin trở đi có timeout-minutes riêng, tổng nhỏ hơn timeout của job: bước quá giờ chỉ làm bước đó lỗi và end vẫn chạy`, () => {
+    const afterBegin = job.steps.slice(stepIndex('begin'));
+    expect(afterBegin.some((s) => /ssm-run\.sh/.test(s.run ?? ''))).toBe(true);
+    for (const step of afterBegin) expect(step['timeout-minutes'], step.name ?? step.uses).toBeGreaterThan(0);
     const total = job.steps.reduce((sum, s) => sum + ((s['timeout-minutes'] as number | undefined) ?? 0), 0);
     expect(total).toBeLessThan(job['timeout-minutes'] as number);
   });

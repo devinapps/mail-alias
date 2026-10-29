@@ -12,7 +12,8 @@
 #     event `rollback` và deploy do chờ duyệt (event đã ghi mà deploy chưa được duyệt).
 #   - `end` là bước cuối với `if: always() && steps.begin.outcome == 'success'`: chạy cả khi bước trước lỗi hay run bị hủy, chỉ
 #     khi chính run này đã lấy khóa. Bước dài có `timeout-minutes` riêng, tổng nhỏ hơn `timeout-minutes` của job, để bước quá
-#     giờ chỉ làm bước đó lỗi và `end` vẫn chạy. Runner chết giữa chừng thì khóa giữ tới `release.lock_stale_after`.
+#     giờ chỉ làm bước đó lỗi và `end` vẫn chạy. Khóa giữ tới `release.lock_stale_after` khi runner chết giữa chừng, hoặc khi
+#     `begin` đã lấy khóa trên máy mà mất phản hồi rồi bị hủy hay quá giờ (outcome không phải success nên `end` không chạy).
 #   - Role OIDC và biến (AWS_OIDC_ROLE_ARN, AWS_REGION, EC2_INSTANCE_ID, ECR_REPOSITORY, LOG_GROUP, SUPPORT_CONTACT) lấy từ biến
 #     của Environment `production`. `workflow_dispatch` chạy từ ref người dùng chọn, nên job chạy `infra/scripts/ssm-run.sh` của
 #     ref đó: chốt chặn là deployment branch policy của Environment (chỉ `main`) và người duyệt (TK-49).
@@ -81,6 +82,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+      # ECR login trước khi lấy khóa: không phụ thuộc kết quả của event, lỗi ở đây không để lại bản ghi release lệch máy thật.
+      - id: ecr
+        timeout-minutes: 5
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
 
       # RZ-79: lấy khóa phát hành kind rollback kèm run_id. Bị từ chối (exit 1) khi run khác còn giữ khóa. Mã 75: EC2 chưa khởi tạo.
       - name: begin
@@ -120,9 +125,8 @@ jobs:
             echo "digest=$digest"
           } >> "$GITHUB_OUTPUT"
 
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
       - name: checkout-restored
+        timeout-minutes: 5
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.rollback.outputs.version_id }}

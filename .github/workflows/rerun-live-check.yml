@@ -8,7 +8,8 @@
 #
 # Lựa chọn của TK-44 (owner duyệt, SRC-24#L17-L18), cùng mẫu với `rollback.yml` (xem đầu tệp đó):
 #   - Một job `run` với Environment `production` (có người duyệt): một lần duyệt mỗi lần chạy, trước khi lấy khóa. `end` là bước
-#     cuối với `if: always() && steps.begin.outcome == 'success'`; bước dài có `timeout-minutes` riêng.
+#     cuối với `if: always() && steps.begin.outcome == 'success'`; mọi bước từ `begin` có `timeout-minutes` riêng. Khóa giữ tới
+#     `release.lock_stale_after` khi runner chết, hoặc khi `begin` đã lấy khóa mà mất phản hồi rồi bị hủy hay quá giờ.
 #   - Input `release_id` BẮT BUỘC (uuid): bản ở "live, kiểm lỗi" cần chạy lại kiểm (lệnh `release-state <run_id> <release_id>
 #     rerun_live_check` và `live-check <env> <release_id>` đều nhận release_id; chưa có lệnh nào tự tìm bản đó). Bản không ở
 #     live_check_failed (ví dụ bản live, AC-111) thì máy trạng thái từ chối sự kiện: record lỗi sau 3 lần, job đỏ.
@@ -121,6 +122,7 @@ jobs:
 
       # Kiểm lỗi thì job đỏ; `end` vẫn nhả khóa. Không rollback tự động.
       - name: verdict
+        timeout-minutes: 5
         env:
           LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
         run: |
