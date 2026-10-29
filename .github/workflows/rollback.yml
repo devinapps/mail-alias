@@ -1,0 +1,272 @@
+# Workflow `rollback`: Operator rollback production về bản trước, một bước (DSN-1/API-99, RZ-79; SPEC-4/R-02, R-03, AC-91).
+#
+# Kích hoạt tay (`workflow_dispatch`); không `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại trừ lẫn nhau do khóa
+# `release_lock` của API-97, CÙNG một dòng khóa với workflow `release` và `rerun-live-check` (RZ-79). Không `continue-on-error`.
+#
+#   check-input -> begin (kind rollback) -> rollback (heartbeat, event rollback) -> deploy (heartbeat, bản trước theo git SHA)
+#     -> live-check (heartbeat, kiểm live) -> finish (end: nhả khóa)
+#   Khi lỗi hay bị hủy: end-on-failure (nhả khóa).
+#
+# Lựa chọn của TK-44 (DSN-1 chưa nêu rõ, owner duyệt):
+#   - Environment `production-manual` (GitHub Environment có người duyệt, DSN-1/API-99 "environment production cần người duyệt";
+#     đề xuất của TK-41), khác `production` (không duyệt) của workflow `release`. Tên chỉ viết ở thuộc tính `environment:` của
+#     từng job (YAML không cho đặt tên environment ở một chỗ chung). Role OIDC và biến (AWS_OIDC_ROLE_ARN, AWS_REGION,
+#     EC2_INSTANCE_ID, ECR_REPOSITORY, LOG_GROUP, SUPPORT_CONTACT) lấy từ biến của Environment này; trust policy của role phải
+#     chấp nhận `sub` `...:environment:production-manual` (TK-47, TK-49). Mỗi job dùng environment này chờ duyệt riêng.
+#   - Một job giữ khóa mở đầu bằng heartbeat (checkout, nhận role, heartbeat) rồi mới làm việc. Không job nào cài phụ thuộc hay
+#     chạy mã của repo, nên heartbeat nằm ngay trong job giai đoạn (khác release.yml, nơi secret-scan và unit phải tách).
+#   - Input `target_release_id` BẮT BUỘC (uuid): lệnh `release-state <run_id> <release_id> rollback` (TK-33) nhận release_id
+#     của bản ĐÍCH (bản trước, API-99 "release_id đích") rồi tự tìm bản đang phục vụ. Chưa có lệnh nào tra bản trước.
+#   - Thứ tự: event `rollback` ghi trước (đổi trạng thái, in digest và version_id của bản trước), rồi mới deploy lại bản trước
+#     (digest chỉ có từ kết quả của event). Nếu deploy lỗi sau khi event đã ghi, bảng `release` nói bản trước live trong khi máy
+#     còn chạy bản cũ: Operator đối chiếu `state/current-image` trên EC2.
+#   - Bản trước và cấu hình theo git SHA của nó: checkout đúng `restored_version_id` vào thư mục `restored` và đóng gói bundle từ
+#     đó (--repo-root); ssm-run.sh vẫn là của commit đang chạy workflow. `--migrate=no` (TK-38: migrate-cli của image cũ từ chối
+#     lịch sử có migration mà nó không còn; expand-contract của RZ-79 cho phép chạy bản cũ trên schema mới).
+#   - Kiểm live sau rollback không có sự kiện để ghi (`rerun_live_check` chỉ áp cho bản live_check_failed, AC-111): kết quả là
+#     kết quả của job. Không rollback tiếp, không cảnh báo (SPEC-4/R-02 chỉ đòi cảnh báo cho pipeline release).
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_release_id:
+        description: release_id (uuid) của bản trước, tức bản đích của rollback
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_ENV: production
+
+jobs:
+  # Kiểm input TRƯỚC khi lấy khóa: sai thì không job nào khác chạy (begin bị bỏ qua nên end-on-failure cũng bỏ qua). Không chạm AWS.
+  # Độ dài 36 chặn giá trị nhiều dòng (grep khớp từng dòng).
+  check-input:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_RELEASE_ID: ${{ inputs.target_release_id }}
+    steps:
+      - name: check-input
+        run: |
+          [ "${#TARGET_RELEASE_ID}" -eq 36 ] && printf '%s' "$TARGET_RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::target_release_id phải là uuid chữ thường của bản trước'; exit 1; }
+
+  # RZ-79: lấy khóa phát hành kind rollback kèm run_id. Bị từ chối (exit 1) khi run khác còn giữ khóa. Mã 75: EC2 chưa khởi tạo.
+  begin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [check-input]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: begin
+        run: |
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" begin "--env=$RELEASE_ENV" --kind=rollback || code=$?
+          if [ "$code" -eq 75 ]; then
+            echo '::error::EC2 chưa khởi tạo: cần một lần deploy khởi tạo thủ công (runbook TK-47) trước khi rollback chạy được'
+          fi
+          exit "$code"
+
+  # SPEC-4/R-03, X-05, X-10, AC-91: event rollback với bản đích. Máy trạng thái từ chối khi không có bản trước, đích không là bản
+  # trước, hoặc vi phạm luật một bước (exit 1). Thành công thì in restored_release_id, restored_version_id, restored_digest: ghi
+  # vào outputs sau khi kiểm dạng từng giá trị (đúng một dòng mỗi khóa) và restored_release_id phải đúng bản đích.
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [begin]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TARGET_RELEASE_ID: ${{ inputs.target_release_id }}
+    outputs:
+      release_id: ${{ steps.rollback.outputs.release_id }}
+      version_id: ${{ steps.rollback.outputs.version_id }}
+      digest: ${{ steps.rollback.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - name: rollback
+        id: rollback
+        run: |
+          uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+          [ "${#TARGET_RELEASE_ID}" -eq 36 ] && printf '%s' "$TARGET_RELEASE_ID" | grep -Eq "^$uuid\$" || { echo '::error::target_release_id không hợp lệ'; exit 1; }
+          out=$(infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$TARGET_RELEASE_ID" rollback)
+          field() {
+            all=$(printf '%s\n' "$out" | awk -v key="$1=" 'index($0, key) == 1 { n++ } END { print n + 0 }')
+            val=$(printf '%s\n' "$out" | sed -n -E "s/^$1=($2)\$/\\1/p")
+            [ "$all" -eq 1 ] && [ "$(printf '%s\n' "$val" | grep -c .)" -eq 1 ] || { echo "::error::release-state rollback không trả đúng một dòng $1 hợp lệ" >&2; return 1; }
+            printf '%s' "$val"
+          }
+          restored_id=$(field restored_release_id "$uuid")
+          version_id=$(field restored_version_id '[0-9a-f]{40}|[0-9a-f]{64}')
+          digest=$(field restored_digest 'sha256:[0-9a-f]{64}')
+          [ "$restored_id" = "$TARGET_RELEASE_ID" ] || { echo '::error::bản được khôi phục không phải bản đích'; exit 1; }
+          {
+            echo "release_id=$restored_id"
+            echo "version_id=$version_id"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+
+  # RZ-79, SPEC-4/R-03: deploy lại digest của bản trước (kho ảnh lấy từ ECR_REPOSITORY của Environment) kèm cấu hình của chính
+  # commit của nó: checkout đúng version_id của job rollback vào `restored` và kiểm HEAD trước khi đóng gói. `--migrate=no`
+  # bắt buộc (TK-38). Chỉ checkout, nhận role, ecr-login và ssm-run: KHÔNG cài phụ thuộc. Biến của Environment: LOG_GROUP
+  # (dưới /production/), SUPPORT_CONTACT.
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [rollback]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      SUPPORT_CONTACT: ${{ vars.SUPPORT_CONTACT }}
+      VERSION_ID: ${{ needs.rollback.outputs.version_id }}
+      DIGEST: ${{ needs.rollback.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+      - name: checkout-restored
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.rollback.outputs.version_id }}
+          path: restored
+          persist-credentials: false
+      - name: deploy
+        env:
+          IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: |
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::digest của job rollback không hợp lệ'; exit 1; }
+          printf '%s' "$VERSION_ID" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$' || { echo '::error::version_id của job rollback không hợp lệ'; exit 1; }
+          head=$(git -C restored rev-parse HEAD)
+          [ "$head" = "$VERSION_ID" ] || { echo '::error::thư mục restored không ở đúng commit của bản trước'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" --repo-root "$GITHUB_WORKSPACE/restored" -- remote-deploy "--image=$IMAGE_REPOSITORY@$DIGEST" "--aws-region=$AWS_REGION" "--log-group=$LOG_GROUP" "--support-contact=$SUPPORT_CONTACT" --migrate=no
+
+  # RZ-79, SPEC-4/AC-91: kiểm live (DSN-1/API-92, TK-35) trên máy production với release_id của bản được khôi phục. Mã thoát
+  # khác 0 thì job đỏ với đúng mã đó (finish bị bỏ qua, end-on-failure nhả khóa): không rollback tiếp, không có sự kiện ghi.
+  # Cho tới PLAN-5/TK-09 nối cổng scope Gmail, live-check thật luôn thoát 1 (fail-closed, TK-35).
+  live-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [rollback, deploy]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RELEASE_ID: ${{ needs.rollback.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - name: check
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của job rollback không hợp lệ'; exit 1; }
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- live-check "$RELEASE_ENV" "$RELEASE_ID" || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error::kiểm live sau rollback lỗi (mã thoát $code): bản trước đã live theo bản ghi release, không có thao tác hoàn tác tự động"
+          fi
+          exit "$code"
+
+  # RZ-79: `end` ở job cuối của đường thành công: nhả khóa của CHÍNH run này. Không heartbeat ở đầu, như end-on-failure: `end`
+  # tự kiểm chủ khóa. Lỗi ở chính `end` thì end-on-failure (needs job này) thử nhả lại.
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [rollback, deploy, live-check]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: end
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
+
+  # RZ-79 (như RZ-78): run lỗi hoặc bị hủy thì nhả khóa (`end` xóa dòng khóa của CHÍNH run này). Không chạy khi `begin` bị bỏ
+  # qua (input sai): chưa lấy khóa, không có gì để nhả. Không heartbeat ở đầu: heartbeat bị từ chối sẽ chặn chính việc nhả.
+  end-on-failure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: (failure() || cancelled()) && needs.begin.result != 'skipped'
+    needs: [begin, rollback, deploy, live-check, finish]
+    environment: production-manual
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: end
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
