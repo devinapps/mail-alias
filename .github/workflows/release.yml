@@ -1,10 +1,13 @@
-# Workflow `release`, phần 1: push lên main tới event `built` (DSN-1/API-98, RZ-78, RZ-77, CMP-17, DM-36;
-# SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22).
+# Workflow `release`, phần 1 và 2: push lên main tới deploy staging và kiểm staging (DSN-1/API-98, RZ-78, RZ-77, RZ-90,
+# RZ-96, RZ-98, CMP-17, DM-36; SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22).
 #
 # Một chuỗi job `needs:`; không `continue-on-error`; KHÔNG `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại
 # trừ lẫn nhau do khóa `release_lock` của API-97 (`begin` từ chối khi run khác còn giữ khóa).
 #
-#   config-check -> begin -> heartbeat-checks -> secret-scan -> unit -> build-push -> record-built -> (TK-42, TK-43 nối tiếp)
+#   config-check -> begin -> heartbeat-checks -> secret-scan -> unit -> build-push -> record-built
+#     -> heartbeat-deploy-staging -> deploy-staging -> heartbeat-isolation -> isolation -> heartbeat-e2e -> e2e
+#     -> heartbeat-smoke -> smoke -> staging-ok -> (TK-43 nối tiếp)
+#   Khi lỗi: staging-failed (đặt failed) -> alert (đúng một cảnh báo) và end-on-failure (nhả khóa).
 #
 # Lựa chọn của TK-41 (DSN-1 chưa nêu rõ, owner duyệt):
 #   - Bảng `release` và `release_lock` nằm trong PostgreSQL production (DM-45), và release, rollback, rerun-live-check
@@ -22,8 +25,8 @@
 #     các action khác theo quy ước @vN của TK-40. SHA tra bằng `git ls-remote` (tag chú thích lấy bản `^{}`).
 #   - Giá trị theo môi trường (role, region, instance, kho ECR) lấy từ biến của Environment `production`:
 #     vars.AWS_OIDC_ROLE_ARN, vars.AWS_REGION, vars.EC2_INSTANCE_ID, vars.ECR_REPOSITORY. Không giá trị nào viết cứng.
-#   - `end` ở job cuối khi thành công thuộc TK-43; hiện `end-on-failure` chỉ nhả khóa khi lỗi hay bị hủy. TK-42, TK-43
-#     phải thêm job của mình vào `needs` của `end-on-failure`.
+#   - `end` ở job cuối khi thành công thuộc TK-43; hiện `end-on-failure` chỉ nhả khóa khi lỗi hay bị hủy. TK-43 phải thêm
+#     job của mình vào `needs` của `end-on-failure` (TK-42 đã thêm mọi job lấy khóa của giai đoạn staging).
 #   - "Re-run failed jobs" không chạy lại `begin` đã thành công, nên heartbeat sau đó bị từ chối nếu khóa đã được nhả: dùng
 #     "Re-run all jobs" (TK-34).
 name: release
@@ -235,6 +238,332 @@ jobs:
           [ "$(printf '%s\n' "$ids" | grep -c .)" -eq 1 ] || { echo '::error::release-state built không trả đúng một dòng release_id'; exit 1; }
           echo "$ids" >> "$GITHUB_OUTPUT"
 
+  # ---- Phần 2 (TK-42): giai đoạn staging. DSN-1/API-98: deploy staging qua SSM -> isolation suite -> UI e2e -> smoke test ----
+  # Mỗi giai đoạn là một job `needs` giai đoạn trước và job heartbeat của nó; không `if`, không `continue-on-error`: giai đoạn
+  # lỗi thì mọi job sau nó bị bỏ qua (SPEC-4/AC-05), chỉ `staging-failed`, `alert`, `end-on-failure` chạy khi có lỗi.
+
+  # Heartbeat của deploy-staging: role production (khóa ở DB production), tách khỏi job deploy dùng role staging.
+  heartbeat-deploy-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [record-built]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # DSN-1/RZ-77: role OIDC của Environment `staging` (không có quyền với tài nguyên production). Job này chỉ checkout, nhận
+  # role và chạy ssm-run (cần `aws` CLI có sẵn trên runner): KHÔNG cài phụ thuộc, nên được phép giữ credentials. Image là
+  # đúng digest của build-push (staging và production dùng cùng một digest, DM-36); gói cấu hình đóng từ chính commit này.
+  # --migrate=yes (workflow release; rollback mới truyền no). Giá trị theo môi trường lấy từ biến của Environment staging:
+  # vars.AWS_OIDC_ROLE_ARN, AWS_REGION, EC2_INSTANCE_ID, LOG_GROUP (dưới /staging/), SUPPORT_CONTACT.
+  deploy-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-deploy-staging, build-push]
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      SUPPORT_CONTACT: ${{ vars.SUPPORT_CONTACT }}
+      IMAGE_REPOSITORY: ${{ needs.build-push.outputs.image_repository }}
+      DIGEST: ${{ needs.build-push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: deploy
+        run: |
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::digest của job build-push không hợp lệ'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env staging --region "$AWS_REGION" --repo-root "$GITHUB_WORKSPACE" -- remote-deploy "--image=$IMAGE_REPOSITORY@$DIGEST" "--aws-region=$AWS_REGION" "--log-group=$LOG_GROUP" "--support-contact=$SUPPORT_CONTACT" --migrate=yes
+
+  heartbeat-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [deploy-staging]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # DSN-1/RZ-90, SPEC-4/R-14: bộ test cô lập alias (Vitest + Testcontainers, `apps/api/test/isolation`) là job bắt buộc
+  # trong release. Chạy trên runner (Docker có sẵn), cài phụ thuộc nên KHÔNG credentials và KHÔNG id-token. Script
+  # `test:isolation` do PLAN-5/TK-36 cấp; chưa có thì `pnpm` báo thiếu script và job lỗi (fail-closed).
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-isolation, deploy-staging]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:isolation
+
+  heartbeat-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [isolation]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # DSN-1/RZ-96, DEC-12, SPEC-4/R-20: UI e2e trên ba engine (Chromium, WebKit, Firefox) và bề rộng 375 px, đúng cách chạy
+  # của job `e2e` trong ci.yml (E2E_ALL_BROWSERS=1; playwright.config.ts tự build web và chạy bản preview trên runner).
+  # Lựa chọn của TK-42: chạy trên runner, KHÔNG nhắm vào staging (các test hiện chạy với web build cục bộ và dữ liệu giả; staging
+  # là Google thật, chỉ dành cho smoke). Cài phụ thuộc nên KHÔNG credentials.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-e2e, isolation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit firefox
+      - run: pnpm test:e2e
+        env:
+          E2E_ALL_BROWSERS: '1'
+
+  heartbeat-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [e2e]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # DSN-1/RZ-98, SPEC-4/R-22: smoke test ở staging với Google thật. Script `infra/scripts/smoke-staging.sh` do PLAN-5/TK-29
+  # cấp (hợp đồng gọi do TK-42 chọn: --instance-id, --env, --region; TK-29 có thể đổi cùng với test của nó). Script chưa có thì
+  # job THẤT BẠI với thông báo cố định (fail-closed): smoke không bao giờ bị bỏ qua. Role staging, KHÔNG cài phụ thuộc.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: [heartbeat-smoke, e2e]
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: smoke
+        run: |
+          if [ ! -x infra/scripts/smoke-staging.sh ]; then
+            echo '::error::thiếu infra/scripts/smoke-staging.sh (PLAN-5/TK-29): smoke test staging không được bỏ qua nên job lỗi'
+            exit 1
+          fi
+          infra/scripts/smoke-staging.sh --instance-id "$INSTANCE_ID" --env staging --region "$AWS_REGION"
+
+  # SPEC-4/AC-05, X-02: mọi bước staging đạt thì bản `built` sang passed_staging (run_staging --staging-ok=true). Đây là
+  # chỗ nối cho TK-43: job deploy production `needs: [staging-ok]` và đọc outputs bên dưới (staging-ok `needs` smoke nên
+  # `needs` bắc cầu mọi job staging).
+  staging-ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [smoke, record-built, build-push]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RELEASE_ID: ${{ needs.record-built.outputs.release_id }}
+    outputs:
+      release_id: ${{ needs.record-built.outputs.release_id }}
+      version_id: ${{ needs.record-built.outputs.version_id }}
+      digest: ${{ needs.record-built.outputs.digest }}
+      image_repository: ${{ needs.build-push.outputs.image_repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - name: passed
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của job record-built không hợp lệ'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" run_staging --staging-ok=true
+
+  # SPEC-4/AC-05, X-02: một bước staging lỗi thì bản phát hành sang failed (run_staging --staging-ok=false) trước khi
+  # `end-on-failure` nhả khóa (end-on-failure `needs` job này). Chỉ chạy khi đã có release_id (record-built thành công) và có
+  # job staging thất bại; lỗi ở các stage trước đó do `end` của end-on-failure đánh failed.
+  staging-failed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      failure() && needs.record-built.result == 'success' && (needs.heartbeat-deploy-staging.result == 'failure' ||
+      needs.deploy-staging.result == 'failure' || needs.heartbeat-isolation.result == 'failure' ||
+      needs.isolation.result == 'failure' || needs.heartbeat-e2e.result == 'failure' || needs.e2e.result == 'failure' ||
+      needs.heartbeat-smoke.result == 'failure' || needs.smoke.result == 'failure')
+    needs: [record-built, heartbeat-deploy-staging, deploy-staging, heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RELEASE_ID: ${{ needs.record-built.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - name: failed
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của job record-built không hợp lệ'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" run_staging --staging-ok=false
+
+  # DSN-1/API-98 (Errors), SPEC-4/R-02, AC-05: lỗi ở bất kỳ stage nào đã chạy thì đúng MỘT cảnh báo tới hộp thư vận hành
+  # (không lặp ở job khác). Config-check lỗi thì `begin` bị bỏ qua nên không cảnh báo (SPEC-4/AC-12). Nội dung do lệnh ops
+  # dựng từ run_id, môi trường và tên job cố định; không đưa dữ liệu không tin cậy (commit message, tên nhánh) vào thư.
+  # LỖ HỔNG: lệnh ops `pipeline-alert` (gửi qua SES từ EC2) CHƯA CÓ: `alert-test` (PLAN-1/TK-30) chỉ gửi thư thử, và
+  # `ssm-run.sh` chỉ cho release-state, live-check, remote-deploy. Cho tới khi một task sau thêm lệnh này (ops-cli,
+  # remote-deploy.sh ops, ssm-run.sh), job alert lỗi và hiện lỗi trên pipeline thay vì gửi thư.
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: failure() && needs.begin.result != 'skipped'
+    needs: [config-check, begin, heartbeat-checks, secret-scan, unit, build-push, record-built, heartbeat-deploy-staging, deploy-staging, heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-ok, staging-failed]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RESULT_BEGIN: ${{ needs.begin.result }}
+      RESULT_HEARTBEAT_CHECKS: ${{ needs.heartbeat-checks.result }}
+      RESULT_SECRET_SCAN: ${{ needs.secret-scan.result }}
+      RESULT_UNIT: ${{ needs.unit.result }}
+      RESULT_BUILD_PUSH: ${{ needs.build-push.result }}
+      RESULT_RECORD_BUILT: ${{ needs.record-built.result }}
+      RESULT_HEARTBEAT_DEPLOY_STAGING: ${{ needs.heartbeat-deploy-staging.result }}
+      RESULT_DEPLOY_STAGING: ${{ needs.deploy-staging.result }}
+      RESULT_HEARTBEAT_ISOLATION: ${{ needs.heartbeat-isolation.result }}
+      RESULT_ISOLATION: ${{ needs.isolation.result }}
+      RESULT_HEARTBEAT_E2E: ${{ needs.heartbeat-e2e.result }}
+      RESULT_E2E: ${{ needs.e2e.result }}
+      RESULT_HEARTBEAT_SMOKE: ${{ needs.heartbeat-smoke.result }}
+      RESULT_SMOKE: ${{ needs.smoke.result }}
+      RESULT_STAGING_OK: ${{ needs.staging-ok.result }}
+      RESULT_STAGING_FAILED: ${{ needs.staging-failed.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: alert
+        run: |
+          stage=$(printf '%s\n' "begin=$RESULT_BEGIN" "heartbeat-checks=$RESULT_HEARTBEAT_CHECKS" "secret-scan=$RESULT_SECRET_SCAN" "unit=$RESULT_UNIT" "build-push=$RESULT_BUILD_PUSH" "record-built=$RESULT_RECORD_BUILT" "heartbeat-deploy-staging=$RESULT_HEARTBEAT_DEPLOY_STAGING" "deploy-staging=$RESULT_DEPLOY_STAGING" "heartbeat-isolation=$RESULT_HEARTBEAT_ISOLATION" "isolation=$RESULT_ISOLATION" "heartbeat-e2e=$RESULT_HEARTBEAT_E2E" "e2e=$RESULT_E2E" "heartbeat-smoke=$RESULT_HEARTBEAT_SMOKE" "smoke=$RESULT_SMOKE" "staging-ok=$RESULT_STAGING_OK" "staging-failed=$RESULT_STAGING_FAILED" | awk -F= '$2 == "failure" { print $1; exit }')
+          [ -n "$stage" ] || stage=unknown
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- pipeline-alert "$RUN_ID" "--env=$RELEASE_ENV" "--stage=$stage" || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo '::error::không gửi được cảnh báo tới hộp thư vận hành (lệnh ops pipeline-alert)'
+          fi
+          exit "$code"
+
   # RZ-78 (4): run lỗi hoặc bị hủy thì nhả khóa (`end` đánh failed bản built hay passed_staging của run này rồi xóa dòng
   # khóa của CHÍNH run này). Không chạy khi `begin` bị bỏ qua, tức config-check lỗi: lúc đó chưa lấy khóa, không có gì để nhả.
   # Không có heartbeat ở đầu: `end` tự kiểm chủ khóa, và heartbeat bị từ chối sẽ chặn chính việc nhả.
@@ -242,7 +571,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: (failure() || cancelled()) && needs.begin.result != 'skipped'
-    needs: [begin, heartbeat-checks, secret-scan, unit, build-push, record-built]
+    needs: [begin, heartbeat-checks, secret-scan, unit, build-push, record-built, heartbeat-deploy-staging, deploy-staging,
+      heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-failed, staging-ok]
     environment: production
     permissions:
       contents: read
