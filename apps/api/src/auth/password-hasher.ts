@@ -21,11 +21,16 @@ export class PasswordHasher {
     return argon2.hash(password, { type: argon2.argon2id, ...ARGON2ID_PARAMS });
   }
 
-  // true chỉ khi mật khẩu khớp rõ ràng (SPEC-1/R-03); chuỗi băm không theo định dạng đã biết thì false.
+  // true chỉ khi mật khẩu khớp rõ ràng (SPEC-1/R-03); chuỗi băm không theo định dạng đã biết, hay đúng tiền tố mà hỏng
+  // (argon2 và bcryptjs ném lỗi), thì false: đăng nhập vẫn nhận thất bại chung thay vì 500 (SPEC-1/R-02).
   async verify(hash: string, password: string): Promise<boolean> {
-    if (hash.startsWith(ARGON2ID_PREFIX)) return argon2.verify(hash, password);
-    // SPEC-1/R-20: băm bcrypt chuyển nguyên từ app cũ vẫn đăng nhập được.
-    if (BCRYPT_PREFIX.test(hash)) return bcrypt.compare(password, hash);
+    try {
+      if (hash.startsWith(ARGON2ID_PREFIX)) return await argon2.verify(hash, password);
+      // SPEC-1/R-20: băm bcrypt chuyển nguyên từ app cũ vẫn đăng nhập được.
+      if (BCRYPT_PREFIX.test(hash)) return await bcrypt.compare(password, hash);
+    } catch {
+      return false;
+    }
     return false;
   }
 

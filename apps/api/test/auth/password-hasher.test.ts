@@ -55,6 +55,17 @@ describe('PasswordHasher (DSN-1/RZ-03, DSN-1/DM-05)', () => {
     await expect(hasher.verify('', '')).resolves.toBe(false);
   });
 
+  it('DSN-1/RZ-03 chuỗi băm có tiền tố đã biết nhưng hỏng (băm cũ chuyển sang bị hỏng) thì verify là false, không ném lỗi', async () => {
+    for (const broken of [
+      '$argon2id$garbage',
+      '$argon2id$v=19$m=65536,t=3,p=4$AAAA$BBBB',
+      `$2a$04$${'!'.repeat(53)}`,
+      `$2a$99$${'a'.repeat(53)}`,
+    ]) {
+      await expect(hasher.verify(broken, 'Aa1!aaaa'), broken).resolves.toBe(false);
+    }
+  });
+
   it('DSN-1/RZ-03 đường địa chỉ không tồn tại chạy argon2.verify trên băm giả cùng tham số và luôn false', async () => {
     const current = await hasher.hash('Aa1!aaaa');
     const verify = vi.mocked(argon2.verify);
