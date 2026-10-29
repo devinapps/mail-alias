@@ -4,30 +4,46 @@
 #
 #   remote-deploy.sh deploy --env=<env> --image=<repo@sha256:digest> --bundle=<thư mục chứa infra/>
 #                           --aws-region=<region> --log-group=</env/...> --support-contact=<địa chỉ>
+#                           [--migrate=<yes|no>]
 #   remote-deploy.sh ops --env=<env> <release-state|live-check> [tham số của lệnh]
 #
+# --migrate (mặc định yes): workflow release truyền yes (hoặc bỏ trống). Workflow rollback (PLAN-1/TK-44) PHẢI truyền
+# --migrate=no: sau khi bản mới đã áp migration, migrate-cli của image CŨ từ chối ("đã áp dụng nhưng tệp không còn",
+# apps/api/src/db/migrate.ts) nên rollback sẽ dừng đúng lúc cần nó. Bản cũ vẫn chạy được trên schema mới vì migration
+# chỉ theo kiểu expand-contract (SPEC-4/R-03, DSN-1/RZ-79). Giá trị khác yes và no bị từ chối.
+#
 # deploy: <bundle>/infra là cây tệp của ĐÚNG bản này trong version control (compose, Caddyfile, infra/config/<env>.yaml,
-# script). Thứ tự (kiểm trước, đổi sau; bước nào lỗi thì dừng, exit khác 0, bản đang chạy chưa bị đổi gì):
-#   1. kiểm tham số và gói cấu hình (định dạng digest, tên env, đủ tệp, không liên kết tượng trưng)
-#   2. đăng nhập ECR bằng role của EC2 (cấu hình đăng nhập chỉ nằm trong thư mục tạm, xóa khi thoát) và `docker pull`
-#      theo digest
+# script). Thứ tự (kiểm trước, đổi sau):
+#   1. kiểm tham số và gói cấu hình (định dạng digest, tên env, đủ tệp, không liên kết tượng trưng); cho mọi người đọc
+#      gói (chmod -R u=rwX,go=rX) để container `node` đọc được cấu hình ở bước 3
+#   2. đăng nhập ECR bằng role của EC2 (cấu hình đăng nhập chỉ nằm trong thư mục tạm, xóa khi thoát, kể cả khi bị
+#      SIGTERM) và `docker pull` theo digest
 #   3. trong chính image mới: config-check tệp cấu hình của bản, đọc web.origin và http.body_limit_bytes bằng
 #      loadConfig (schema zod, không đọc YAML bằng sed): API_URL = web.origin của chính tệp cấu hình, SITE_ADDRESS là
 #      host của nó, MAX_BODY_BYTES là http.body_limit_bytes; chạy thử web-static-entrypoint.sh trên tmpfs để mọi lỗi
 #      đầu vào (API_URL, SUPPORT_CONTACT_EMAIL) lộ ra trước khi đổi gì
 #   4. lấy bí mật từ SSM SecureString `/<env>/secrets/database-url` (xem dưới)
-#   5. áp migration bằng migrate-cli của image mới TRƯỚC khi chuyển container: migration chỉ theo kiểu expand-contract
-#      (DSN-1/RZ-79) nên bản đang chạy và bản trước vẫn đọc được dữ liệu; migration lỗi thì dừng ở đây
-#   6. chép TOÀN BỘ <bundle>/infra đè lên $ROOT/infra (SPEC-4/AC-14: giá trị sửa tay trên máy bị đè lại bằng giá trị
-#      trong version control; chép đè mọi tệp, không so thời gian sửa, không xóa trước)
+#   5. nếu --migrate=yes: áp migration bằng migrate-cli của image mới TRƯỚC khi chuyển container. Đây là bước ĐẦU TIÊN
+#      đổi trạng thái chung: nó đổi schema DB trước khi đổi container, được phép vì migration chỉ expand-contract nên bản
+#      đang chạy vẫn đọc được schema mới. Migration lỗi thì dừng ở đây: bản đang chạy (container, cấu hình trên máy)
+#      chưa bị đổi, schema có thể đã đổi một phần theo từng migration đã áp
+#   6. chép TOÀN BỘ <bundle>/infra đè lên $ROOT/infra bằng `cp -Rf` (SPEC-4/AC-14: giá trị sửa tay trên máy bị đè lại
+#      bằng giá trị trong version control; đè mọi tệp, không so thời gian sửa, không xóa trước). `cp -f` mở tệp đích
+#      sẵn có để ghi đè nên GIỮ NGUYÊN inode: bind mount một tệp (Caddyfile, cấu hình) thấy nội dung mới; test ghim điều
+#      này. Giới hạn: tệp đã bị xóa khỏi version control vẫn còn trên máy (không xóa gì), trừ `.env*` trong
+#      $ROOT/infra/compose/ bị xóa vì Compose tự nạp `.env` ở thư mục dự án và nó sẽ lấn át biến đã xuất
 #   7. `docker compose up -d` với đủ biến BẮT BUỘC của infra/compose/docker-compose.yml; Caddy phụ thuộc web-static
-#      `service_completed_successfully` nên `up` lỗi khi web-static lỗi (không cần --wait)
+#      `service_completed_successfully` nên `up` lỗi khi web-static lỗi (không cần --wait). `up` không tạo lại Caddy khi
+#      định nghĩa không đổi nên sau đó chạy `caddy reload` trong container Caddy để Caddyfile mới có hiệu lực; reload
+#      lỗi (Caddyfile mới sai) thì exit khác 0. Compose nội suy biến ở mọi lệnh nên `exec` cũng cần đủ biến
 #   8. ghi digest vừa chạy vào $ROOT/state/current-image (cho lệnh `ops`)
-# Nếu `up` lỗi sau bước 6 thì cấu hình trên máy đã là của bản mới: đường khôi phục là chạy lại deploy với digest và gói
-# của bản trước (workflow rollback).
+# Nếu bước 6 trở đi lỗi thì cấu hình trên máy đã là của bản mới: đường khôi phục là chạy lại deploy với digest và gói
+# của bản trước và --migrate=no (workflow rollback). Mã thoát của deploy: 0 hoặc 1.
 #
 # ops: chạy lệnh vận hành trong image đang chạy ($ROOT/state/current-image) với cấu hình $ROOT/infra/config/<env>.yaml;
-# mã thoát của lệnh là mã thoát của script (release-state, live-check: 0 đạt, 1 lỗi, 2 dùng sai).
+# mã thoát của lệnh là mã thoát của script (release-state, live-check: 0 đạt, 1 lỗi, 2 dùng sai). Máy chưa triển khai
+# lần đầu (thiếu cấu hình, thiếu hoặc sai state/current-image) thì mã 75 và thông báo "chưa triển khai lần đầu", để
+# pipeline không lẫn với mã 1 (lưới từ chối) của release-state: EC2 mới cần một lần deploy tay đầu tiên (bootstrap).
 #
 # Bí mật (SPEC-4/R-05): DATABASE_URL đọc từ SSM vào biến của shell, chỉ đi tới docker qua môi trường tiến trình
 # (`-e DATABASE_URL` không kèm giá trị, export trong subshell), không nằm trong đối số của lệnh nào, không ghi ra đĩa,
@@ -52,6 +68,12 @@ AWS_TIMEOUTS='--cli-connect-timeout 10 --cli-read-timeout 30'
 fail() {
   printf 'remote-deploy: %s\n' "$1" >&2
   exit 1
+}
+
+# Máy chưa triển khai lần đầu: mã riêng 75 (EX_TEMPFAIL), khác mã 1 của release-state.
+not_bootstrapped() {
+  printf 'remote-deploy: chưa triển khai lần đầu trên máy này (%s)\n' "$1" >&2
+  exit 75
 }
 
 # matches <giá trị> <regex ERE>: khớp trọn một dòng; giá trị nhiều dòng luôn bị từ chối.
@@ -92,7 +114,7 @@ fetch_database_url() {
 }
 
 do_deploy() {
-  env='' image='' bundle='' aws_region='' log_group='' support=''
+  env='' image='' bundle='' aws_region='' log_group='' support='' migrate=yes
   for arg in "$@"; do
     case $arg in
       --env=*) env=${arg#--env=} ;;
@@ -101,6 +123,7 @@ do_deploy() {
       --aws-region=*) aws_region=${arg#--aws-region=} ;;
       --log-group=*) log_group=${arg#--log-group=} ;;
       --support-contact=*) support=${arg#--support-contact=} ;;
+      --migrate=*) migrate=${arg#--migrate=} ;;
       *) fail 'tham số không được biết' ;;
     esac
   done
@@ -110,6 +133,7 @@ do_deploy() {
     fail 'thiếu tham số bắt buộc (--env, --image, --bundle, --aws-region, --log-group, --support-contact)'
   check_env "$env"
   check_image "$image"
+  matches "$migrate" '^(yes|no)$' || fail '--migrate chỉ nhận yes hoặc no'
   matches "$aws_region" '^[a-z]{2}(-[a-z]+)+-[0-9]$' || fail '--aws-region không hợp lệ'
   matches "$log_group" "^/$env/[A-Za-z0-9_./-]{1,200}\$" || fail "--log-group phải nằm dưới /$env/"
   case $log_group in *..*) fail '--log-group không hợp lệ' ;; esac
@@ -122,8 +146,13 @@ do_deploy() {
   done
   [ -z "$(find "$bundle/infra" -type l)" ] || fail 'gói cấu hình có liên kết tượng trưng'
 
+  # Cho mọi người đọc gói: container `node` (không phải root) đọc cấu hình ở bước 3.
+  chmod -R u=rwX,go=rX "$bundle" || fail 'đặt quyền đọc cho gói cấu hình lỗi'
+
   work=$(mktemp -d "${TMPDIR:-/tmp}/remote-deploy.XXXXXX")
   trap 'rm -rf "$work"' EXIT
+  # SSM dừng lệnh bằng tín hiệu: thoát để trap EXIT xóa thư mục tạm (có cấu hình đăng nhập ECR).
+  trap 'exit 1' HUP INT TERM
 
   # 2. Đăng nhập ECR (cấu hình đăng nhập chỉ ở thư mục tạm) rồi kéo đúng digest.
   registry=${image%%/*}
@@ -157,23 +186,37 @@ do_deploy() {
   # 4. Bí mật.
   fetch_database_url "$env" "$image"
 
-  # 5. Migration trước khi chuyển container. Đầu ra bỏ đi: lỗi kết nối có thể kèm chi tiết chuỗi kết nối.
-  if ! (export DATABASE_URL; docker_run -e DATABASE_URL --entrypoint node "$image" dist/db/migrate-cli.js >/dev/null 2>&1); then
-    fail 'migration lỗi (chi tiết không in để không lộ chuỗi kết nối)'
+  # 5. Migration trước khi chuyển container (bỏ qua khi rollback: --migrate=no). Đầu ra bỏ đi: lỗi kết nối có thể kèm
+  # chi tiết chuỗi kết nối.
+  if [ "$migrate" = yes ]; then
+    if ! (export DATABASE_URL; docker_run -e DATABASE_URL --entrypoint node "$image" dist/db/migrate-cli.js >/dev/null 2>&1); then
+      fail 'migration lỗi (chi tiết không in để không lộ chuỗi kết nối)'
+    fi
   fi
 
   # 6. Chép toàn bộ tệp của bản đè lên bản đang chạy.
   mkdir -p "$ROOT/infra" "$ROOT/state"
   cp -Rf "$bundle/infra/." "$ROOT/infra/" || fail 'chép cấu hình lỗi'
   chmod -R u=rwX,go=rX "$ROOT/infra" || fail 'đặt quyền cấu hình lỗi'
+  # Compose tự nạp `.env` ở thư mục dự án: xóa mọi `.env*` để không có nguồn biến thứ hai lấn át biến đã xuất.
+  find "$ROOT/infra/compose" -maxdepth 1 -name '.env*' -exec rm -f {} + || fail 'không xóa được .env* trong thư mục compose'
 
-  # 7. Chuyển container.
-  if ! (
+  # 7. Chuyển container, rồi reload Caddy (up không tạo lại Caddy khi định nghĩa không đổi).
+  compose_env() {
     export APP_IMAGE=$image CONFIG_HOST_PATH=$ROOT/infra/config/$env.yaml AWSLOGS_REGION=$aws_region AWSLOGS_GROUP=$log_group
     export SITE_ADDRESS=$site_address MAX_BODY_BYTES=$max_body API_URL=$api_url SUPPORT_CONTACT_EMAIL=$support DATABASE_URL
+  }
+  if ! (
+    compose_env
     docker compose -p "$PROJECT" -f "$ROOT/infra/compose/docker-compose.yml" up -d
   ); then
     fail 'docker compose up lỗi'
+  fi
+  if ! (
+    compose_env
+    docker compose -p "$PROJECT" -f "$ROOT/infra/compose/docker-compose.yml" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+  ); then
+    fail 'caddy reload lỗi: Caddyfile mới có thể sai (cấu hình đã chép đè, container đã chuyển; khôi phục bằng deploy bản trước với --migrate=no)'
   fi
 
   # 8. Ghi digest đang chạy.
@@ -198,10 +241,10 @@ do_ops() {
     matches "$arg" "$ARG_RE" || fail 'tham số của lệnh có ký tự không được phép'
   done
   config_file=$ROOT/infra/config/$env.yaml
-  [ -f "$config_file" ] || fail 'chưa có tệp cấu hình của env trên máy này'
-  [ -f "$ROOT/state/current-image" ] || fail 'chưa có image đang chạy (state/current-image)'
+  [ -f "$config_file" ] || not_bootstrapped 'thiếu tệp cấu hình của env'
+  [ -f "$ROOT/state/current-image" ] || not_bootstrapped 'thiếu state/current-image'
   image=$(cat "$ROOT/state/current-image")
-  check_image "$image"
+  matches "$image" "$IMAGE_RE" || not_bootstrapped 'state/current-image không phải digest hợp lệ'
   fetch_database_url "$env" "$image"
   export DATABASE_URL
   # exec: mã thoát của lệnh trong container là mã thoát của script.

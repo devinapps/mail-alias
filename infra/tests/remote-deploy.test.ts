@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -83,6 +84,7 @@ case "$1 $2" in
             [ "$i" = "$n" ] && break
           done
           [ "$last" = InvocationDoesNotExist ] && { echo 'InvocationDoesNotExist' >&2; exit 254; }
+          [ "$last" = Error ] && { echo 'ThrottlingException' >&2; exit 254; }
           echo "$last"
         fi ;;
       ResponseCode)
@@ -101,7 +103,10 @@ ${FAKE_REC}
 rec docker "$@" >>"$SANDBOX/calls.log"
 case "$1" in
   login) cat >/dev/null; exit 0 ;;
-  pull) [ -n "\${FAKE_PULL_FAIL:-}" ] && exit 1; exit 0 ;;
+  pull)
+    [ -n "\${FAKE_PULL_HANG:-}" ] && { : >"$SANDBOX/pull-started"; exec /bin/sleep 30; }
+    [ -n "\${FAKE_PULL_FAIL:-}" ] && exit 1
+    exit 0 ;;
   compose)
     case " $* " in
       *' up '*)
@@ -109,7 +114,13 @@ case "$1" in
           printf '%s=%s\\n' "$n" "$(printenv "$n" || true)"
         done >"$SANDBOX/up-env.txt"
         cat "$CONFIG_HOST_PATH" >"$SANDBOX/config-at-up.txt" 2>/dev/null || true
+        ls -A "$(dirname "$CONFIG_HOST_PATH")/../compose" >"$SANDBOX/compose-dir-at-up.txt" 2>/dev/null || true
         [ -n "\${FAKE_UP_FAIL:-}" ] && exit 1 ;;
+      *' exec '*)
+        for n in APP_IMAGE DATABASE_URL CONFIG_HOST_PATH AWSLOGS_REGION AWSLOGS_GROUP SITE_ADDRESS MAX_BODY_BYTES API_URL SUPPORT_CONTACT_EMAIL; do
+          printf '%s=%s\\n' "$n" "$(printenv "$n" || true)"
+        done >"$SANDBOX/exec-env.txt"
+        [ -n "\${FAKE_RELOAD_FAIL:-}" ] && { echo 'caddy: loi cu phap' >&2; exit 1; } ;;
     esac
     exit 0 ;;
   run)
@@ -120,14 +131,30 @@ case "$1" in
       prev=$a
     done
     case "$*" in
-      *config-check.js*) [ -n "\${FAKE_CONFIG_CHECK_FAIL:-}" ] && exit 1; exit 0 ;;
+      *config-check.js*)
+        find "$mount" -perm -004 >"$SANDBOX/config-readable.txt" 2>/dev/null || true
+        # Thư mục cha trong TMPDIR (thư mục giải gói của ssm-run) phải duyệt được bởi người dùng container.
+        case "$mount" in
+          "$SANDBOX/tmp/"*)
+            d=$(dirname "$mount")
+            bad=''
+            while [ "$d" != "$SANDBOX/tmp" ]; do
+              [ -n "$(find "$d" -maxdepth 0 -perm -005)" ] || bad="$bad $d"
+              d=$(dirname "$d")
+            done
+            printf '%s' "$bad" >"$SANDBOX/ancestors-unreadable.txt" ;;
+        esac
+        [ -n "\${FAKE_CONFIG_CHECK_FAIL:-}" ] && exit 1; exit 0 ;;
       *config.loader*)
         [ -n "\${FAKE_CONFIG_READ_FAIL:-}" ] && exit 1
         if [ -n "\${FAKE_CONFIG_READ_OUT:-}" ]; then printf '%s' "$FAKE_CONFIG_READ_OUT"; exit 0; fi
         printf '%s\\n' "$(sed -n 's/^  origin: //p' "$mount")" "$(sed -n 's/^  body_limit_bytes: //p' "$mount")" ;;
       *migrate-cli.js*)
         printenv DATABASE_URL >"$SANDBOX/migrate-env.txt" 2>/dev/null || true
-        [ -n "\${FAKE_MIGRATE_FAIL:-}" ] && exit 1; exit 0 ;;
+        [ -n "\${FAKE_MIGRATE_FAIL:-}" ] && exit 1
+        # Mô phỏng image cũ trên DB đã có migration mới: migrate-cli của image đó từ chối.
+        [ -n "\${FAKE_MIGRATE_FAIL_FOR_IMAGE:-}" ] && case "$*" in *"$FAKE_MIGRATE_FAIL_FOR_IMAGE"*) exit 1 ;; esac
+        exit 0 ;;
       *web-static-entrypoint.sh*) [ -n "\${FAKE_WEBSTATIC_FAIL:-}" ] && exit 1; exit 0 ;;
       *)
         printenv DATABASE_URL >"$SANDBOX/ops-env.txt" 2>/dev/null || true
@@ -141,6 +168,7 @@ exit 0
 const FAKE_SLEEP = `#!/bin/sh
 ${FAKE_REC}
 rec sleep "$@" >>"$SANDBOX/calls.log"
+[ -n "\${FAKE_SLEEP_HANG:-}" ] && { : >"$SANDBOX/sleep-started"; exec /bin/sleep 30; }
 exit 0
 `;
 
@@ -207,6 +235,7 @@ function deployArgs(over: Partial<Record<string, string>> = {}): string[] {
     region: 'ap-southeast-1',
     group: '/staging/app',
     support: SUPPORT,
+    migrate: undefined as string | undefined,
     ...over,
   };
   return [
@@ -217,6 +246,7 @@ function deployArgs(over: Partial<Record<string, string>> = {}): string[] {
     `--aws-region=${v.region}`,
     `--log-group=${v.group}`,
     `--support-contact=${v.support}`,
+    ...(v.migrate === undefined ? [] : [`--migrate=${v.migrate}`]),
   ];
 }
 
@@ -243,7 +273,10 @@ function labels(): string[] {
       }
       return 'docker run ops';
     }
-    if (name === 'docker' && args[0] === 'compose') return text.includes(' up') || args.includes('up') ? 'docker compose up' : 'docker compose';
+    if (name === 'docker' && args[0] === 'compose') {
+      if (args.includes('up')) return 'docker compose up';
+      return args.includes('exec') ? 'docker compose exec' : 'docker compose';
+    }
     if (name === 'docker') return `docker ${args[0] ?? ''}`;
     return `${name} ${args[0] ?? ''} ${args[1] ?? ''}`.trimEnd();
   });
@@ -375,7 +408,7 @@ describe('remote-deploy deploy', () => {
     expect(read(join(sb.root, 'infra/caddy/Caddyfile'))).toBe('# sua tay tren may\n');
   });
 
-  it('DSN-1/DEC-09: thứ tự kiểm đầu vào, đăng nhập ECR, kéo theo digest, kiểm cấu hình, lấy bí mật, migration rồi mới up', () => {
+  it('DSN-1/DEC-09: thứ tự kiểm đầu vào, đăng nhập ECR, kéo theo digest, kiểm cấu hình, lấy bí mật, migration, up rồi reload Caddy', () => {
     expect(deploy().status).toBe(0);
     expect(labels()).toEqual([
       'aws ecr get-login-password',
@@ -387,6 +420,7 @@ describe('remote-deploy deploy', () => {
       'aws ssm get-parameter',
       'docker run migrate-cli.js',
       'docker compose up',
+      'docker compose exec',
     ]);
     const pull = dockerCalls().find((c) => c[1] === 'pull');
     expect(pull).toEqual(['docker', 'pull', IMAGE]);
@@ -495,7 +529,7 @@ describe('remote-deploy deploy', () => {
       expect(text).toMatch(/^set -eu$/m);
       expect(text).not.toMatch(/set\s+-[a-zA-Z]*x/);
       expect(text).not.toMatch(/xtrace/);
-      expect(text).not.toMatch(/compose[^\n]*\sconfig(\s|$)/);
+      expect(text).not.toMatch(/docker compose[^\n]*\sconfig(\s|$)/);
     }
     const result = deploy();
     expect(result.stderr).not.toMatch(/^\+ /m);
@@ -551,6 +585,145 @@ describe('remote-deploy deploy', () => {
     const result = deploy();
     expect(result.status).not.toBe(0);
     expect(calls()).toEqual([]);
+  });
+  it('DSN-1/RZ-79: --migrate=no bỏ bước migrate nhưng vẫn chạy mọi bước còn lại theo đúng thứ tự', () => {
+    expect(deploy({}, { migrate: 'no' }).status).toBe(0);
+    expect(labels()).toEqual([
+      'aws ecr get-login-password',
+      'docker login',
+      'docker pull',
+      'docker run config-check.js',
+      'docker run config.loader',
+      'docker run web-static-entrypoint.sh',
+      'aws ssm get-parameter',
+      'docker compose up',
+      'docker compose exec',
+    ]);
+    expect(read(join(sb.root, 'state/current-image')).trim()).toBe(IMAGE);
+  });
+
+  it('DSN-1/RZ-79: --migrate=yes tường minh giống mặc định: có chạy migrate-cli', () => {
+    expect(deploy({}, { migrate: 'yes' }).status).toBe(0);
+    expect(labels()).toContain('docker run migrate-cli.js');
+  });
+
+  it('DSN-1/RZ-79: rollback về image cũ trên DB đã có migration mới: --migrate=no thành công, mặc định yes dừng ở migrate trước khi đổi gì', () => {
+    // Bản mới (có migration) đã chạy.
+    expect(deploy({}, { image: IMAGE_B }).status).toBe(0);
+    const before = read(join(sb.root, 'infra/config/staging.yaml'));
+    write(join(sb.bundle, 'infra/config/staging.yaml'), BUNDLE_FILES['infra/config/staging.yaml'].replace('1048576', '4096'));
+    rmSync(join(sb.dir, 'calls.log'));
+    // Image cũ không nhận ra migration mới: migrate-cli của nó lỗi.
+    const oldImage = { FAKE_MIGRATE_FAIL_FOR_IMAGE: IMAGE };
+
+    const withMigrate = deploy(oldImage, { image: IMAGE });
+    expect(withMigrate.status).not.toBe(0);
+    expect(labels()).not.toContain('docker compose up');
+    expect(read(join(sb.root, 'infra/config/staging.yaml'))).toBe(before);
+    expect(read(join(sb.root, 'state/current-image')).trim()).toBe(IMAGE_B);
+
+    rmSync(join(sb.dir, 'calls.log'));
+    const rollback = deploy(oldImage, { image: IMAGE, migrate: 'no' });
+    expect(rollback.status).toBe(0);
+    expect(labels()).not.toContain('docker run migrate-cli.js');
+    expect(labels()).toContain('docker compose up');
+    expect(read(join(sb.root, 'state/current-image')).trim()).toBe(IMAGE);
+    expect(read(join(sb.root, 'infra/config/staging.yaml'))).toContain('4096');
+  });
+
+  it('DSN-1/RZ-79: migrate lỗi với --migrate=yes dừng trước khi đổi bản đang chạy', () => {
+    seedRunning();
+    const result = deploy({ FAKE_MIGRATE_FAIL: '1' }, { migrate: 'yes' });
+    expect(result.status).not.toBe(0);
+    expect(labels()).not.toContain('docker compose up');
+    expect(read(join(sb.root, 'infra/caddy/Caddyfile'))).toBe('# sua tay tren may\n');
+  });
+
+  it.each([['maybe'], ['YES'], ['No'], ['true'], ['0'], [''], ['yes;id'], ['no\nyes'], ['yes ']])(
+    'DSN-1/RZ-79: --migrate=%j bị từ chối trước khi gọi docker hay aws',
+    (value) => {
+      const result = deploy({}, { migrate: value });
+      expect(result.status).not.toBe(0);
+      expect(calls()).toEqual([]);
+    },
+  );
+
+  it('SPEC-4/AC-14: sau up, Caddy được reload bằng cấu hình mới với đủ biến Compose (compose nội suy mọi biến bắt buộc ở mọi lệnh)', () => {
+    expect(deploy().status).toBe(0);
+    const exec = dockerCalls().find((c) => c.includes('exec'))!;
+    expect(exec).toContain(join(sb.root, 'infra/compose/docker-compose.yml'));
+    expect(exec.slice(exec.indexOf('exec'))).toEqual([
+      'exec',
+      '-T',
+      'caddy',
+      'caddy',
+      'reload',
+      '--config',
+      '/etc/caddy/Caddyfile',
+      '--adapter',
+      'caddyfile',
+    ]);
+    const env = read(join(sb.dir, 'exec-env.txt'));
+    expect(env).toContain('API_URL=https://app.example.invalid\n');
+    expect(env).toContain(`DATABASE_URL=${SECRET_URL}\n`);
+    expect(dockerCalls().flat().join(' ')).not.toContain(SECRET_PASSWORD);
+  });
+
+  it('SPEC-4/AC-14: reload Caddy lỗi (Caddyfile mới sai) thì exit khác 0, nêu rõ, không ghi current-image', () => {
+    const result = deploy({ FAKE_RELOAD_FAIL: '1' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('caddy reload');
+    expect(result.stderr).toContain('Caddyfile');
+    expect(existsSync(join(sb.root, 'state/current-image'))).toBe(false);
+    expect(result.stdout + result.stderr).not.toContain(SECRET_PASSWORD);
+  });
+
+  it('SPEC-4/AC-14: chép đè giữ inode của tệp đang được bind mount (Caddyfile, cấu hình), nên container thấy nội dung mới', () => {
+    seedRunning();
+    const files = ['infra/caddy/Caddyfile', 'infra/config/staging.yaml'];
+    const before = files.map((f) => statSync(join(sb.root, f)).ino);
+    expect(deploy().status).toBe(0);
+    expect(files.map((f) => statSync(join(sb.root, f)).ino)).toEqual(before);
+  });
+
+  it('SPEC-4/R-05: .env* trong thư mục compose (Compose tự nạp) bị xóa trước up, cả tệp có trong gói; tệp lạ ở nơi khác không bị xóa (giới hạn đã biết)', () => {
+    write(join(sb.root, 'infra/compose/.env'), 'DATABASE_URL=sua-tay\n');
+    write(join(sb.root, 'infra/compose/.env.local'), 'API_URL=sua-tay\n');
+    write(join(sb.bundle, 'infra/compose/.env.production'), 'X=1\n');
+    write(join(sb.root, 'infra/caddy/da-xoa-khoi-vcs.conf'), 'tep cu\n');
+    write(join(sb.root, 'infra/compose/ghi-chu.txt'), 'tep cu\n');
+    expect(deploy().status).toBe(0);
+    expect(readdirSync(join(sb.root, 'infra/compose')).sort()).toEqual(['docker-compose.yml', 'ghi-chu.txt']);
+    // Tại thời điểm up đã không còn .env*.
+    expect(read(join(sb.dir, 'compose-dir-at-up.txt')).split('\n').filter((n) => n.startsWith('.env'))).toEqual([]);
+    // cp -Rf không xóa tệp đã bị xóa khỏi version control.
+    expect(read(join(sb.root, 'infra/caddy/da-xoa-khoi-vcs.conf'))).toBe('tep cu\n');
+  });
+
+  it('DSN-1/RZ-80: gói có tệp và thư mục chỉ chủ đọc được thì vẫn đọc được bởi mọi người khi container node đọc cấu hình (chmod trước bước config-check)', () => {
+    chmodSync(join(sb.bundle, 'infra/config/staging.yaml'), 0o600);
+    chmodSync(join(sb.bundle, 'infra/config'), 0o700);
+    expect(deploy().status).toBe(0);
+    expect(read(join(sb.dir, 'config-readable.txt')).trim()).toBe(join(sb.bundle, 'infra/config/staging.yaml'));
+    expect(statSync(join(sb.bundle, 'infra/config')).mode & 0o005).toBe(0o005);
+  });
+
+  it('SPEC-4/R-05: bị SIGTERM giữa chừng (sau khi đã lấy token ECR) thì thư mục tạm bị xóa và script thoát với mã 1', async () => {
+    const child = spawn('sh', [REMOTE_DEPLOY, ...deployArgs()], {
+      env: baseEnv({ FAKE_PULL_HANG: '1' }),
+      detached: true,
+      stdio: 'ignore',
+    });
+    const exited = new Promise<number | null>((resolveExit) => child.on('exit', (code) => resolveExit(code)));
+    for (let i = 0; i < 200 && !existsSync(join(sb.dir, 'pull-started')); i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(existsSync(join(sb.dir, 'pull-started'))).toBe(true);
+    expect(readdirSync(sb.tmp).length).toBe(1);
+    // SSM dừng cả nhóm tiến trình.
+    process.kill(-child.pid!, 'SIGTERM');
+    expect(await exited).toBe(1);
+    expect(readdirSync(sb.tmp)).toEqual([]);
   });
 });
 
@@ -618,12 +791,30 @@ describe('remote-deploy ops', () => {
     expect(calls()).toEqual([]);
   });
 
-  it('DSN-1/API-97: chưa có image đang chạy hoặc chưa có cấu hình thì từ chối (không đoán image)', () => {
+  it('DSN-1/API-97: máy chưa triển khai lần đầu (thiếu image đang chạy, image không hợp lệ hay thiếu cấu hình) thì mã 75, không lẫn với mã 1 của release-state', () => {
+    // Thiếu cả hai.
+    const none = ops(['release-state', '1', 'begin', '--env=staging', '--kind=release']);
+    expect(none.status).toBe(75);
+    expect(none.stderr).toContain('chưa triển khai lần đầu');
+    // Có cấu hình, thiếu current-image.
     write(join(sb.root, 'infra/config/staging.yaml'), BUNDLE_FILES['infra/config/staging.yaml']);
-    expect(ops(['live-check', 'staging', 'x']).status).not.toBe(0);
+    expect(ops(['live-check', 'staging', 'x']).status).toBe(75);
+    // current-image không phải digest.
     write(join(sb.root, 'state/current-image'), 'khong-phai-digest\n');
-    expect(ops(['live-check', 'staging', 'x']).status).not.toBe(0);
+    const bad = ops(['live-check', 'staging', 'x']);
+    expect(bad.status).toBe(75);
+    expect(bad.stderr).toContain('chưa triển khai lần đầu');
+    // Có image hợp lệ, thiếu cấu hình.
+    rmSync(join(sb.root, 'infra'), { recursive: true });
+    write(join(sb.root, 'state/current-image'), `${IMAGE}\n`);
+    expect(ops(['live-check', 'staging', 'x']).status).toBe(75);
     expect(calls()).toEqual([]);
+  });
+
+  it('DSN-1/API-97: lỗi dùng sai của ops (lệnh ngoài danh sách, tham số lạ) giữ mã 1', () => {
+    seedCurrent();
+    expect(ops(['abandon', 'x']).status).toBe(1);
+    expect(ops(['live-check', 'a;id']).status).toBe(1);
   });
 
   it('DSN-1/API-97: lấy bí mật lỗi thì không chạy lệnh ops', () => {
@@ -711,18 +902,62 @@ describe('ssm-run', () => {
     expect(pollCount()).toBe(0);
   });
 
-  it('DSN-1/RZ-80: vòng thăm dò có giới hạn: quá thời hạn thì mã 70 sau đúng số lần tính từ timeout và chu kỳ', () => {
+  it('DSN-1/RZ-80: vòng thăm dò có giới hạn: cửa sổ là timeout cộng 60 giây (không báo 70 khi lệnh còn trong hạn thực thi), quá thì mã 70', () => {
+    // timeout 30 + 60 = 90 giây, chu kỳ 10 giây: đúng 9 lần.
     const result = run([...base, '--timeout', '30', '--poll', '10', '--', 'live-check', 'staging', 'x'], {
       FAKE_STATUSES: 'InProgress',
     });
     expect(result.status).toBe(70);
-    expect(pollCount()).toBeLessThanOrEqual(4);
-    expect(pollCount()).toBeGreaterThanOrEqual(3);
+    expect(pollCount()).toBe(9);
     const sleeps = calls().filter(([n]) => n === 'sleep');
-    expect(sleeps.length).toBeLessThanOrEqual(4);
+    expect(sleeps).toHaveLength(9);
     expect(sleeps[0]).toEqual(['sleep', '10']);
-    // Thời hạn thực thi bên máy đích cũng bị chặn.
+    // Thời hạn thực thi bên máy đích là timeout, không cộng thêm.
     expect(params().executionTimeout).toEqual(['30']);
+  });
+
+  it('DSN-1/RZ-80: lệnh từ xa xong ở lần thăm dò cuối của cửa sổ (sau hạn timeout) vẫn lấy được kết quả', () => {
+    const statuses = `${'InProgress '.repeat(8)}Success`;
+    const result = run([...base, '--timeout', '30', '--poll', '10', '--', 'live-check', 'staging', 'x'], { FAKE_STATUSES: statuses });
+    expect(result.status).toBe(0);
+    // 9 lần hỏi trạng thái cộng 3 lần đọc mã thoát, stdout, stderr.
+    expect(pollCount()).toBe(12);
+  });
+
+  it('DSN-1/RZ-80: 3 lần thăm dò lỗi liên tiếp (khác InvocationDoesNotExist) thì dừng sớm với mã 70 và in stderr của aws', () => {
+    const result = run([...base, '--', 'live-check', 'staging', 'x'], { FAKE_STATUSES: 'Error' });
+    expect(result.status).toBe(70);
+    expect(pollCount()).toBe(3);
+    expect(result.stderr).toContain('ThrottlingException');
+  });
+
+  it('DSN-1/RZ-80: lỗi thăm dò lẻ tẻ (không đủ 3 lần liên tiếp) không làm dừng', () => {
+    const result = run([...base, '--', 'live-check', 'staging', 'x'], { FAKE_STATUSES: 'Error Error InProgress Error Error Success' });
+    expect(result.status).toBe(0);
+  });
+
+  it('DSN-1/RZ-80: InvocationDoesNotExist liên tiếp không bị tính là lỗi: chỉ dừng khi hết cửa sổ', () => {
+    const result = run([...base, '--timeout', '30', '--poll', '10', '--', 'live-check', 'staging', 'x'], {
+      FAKE_STATUSES: 'InvocationDoesNotExist',
+    });
+    expect(result.status).toBe(70);
+    expect(pollCount()).toBe(9);
+  });
+
+  it.each([64, 70])('DSN-1/API-97: mã %i của lệnh từ xa (trùng mã riêng của ssm-run) được ánh xạ thành 1, không lẫn với lỗi của chính script', (code) => {
+    const result = run([...base, '--', 'release-state', '1', 'begin', '--env=staging', '--kind=release'], {
+      FAKE_STATUSES: 'Failed',
+      FAKE_RESPONSE_CODE: String(code),
+    });
+    expect(result.status).toBe(1);
+  });
+
+  it('DSN-1/API-97: mã 75 (máy chưa triển khai lần đầu) của lệnh từ xa được truyền nguyên', () => {
+    const result = run([...base, '--', 'release-state', '1', 'begin', '--env=staging', '--kind=release'], {
+      FAKE_STATUSES: 'Failed',
+      FAKE_RESPONSE_CODE: '75',
+    });
+    expect(result.status).toBe(75);
   });
 
   it('DSN-1/RZ-80: InvocationDoesNotExist ngay sau send-command được coi là chưa sẵn sàng, không phải lỗi', () => {
@@ -791,67 +1026,203 @@ describe('ssm-run', () => {
     expect(calls()).toEqual([]);
   });
 
-  it('DSN-1/DEC-09: --bundle-file bắt buộc với remote-deploy và bị từ chối với lệnh khác', () => {
-    expect(run([...base, '--', 'remote-deploy', '--image=x']).status).toBe(64);
-    const tgz = join(sb.dir, 'b.tgz');
-    writeFileSync(tgz, 'x');
-    expect(run([...base, '--bundle-file', tgz, '--', 'live-check', 'staging', 'x']).status).toBe(64);
-    expect(run([...base, '--bundle-file', join(sb.dir, 'khong-co.tgz'), '--', 'remote-deploy']).status).toBe(64);
+  // Cây repo giả: thư mục infra thật (compose, Caddyfile, script) cộng cấu hình thử và những thứ KHÔNG được đóng gói.
+  function makeRepo(): string {
+    const repo = join(sb.dir, 'repo');
+    cpSync(join(INFRA, 'compose'), join(repo, 'infra/compose'), { recursive: true });
+    cpSync(join(INFRA, 'caddy'), join(repo, 'infra/caddy'), { recursive: true });
+    cpSync(join(INFRA, 'scripts'), join(repo, 'infra/scripts'), { recursive: true });
+    for (const [file, content] of Object.entries(BUNDLE_FILES)) {
+      if (file.startsWith('infra/config/')) write(join(repo, file), content);
+    }
+    write(join(repo, 'infra/tests/lon.test.ts'), randomBytes(120_000).toString('hex'));
+    write(join(repo, 'infra/compose/.env'), 'DATABASE_URL=khong-duoc-dong-goi\n');
+    write(join(repo, 'infra/config/.env.local'), 'X=1\n');
+    write(join(repo, 'infra/scripts/node_modules/x/index.js'), 'x\n');
+    write(join(repo, 'infra/scripts/tests/x.test.ts'), 'x\n');
+    write(join(repo, 'infra/compose/node_modules/y.js'), 'y\n');
+    mkdirSync(join(repo, 'infra/node_modules'), { recursive: true });
+    symlinkSync('/etc/hostname', join(repo, 'infra/node_modules/lien-ket'));
+    return repo;
+  }
+  const deployTail = (): string[] => [
+    'remote-deploy',
+    `--image=${IMAGE}`,
+    '--aws-region=ap-southeast-1',
+    '--log-group=/staging/app',
+    `--support-contact=${SUPPORT}`,
+  ];
+
+  // Lấy gói đã gửi từ tham số send-command.
+  function sentBundle(): { b64: string; names: string[] } {
+    const m = /printf %s '([A-Za-z0-9+/=]+)'/.exec(params().commands[0]);
+    expect(m).not.toBeNull();
+    const file = join(sb.dir, 'sent.tgz');
+    writeFileSync(file, Buffer.from(m![1], 'base64'));
+    const list = spawnSync('tar', ['-tzf', file], { encoding: 'utf8' });
+    expect(list.status).toBe(0);
+    return { b64: m![1], names: list.stdout.split('\n').filter(Boolean) };
+  }
+
+  it('DSN-1/DEC-09: --repo-root đóng gói chỉ compose, caddy, config, scripts: không tests, node_modules, .env; nhỏ hơn trần với dư địa', () => {
+    const repo = makeRepo();
+    const result = run([...base, '--repo-root', repo, '--', ...deployTail()]);
+    expect(result.status).toBe(0);
+    const { b64, names } = sentBundle();
+    expect(names.length).toBeGreaterThan(5);
+    for (const name of names) expect(name).toMatch(/^infra\/(compose|caddy|config|scripts)(\/|$)/);
+    expect(names.join('\n')).not.toMatch(/tests|node_modules|\.env/);
+    expect(names).toContain('infra/scripts/remote-deploy.sh');
+    expect(names).toContain('infra/config/staging.yaml');
+    expect(names).toContain('infra/compose/docker-compose.yml');
+    // Trần 90000 ký tự base64: gói phải dưới một phần ba trần.
+    expect(b64.length).toBeLessThan(30_000);
+  });
+
+  it('SPEC-4/R-05: nội dung gửi là một dòng, không có nháy kép hay gạch chéo ngược, có trap HUP INT TERM và giải nén không giữ chủ sở hữu hay quyền', () => {
+    const repo = makeRepo();
+    expect(run([...base, '--repo-root', repo, '--', ...deployTail()]).status).toBe(0);
+    const text = params().commands[0];
+    expect(text).not.toMatch(/["\\\n]/);
+    expect(text).toContain("trap 'exit 1' HUP INT TERM");
+    expect(text).toContain('--no-same-owner --no-same-permissions');
+  });
+
+  it('DSN-1/RZ-79: tham số --migrate=no đi qua ssm-run tới remote-deploy', () => {
+    const repo = makeRepo();
+    expect(run([...base, '--repo-root', repo, '--', ...deployTail(), '--migrate=no']).status).toBe(0);
+    expect(params().commands[0]).toContain(`'--migrate=no'`);
+  });
+
+  it('DSN-1/DEC-09: gói dựng từ --repo-root quá lớn so với giới hạn của send-command bị từ chối (mã 64)', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, 'infra/config/lon.bin'), randomBytes(80_000));
+    expect(run([...base, '--repo-root', repo, '--', ...deployTail()]).status).toBe(64);
     expect(calls()).toEqual([]);
   });
 
-  it('DSN-1/DEC-09: gói cấu hình quá lớn so với giới hạn của send-command bị từ chối (mã 64)', () => {
-    const tgz = join(sb.dir, 'big.tgz');
-    writeFileSync(tgz, Buffer.alloc(80_000, 7));
-    expect(run([...base, '--bundle-file', tgz, '--', 'remote-deploy']).status).toBe(64);
+  it('DSN-1/DEC-09: remote-deploy cần đúng một trong --repo-root và --bundle-file; các lệnh khác không nhận cả hai', () => {
+    const repo = makeRepo();
+    const tgz = join(sb.dir, 'b.tgz');
+    writeFileSync(tgz, 'x');
+    expect(run([...base, '--', ...deployTail()]).status).toBe(64);
+    expect(run([...base, '--repo-root', repo, '--bundle-file', tgz, '--', ...deployTail()]).status).toBe(64);
+    expect(run([...base, '--repo-root', repo, '--', 'live-check', 'staging', 'x']).status).toBe(64);
+    expect(run([...base, '--bundle-file', tgz, '--', 'live-check', 'staging', 'x']).status).toBe(64);
+    expect(run([...base, '--bundle-file', join(sb.dir, 'khong-co.tgz'), '--', ...deployTail()]).status).toBe(64);
+    expect(run([...base, '--repo-root', join(sb.dir, 'khong-co'), '--', ...deployTail()]).status).toBe(64);
+    expect(calls()).toEqual([]);
+  });
+
+  it.each(['compose', 'caddy', 'config', 'scripts'])('DSN-1/DEC-09: --repo-root thiếu infra/%s bị từ chối (mã 64), không gọi aws', (dir) => {
+    const repo = makeRepo();
+    rmSync(join(repo, 'infra', dir), { recursive: true });
+    expect(run([...base, '--repo-root', repo, '--', ...deployTail()]).status).toBe(64);
     expect(calls()).toEqual([]);
   });
 
   describe('đầu cuối với remote-deploy (aws giả chạy luôn lệnh từ xa trong máy này)', () => {
-    function makeBundleTgz(): string {
-      const stage = join(sb.dir, 'stage');
-      cpSync(sb.bundle, stage, { recursive: true });
-      cpSync(REMOTE_DEPLOY, join(stage, 'infra/scripts/remote-deploy.sh'), { recursive: true });
-      const tgz = join(sb.dir, 'bundle.tgz');
-      const r = spawnSync('tar', ['-czf', tgz, '-C', stage, 'infra'], { encoding: 'utf8' });
-      expect(r.status).toBe(0);
-      return tgz;
-    }
-    const deployTail = (): string[] => [
-      'remote-deploy',
-      `--image=${IMAGE}`,
-      '--aws-region=ap-southeast-1',
-      '--log-group=/staging/app',
-      `--support-contact=${SUPPORT}`,
-    ];
-
-    it('SPEC-4/AC-14: phát hành qua ssm-run giải gói của bản, chạy remote-deploy.sh của chính bản đó và đè cấu hình sửa tay', () => {
+    it('SPEC-4/AC-14: phát hành qua ssm-run bằng gói dựng từ --repo-root giải gói, chạy remote-deploy.sh của chính bản đó và đè cấu hình sửa tay', () => {
       seedRunning();
-      const tgz = makeBundleTgz();
-      const result = run([...base, '--bundle-file', tgz, '--', ...deployTail()], { FAKE_EXEC: '1' });
+      const repo = makeRepo();
+      const result = run([...base, '--repo-root', repo, '--', ...deployTail()], { FAKE_EXEC: '1' });
       expect(result.status).toBe(0);
-      for (const [file, content] of Object.entries(BUNDLE_FILES)) {
-        expect(read(join(sb.root, file))).toBe(content);
+      for (const rel of ['compose/docker-compose.yml', 'caddy/Caddyfile', 'config/staging.yaml', 'config/production.yaml', 'scripts/remote-deploy.sh']) {
+        expect(read(join(sb.root, 'infra', rel))).toBe(read(join(repo, 'infra', rel)));
       }
+      // Những thứ không đóng gói không xuất hiện trên máy đích.
+      expect(existsSync(join(sb.root, 'infra/tests'))).toBe(false);
+      expect(existsSync(join(sb.root, 'infra/node_modules'))).toBe(false);
+      expect(existsSync(join(sb.root, 'infra/compose/.env'))).toBe(false);
       expect(read(join(sb.root, 'state/current-image')).trim()).toBe(IMAGE);
-      // Bí mật không nằm trong đối số của send-command, không trong tham số, không trong đầu ra.
+      // Thư mục tạm giải gói duyệt được bởi người dùng của container (chmod 755), để config-check đọc được cấu hình.
+      expect(read(join(sb.dir, 'ancestors-unreadable.txt'))).toBe('');
       const log = read(join(sb.dir, 'calls.log'));
       expect(log).not.toContain(SECRET_PASSWORD);
       expect(read(join(sb.dir, 'params.json'))).not.toContain(SECRET_PASSWORD);
       expect(result.stdout + result.stderr).not.toContain(SECRET_PASSWORD);
-      // Thư mục giải gói được dọn.
       expect(readdirSync(sb.tmp)).toEqual([]);
     });
 
     it('DSN-1/DEC-09: digest sai ở phía từ xa thì remote-deploy từ chối và mã thoát 1 tới được pipeline, bản đang chạy còn nguyên', () => {
       seedRunning();
-      const tgz = makeBundleTgz();
+      const repo = makeRepo();
       const tail = deployTail();
       tail[1] = `--image=${REGISTRY}/mail-alias:latest`;
-      const result = run([...base, '--bundle-file', tgz, '--', ...tail], { FAKE_EXEC: '1' });
+      const result = run([...base, '--repo-root', repo, '--', ...tail], { FAKE_EXEC: '1' });
       expect(result.status).toBe(1);
       expect(read(join(sb.root, 'infra/caddy/Caddyfile'))).toBe('# sua tay tren may\n');
       expect(readdirSync(sb.tmp)).toEqual([]);
     });
+
+    it('DSN-1/RZ-79: --migrate=no đi hết đường ssm-run đến remote-deploy: không gọi migrate-cli', () => {
+      const repo = makeRepo();
+      const result = run([...base, '--repo-root', repo, '--', ...deployTail(), '--migrate=no'], { FAKE_EXEC: '1' });
+      expect(result.status).toBe(0);
+      expect(labels()).not.toContain('docker run migrate-cli.js');
+      expect(labels()).toContain('docker compose up');
+    });
+
+    // Gói tự dựng bằng python (tarfile) để có mục mà tar thường không tạo được.
+    function craft(kind: string): string {
+      const out = join(sb.dir, `${kind}.tgz`);
+      const code = [
+        'import io, sys, tarfile',
+        'out, kind, canary = sys.argv[1:4]',
+        "tf = tarfile.open(out, 'w:gz')",
+        'def add(name, data=b"x\\n"):',
+        '    ti = tarfile.TarInfo(name); ti.size = len(data); tf.addfile(ti, io.BytesIO(data))',
+        'for n in ["infra/compose/docker-compose.yml", "infra/caddy/Caddyfile", "infra/config/staging.yaml", "infra/scripts/remote-deploy.sh"]: add(n)',
+        'if kind == "dotdot": add("../evil")',
+        'elif kind == "nested-dotdot": add("infra/../../evil")',
+        'elif kind == "absolute": add(canary)',
+        'elif kind == "outside-infra": add("khac/evil")',
+        'else:',
+        '    ti = tarfile.TarInfo("infra/config/x"); ti.mode = 0o644',
+        '    if kind == "fifo": ti.type = tarfile.FIFOTYPE',
+        '    elif kind == "symlink": ti.type = tarfile.SYMTYPE; ti.linkname = "/etc/hostname"',
+        '    elif kind == "chr": ti.type = tarfile.CHRTYPE; ti.devmajor = 1; ti.devminor = 3',
+        '    tf.addfile(ti)',
+        'tf.close()',
+      ].join('\n');
+      const r = spawnSync('python3', ['-I', '-c', code, out, kind, join(sb.dir, 'canary-evil')], { encoding: 'utf8' });
+      expect(r.status).toBe(0);
+      return out;
+    }
+
+    it.each([
+      ['dotdot', 'tên không hợp lệ'],
+      ['nested-dotdot', 'tên không hợp lệ'],
+      ['absolute', 'tên không hợp lệ'],
+      ['outside-infra', 'tên không hợp lệ'],
+      ['fifo', 'không phải tệp thường'],
+      ['chr', 'không phải tệp thường'],
+      ['symlink', 'không phải tệp thường'],
+    ])('SPEC-4/R-05: gói có mục kiểu %s bị từ chối trước khi chạy script trong gói (%s), không gọi docker', (kind, message) => {
+      const result = run([...base, '--bundle-file', craft(kind), '--', ...deployTail()], { FAKE_EXEC: '1' });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(calls().filter(([n]) => n === 'docker')).toEqual([]);
+      expect(existsSync(join(sb.dir, 'canary-evil'))).toBe(false);
+      expect(existsSync(join(sb.dir, 'evil'))).toBe(false);
+      expect(readdirSync(sb.tmp)).toEqual([]);
+    });
+  });
+
+  it('SPEC-4/R-05: bị SIGTERM khi đang chờ thì tệp tạm của ssm-run bị xóa và script thoát với mã 1', async () => {
+    const child = spawn('sh', [SSM_RUN, ...base, '--', 'live-check', 'staging', 'x'], {
+      env: baseEnv({ FAKE_SLEEP_HANG: '1' }),
+      detached: true,
+      stdio: 'ignore',
+    });
+    const exited = new Promise<number | null>((resolveExit) => child.on('exit', (code) => resolveExit(code)));
+    for (let i = 0; i < 200 && !existsSync(join(sb.dir, 'sleep-started')); i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(existsSync(join(sb.dir, 'sleep-started'))).toBe(true);
+    expect(readdirSync(sb.tmp).length).toBe(1);
+    process.kill(-child.pid!, 'SIGTERM');
+    expect(await exited).toBe(1);
+    expect(readdirSync(sb.tmp)).toEqual([]);
   });
 });
