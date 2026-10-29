@@ -117,6 +117,11 @@ describe('ops-cli pipeline-alert', () => {
         'e2e',
         'smoke',
         'staging-ok',
+        'heartbeat-deploy-production',
+        'deploy-production',
+        'heartbeat-live-check',
+        'live-check',
+        'finish',
         'unknown',
       ]),
     );

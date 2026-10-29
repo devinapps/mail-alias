@@ -1,12 +1,13 @@
-# Workflow `release`, phần 1 và 2: push lên main tới deploy staging và kiểm staging (DSN-1/API-98, RZ-78, RZ-77, RZ-90,
-# RZ-96, RZ-98, CMP-17, DM-36; SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22).
+# Workflow `release`, phần 1, 2 và 3: push lên main tới deploy staging, kiểm staging, deploy production và kiểm live
+# (DSN-1/API-98, RZ-78, RZ-77, RZ-90, RZ-96, RZ-98, CMP-17, DM-36; SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22).
 #
 # Một chuỗi job `needs:`; không `continue-on-error`; KHÔNG `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại
 # trừ lẫn nhau do khóa `release_lock` của API-97 (`begin` từ chối khi run khác còn giữ khóa).
 #
 #   config-check -> begin -> heartbeat-checks -> secret-scan -> unit -> build-push -> record-built
 #     -> heartbeat-deploy-staging -> deploy-staging -> heartbeat-isolation -> isolation -> heartbeat-e2e -> e2e
-#     -> heartbeat-smoke -> smoke -> staging-ok -> (TK-43 nối tiếp)
+#     -> heartbeat-smoke -> smoke -> staging-ok -> heartbeat-deploy-production -> deploy-production
+#     -> heartbeat-live-check -> live-check (check, record-live, verdict) -> finish (end: nhả khóa)
 #   Khi lỗi: staging-failed (đặt failed) -> alert (đúng một cảnh báo) và end-on-failure (nhả khóa).
 #
 # Lựa chọn của TK-41 (DSN-1 chưa nêu rõ, owner duyệt):
@@ -25,8 +26,8 @@
 #     các action khác theo quy ước @vN của TK-40. SHA tra bằng `git ls-remote` (tag chú thích lấy bản `^{}`).
 #   - Giá trị theo môi trường (role, region, instance, kho ECR) lấy từ biến của Environment `production`:
 #     vars.AWS_OIDC_ROLE_ARN, vars.AWS_REGION, vars.EC2_INSTANCE_ID, vars.ECR_REPOSITORY. Không giá trị nào viết cứng.
-#   - `end` ở job cuối khi thành công thuộc TK-43; hiện `end-on-failure` chỉ nhả khóa khi lỗi hay bị hủy. TK-43 phải thêm
-#     job của mình vào `needs` của `end-on-failure` (TK-42 đã thêm mọi job lấy khóa của giai đoạn staging).
+#   - `end` ở job cuối khi thành công là `finish` (TK-43); `end-on-failure` nhả khóa khi lỗi hay bị hủy và `needs` mọi job
+#     lấy khóa, kể cả các job production và `finish`.
 #   - "Re-run failed jobs" không chạy lại `begin` đã thành công, nên heartbeat sau đó bị từ chối nếu khóa đã được nhả: dùng
 #     "Re-run all jobs" (TK-34).
 name: release
@@ -439,7 +440,7 @@ jobs:
           infra/scripts/smoke-staging.sh --instance-id "$INSTANCE_ID" --env staging --region "$AWS_REGION"
 
   # SPEC-4/AC-05, X-02: mọi bước staging đạt thì bản `built` sang passed_staging (run_staging --staging-ok=true). Đây là
-  # chỗ nối cho TK-43: job deploy production `needs: [staging-ok]` và đọc outputs bên dưới (staging-ok `needs` smoke nên
+  # chỗ nối của TK-43: job deploy production `needs: [staging-ok]` và đọc outputs bên dưới (staging-ok `needs` smoke nên
   # `needs` bắc cầu mọi job staging).
   staging-ok:
     runs-on: ubuntu-latest
@@ -510,6 +511,175 @@ jobs:
           printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của job record-built không hợp lệ'; exit 1; }
           infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" run_staging --staging-ok=false
 
+  # ---- Phần 3 (TK-43): giai đoạn production. DSN-1/API-98: deploy production cùng digest -> live-check (API-92) ----
+  # Mọi job production `needs` staging-ok (không chạy khi staging chưa đạt) và chỉ nhận digest, kho ảnh, release_id từ outputs
+  # của staging-ok, tức của chính run này (SPEC-4/AC-97: bản failed hay rolled_back không có đường lên production bằng artifact
+  # cũ; workflow chỉ chạy khi push lên main, không có kích hoạt tay hay đầu vào tay; việc từ chối theo trạng thái do máy trạng thái TK-31). Cùng mẫu của
+  # TK-42: job heartbeat (environment production, role production) rồi job giai đoạn.
+
+  heartbeat-deploy-production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [staging-ok]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # SPEC-4/R-02, DSN-1/RZ-78: deploy production đúng digest đã qua staging trong cùng run (không build lại, không tag), cùng gói
+  # cấu hình đóng từ chính commit này, --migrate=yes (workflow release). Role OIDC của Environment `production`; chỉ checkout,
+  # nhận role và ssm-run: KHÔNG cài phụ thuộc. Biến của Environment production: vars.AWS_OIDC_ROLE_ARN, AWS_REGION,
+  # EC2_INSTANCE_ID, LOG_GROUP (dưới /production/), SUPPORT_CONTACT. Lỗi ở đây không ghi sự kiện riêng: `end` của
+  # end-on-failure đánh failed bản còn ở passed_staging (SPEC-4/X-09) rồi nhả khóa.
+  deploy-production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-deploy-production, staging-ok]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      SUPPORT_CONTACT: ${{ vars.SUPPORT_CONTACT }}
+      IMAGE_REPOSITORY: ${{ needs.staging-ok.outputs.image_repository }}
+      DIGEST: ${{ needs.staging-ok.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: deploy
+        run: |
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::digest của staging-ok không hợp lệ'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" --repo-root "$GITHUB_WORKSPACE" -- remote-deploy "--image=$IMAGE_REPOSITORY@$DIGEST" "--aws-region=$AWS_REGION" "--log-group=$LOG_GROUP" "--support-contact=$SUPPORT_CONTACT" --migrate=yes
+
+  heartbeat-live-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [deploy-production]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  # SPEC-4/R-02, AC-06, AC-07, AC-64, X-03, X-04: kiểm live (DSN-1/API-92, lệnh worker của PLAN-1/TK-35) chạy trên chính máy
+  # production với release_id của run; sự kiện deploy_production mang CẢ --deploy-ok=true và --live-check-ok trong MỘT lệnh
+  # (TK-33). Ba bước: (1) check: mã thoát 0 là đạt (ok=true); mọi mã khác (1 kiểm lỗi, 2 dùng sai; ssm-run đã ánh xạ 64 và 70,
+  # tức lỗi vận chuyển, về 1) là ok=false: fail-closed, không bao giờ đặt `live` khi chưa chứng minh được (lựa chọn của TK-43,
+  # owner duyệt: deploy đã đạt nên bản đã chạy trên production, ghi live_check_failed để Operator chạy lại kiểm live hay
+  # rollback); bước này thoát 0 để (2) record-live luôn ghi sự kiện: đạt thì `live`, lỗi thì `live_check_failed` (bản mới
+  # vẫn là version live, SPEC-4/AC-64, AC-108); (3) verdict thoát 1 khi kiểm lỗi: job đỏ, `finish` bị bỏ qua, alert gửi đúng
+  # một cảnh báo và end-on-failure nhả khóa. Không có bước hoàn tác tự động. Cho tới PLAN-5/TK-09 nối cổng scope Gmail,
+  # live-check thật luôn thoát 1 (fail-closed, PLAN-1/TK-35): mọi lần phát hành production thật kết thúc ở live_check_failed.
+  live-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-live-check, deploy-production, staging-ok]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RELEASE_ID: ${{ needs.staging-ok.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: check
+        id: check
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của staging-ok không hợp lệ'; exit 1; }
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- live-check "$RELEASE_ENV" "$RELEASE_ID" || code=$?
+          if [ "$code" -eq 0 ]; then
+            echo 'ok=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::kiểm live production lỗi (mã thoát $code)"
+            echo 'ok=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: record-live
+        env:
+          LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của staging-ok không hợp lệ'; exit 1; }
+          case $LIVE_CHECK_OK in
+            true | false) ;;
+            *) echo '::error::không có kết quả kiểm live hợp lệ để ghi'; exit 1 ;;
+          esac
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" deploy_production --deploy-ok=true "--live-check-ok=$LIVE_CHECK_OK"
+      - name: verdict
+        env:
+          LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
+        run: |
+          [ "$LIVE_CHECK_OK" = true ] || { echo '::error::kiểm live lỗi: bản ở "live, kiểm lỗi", pipeline dừng, không có thao tác hoàn tác tự động'; exit 1; }
+
+  # RZ-78 (4): `end` ở job cuối của đường thành công (mọi job production đạt): nhả khóa của CHÍNH run này. Kiểm live lỗi thì
+  # job này bị bỏ qua và end-on-failure nhả khóa (bản ở live_check_failed không bị `end` đánh failed). Không heartbeat ở đầu,
+  # như end-on-failure: `end` tự kiểm chủ khóa. Lỗi ở chính `end` thì end-on-failure (needs job này) thử nhả lại.
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [heartbeat-deploy-production, deploy-production, heartbeat-live-check, live-check]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: end
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
+
   # DSN-1/API-98 (Errors), SPEC-4/R-02, AC-05: lỗi ở bất kỳ stage nào đã chạy thì đúng MỘT cảnh báo tới hộp thư vận hành
   # (không lặp ở job khác). Config-check lỗi thì `begin` bị bỏ qua nên không cảnh báo (SPEC-4/AC-12). Nội dung do lệnh ops
   # dựng từ run_id, môi trường và tên job cố định; không đưa dữ liệu không tin cậy (commit message, tên nhánh) vào thư.
@@ -520,7 +690,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: failure() && needs.begin.result != 'skipped'
-    needs: [config-check, begin, heartbeat-checks, secret-scan, unit, build-push, record-built, heartbeat-deploy-staging, deploy-staging, heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-ok, staging-failed]
+    needs: [config-check, begin, heartbeat-checks, secret-scan, unit, build-push, record-built, heartbeat-deploy-staging, deploy-staging, heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-ok, heartbeat-deploy-production, deploy-production, heartbeat-live-check, live-check, finish, staging-failed]
     environment: production
     permissions:
       contents: read
@@ -544,6 +714,11 @@ jobs:
       RESULT_HEARTBEAT_SMOKE: ${{ needs.heartbeat-smoke.result }}
       RESULT_SMOKE: ${{ needs.smoke.result }}
       RESULT_STAGING_OK: ${{ needs.staging-ok.result }}
+      RESULT_HEARTBEAT_DEPLOY_PRODUCTION: ${{ needs.heartbeat-deploy-production.result }}
+      RESULT_DEPLOY_PRODUCTION: ${{ needs.deploy-production.result }}
+      RESULT_HEARTBEAT_LIVE_CHECK: ${{ needs.heartbeat-live-check.result }}
+      RESULT_LIVE_CHECK: ${{ needs.live-check.result }}
+      RESULT_FINISH: ${{ needs.finish.result }}
       RESULT_STAGING_FAILED: ${{ needs.staging-failed.result }}
     steps:
       - uses: actions/checkout@v4
@@ -555,7 +730,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
       - name: alert
         run: |
-          stage=$(printf '%s\n' "begin=$RESULT_BEGIN" "heartbeat-checks=$RESULT_HEARTBEAT_CHECKS" "secret-scan=$RESULT_SECRET_SCAN" "unit=$RESULT_UNIT" "build-push=$RESULT_BUILD_PUSH" "record-built=$RESULT_RECORD_BUILT" "heartbeat-deploy-staging=$RESULT_HEARTBEAT_DEPLOY_STAGING" "deploy-staging=$RESULT_DEPLOY_STAGING" "heartbeat-isolation=$RESULT_HEARTBEAT_ISOLATION" "isolation=$RESULT_ISOLATION" "heartbeat-e2e=$RESULT_HEARTBEAT_E2E" "e2e=$RESULT_E2E" "heartbeat-smoke=$RESULT_HEARTBEAT_SMOKE" "smoke=$RESULT_SMOKE" "staging-ok=$RESULT_STAGING_OK" "staging-failed=$RESULT_STAGING_FAILED" | awk -F= '$2 == "failure" { print $1; exit }')
+          stage=$(printf '%s\n' "begin=$RESULT_BEGIN" "heartbeat-checks=$RESULT_HEARTBEAT_CHECKS" "secret-scan=$RESULT_SECRET_SCAN" "unit=$RESULT_UNIT" "build-push=$RESULT_BUILD_PUSH" "record-built=$RESULT_RECORD_BUILT" "heartbeat-deploy-staging=$RESULT_HEARTBEAT_DEPLOY_STAGING" "deploy-staging=$RESULT_DEPLOY_STAGING" "heartbeat-isolation=$RESULT_HEARTBEAT_ISOLATION" "isolation=$RESULT_ISOLATION" "heartbeat-e2e=$RESULT_HEARTBEAT_E2E" "e2e=$RESULT_E2E" "heartbeat-smoke=$RESULT_HEARTBEAT_SMOKE" "smoke=$RESULT_SMOKE" "staging-ok=$RESULT_STAGING_OK" "heartbeat-deploy-production=$RESULT_HEARTBEAT_DEPLOY_PRODUCTION" "deploy-production=$RESULT_DEPLOY_PRODUCTION" "heartbeat-live-check=$RESULT_HEARTBEAT_LIVE_CHECK" "live-check=$RESULT_LIVE_CHECK" "finish=$RESULT_FINISH" "staging-failed=$RESULT_STAGING_FAILED" | awk -F= '$2 == "failure" { print $1; exit }')
           [ -n "$stage" ] || stage=unknown
           code=0
           infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- pipeline-alert "$RUN_ID" "--env=$RELEASE_ENV" "--stage=$stage" || code=$?
@@ -572,7 +747,8 @@ jobs:
     timeout-minutes: 20
     if: (failure() || cancelled()) && needs.begin.result != 'skipped'
     needs: [begin, heartbeat-checks, secret-scan, unit, build-push, record-built, heartbeat-deploy-staging, deploy-staging,
-      heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-failed, staging-ok]
+      heartbeat-isolation, isolation, heartbeat-e2e, e2e, heartbeat-smoke, smoke, staging-failed, staging-ok,
+      heartbeat-deploy-production, deploy-production, heartbeat-live-check, live-check, finish]
     environment: production
     permissions:
       contents: read

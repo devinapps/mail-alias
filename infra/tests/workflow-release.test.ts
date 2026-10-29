@@ -8,7 +8,8 @@ import { parse } from 'yaml';
 // Workflow `release`, phần 1: push lên main tới event `built`. Phủ DSN-1/API-98, RZ-78, RZ-77, CMP-17, DM-36 và
 // SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22. Test chỉ đọc cấu trúc YAML; workflow chạy thật lần đầu khi có
 // push lên main trên GitHub. Phần 2 (TK-42): deploy staging, bộ cô lập, UI e2e, smoke, `staging-ok`, `staging-failed`,
-// cảnh báo. Phần deploy production và live-check là của TK-43.
+// cảnh báo. Phần 3 (TK-43): deploy production đúng digest đã qua staging, live-check, ghi `live` hay `live_check_failed`,
+// `finish` (end ở đường thành công).
 //
 // Lựa chọn của TK-41 (DSN-1 chưa chốt, ghi rõ để owner duyệt):
 //   - Bảng `release` và `release_lock` nằm trong PostgreSQL production (DM-45) và `release`, `rollback`,
@@ -83,12 +84,23 @@ const heartbeatIndex = (job: Job): number => job.steps.findIndex(isHeartbeat);
 
 // Các job giữ khóa sau `begin` (mỗi job bắt đầu bằng heartbeat), và `begin` chính nó.
 // HOLDERS: job chạm AWS mà bước chạy đầu tiên là heartbeat. NO_AWS: job không chạm AWS, phải `needs` một job heartbeat.
-const HEARTBEAT_JOBS = ['heartbeat-checks', 'heartbeat-deploy-staging', 'heartbeat-isolation', 'heartbeat-e2e', 'heartbeat-smoke'];
+const HEARTBEAT_JOBS = [
+  'heartbeat-checks',
+  'heartbeat-deploy-staging',
+  'heartbeat-isolation',
+  'heartbeat-e2e',
+  'heartbeat-smoke',
+  'heartbeat-deploy-production',
+  'heartbeat-live-check',
+];
 const HOLDERS = [...HEARTBEAT_JOBS, 'build-push', 'record-built', 'staging-ok', 'staging-failed'];
 const NO_AWS = ['secret-scan', 'unit', 'isolation', 'e2e'];
 // Job nhận role của Environment staging (deploy qua SSM lên EC2 staging, smoke): chỉ hai job này.
 const STAGING_AWS = ['deploy-staging', 'smoke'];
-const PRODUCTION_AWS = ['begin', ...HOLDERS, 'alert', 'end-on-failure'];
+// Job giai đoạn production (TK-43): heartbeat đứng trước, job giai đoạn dùng role production (khác staging).
+const PRODUCTION_JOBS = ['heartbeat-deploy-production', 'deploy-production', 'heartbeat-live-check', 'live-check'];
+// `finish`: end ở đường thành công, như end-on-failure không có heartbeat (end tự kiểm chủ khóa).
+const PRODUCTION_AWS = ['begin', ...HOLDERS, 'deploy-production', 'live-check', 'finish', 'alert', 'end-on-failure'];
 const AWS_JOBS = [...PRODUCTION_AWS, ...STAGING_AWS];
 // Mọi job giai đoạn staging theo thứ tự chạy (heartbeat đứng trước giai đoạn của nó).
 const STAGING_JOBS = [
@@ -111,6 +123,8 @@ const LOCK_JOBS = [
   ...STAGING_JOBS,
   'staging-failed',
   'staging-ok',
+  ...PRODUCTION_JOBS,
+  'finish',
 ];
 // Job có điều kiện `if` rõ ràng (đặt failed, cảnh báo, nhả khóa): mọi job khác chạy theo `needs` mặc định (thành công trước mới chạy).
 // Job heartbeat đứng trước mỗi job không chạm AWS.
@@ -325,11 +339,11 @@ describe('workflow release phần 1', () => {
     const calls = jobs.flatMap(([id, job]) => runs(job).flatMap((r) => (r.match(/release-state[^\n]*/g) ?? []).map((c) => [id, c] as const)));
     expect(calls.length).toBeGreaterThanOrEqual(HOLDERS.length + 2); // begin, các job giữ khóa, end
     for (const [id, call] of calls) {
-      if (/\s(built|run_staging)\s/.test(call)) continue; // event built và run_staging không nhận --env
+      if (/\s(built|run_staging|deploy_production)\s/.test(call)) continue; // các event này không nhận --env
       expect(call, id).toMatch(/"?--env=\$RELEASE_ENV"?/);
     }
     for (const [id, call] of calls) {
-      if (/\send\s/.test(call)) expect(id).toBe('end-on-failure');
+      if (/\send\s/.test(call)) expect(['end-on-failure', 'finish']).toContain(id);
     }
   });
 
@@ -603,14 +617,14 @@ describe('workflow release phần 1', () => {
     expect(heartbeatIndex(job)).toBeLessThan(job.steps.findIndex((s) => /run_staging/.test(s.run ?? '')));
   });
 
-  it('DSN-1/RZ-77 chỉ deploy-staging và smoke dùng Environment staging (role staging); heartbeat và tổng hợp dùng production vì khóa nằm ở DB production; job production (nếu có, TK-43) phải sau staging-ok', () => {
+  it('DSN-1/RZ-77 chỉ deploy-staging và smoke dùng Environment staging (role staging); heartbeat và tổng hợp dùng production vì khóa nằm ở DB production; mọi job production (TK-43) phải sau staging-ok', () => {
     for (const [id, job] of jobs) {
       if (STAGING_AWS.includes(id)) expect(environmentOf(job), id).toBe('staging');
       else expect(environmentOf(job) === 'staging', id).toBe(false);
     }
     for (const id of [...HEARTBEAT_JOBS, 'staging-ok', 'staging-failed', 'alert']) expect(environmentOf(wf.jobs[id]), id).toBe('production');
     // Job có tên production (TK-43 thêm) phải đứng sau job tổng hợp staging: không đưa lên production khi staging chưa đạt.
-    for (const id of Object.keys(wf.jobs).filter((name) => /production/.test(name))) {
+    for (const id of [...Object.keys(wf.jobs).filter((name) => /production/.test(name)), ...PRODUCTION_JOBS, 'finish']) {
       expect(ancestors(id).has('staging-ok'), id).toBe(true);
     }
     // Một job không dùng cả hai role: job Environment staging không gọi release-state.
@@ -680,6 +694,204 @@ describe('workflow release phần 1', () => {
       expect(isHeartbeat(wf.jobs[beat].steps[2]), beat).toBe(true);
     }
     for (const id of ['isolation', 'e2e']) expect(JSON.stringify([wf.jobs[id].steps, wf.jobs[id].env, wf.jobs[id].permissions]), id).not.toMatch(/heartbeat|release-state|id-token|AWS_/);
+  });
+
+  // ---- Phần 3 (TK-43): deploy production đúng digest đã qua staging, live-check, live hoặc live_check_failed, end ----
+  const UUID_CHECK = /\[0-9a-f\]\{8\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{12\}/;
+  const deployProductionCall = (job: Job): string =>
+    (runs(job).join('\n').match(/ssm-run\.sh[^\n]*remote-deploy[^\n]*/) ?? [''])[0];
+  const liveCheckCall = (job: Job): string => (runs(job).join('\n').match(/ssm-run\.sh[^\n]*--\s+live-check\b[^\n]*/) ?? [''])[0];
+  const recordCall = (job: Job): string =>
+    (runs(job).join('\n').match(/ssm-run\.sh[^\n]*--\s+release-state\s+"\$RUN_ID"\s+"\$RELEASE_ID"\s+deploy_production\b[^\n]*/) ?? [''])[0];
+
+  it('DSN-1/API-98 các giai đoạn production đứng sau staging-ok theo thứ tự: heartbeat-deploy-production, deploy-production, heartbeat-live-check, live-check, rồi finish', () => {
+    const chain = ['staging-ok', ...PRODUCTION_JOBS, 'finish'];
+    for (let later = 1; later < chain.length; later++) {
+      for (let earlier = 0; earlier < later; earlier++) {
+        expect(ancestors(chain[later]).has(chain[earlier]), `${chain[later]} sau ${chain[earlier]}`).toBe(true);
+        expect(ancestors(chain[earlier]).has(chain[later]), `${chain[earlier]} không sau ${chain[later]}`).toBe(false);
+      }
+    }
+    expect(needsOf(wf.jobs['heartbeat-deploy-production'])).toEqual(['staging-ok']);
+    expect(needsOf(wf.jobs['deploy-production'])).toEqual(['heartbeat-deploy-production', 'staging-ok']);
+    expect(needsOf(wf.jobs['heartbeat-live-check'])).toEqual(['deploy-production']);
+    expect(needsOf(wf.jobs['live-check'])).toEqual(expect.arrayContaining(['heartbeat-live-check', 'deploy-production', 'staging-ok']));
+    // Mỗi giai đoạn production có job heartbeat riêng đứng trước (role production, không cài phụ thuộc).
+    for (const stage of ['deploy-production', 'live-check']) {
+      expect(needsOf(wf.jobs[stage]), stage).toContain(`heartbeat-${stage}`);
+    }
+    for (const id of ['heartbeat-deploy-production', 'heartbeat-live-check']) expect(isHeartbeat(wf.jobs[id].steps[2]), id).toBe(true);
+  });
+
+  it('SPEC-4/AC-97 bản failed hay rolled_back không lên production bằng chính artifact đó: deploy-production chỉ chạy sau staging-ok của CÙNG run và dùng digest của build-push của chính run, không từ đầu vào tay', () => {
+    const job = wf.jobs['deploy-production'];
+    // Tổ tiên: toàn bộ chuỗi build và staging của chính run này.
+    for (const id of ['staging-ok', 'smoke', 'e2e', 'isolation', 'deploy-staging', 'record-built', 'build-push', 'begin']) {
+      expect(ancestors('deploy-production').has(id), id).toBe(true);
+    }
+    expect(job.if).toBeUndefined();
+    // Digest và kho ảnh chỉ đến từ outputs của staging-ok; outputs đó là của record-built và build-push của chính run.
+    expect(job.env?.DIGEST).toBe('${{ needs.staging-ok.outputs.digest }}');
+    expect(job.env?.IMAGE_REPOSITORY).toBe('${{ needs.staging-ok.outputs.image_repository }}');
+    expect(wf.jobs['staging-ok'].outputs?.digest).toBe('${{ needs.record-built.outputs.digest }}');
+    expect(wf.jobs['record-built'].outputs?.digest).toBe('${{ needs.build-push.outputs.digest }}');
+    expect(wf.jobs['build-push'].outputs?.digest).toBe('${{ steps.push.outputs.digest }}');
+    expect(wf.jobs['staging-ok'].outputs?.image_repository).toBe('${{ needs.build-push.outputs.image_repository }}');
+    // Không đường nào nhận artifact từ ngoài run: không workflow_dispatch, không inputs, không sự kiện khác ngoài push main.
+    expect(Object.keys(wf.on)).toEqual(['push']);
+    const source = readFileSync(workflowPath, 'utf8');
+    expect(source).not.toMatch(/workflow_dispatch|workflow_call|repository_dispatch|\binputs\./);
+    expect(source).not.toMatch(/github\.event\./);
+    // Không build lại, không tag, không kéo ảnh khác trong job production: image là repo@digest, đúng một nguồn.
+    expect(JSON.stringify(job)).not.toMatch(/docker|pnpm|npm|corepack|setup-node|download-artifact|inputs\./);
+    expect(JSON.stringify([job.env, job.steps])).not.toMatch(/\blatest\b/);
+    const call = deployProductionCall(job);
+    expect(call).toMatch(/--\s+remote-deploy\s+"--image=\$IMAGE_REPOSITORY@\$DIGEST"/);
+    expect([...call.matchAll(/--image=/g)]).toHaveLength(1);
+    // Chỉ hai job deploy (staging, production), và cả hai dùng digest từ chuỗi build-push của run.
+    const deployers = jobs.filter(([, j]) => /remote-deploy/.test(runs(j).join('\n'))).map(([id]) => id);
+    expect(deployers).toEqual(['deploy-staging', 'deploy-production']);
+    // Việc từ chối bản failed hay rolled_back (deploy_production chỉ nhận bản ở passed_staging) thuộc máy trạng thái TK-31
+    // (X-03, X-04, X-09 và lưới từ chối); workflow chỉ gọi nó với release_id của chính run.
+    expect(wf.jobs['live-check'].env?.RELEASE_ID).toBe('${{ needs.staging-ok.outputs.release_id }}');
+    expect(wf.jobs['staging-ok'].outputs?.release_id).toBe('${{ needs.record-built.outputs.release_id }}');
+  });
+
+  it('DSN-1/RZ-78 deploy-production: role production, đúng digest repo@digest, --migrate=yes, --repo-root, biến Environment production; chỉ checkout, nhận role và ssm-run (không cài phụ thuộc)', () => {
+    const job = wf.jobs['deploy-production'];
+    expect(environmentOf(job)).toBe('production');
+    expect(job.steps.map((s) => s.uses?.split('@')[0] ?? 'run')).toEqual(['actions/checkout', 'aws-actions/configure-aws-credentials', 'run']);
+    expect(JSON.stringify(job)).not.toMatch(/pnpm|npm|corepack|setup-node|docker/);
+    expect(job.env?.INSTANCE_ID).toBe('${{ vars.EC2_INSTANCE_ID }}');
+    expect(job.env?.AWS_REGION).toBe('${{ vars.AWS_REGION }}');
+    expect(job.env?.LOG_GROUP).toBe('${{ vars.LOG_GROUP }}');
+    expect(job.env?.SUPPORT_CONTACT).toBe('${{ vars.SUPPORT_CONTACT }}');
+    const text = runs(job).join('\n');
+    const call = deployProductionCall(job);
+    expect(call).toMatch(/--env "\$RELEASE_ENV"/);
+    expect(call).not.toMatch(/--env staging/);
+    expect(call).toMatch(/--repo-root "\$GITHUB_WORKSPACE"/);
+    expect(call).toMatch(/"--aws-region=\$AWS_REGION" "--log-group=\$LOG_GROUP" "--support-contact=\$SUPPORT_CONTACT"/);
+    expect(call).toMatch(/--migrate=yes$/);
+    expect(call).not.toMatch(/--migrate=no/);
+    expect(text).toMatch(/\^sha256:\[0-9a-f\]\{64\}\$/);
+    // Heartbeat đứng trước thuộc job heartbeat-deploy-production; job này không dùng release-state.
+    expect(text).not.toMatch(/release-state/);
+  });
+
+  it('SPEC-4/AC-06 bước kiểm live chạy sau khi deploy production đạt: live-check của TK-35 trên máy production với release_id của chính run, mã thoát 0 là đạt', () => {
+    const job = wf.jobs['live-check'];
+    expect(environmentOf(job)).toBe('production');
+    expect(job.if).toBeUndefined();
+    expect(ancestors('live-check').has('deploy-production')).toBe(true);
+    expect(job.env?.RELEASE_ID).toBe('${{ needs.staging-ok.outputs.release_id }}');
+    expect(job.env?.RUN_ID).toBe('${{ github.run_id }}');
+    const call = liveCheckCall(job);
+    expect(call).toMatch(/--instance-id "\$INSTANCE_ID" --env "\$RELEASE_ENV" --region "\$AWS_REGION" -- live-check "\$RELEASE_ENV" "\$RELEASE_ID"( \|\| code=\$\?)?$/);
+    // Không cờ bỏ qua cổng, không nhắm vào staging.
+    expect(call).not.toMatch(/skip|--no-|staging/i);
+    // Mã thoát được giữ để ghi sự kiện chứ không làm hỏng bước ngay (record-live phải chạy sau kiểm lỗi).
+    expect(runs(job).join('\n')).toMatch(/code=0/);
+    expect(runs(job).join('\n')).toMatch(/\bok=true\b/);
+    expect(runs(job).join('\n')).toMatch(/\bok=false\b/);
+    expect(JSON.stringify(job)).not.toMatch(/pnpm|npm|corepack|setup-node|docker/);
+  });
+
+  it('SPEC-4/AC-07 web production gọi backend staging thì bản ở "live, kiểm lỗi": kiểm live chạy trên production (--env production, đối số production, không staging), chỗ config-json của live-check bắt lỗi này', () => {
+    const job = wf.jobs['live-check'];
+    const call = liveCheckCall(job);
+    expect(call).toMatch(/--env "\$RELEASE_ENV"/);
+    expect(call).toMatch(/-- live-check "\$RELEASE_ENV" /);
+    expect(wf.env?.RELEASE_ENV).toBe('production');
+    // Kết quả kiểm lỗi (bất kỳ mã khác 0) được ghi bằng --live-check-ok=false, không bị nuốt thành đạt.
+    expect(recordCall(job)).toMatch(/deploy_production --deploy-ok=true "--live-check-ok=\$LIVE_CHECK_OK"$/);
+    const record = job.steps.find((s) => /deploy_production/.test(s.run ?? ''));
+    expect(record?.env?.LIVE_CHECK_OK).toBe('${{ steps.check.outputs.ok }}');
+    expect(job.steps.find((s) => s.id === 'check')?.name).toBe('check');
+  });
+
+  it('SPEC-4/AC-06 kiểm live chạy xong thì sự kiện deploy_production ghi live hoặc live_check_failed theo kết quả, chỉ khi deploy đạt: guard release_id và LIVE_CHECK_OK, đúng một lệnh ghi, sau live-check', () => {
+    const job = wf.jobs['live-check'];
+    const calls = jobs.flatMap(([id, j]) => runs(j).flatMap((r) => (r.match(/deploy_production[^\n]*/g) ?? []).map(() => id)));
+    expect(calls).toEqual(['live-check']);
+    const text = runs(job).join('\n');
+    expect(text).toMatch(UUID_CHECK);
+    expect(text).toMatch(/case \$LIVE_CHECK_OK in\s+true \| false\) ;;/);
+    // Không bao giờ ghi --deploy-ok=false từ workflow: deploy lỗi thì end-on-failure đánh failed (X-09) qua `end`.
+    expect(text).not.toMatch(/--deploy-ok=false/);
+    expect(text).not.toMatch(/--live-check-ok=true/);
+    const stepIndex = (re: RegExp): number => job.steps.findIndex((s) => re.test(s.run ?? ''));
+    expect(stepIndex(/-- live-check\b/)).toBeLessThan(stepIndex(/deploy_production/));
+    expect(job.steps.some(isHeartbeat)).toBe(false);
+  });
+
+  it('SPEC-4/AC-64 kiểm live lỗi thì pipeline dừng với kết quả lỗi: bước cuối của live-check thoát 1 khi LIVE_CHECK_OK khác true, nên finish bị bỏ qua và job cuối đỏ', () => {
+    const job = wf.jobs['live-check'];
+    const last = job.steps[job.steps.length - 1];
+    expect(last.env?.LIVE_CHECK_OK).toBe('${{ steps.check.outputs.ok }}');
+    expect(last.run).toMatch(/\[ "\$LIVE_CHECK_OK" = true \] \|\| /);
+    expect(last.run).toMatch(/exit 1/);
+    // finish chỉ chạy khi mọi job production đạt (needs mặc định), nên không `end` thành công khi kiểm lỗi.
+    expect(needsOf(wf.jobs.finish)).toContain('live-check');
+    expect(wf.jobs.finish.if).toBeUndefined();
+  });
+
+  it('SPEC-4/AC-64 kiểm live lỗi thì hộp thư vận hành nhận đúng MỘT cảnh báo: job alert needs mọi job production, danh sách tên stage có chúng theo thứ tự chạy, lỗi ở live-check không thành stage unknown', () => {
+    const alert = wf.jobs.alert;
+    const resultName = (id: string): string => `RESULT_${id.toUpperCase().replace(/-/g, '_')}`;
+    for (const id of [...PRODUCTION_JOBS, 'finish']) {
+      expect(needsOf(alert), id).toContain(id);
+      expect(alert.env?.[resultName(id)], id).toBe(`\${{ needs.${id}.result }}`);
+      expect(runs(alert).join('\n'), id).toContain(`"${id}=$${resultName(id)}"`);
+    }
+    // Chỉ alert gửi thư (không job production nào gửi thêm).
+    const senders = jobs.filter(([, j]) => /pipeline-alert/.test(runs(j).join('\n'))).map(([id]) => id);
+    expect(senders).toEqual(['alert']);
+    // Thứ tự theo chuỗi job: lỗi đầu tiên theo thứ tự chạy được nêu.
+    const list = (runs(alert).join('\n').match(/"([a-z-]+)=\$RESULT_/g) ?? []).map((m) => m.slice(1).split('=')[0]);
+    for (const [a, b] of [
+      ['staging-ok', 'heartbeat-deploy-production'],
+      ['heartbeat-deploy-production', 'deploy-production'],
+      ['deploy-production', 'heartbeat-live-check'],
+      ['heartbeat-live-check', 'live-check'],
+      ['live-check', 'finish'],
+    ]) {
+      expect(list.indexOf(a), `${a} trước ${b}`).toBeGreaterThanOrEqual(0);
+      expect(list.indexOf(a), `${a} trước ${b}`).toBeLessThan(list.indexOf(b));
+    }
+  });
+
+  it('SPEC-4/AC-64 không rollback tự động nào chạy: không job nào gọi rollback hay rerun_live_check, không gọi workflow khác; sự kiện ghi chỉ gồm begin, heartbeat, built, run_staging, deploy_production, end', () => {
+    const text = allRunText();
+    expect(text).not.toMatch(/rollback|rerun[_-]live[_-]check|abandon/i);
+    expect(readFileSync(workflowPath, 'utf8')).not.toMatch(/^\s*uses:\s*\.\/|workflows\/[a-z-]+\.ya?ml|gh workflow run|actions\/github-script/m);
+    for (const [id, job] of jobs) expect(JSON.stringify(job), id).not.toMatch(/"workflow"|workflow_dispatch/);
+    const events = [...text.matchAll(/--\s+release-state\s+"\$RUN_ID"\s+(?:"\$RELEASE_ID"\s+)?([a-z_]+)/g)].map((m) => m[1]);
+    expect(new Set(events)).toEqual(new Set(['begin', 'heartbeat', 'built', 'run_staging', 'deploy_production', 'end']));
+  });
+
+  it('DSN-1/RZ-78 (4) end ở job cuối của đường thành công: finish needs mọi job production, không job nào ngoài alert và end-on-failure needs nó, gọi end --env, không heartbeat', () => {
+    const job = wf.jobs.finish;
+    expect(job).toBeDefined();
+    expect([...needsOf(job)].sort()).toEqual([...PRODUCTION_JOBS].sort());
+    expect(job.if).toBeUndefined();
+    expect(environmentOf(job)).toBe('production');
+    for (const id of Object.keys(wf.jobs).filter((name) => !['finish', 'alert', 'end-on-failure'].includes(name))) {
+      expect(needsOf(wf.jobs[id]), id).not.toContain('finish');
+    }
+    // Mọi job của đường thành công (trừ finish và job điều kiện) là tổ tiên của finish: end là bước cuối.
+    for (const id of Object.keys(wf.jobs).filter((name) => !['finish', ...CONDITIONAL].includes(name))) {
+      expect(ancestors('finish').has(id), id).toBe(true);
+    }
+    expect(job.steps.map((s) => s.uses?.split('@')[0] ?? 'run')).toEqual(['actions/checkout', 'aws-actions/configure-aws-credentials', 'run']);
+    const calls = runs(job).flatMap((r) => r.match(releaseStateCall('end')) ?? []);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/--env "\$RELEASE_ENV"[^\n]*-- release-state "\$RUN_ID" end "--env=\$RELEASE_ENV"$/);
+    expect(job.env?.RUN_ID).toBe('${{ github.run_id }}');
+    expect(job.steps.some(isHeartbeat)).toBe(false);
+    // end-on-failure vẫn needs mọi job production và finish (nhả khóa lại nếu chính finish lỗi).
+    for (const id of [...PRODUCTION_JOBS, 'finish']) expect(needsOf(wf.jobs['end-on-failure']), id).toContain(id);
+    expect(wf.jobs['end-on-failure'].steps.some(isHeartbeat)).toBe(false);
   });
 
   describe('chạy thật đoạn run bằng bash với lệnh giả', () => {
@@ -884,6 +1096,110 @@ describe('workflow release phần 1', () => {
       // Thông báo nêu bước lỗi (tên job từ danh sách cố định) để người trực biết cảnh báo nào không gửi được.
       expect(failed.stderr).toContain('stage=smoke');
       expect(failed.stderr).not.toContain('i-0123456789abcdef0');
+    });
+
+    // ---- Phần 3 (TK-43): chạy thật các bước của job production với ssm-run giả ----
+    const productionEnv = { GITHUB_WORKSPACE: '/work', IMAGE_REPOSITORY: IMAGE, DIGEST, LOG_GROUP: '/production/mail-alias', SUPPORT_CONTACT: 'ho-tro' };
+
+    it('DSN-1/RZ-78 deploy-production: ssm-run remote-deploy với --env production, image repo@digest, --repo-root, vị trí log, --migrate=yes', () => {
+      const result = execute(stepRun('deploy-production', 'deploy'), productionEnv, {});
+      expect(result.status).toBe(0);
+      expect(result.calls).toEqual([
+        `${SSM} --env production ${REGION} --repo-root /work -- remote-deploy --image=${IMAGE}@${DIGEST} --aws-region=eu-west-1 --log-group=/production/mail-alias --support-contact=ho-tro --migrate=yes`,
+      ]);
+    });
+
+    it('SPEC-4/AC-97 deploy-production: digest sai dạng hoặc rỗng thì thất bại và KHÔNG gọi ssm-run; ssm-run lỗi thì job lỗi', () => {
+      for (const digest of ['', 'sha256:xyz', `sha256:${'A'.repeat(64)}`, `${DIGEST}x`, 'latest']) {
+        const result = execute(stepRun('deploy-production', 'deploy'), { ...productionEnv, DIGEST: digest }, {});
+        expect(result.status, digest).not.toBe(0);
+        expect(result.calls, digest).toEqual([]);
+      }
+      expect(execute(stepRun('deploy-production', 'deploy'), productionEnv, { ssmExit: 1 }).status).not.toBe(0);
+    });
+
+    const check = (ssmExit: number, releaseId = UUID) => execute(stepRun('live-check', 'check'), { RELEASE_ID: releaseId }, { ssmExit });
+
+    it('SPEC-4/AC-06 live-check: chạy `live-check production <release_id>` trên máy production; mã thoát 0 ghi ok=true', () => {
+      const result = check(0);
+      expect(result.status).toBe(0);
+      expect(result.calls).toEqual([`${SSM} --env production ${REGION} -- live-check production ${UUID}`]);
+      expect(result.written).toBe('ok=true\n');
+    });
+
+    it('SPEC-4/AC-07 live-check: kiểm lỗi (mã 1), dùng sai (2), lỗi vận chuyển ánh xạ về 1, hay mã lạ đều ghi ok=false (fail-closed, không bao giờ ok=true) mà bước vẫn thoát 0 để sự kiện được ghi', () => {
+      for (const code of [1, 2, 70, 75, 137]) {
+        const result = check(code);
+        expect(result.status, String(code)).toBe(0);
+        expect(result.written, String(code)).toBe('ok=false\n');
+        expect(result.stderr, String(code)).toContain('::error::');
+      }
+    });
+
+    it('SPEC-4/AC-06 live-check: release_id sai dạng thì thất bại và KHÔNG gọi ssm-run, không ghi gì', () => {
+      for (const bad of ['', 'khong-phai-uuid', UUID.toUpperCase(), `${UUID}x`]) {
+        const result = check(0, bad);
+        expect(result.status, bad).not.toBe(0);
+        expect(result.calls, bad).toEqual([]);
+        expect(result.written, bad).toBe('');
+      }
+    });
+
+    const record = (liveCheckOk: string, releaseId = UUID, ssmExit = 0) =>
+      execute(stepRun('live-check', 'record-live'), { RELEASE_ID: releaseId, LIVE_CHECK_OK: liveCheckOk }, { ssmExit });
+    const recordLine = (ok: string) => `${SSM} --env production ${REGION} -- release-state 1234567890 ${UUID} deploy_production --deploy-ok=true --live-check-ok=${ok}`;
+
+    it('SPEC-4/AC-64 record-live: kiểm live đạt thì ghi deploy_production --deploy-ok=true --live-check-ok=true (live); kiểm lỗi thì --live-check-ok=false (live_check_failed), không rollback', () => {
+      expect(record('true').calls).toEqual([recordLine('true')]);
+      const failed = record('false');
+      expect(failed.status).toBe(0);
+      expect(failed.calls).toEqual([recordLine('false')]);
+      expect(failed.calls.join('\n')).not.toMatch(/rollback|--deploy-ok=false/);
+    });
+
+    it('SPEC-4/AC-06 record-live: guard chặn kết quả không phải đúng true hoặc false, và release_id sai dạng: thất bại và KHÔNG gọi ssm-run (không đặt live khi không biết kết quả kiểm)', () => {
+      for (const ok of ['', 'TRUE', 'yes', '1', 'true ', 'false;true']) {
+        const result = record(ok);
+        expect(result.status, JSON.stringify(ok)).not.toBe(0);
+        expect(result.calls, JSON.stringify(ok)).toEqual([]);
+      }
+      for (const bad of ['', 'khong-phai-uuid', `${UUID}x`]) {
+        const result = record('true', bad);
+        expect(result.status, bad).not.toBe(0);
+        expect(result.calls, bad).toEqual([]);
+      }
+      expect(record('true', UUID, 1).status).not.toBe(0);
+    });
+
+    it('SPEC-4/AC-64 verdict: kiểm live đạt thì job đạt; lỗi hay không rõ thì bước cuối thoát 1 (job đỏ, pipeline dừng với kết quả lỗi)', () => {
+      const verdict = (ok: string) => execute(stepRun('live-check', 'verdict'), { LIVE_CHECK_OK: ok }, {});
+      expect(verdict('true').status).toBe(0);
+      for (const ok of ['false', '', 'TRUE', 'yes']) {
+        const result = verdict(ok);
+        expect(result.status, JSON.stringify(ok)).toBe(1);
+        expect(result.calls, ok).toEqual([]);
+      }
+      expect(verdict('false').stderr).toContain('::error::');
+    });
+
+    it('DSN-1/RZ-78 finish: gọi end --env=production của run để nhả khóa; ssm-run lỗi thì job lỗi', () => {
+      const result = execute(stepRun('finish', 'end'), {}, {});
+      expect(result.status).toBe(0);
+      expect(result.calls).toEqual([`${SSM} --env production ${REGION} -- release-state 1234567890 end --env=production`]);
+      expect(execute(stepRun('finish', 'end'), {}, { ssmExit: 1 }).status).not.toBe(0);
+    });
+
+    it('SPEC-4/AC-64 alert: lỗi ở live-check được nêu đúng tên stage live-check (không unknown); deploy-production lỗi thì stage deploy-production; finish lỗi thì stage finish', () => {
+      const live = execute(stepRun('alert', 'alert'), results({ RESULT_LIVE_CHECK: 'failure', RESULT_FINISH: 'skipped' }), {});
+      expect(live.calls).toEqual([alertCall('live-check')]);
+      const deploy = execute(
+        stepRun('alert', 'alert'),
+        results({ RESULT_DEPLOY_PRODUCTION: 'failure', RESULT_HEARTBEAT_LIVE_CHECK: 'skipped', RESULT_LIVE_CHECK: 'skipped', RESULT_FINISH: 'skipped' }),
+        {},
+      );
+      expect(deploy.calls).toEqual([alertCall('deploy-production')]);
+      const finish = execute(stepRun('alert', 'alert'), results({ RESULT_FINISH: 'failure' }), {});
+      expect(finish.calls).toEqual([alertCall('finish')]);
     });
   });
 });
