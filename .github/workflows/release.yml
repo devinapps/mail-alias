@@ -1,0 +1,254 @@
+# Workflow `release`, phần 1: push lên main tới event `built` (DSN-1/API-98, RZ-78, RZ-77, CMP-17, DM-36;
+# SPEC-4/R-01, R-02, R-04, R-05, R-14, R-20, R-21, R-22).
+#
+# Một chuỗi job `needs:`; không `continue-on-error`; KHÔNG `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại
+# trừ lẫn nhau do khóa `release_lock` của API-97 (`begin` từ chối khi run khác còn giữ khóa).
+#
+#   config-check -> begin -> secret-scan -> unit -> build-push -> record-built -> (TK-42, TK-43 nối tiếp ở đây)
+#
+# Lựa chọn của TK-41 (DSN-1 chưa nêu rõ, owner duyệt):
+#   - Bảng `release` và `release_lock` nằm trong PostgreSQL production (DM-45), và release, rollback, rerun-live-check
+#     giành CÙNG một dòng khóa (RZ-79): mọi lệnh `release-state` chạy trên EC2 production với `--env=production`
+#     (RELEASE_ENV), qua role OIDC của GitHub Environment `production`. Mọi job sau config-check vì vậy đặt
+#     `environment: production`; nếu Environment này bắt người duyệt (TK-49) thì MỌI job đó chờ duyệt: owner cần quyết cách
+#     đặt cổng duyệt (xem Notes của PLAN-1).
+#   - Giá trị theo môi trường (role, region, instance, kho ECR) lấy từ biến của Environment `production`:
+#     vars.AWS_OIDC_ROLE_ARN, vars.AWS_REGION, vars.EC2_INSTANCE_ID, vars.ECR_REPOSITORY. Không giá trị nào viết cứng.
+#   - `end` ở job cuối khi thành công thuộc TK-43; hiện `end-on-failure` chỉ nhả khóa khi lỗi hay bị hủy. TK-42, TK-43
+#     phải thêm job của mình vào `needs` của `end-on-failure`.
+#   - "Re-run failed jobs" không chạy lại `begin` đã thành công, nên heartbeat sau đó bị từ chối nếu khóa đã được nhả: dùng
+#     "Re-run all jobs" (TK-34).
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_ENV: production
+
+jobs:
+  # SPEC-4/R-04, AC-12, AC-117: kiểm cấu hình của cả hai môi trường TRƯỚC khi lấy khóa hay build. Job này không chạm AWS,
+  # không lấy khóa, không tạo dòng release, không gửi cảnh báo: lỗi (ví dụ thiếu địa chỉ hộp thư vận hành) chỉ hiện trên
+  # pipeline kèm tên cài đặt, và không job nào khác chạy. Biên dịch nguồn api chỉ để chạy CLI, không phải artifact.
+  config-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mail-alias/api build
+      - name: config-check
+        run: |
+          status=0
+          for env in staging production; do
+            node apps/api/dist/common/config/config-check.js "infra/config/$env.yaml" || status=1
+          done
+          exit "$status"
+
+  # RZ-78 (2): lấy khóa phát hành (kind release) kèm run_id của GitHub run. Bị từ chối (exit 1) khi run khác còn giữ khóa
+  # hoặc còn bản chưa kết thúc. Mã 75: EC2 mới chưa có lần deploy khởi tạo (runbook TK-47).
+  begin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [config-check]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: begin
+        run: |
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" begin "--env=$RELEASE_ENV" --kind=release || code=$?
+          if [ "$code" -eq 75 ]; then
+            echo '::error::EC2 chưa khởi tạo: cần một lần deploy khởi tạo thủ công (runbook TK-47) trước khi pipeline chạy được'
+          fi
+          exit "$code"
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [begin]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      # SPEC-4/R-05: quét toàn bộ lịch sử nên lấy đủ lịch sử (fetch-depth: 0).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - run: infra/scripts/secret-scan.sh
+
+  # SPEC-4/R-21: unit test chạy lại ở mỗi lần phát hành; lỗi thì không build.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit
+
+  # DM-36, SPEC-4/R-02: build MỘT image một lần (RELEASE_VERSION là git SHA của commit), tag là git SHA, đẩy ECR rồi nhận
+  # diện bằng image digest; staging và production dùng đúng digest này. Không tag `latest`.
+  build-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: [unit]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      image_repository: ${{ steps.push.outputs.image_repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: build
+        env:
+          IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: docker build -f infra/docker/Dockerfile --build-arg "RELEASE_VERSION=${{ github.sha }}" -t "$IMAGE_REPOSITORY:${{ github.sha }}" .
+      - name: push
+        id: push
+        env:
+          IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: |
+          docker push "$IMAGE_REPOSITORY:${{ github.sha }}"
+          repo_digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_REPOSITORY:${{ github.sha }}")
+          digest=${repo_digest##*@}
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::không đọc được image digest sau khi đẩy lên ECR'; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image_repository=$IMAGE_REPOSITORY" >> "$GITHUB_OUTPUT"
+
+  # RZ-78 (3): event `built` tạo dòng `release` (state built, digest, run_id). Chỗ nối cho TK-42 (deploy staging) và TK-43:
+  # outputs `release_id`, `version_id`, `digest` ở đây, `image_repository` ở build-push.
+  record-built:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [build-push]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      VERSION_ID: ${{ github.sha }}
+      DIGEST: ${{ needs.build-push.outputs.digest }}
+    outputs:
+      release_id: ${{ steps.built.outputs.release_id }}
+      version_id: ${{ github.sha }}
+      digest: ${{ needs.build-push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: heartbeat
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+      - name: built
+        id: built
+        run: |
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::digest của job build-push không hợp lệ'; exit 1; }
+          out=$(infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" built "--version-id=$VERSION_ID" "--digest=$DIGEST")
+          ids=$(printf '%s\n' "$out" | sed -n -E 's/^(release_id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/\1/p')
+          [ "$(printf '%s\n' "$ids" | grep -c .)" -eq 1 ] || { echo '::error::release-state built không trả đúng một dòng release_id'; exit 1; }
+          echo "$ids" >> "$GITHUB_OUTPUT"
+
+  # RZ-78 (4): run lỗi hoặc bị hủy thì nhả khóa (`end` đánh failed bản built hay passed_staging của run này rồi xóa dòng
+  # khóa của CHÍNH run này). Không chạy khi `begin` bị bỏ qua, tức config-check lỗi: lúc đó chưa lấy khóa, không có gì để nhả.
+  # Không có heartbeat ở đầu: `end` tự kiểm chủ khóa, và heartbeat bị từ chối sẽ chặn chính việc nhả.
+  end-on-failure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: (failure() || cancelled()) && needs.begin.result != 'skipped'
+    needs: [begin, secret-scan, unit, build-push, record-built]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: end
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
