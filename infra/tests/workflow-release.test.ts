@@ -488,34 +488,33 @@ describe('workflow release phần 1', () => {
   });
 
   // ---- Phần 2 (TK-42): deploy staging, bộ cô lập, UI e2e, smoke, tổng hợp, đặt failed, cảnh báo ----
-  const NEEDS: Record<string, string[]> = {
-    'heartbeat-deploy-staging': ['record-built'],
-    'deploy-staging': ['heartbeat-deploy-staging', 'build-push'],
-    'heartbeat-isolation': ['deploy-staging'],
-    isolation: ['heartbeat-isolation', 'deploy-staging'],
-    'heartbeat-e2e': ['isolation'],
-    e2e: ['heartbeat-e2e', 'isolation'],
-    'heartbeat-smoke': ['e2e'],
-    smoke: ['heartbeat-smoke', 'e2e'],
-    'staging-ok': ['smoke', 'record-built', 'build-push'],
+  // Thứ tự giai đoạn staging và job heartbeat của từng giai đoạn. Kiểm theo TỔ TIÊN (needs bắc cầu), không theo đẳng thức
+  // `needs` hay thứ tự khai báo, để TK-43 thêm job mà không phải sửa test này.
+  const STAGES = ['deploy-staging', 'isolation', 'e2e', 'smoke'];
+  const PREVIOUS_OF: Record<string, string> = {
+    'deploy-staging': 'record-built',
+    isolation: 'deploy-staging',
+    e2e: 'isolation',
+    smoke: 'e2e',
   };
 
-  it('SPEC-4/AC-05 bước staging lỗi thì các bước sau không chạy: mỗi bước needs bước trước (kèm heartbeat của nó) và chuỗi đúng thứ tự deploy, isolation, e2e, smoke', () => {
-    expect(Object.keys(wf.jobs).slice(6)).toEqual([
-      'record-built',
-      ...STAGING_JOBS,
-      'staging-ok',
-      'staging-failed',
-      'alert',
-      'end-on-failure',
-    ]);
-    for (const [id, needs] of Object.entries(NEEDS)) expect(needsOf(wf.jobs[id]), id).toEqual(needs);
+  it('SPEC-4/AC-05 bước staging lỗi thì các bước sau không chạy: mỗi giai đoạn có heartbeat của nó và giai đoạn trước trong tổ tiên, và không job staging nào đứng sau chính nó', () => {
+    for (const stage of STAGES) {
+      const beat = `heartbeat-${stage}`;
+      expect(Object.keys(wf.jobs), stage).toContain(beat);
+      expect(ancestors(stage).has(beat), `${stage} sau ${beat}`).toBe(true);
+      expect(ancestors(stage).has(PREVIOUS_OF[stage]), `${stage} sau ${PREVIOUS_OF[stage]}`).toBe(true);
+    }
+    expect(needsOf(wf.jobs['deploy-staging'])).toContain('build-push');
     const chain = ['record-built', ...STAGING_JOBS, 'staging-ok'];
     for (let later = 1; later < chain.length; later++) {
       for (let earlier = 0; earlier < later; earlier++) {
         expect(ancestors(chain[later]).has(chain[earlier]), `${chain[later]} sau ${chain[earlier]}`).toBe(true);
+        // Không vòng và không đảo chiều: job trước không có job sau trong tổ tiên.
+        expect(ancestors(chain[earlier]).has(chain[later]), `${chain[earlier]} không sau ${chain[later]}`).toBe(false);
       }
     }
+    for (const id of chain) expect(ancestors(id).has(id), id).toBe(false);
   });
 
   it('SPEC-4/AC-05 job giai đoạn và bước lỗi dừng chuỗi: không if, không continue-on-error, không always() ở job giai đoạn; chỉ staging-failed, alert, end-on-failure có điều kiện', () => {
@@ -559,7 +558,9 @@ describe('workflow release phần 1', () => {
     const job = wf.jobs.alert;
     const expected = Object.keys(wf.jobs).filter((id) => !['alert', 'end-on-failure'].includes(id));
     expect([...needsOf(job)].sort()).toEqual(expected.sort());
-    expect(job.if).toBe("failure() && needs.begin.result != 'skipped'");
+    expect(job.if).toMatch(/\bfailure\(\)/);
+    expect(job.if).toContain("needs.begin.result != 'skipped'");
+    expect(job.if).not.toMatch(/always\(\)/);
     // Số lần gọi trong job: đúng một lệnh pipeline-alert.
     const calls = runs(job).flatMap((r) => r.match(/ssm-run\.sh[^\n]*pipeline-alert[^\n]*/g) ?? []);
     expect(calls).toHaveLength(1);
@@ -585,7 +586,7 @@ describe('workflow release phần 1', () => {
 
   it('SPEC-4/AC-05 staging-ok đặt run_staging --staging-ok=true chỉ sau smoke, và là chỗ nối cho TK-43 với outputs release_id, version_id, digest, image_repository', () => {
     const job = wf.jobs['staging-ok'];
-    expect(needsOf(job)).toEqual(NEEDS['staging-ok']);
+    for (const id of ['smoke', 'record-built', 'build-push']) expect(needsOf(job), id).toContain(id);
     expect(job.if).toBeUndefined();
     for (const id of STAGING_JOBS) expect(ancestors('staging-ok').has(id), id).toBe(true);
     const calls = jobs.flatMap(([id, j]) => runs(j).flatMap((r) => (r.match(/--staging-ok=true[^\n]*/g) ?? []).map(() => id)));
@@ -602,13 +603,16 @@ describe('workflow release phần 1', () => {
     expect(heartbeatIndex(job)).toBeLessThan(job.steps.findIndex((s) => /run_staging/.test(s.run ?? '')));
   });
 
-  it('DSN-1/RZ-77 chỉ deploy-staging và smoke dùng Environment staging (role staging); heartbeat và tổng hợp dùng production vì khóa nằm ở DB production; chưa có job deploy production (TK-43)', () => {
+  it('DSN-1/RZ-77 chỉ deploy-staging và smoke dùng Environment staging (role staging); heartbeat và tổng hợp dùng production vì khóa nằm ở DB production; job production (nếu có, TK-43) phải sau staging-ok', () => {
     for (const [id, job] of jobs) {
       if (STAGING_AWS.includes(id)) expect(environmentOf(job), id).toBe('staging');
       else expect(environmentOf(job) === 'staging', id).toBe(false);
     }
     for (const id of [...HEARTBEAT_JOBS, 'staging-ok', 'staging-failed', 'alert']) expect(environmentOf(wf.jobs[id]), id).toBe('production');
-    expect(Object.keys(wf.jobs).filter((id) => /production/.test(id))).toEqual([]);
+    // Job có tên production (TK-43 thêm) phải đứng sau job tổng hợp staging: không đưa lên production khi staging chưa đạt.
+    for (const id of Object.keys(wf.jobs).filter((name) => /production/.test(name))) {
+      expect(ancestors(id).has('staging-ok'), id).toBe(true);
+    }
     // Một job không dùng cả hai role: job Environment staging không gọi release-state.
     for (const id of STAGING_AWS) expect(runs(wf.jobs[id]).join('\n'), id).not.toMatch(/release-state|\$RELEASE_ENV/);
   });
@@ -661,7 +665,7 @@ describe('workflow release phần 1', () => {
     expect(text).toMatch(/\[ ! -x infra\/scripts\/smoke-staging\.sh \]/);
     expect(text).toMatch(/exit 1/);
     expect(text).toMatch(/^infra\/scripts\/smoke-staging\.sh --instance-id "\$INSTANCE_ID" --env staging --region "\$AWS_REGION"$/m);
-    expect(needsOf(job)).toEqual(['heartbeat-smoke', 'e2e']);
+    expect(needsOf(job)).toEqual(expect.arrayContaining(['heartbeat-smoke', 'e2e']));
   });
 
   it('DSN-1/API-98 các giai đoạn đúng thứ tự: build-push, record-built, deploy staging, isolation, e2e, smoke, staging-ok', () => {
@@ -687,7 +691,7 @@ describe('workflow release phần 1', () => {
       return found?.run as string;
     };
     // Chạy đoạn run như GitHub (`bash -e`), trong thư mục tạm có `infra/scripts/ssm-run.sh` và `docker` giả.
-    function execute(script: string, env: Record<string, string>, fake: { ssmOut?: string; ssmExit?: number; inspect?: string; smoke?: number }) {
+    function execute(script: string, env: Record<string, string>, fake: { ssmOut?: string; ssmExit?: number; inspect?: string; smoke?: number; smokeMode?: number }) {
       const dir = mkdtempSync(resolve(tmpdir(), 'release-wf-'));
       try {
         mkdirSync(resolve(dir, 'infra/scripts'), { recursive: true });
@@ -697,7 +701,7 @@ describe('workflow release phần 1', () => {
         writeFileSync(resolve(dir, 'infra/scripts/ssm-run.sh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/ssm-calls"\ncat "${dir}/ssm-out"\nexit ${fake.ssmExit ?? 0}\n`);
         if (fake.smoke !== undefined) {
           writeFileSync(resolve(dir, 'infra/scripts/smoke-staging.sh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/smoke-calls"\nexit ${fake.smoke}\n`);
-          chmodSync(resolve(dir, 'infra/scripts/smoke-staging.sh'), 0o755);
+          chmodSync(resolve(dir, 'infra/scripts/smoke-staging.sh'), fake.smokeMode ?? 0o755);
         }
         writeFileSync(resolve(dir, 'bin/docker'), `#!/bin/sh\nif [ "$1" = inspect ]; then cat "${dir}/inspect-out"; fi\nexit 0\n`);
         chmodSync(resolve(dir, 'infra/scripts/ssm-run.sh'), 0o755);
@@ -817,7 +821,14 @@ describe('workflow release phần 1', () => {
       const result = execute(stepRun('smoke', 'smoke'), {}, {});
       expect(result.status).toBe(1);
       expect(result.smokeCalls).toEqual([]);
-      expect(result.stderr).toContain('::error::thiếu infra/scripts/smoke-staging.sh');
+      expect(result.stderr).toContain('::error::thiếu hoặc không có quyền thực thi infra/scripts/smoke-staging.sh');
+    });
+
+    it('DSN-1/API-98 smoke fail-closed: script có nhưng không có quyền thực thi thì job thất bại với cùng thông báo (khớp điều kiện -x), không chạy script', () => {
+      const result = execute(stepRun('smoke', 'smoke'), {}, { smoke: 0, smokeMode: 0o644 });
+      expect(result.status).toBe(1);
+      expect(result.smokeCalls).toEqual([]);
+      expect(result.stderr).toContain('::error::thiếu hoặc không có quyền thực thi infra/scripts/smoke-staging.sh');
     });
 
     const staged = (job: string, step: string, releaseId = UUID, ssmExit = 0) =>
@@ -870,6 +881,9 @@ describe('workflow release phần 1', () => {
       const failed = execute(stepRun('alert', 'alert'), results({ RESULT_SMOKE: 'failure' }), { ssmExit: 1 });
       expect(failed.status).not.toBe(0);
       expect(failed.stderr).toContain('::error::');
+      // Thông báo nêu bước lỗi (tên job từ danh sách cố định) để người trực biết cảnh báo nào không gửi được.
+      expect(failed.stderr).toContain('stage=smoke');
+      expect(failed.stderr).not.toContain('i-0123456789abcdef0');
     });
   });
 });

@@ -433,7 +433,7 @@ jobs:
       - name: smoke
         run: |
           if [ ! -x infra/scripts/smoke-staging.sh ]; then
-            echo '::error::thiếu infra/scripts/smoke-staging.sh (PLAN-5/TK-29): smoke test staging không được bỏ qua nên job lỗi'
+            echo '::error::thiếu hoặc không có quyền thực thi infra/scripts/smoke-staging.sh (PLAN-5/TK-29): smoke test staging không được bỏ qua nên job lỗi'
             exit 1
           fi
           infra/scripts/smoke-staging.sh --instance-id "$INSTANCE_ID" --env staging --region "$AWS_REGION"
@@ -560,7 +560,7 @@ jobs:
           code=0
           infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- pipeline-alert "$RUN_ID" "--env=$RELEASE_ENV" "--stage=$stage" || code=$?
           if [ "$code" -ne 0 ]; then
-            echo '::error::không gửi được cảnh báo tới hộp thư vận hành (lệnh ops pipeline-alert)'
+            echo "::error::không gửi được cảnh báo tới hộp thư vận hành (lệnh ops pipeline-alert, stage=$stage)"
           fi
           exit "$code"
 
