@@ -8,8 +8,10 @@
 #   ssm-run.sh --instance-id <i-...> --env <env> [--region <region>] [--timeout <giây>] [--poll <giây>]
 #              [--repo-root <thư mục gốc repo> | --bundle-file <gói.tgz>] -- <lệnh> [tham số...]
 #
-#   lệnh = release-state | live-check   chạy `remote-deploy.sh ops` (infra/scripts/remote-deploy.sh) của bản đang chạy
-#                                       trên máy đích, trong image đang chạy; tham số là của lệnh đó
+#   lệnh = release-state | live-check | pipeline-alert
+#                                       chạy `remote-deploy.sh ops` (infra/scripts/remote-deploy.sh) của bản đang chạy
+#                                       trên máy đích, trong image đang chạy; tham số là của lệnh đó (pipeline-alert: job
+#                                       `alert` của workflow release, DSN-1/API-98)
 #   lệnh = remote-deploy                triển khai một bản. Gói cấu hình của bản đúng commit đang checkout do script này
 #                                       tự dựng từ --repo-root, bằng đúng lệnh:
 #                                         tar -czf <gói> -C <repo-root> --exclude=tests --exclude=node_modules \
@@ -106,8 +108,8 @@ matches "$poll" '^[0-9]{1,2}$' && [ "$poll" -ge 1 ] && [ "$poll" -le 60 ] || usa
 command=$1
 shift
 case $command in
-  release-state | live-check | remote-deploy) ;;
-  *) usage_fail 'lệnh không nằm trong danh sách cho phép (release-state, live-check, remote-deploy)' ;;
+  release-state | live-check | pipeline-alert | remote-deploy) ;;
+  *) usage_fail 'lệnh không nằm trong danh sách cho phép (release-state, live-check, pipeline-alert, remote-deploy)' ;;
 esac
 for arg in "$@"; do
   matches "$arg" "$ARG_RE" || usage_fail 'tham số có ký tự không được phép hoặc rỗng'

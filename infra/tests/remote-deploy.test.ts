@@ -823,6 +823,69 @@ describe('remote-deploy ops', () => {
     expect(result.status).not.toBe(0);
     expect(labels()).not.toContain('docker run ops');
   });
+
+  const ALERT_ARGS = ['pipeline-alert', '9876543210', '--env=staging', '--stage=unit'];
+
+  it.each([0, 1, 2])('SPEC-4/AC-05: pipeline-alert chạy ops-cli trong image đang chạy với cấu hình bind-mount chỉ đọc và mã thoát %i được truyền ra', (code) => {
+    seedCurrent();
+    const result = ops(ALERT_ARGS, { FAKE_OPS_EXIT: String(code) });
+    expect(result.status).toBe(code);
+    expect(result.stdout).toContain('dau ra cua lenh ops');
+    const run = dockerCalls().find((c) => c[1] === 'run')!;
+    expect(run.slice(run.indexOf(IMAGE) + 1)).toEqual([
+      'dist/ops-cli/main.js',
+      'pipeline-alert',
+      '9876543210',
+      '--env=staging',
+      '--stage=unit',
+    ]);
+    expect(run[run.indexOf(IMAGE) - 1]).toBe('node');
+    expect(run[run.indexOf(IMAGE) - 2]).toBe('--entrypoint');
+    expect(run).toContain('CONFIG_FILE=/etc/mail-alias/config.yaml');
+    expect(run).toContain(`${join(sb.root, 'infra/config/staging.yaml')}:/etc/mail-alias/config.yaml:ro`);
+    expect(labels()).toEqual(['docker run ops']);
+  });
+
+  it('SPEC-4/AC-05: pipeline-alert không cần chuỗi kết nối DB: không đọc SSM, không đưa DATABASE_URL vào container, và vẫn chạy khi SSM lỗi', () => {
+    seedCurrent();
+    const result = ops(ALERT_ARGS, { FAKE_PARAM_FAIL: '1' });
+    expect(result.status).toBe(0);
+    expect(calls().some(([name]) => name === 'aws')).toBe(false);
+    expect(read(join(sb.dir, 'ops-env.txt')).trim()).toBe('');
+    const run = dockerCalls().find((c) => c[1] === 'run')!;
+    expect(run).not.toContain('DATABASE_URL');
+    expect(calls().flat().join(' ')).not.toContain(SECRET_PASSWORD);
+  });
+
+  it('SPEC-4/AC-05: pipeline-alert khi máy chưa triển khai lần đầu thì mã 75 và không gọi docker', () => {
+    expect(ops(ALERT_ARGS).status).toBe(75);
+    write(join(sb.root, 'infra/config/staging.yaml'), BUNDLE_FILES['infra/config/staging.yaml']);
+    expect(ops(ALERT_ARGS).status).toBe(75);
+    write(join(sb.root, 'state/current-image'), 'khong-phai-digest\n');
+    const bad = ops(ALERT_ARGS);
+    expect(bad.status).toBe(75);
+    expect(bad.stderr).toContain('chưa triển khai lần đầu');
+    rmSync(join(sb.root, 'infra'), { recursive: true });
+    write(join(sb.root, 'state/current-image'), `${IMAGE}\n`);
+    expect(ops(ALERT_ARGS).status).toBe(75);
+    expect(calls()).toEqual([]);
+  });
+
+  it('SPEC-4/AC-05: tham số tấn công của pipeline-alert (nháy, ;, $(), khoảng trắng, rỗng) bị từ chối trước khi gọi docker hay aws', () => {
+    seedCurrent();
+    for (const arg of ['a;id', '$(id)', "a'b", '`id`', 'a b', '']) {
+      expect(ops(['pipeline-alert', '5', '--env=staging', arg]).status).toBe(1);
+    }
+    expect(calls()).toEqual([]);
+  });
+
+  it('SPEC-4/AC-05: lệnh gần giống pipeline-alert vẫn bị từ chối trước khi gọi docker hay aws', () => {
+    seedCurrent();
+    for (const cmd of ['pipeline-alert;id', 'pipeline-alerts', 'Pipeline-Alert', 'alert-test']) {
+      expect(ops([cmd, '5']).status).toBe(1);
+    }
+    expect(calls()).toEqual([]);
+  });
 });
 
 describe('ssm-run', () => {
@@ -862,6 +925,47 @@ describe('ssm-run', () => {
     expect(get).toContain(INSTANCE);
     expect(pollCount()).toBeGreaterThanOrEqual(3);
   });
+
+  it('SPEC-4/AC-05: pipeline-alert được phép và đi tới remote-deploy.sh ops với nguyên các tham số, mã thoát 1 của lệnh từ xa được truyền ra', () => {
+    const ok = run([...base, '--', 'pipeline-alert', '9876543210', '--env=staging', '--stage=unit'], { FAKE_STATUSES: 'Success' });
+    expect(ok.status).toBe(0);
+    expect(params().commands[0]).toBe(
+      `sh ${REMOTE_ROOT}/infra/scripts/remote-deploy.sh ops '--env=staging' 'pipeline-alert' '9876543210' '--env=staging' '--stage=unit'`,
+    );
+    const failed = run([...base, '--', 'pipeline-alert', '5', '--env=staging', '--stage=unit'], {
+      FAKE_STATUSES: 'Failed',
+      FAKE_RESPONSE_CODE: '1',
+    });
+    expect(failed.status).toBe(1);
+  });
+
+  it.each([
+    ['dấu chấm phẩy', 'a;id'],
+    ['thay thế lệnh', '$(id)'],
+    ['dấu huyền', '`id`'],
+    ['nháy đơn', "a'b"],
+    ['khoảng trắng', 'a b'],
+    ['rỗng', ''],
+  ])('SPEC-4/AC-05: tham số pipeline-alert chứa %s bị từ chối (mã 64) và không gọi aws', (_name, arg) => {
+    // `--stage=` (rỗng sau dấu =) là một tham số hợp lệ về ký tự; lệnh pipeline-alert tự từ chối nó (exit 2).
+    if (arg !== '') {
+      const result = run([...base, '--', 'pipeline-alert', '5', '--env=staging', `--stage=${arg}`]);
+      expect(result.status).toBe(64);
+      expect(calls()).toEqual([]);
+    }
+    const emptyArg = run([...base, '--', 'pipeline-alert', arg]);
+    expect(emptyArg.status).toBe(64);
+    expect(calls()).toEqual([]);
+  });
+
+  it.each([['pipeline-alert;id'], ['pipeline-alerts'], ['Pipeline-Alert'], ['alert-test'], ['pipeline']])(
+    'SPEC-4/AC-05: lệnh "%s" vẫn bị từ chối (mã 64) và không gọi aws',
+    (cmd) => {
+      const result = run([...base, '--', cmd, '5']);
+      expect(result.status).toBe(64);
+      expect(calls()).toEqual([]);
+    },
+  );
 
   it.each([0, 1, 2])('DSN-1/API-97: mã thoát %i của lệnh từ xa là mã thoát của script, stdout và stderr được chuyển tiếp', (code) => {
     const result = run([...base, '--', 'release-state', '55', 'begin', '--env=staging', '--kind=release'], {

@@ -13,6 +13,7 @@ import {
   createAlertTestCommand,
   type AlertSenderSettings,
 } from './alert-test.command';
+import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
 import { createReleaseStateCommand } from './release/release-state.command';
@@ -72,16 +73,17 @@ export function defaultCommands(
   settings: AlertSenderSettings | undefined = undefined,
   logger: Logger = createCliLogger(),
 ): OpsCommand[] {
+  // Chung cho alert-test và pipeline-alert: cùng nguồn cấu hình và cùng mã lý do khi không dựng được bộ gửi.
+  const createSender = () => {
+    if (!env.CONFIG_FILE) throw new AlertTestSetupError('config_file_missing');
+    const config = loadConfigOrThrow(env.CONFIG_FILE);
+    if (!settings) throw new AlertTestSetupError('sender_settings_missing');
+    return buildSesAlertSender(config, settings, logger);
+  };
   return [
-    createAlertTestCommand({
-      logger,
-      createSender: () => {
-        if (!env.CONFIG_FILE) throw new AlertTestSetupError('config_file_missing');
-        const config = loadConfigOrThrow(env.CONFIG_FILE);
-        if (!settings) throw new AlertTestSetupError('sender_settings_missing');
-        return buildSesAlertSender(config, settings, logger);
-      },
-    }),
+    createAlertTestCommand({ logger, createSender }),
+    // DSN-1/API-98: job `alert` của workflow release gọi qua ssm-run.sh; dựng bộ gửi chỉ sau khi cú pháp hợp lệ.
+    createPipelineAlertCommand({ logger, createSender }),
     // DSN-1/API-97: DATABASE_URL (chuỗi kết nối) đọc từ môi trường; thiếu thì lệnh thoát 1 (fail-closed).
     createReleaseStateCommand({
       logger,

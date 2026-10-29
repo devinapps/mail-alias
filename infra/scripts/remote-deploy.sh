@@ -5,7 +5,7 @@
 #   remote-deploy.sh deploy --env=<env> --image=<repo@sha256:digest> --bundle=<thư mục chứa infra/>
 #                           --aws-region=<region> --log-group=</env/...> --support-contact=<địa chỉ>
 #                           [--migrate=<yes|no>]
-#   remote-deploy.sh ops --env=<env> <release-state|live-check> [tham số của lệnh]
+#   remote-deploy.sh ops --env=<env> <release-state|live-check|pipeline-alert> [tham số của lệnh]
 #
 # --migrate (mặc định yes): workflow release truyền yes (hoặc bỏ trống). Workflow rollback (PLAN-1/TK-44) PHẢI truyền
 # --migrate=no: sau khi bản mới đã áp migration, migrate-cli của image CŨ từ chối ("đã áp dụng nhưng tệp không còn",
@@ -44,6 +44,9 @@
 # mã thoát của lệnh là mã thoát của script (release-state, live-check: 0 đạt, 1 lỗi, 2 dùng sai). Máy chưa triển khai
 # lần đầu (thiếu cấu hình, thiếu hoặc sai state/current-image) thì mã 75 và thông báo "chưa triển khai lần đầu", để
 # pipeline không lẫn với mã 1 (lưới từ chối) của release-state: EC2 mới cần một lần deploy tay đầu tiên (bootstrap).
+# pipeline-alert (DSN-1/API-98, job `alert` của workflow release): chạy dist/ops-cli/main.js trong cùng image với CONFIG_FILE
+# bind-mount chỉ đọc (cần ops.mailbox); KHÔNG đọc và không đưa DATABASE_URL vào container vì lệnh không dùng DB, để cảnh báo
+# vẫn đi được khi SSM hay DB lỗi. Cú pháp và mã thoát (0, 1, 2) do lệnh tự kiểm chặt.
 #
 # Bí mật (SPEC-4/R-05): DATABASE_URL đọc từ SSM vào biến của shell, chỉ đi tới docker qua môi trường tiến trình
 # (`-e DATABASE_URL` không kèm giá trị, export trong subshell), không nằm trong đối số của lệnh nào, không ghi ra đĩa,
@@ -226,16 +229,16 @@ do_deploy() {
 }
 
 do_ops() {
-  [ $# -ge 2 ] || fail 'cách dùng: ops --env=<env> <release-state|live-check> [tham số]'
+  [ $# -ge 2 ] || fail 'cách dùng: ops --env=<env> <release-state|live-check|pipeline-alert> [tham số]'
   case $1 in --env=*) env=${1#--env=} ;; *) fail 'thiếu --env' ;; esac
   shift
   check_env "$env"
   command=$1
   shift
   case $command in
-    release-state) entry=dist/ops-cli/main.js ;;
+    release-state | pipeline-alert) entry=dist/ops-cli/main.js ;;
     live-check) entry=dist/worker.js ;;
-    *) fail 'lệnh ops không nằm trong danh sách cho phép (release-state, live-check)' ;;
+    *) fail 'lệnh ops không nằm trong danh sách cho phép (release-state, live-check, pipeline-alert)' ;;
   esac
   for arg in "$@"; do
     matches "$arg" "$ARG_RE" || fail 'tham số của lệnh có ký tự không được phép'
@@ -245,9 +248,16 @@ do_ops() {
   [ -f "$ROOT/state/current-image" ] || not_bootstrapped 'thiếu state/current-image'
   image=$(cat "$ROOT/state/current-image")
   matches "$image" "$IMAGE_RE" || not_bootstrapped 'state/current-image không phải digest hợp lệ'
+  # exec: mã thoát của lệnh trong container là mã thoát của script.
+  if [ "$command" = pipeline-alert ]; then
+    # Không bí mật DB: bỏ biến khỏi môi trường của docker, không cờ `-e DATABASE_URL`.
+    unset DATABASE_URL
+    exec docker run --rm --cap-drop ALL --security-opt no-new-privileges:true \
+      -e CONFIG_FILE=/etc/mail-alias/config.yaml -v "$config_file:/etc/mail-alias/config.yaml:ro" \
+      --entrypoint node "$image" "$entry" "$command" "$@"
+  fi
   fetch_database_url "$env" "$image"
   export DATABASE_URL
-  # exec: mã thoát của lệnh trong container là mã thoát của script.
   exec docker run --rm --cap-drop ALL --security-opt no-new-privileges:true -e DATABASE_URL \
     -e CONFIG_FILE=/etc/mail-alias/config.yaml -v "$config_file:/etc/mail-alias/config.yaml:ro" \
     --entrypoint node "$image" "$entry" "$command" "$@"
