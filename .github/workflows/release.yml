@@ -4,7 +4,7 @@
 # Một chuỗi job `needs:`; không `continue-on-error`; KHÔNG `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại
 # trừ lẫn nhau do khóa `release_lock` của API-97 (`begin` từ chối khi run khác còn giữ khóa).
 #
-#   config-check -> begin -> secret-scan -> unit -> build-push -> record-built -> (TK-42, TK-43 nối tiếp ở đây)
+#   config-check -> begin -> heartbeat-checks -> secret-scan -> unit -> build-push -> record-built -> (TK-42, TK-43 nối tiếp)
 #
 # Lựa chọn của TK-41 (DSN-1 chưa nêu rõ, owner duyệt):
 #   - Bảng `release` và `release_lock` nằm trong PostgreSQL production (DM-45), và release, rollback, rerun-live-check
@@ -12,6 +12,14 @@
 #     (RELEASE_ENV), qua role OIDC của GitHub Environment `production`. Mọi job sau config-check vì vậy đặt
 #     `environment: production`; nếu Environment này bắt người duyệt (TK-49) thì MỌI job đó chờ duyệt: owner cần quyết cách
 #     đặt cổng duyệt (xem Notes của PLAN-1).
+#   - Job cài phụ thuộc hay chạy mã của repo (secret-scan, unit) KHÔNG được có credentials hay `id-token`: xóa giá trị khỏi
+#     $GITHUB_ENV không đủ vì ACTIONS_ID_TOKEN_REQUEST_* vẫn còn. Nên heartbeat của chúng nằm ở job riêng `heartbeat-checks`
+#     (không cài phụ thuộc) và chúng `needs` nó. `build-push` giữ heartbeat riêng ở bước đầu: phụ thuộc chỉ được cài bên
+#     trong `docker build`, trong container cô lập không nhận env của host, và --build-arg duy nhất là RELEASE_VERSION.
+#   - Mẫu cho TK-42, TK-43: mỗi giai đoạn deploy staging dùng một job heartbeat (environment production, role production,
+#     vì khóa nằm ở DB production) rồi job giai đoạn (environment staging, role staging): sub OIDC chỉ mang MỘT environment.
+#   - Action của aws-actions (đứng chỗ nhận token OIDC của role có SendCommand lên production) ghim SHA 40 hex kèm phiên bản;
+#     các action khác theo quy ước @vN của TK-40. SHA tra bằng `git ls-remote` (tag chú thích lấy bản `^{}`).
 #   - Giá trị theo môi trường (role, region, instance, kho ECR) lấy từ biến của Environment `production`:
 #     vars.AWS_OIDC_ROLE_ARN, vars.AWS_REGION, vars.EC2_INSTANCE_ID, vars.ECR_REPOSITORY. Không giá trị nào viết cứng.
 #   - `end` ở job cuối khi thành công thuộc TK-43; hiện `end-on-failure` chỉ nhả khóa khi lỗi hay bị hủy. TK-42, TK-43
@@ -73,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -86,9 +94,10 @@ jobs:
           fi
           exit "$code"
 
-  secret-scan:
+  # Job heartbeat cho secret-scan và unit: chúng không được nhận credentials (xem đầu tệp). Chỉ checkout, nhận role, heartbeat.
+  heartbeat-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     needs: [begin]
     environment: production
     permissions:
@@ -99,42 +108,37 @@ jobs:
       INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
       AWS_REGION: ${{ vars.AWS_REGION }}
     steps:
-      # SPEC-4/R-05: quét toàn bộ lịch sử nên lấy đủ lịch sử (fetch-depth: 0).
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: heartbeat
         run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [heartbeat-checks]
+    steps:
+      # SPEC-4/R-05: quét toàn bộ lịch sử nên lấy đủ lịch sử (fetch-depth: 0).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - run: infra/scripts/secret-scan.sh
 
   # SPEC-4/R-21: unit test chạy lại ở mỗi lần phát hành; lỗi thì không build.
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [secret-scan]
-    environment: production
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RUN_ID: ${{ github.run_id }}
-      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
+    needs: [heartbeat-checks, secret-scan]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: heartbeat
-        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -156,6 +160,7 @@ jobs:
       RUN_ID: ${{ github.run_id }}
       INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
       AWS_REGION: ${{ vars.AWS_REGION }}
+      VERSION_ID: ${{ github.sha }}
     outputs:
       digest: ${{ steps.push.outputs.digest }}
       image_repository: ${{ steps.push.outputs.image_repository }}
@@ -163,27 +168,31 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: heartbeat
         run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
       - name: build
         env:
           IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
-        run: docker build -f infra/docker/Dockerfile --build-arg "RELEASE_VERSION=${{ github.sha }}" -t "$IMAGE_REPOSITORY:${{ github.sha }}" .
+        run: docker build -f infra/docker/Dockerfile --build-arg "RELEASE_VERSION=$VERSION_ID" -t "$IMAGE_REPOSITORY:$VERSION_ID" .
       - name: push
         id: push
         env:
           IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
         run: |
-          docker push "$IMAGE_REPOSITORY:${{ github.sha }}"
-          repo_digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_REPOSITORY:${{ github.sha }}")
-          digest=${repo_digest##*@}
-          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::không đọc được image digest sau khi đẩy lên ECR'; exit 1; }
+          docker push "$IMAGE_REPOSITORY:$VERSION_ID"
+          digest=''
+          for ref in $(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_REPOSITORY:$VERSION_ID"); do
+            case $ref in
+              "$IMAGE_REPOSITORY@"*) digest=${ref#*@} ;;
+            esac
+          done
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::không đọc được image digest của kho ảnh sau khi đẩy lên ECR'; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "image_repository=$IMAGE_REPOSITORY" >> "$GITHUB_OUTPUT"
 
@@ -211,7 +220,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -233,7 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: (failure() || cancelled()) && needs.begin.result != 'skipped'
-    needs: [begin, secret-scan, unit, build-push, record-built]
+    needs: [begin, heartbeat-checks, secret-scan, unit, build-push, record-built]
     environment: production
     permissions:
       contents: read
@@ -246,7 +255,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}

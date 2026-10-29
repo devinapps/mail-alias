@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -11,7 +13,11 @@ import { parse } from 'yaml';
 //   - Bảng `release` và `release_lock` nằm trong PostgreSQL production (DM-45) và `release`, `rollback`,
 //     `rerun-live-check` giành CÙNG một dòng khóa (RZ-79, AC-96): nên mọi lệnh `release-state` chạy trên EC2
 //     production với `--env=production`, qua role OIDC của GitHub Environment `production`.
-//   - Vì vậy mọi job sau config-check (job nào cũng bắt đầu bằng `heartbeat`) dùng `environment: production`.
+//   - Job chạm AWS (begin, heartbeat-checks, build-push, record-built, end-on-failure) dùng `environment: production`.
+//     Job cài phụ thuộc hay chạy mã của repo (secret-scan, unit) KHÔNG có id-token, environment, credentials, AWS_* hay
+//     ssm-run: chúng `needs` job `heartbeat-checks` để mỗi giai đoạn vẫn mở đầu bằng heartbeat.
+//   - Mẫu cho TK-42, TK-43: mỗi giai đoạn deploy staging dùng một job heartbeat (environment production, role production,
+//     vì khóa nằm ở DB production) rồi job giai đoạn (environment staging, role staging): sub OIDC chỉ mang MỘT environment.
 
 const root = resolve(__dirname, '../..');
 const workflowPath = resolve(root, '.github/workflows/release.yml');
@@ -75,8 +81,11 @@ const isHeartbeat = (s: Step): boolean => releaseStateCall('heartbeat').test(s.r
 const heartbeatIndex = (job: Job): number => job.steps.findIndex(isHeartbeat);
 
 // Các job giữ khóa sau `begin` (mỗi job bắt đầu bằng heartbeat), và `begin` chính nó.
-const HOLDERS = ['secret-scan', 'unit', 'build-push', 'record-built'];
-const LOCK_JOBS = ['begin', ...HOLDERS];
+// HOLDERS: job chạm AWS mà bước chạy đầu tiên là heartbeat. NO_AWS: job không chạm AWS, phải `needs` một job heartbeat.
+const HOLDERS = ['heartbeat-checks', 'build-push', 'record-built'];
+const NO_AWS = ['secret-scan', 'unit'];
+const AWS_JOBS = ['begin', ...HOLDERS, 'end-on-failure'];
+const LOCK_JOBS = ['begin', 'heartbeat-checks', 'secret-scan', 'unit', 'build-push', 'record-built'];
 const SETUP_ACTIONS = /^(actions\/checkout|aws-actions\/configure-aws-credentials)@/;
 
 describe('workflow release phần 1', () => {
@@ -123,10 +132,9 @@ describe('workflow release phần 1', () => {
     // begin bị bỏ qua (vì config-check lỗi) thì end-on-failure không chạy dù failure() là true.
     expect(condition).toContain("needs.begin.result != 'skipped'");
     expect(needsOf(wf.jobs['end-on-failure'])).toContain('begin');
-    expect(allRunText()).not.toMatch(/alert|SendEmail|send-email|\bses\b|sendmail/i);
-    for (const [, job] of jobs) {
-      for (const step of job.steps) expect(step.uses ?? '', step.name).not.toMatch(/mail|slack|notify/i);
-    }
+    // Chỉ config-check bị cấm cảnh báo (TK-42 thêm job cảnh báo hợp lệ ở stage sau).
+    expect(runs(wf.jobs['config-check']).join('\n')).not.toMatch(/alert|SendEmail|send-email|\bses\b|sendmail/i);
+    for (const step of wf.jobs['config-check'].steps) expect(step.uses ?? '', step.name).not.toMatch(/mail|slack|notify/i);
   });
 
   it('SPEC-4/AC-117 cấu hình có địa chỉ hộp thư vận hành thì bước kiểm đạt và pipeline đi tiếp tới build: build-push chỉ có thể chạy sau config-check', () => {
@@ -154,10 +162,11 @@ describe('workflow release phần 1', () => {
     expect(check).toBeGreaterThan(build);
   });
 
-  it('DSN-1/RZ-78 thứ tự job là một chuỗi needs: config-check, begin, secret-scan, unit, build-push, record-built', () => {
+  it('DSN-1/RZ-78 thứ tự job là một chuỗi needs: config-check, begin, heartbeat-checks, secret-scan, unit, build-push, record-built', () => {
     expect(Object.keys(wf.jobs)).toEqual([
       'config-check',
       'begin',
+      'heartbeat-checks',
       'secret-scan',
       'unit',
       'build-push',
@@ -166,8 +175,9 @@ describe('workflow release phần 1', () => {
     ]);
     expect(needsOf(wf.jobs['config-check'])).toEqual([]);
     expect(needsOf(wf.jobs.begin)).toEqual(['config-check']);
-    expect(needsOf(wf.jobs['secret-scan'])).toEqual(['begin']);
-    expect(needsOf(wf.jobs.unit)).toEqual(['secret-scan']);
+    expect(needsOf(wf.jobs['heartbeat-checks'])).toEqual(['begin']);
+    expect(needsOf(wf.jobs['secret-scan'])).toEqual(['heartbeat-checks']);
+    expect(needsOf(wf.jobs.unit)).toEqual(['heartbeat-checks', 'secret-scan']);
     expect(needsOf(wf.jobs['build-push'])).toEqual(['unit']);
     expect(needsOf(wf.jobs['record-built'])).toEqual(['build-push']);
     for (const [, job] of jobs) {
@@ -212,7 +222,7 @@ describe('workflow release phần 1', () => {
     expect(text).toContain('exit "$code"');
   });
 
-  it('DSN-1/RZ-78 mỗi job sau begin bắt đầu bằng heartbeat: chỉ checkout và nhận role trước nó, không bước chạy nào khác', () => {
+  it('DSN-1/RZ-78 mỗi job chạm AWS sau begin bắt đầu bằng heartbeat: chỉ checkout và nhận role trước nó, không bước nào khác', () => {
     for (const id of HOLDERS) {
       const job = wf.jobs[id];
       const at = heartbeatIndex(job);
@@ -225,6 +235,35 @@ describe('workflow release phần 1', () => {
       const call = (runs(job).join('\n').match(releaseStateCall('heartbeat')) ?? [''])[0];
       expect(call, id).toMatch(/heartbeat\s+"?--env=\$RELEASE_ENV"?(\s|$)/);
     }
+  });
+
+  it('DSN-1/RZ-78 heartbeat-checks chỉ có checkout, nhận role và heartbeat: không cài phụ thuộc, không chạy mã của repo', () => {
+    const job = wf.jobs['heartbeat-checks'];
+    expect(job.steps).toHaveLength(3);
+    expect(job.steps[0].uses).toMatch(/^actions\/checkout@/);
+    expect(job.steps[1].uses).toMatch(/^aws-actions\/configure-aws-credentials@/);
+    expect(isHeartbeat(job.steps[2])).toBe(true);
+    expect(JSON.stringify(job)).not.toMatch(/pnpm|npm|corepack|setup-node|docker/);
+  });
+
+  it('DSN-1/RZ-78 job không chạm AWS (secret-scan, unit) needs job heartbeat-checks và không có id-token, environment, credentials, AWS_* hay ssm-run', () => {
+    for (const id of NO_AWS) {
+      const job = wf.jobs[id];
+      expect(needsOf(job), id).toContain('heartbeat-checks');
+      expect(job.environment, id).toBeUndefined();
+      expect(job.permissions?.['id-token'], id).toBeUndefined();
+      expect(job.permissions ?? { contents: 'read' }, id).toEqual({ contents: 'read' });
+      const text = JSON.stringify(job);
+      expect(text, id).not.toMatch(/id-token|configure-aws-credentials|amazon-ecr-login|ssm-run|release-state|AWS_|vars\.|secrets\./);
+      expect(job.env ?? {}, id).toEqual({});
+    }
+  });
+
+  it('DSN-1/RZ-78 end-on-failure KHÔNG có heartbeat (có chủ ý: heartbeat bị từ chối sẽ chặn việc nhả khóa) và đi qua checkout, nhận role, end', () => {
+    const job = wf.jobs['end-on-failure'];
+    expect(job.steps.some(isHeartbeat)).toBe(false);
+    expect(JSON.stringify(job.steps)).not.toMatch(/heartbeat/);
+    expect(job.steps.map((s) => s.uses?.split('@')[0] ?? 'run')).toEqual(['actions/checkout', 'aws-actions/configure-aws-credentials', 'run']);
   });
 
   it('DSN-1/RZ-78 job end-on-failure có if: failure() || cancelled(), needs mọi job đã lấy khóa, và gọi end với run_id', () => {
@@ -256,9 +295,12 @@ describe('workflow release phần 1', () => {
     }
   });
 
-  it('DSN-1/RZ-78 mọi job sau config-check đặt environment production (role OIDC riêng) và chỉ job chạm AWS có id-token: write', () => {
+  it('DSN-1/RZ-78 mọi job chạm AWS đặt environment production (role OIDC riêng); chỉ các job đó có id-token: write', () => {
     for (const [id, job] of jobs) {
-      if (id === 'config-check') continue;
+      if (!AWS_JOBS.includes(id)) {
+        expect(environmentOf(job), id).toBeUndefined();
+        continue;
+      }
       expect(environmentOf(job), id).toBe('production');
       expect(job.permissions, id).toEqual({ contents: 'read', 'id-token': 'write' });
       const creds = job.steps.find((s) => s.uses?.startsWith('aws-actions/configure-aws-credentials@'));
@@ -291,9 +333,13 @@ describe('workflow release phần 1', () => {
     expect(builds).toHaveLength(1);
     const [id, line] = builds[0];
     expect(id).toBe('build-push');
-    expect(line).toMatch(/--build-arg "?RELEASE_VERSION=\$\{\{ github\.sha \}\}"?/);
+    // Chỉ một --build-arg và nó là git SHA: docker build chạy phụ thuộc trong container cô lập, không nhận env của host,
+    // nên credentials và token OIDC của job không vào image hay bước RUN.
+    expect([...line.matchAll(/--build-arg\s+"?([^\s"]+)/g)].map((m) => m[1])).toEqual(['RELEASE_VERSION=$VERSION_ID']);
+    expect(line).not.toMatch(/AWS_|TOKEN|--secret|--ssh/);
     expect(line).toContain('-f infra/docker/Dockerfile');
-    expect(line).toMatch(/-t "\$IMAGE_REPOSITORY:\$\{\{ github\.sha \}\}"/);
+    expect(line).toMatch(/-t "\$IMAGE_REPOSITORY:\$VERSION_ID"/);
+    expect(wf.jobs['build-push'].env?.VERSION_ID).toBe('${{ github.sha }}');
     expect(line.trim().endsWith(' .')).toBe(true);
     expect(wf.jobs['build-push'].steps[0].uses).toMatch(/^actions\/checkout@/);
   });
@@ -302,8 +348,11 @@ describe('workflow release phần 1', () => {
     expect(readFileSync(workflowPath, 'utf8')).not.toMatch(/:latest\b|\blatest\b.*docker|docker.*\blatest\b/);
     const job = wf.jobs['build-push'];
     const text = runs(job).join('\n');
-    expect(text).toMatch(/docker push "\$IMAGE_REPOSITORY:\$\{\{ github\.sha \}\}"/);
-    expect(text).toMatch(/RepoDigests/);
+    expect(text).toMatch(/docker push "\$IMAGE_REPOSITORY:\$VERSION_ID"/);
+    // Duyệt mọi RepoDigests và lọc theo tiền tố kho ảnh, không lấy phần tử đầu.
+    expect(text).toContain('{{range .RepoDigests}}');
+    expect(text).not.toMatch(/index \.RepoDigests/);
+    expect(text).toContain('"$IMAGE_REPOSITORY@"*');
     expect(text).toMatch(/\^sha256:\[0-9a-f\]\{64\}\$/);
     expect(text).toMatch(/digest=\$digest" >> "\$GITHUB_OUTPUT"/);
     const login = job.steps.find((s) => s.uses?.startsWith('aws-actions/amazon-ecr-login@'));
@@ -345,7 +394,8 @@ describe('workflow release phần 1', () => {
     expect(wf.permissions).toEqual({ contents: 'read' });
     expect(wf.jobs['config-check'].permissions).toBeUndefined();
     for (const [id, job] of jobs) {
-      if (id !== 'config-check') expect(job.permissions?.['id-token'], id).toBe('write');
+      if (AWS_JOBS.includes(id)) expect(job.permissions?.['id-token'], id).toBe('write');
+      else expect(job.permissions?.['id-token'], id).toBeUndefined();
       for (const [scope, level] of Object.entries(job.permissions ?? {})) {
         expect(['contents', 'id-token'], id).toContain(scope);
         expect(level, id).toMatch(/^(read|write)$/);
@@ -358,6 +408,15 @@ describe('workflow release phần 1', () => {
     const uses = jobs.flatMap(([, job]) => job.steps.flatMap((s) => (s.uses === undefined ? [] : [s.uses])));
     expect(uses.length).toBeGreaterThan(0);
     for (const u of uses) expect(u).toMatch(/^(actions|aws-actions)\/[a-z-]+@(v\d+|[0-9a-f]{40})$/);
+  });
+
+  it('DSN-1/API-98 chuỗi cung ứng: mọi action aws-actions/* (nơi nhận token OIDC) ghim SHA 40 hex kèm comment # vX.Y.Z', () => {
+    const awsUses = jobs.flatMap(([, job]) => job.steps.filter((s) => s.uses?.startsWith('aws-actions/')).map((s) => s.uses as string));
+    expect(awsUses.length).toBeGreaterThan(0);
+    for (const u of awsUses) expect(u).toMatch(/^aws-actions\/[a-z-]+@[0-9a-f]{40}$/);
+    const lines = readFileSync(workflowPath, 'utf8').split('\n').filter((l) => l.includes('uses: aws-actions/'));
+    expect(lines).toHaveLength(awsUses.length);
+    for (const line of lines) expect(line).toMatch(/uses: aws-actions\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
   });
 
   it('DSN-1/API-98 mọi job có timeout-minutes dương, persist-credentials: false ở mọi checkout, chạy trên ubuntu-latest', () => {
@@ -378,15 +437,100 @@ describe('workflow release phần 1', () => {
     expect(text).not.toMatch(/\b(printenv|env\s*\||export\s+-p)\b|^\s*env\s*$/m);
     expect(text).not.toMatch(/echo[^\n]*(TOKEN|SECRET|PASSWORD|AWS_)/i);
     expect(text).not.toMatch(/docker login|--password|get-login-password/);
-    // Giá trị của GitHub Environment đi qua env của job, không nội suy vào dòng lệnh.
+    // Không biểu thức ${{ }} nào (vars, secrets, github.sha...) nội suy thẳng vào run: giá trị đi qua env của job hay bước.
     for (const [id, job] of jobs) {
       for (const line of runLines(job)) {
-        expect(line, id).not.toMatch(/\$\{\{\s*(vars|secrets)\./);
+        expect(line, id).not.toMatch(/\$\{\{/);
       }
     }
     // Không giá trị cứng của AWS: tài khoản, ARN, instance id đến từ vars.
     const source = readFileSync(workflowPath, 'utf8');
     expect(source).not.toMatch(/arn:aws|\b\d{12}\b|\bi-[0-9a-f]{8,17}\b/);
     expect(source).not.toMatch(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}\b/);
+  });
+
+  describe('chạy thật đoạn run bằng bash với lệnh giả', () => {
+    const UUID = '0a1b2c3d-1111-2222-3333-444455556666';
+    const DIGEST = `sha256:${'a'.repeat(64)}`;
+    const stepRun = (job: string, step: string): string => {
+      const found = wf.jobs[job].steps.find((s) => s.name === step);
+      expect(found?.run, `${job}/${step}`).toBeDefined();
+      return found?.run as string;
+    };
+    // Chạy đoạn run như GitHub (`bash -e`), trong thư mục tạm có `infra/scripts/ssm-run.sh` và `docker` giả.
+    function execute(script: string, env: Record<string, string>, fake: { ssmOut?: string; ssmExit?: number; inspect?: string }) {
+      const dir = mkdtempSync(resolve(tmpdir(), 'release-wf-'));
+      try {
+        mkdirSync(resolve(dir, 'infra/scripts'), { recursive: true });
+        mkdirSync(resolve(dir, 'bin'));
+        writeFileSync(resolve(dir, 'ssm-out'), fake.ssmOut ?? '');
+        writeFileSync(resolve(dir, 'inspect-out'), fake.inspect ?? '');
+        writeFileSync(resolve(dir, 'infra/scripts/ssm-run.sh'), `#!/bin/sh\ncat "${dir}/ssm-out"\nexit ${fake.ssmExit ?? 0}\n`);
+        writeFileSync(resolve(dir, 'bin/docker'), `#!/bin/sh\nif [ "$1" = inspect ]; then cat "${dir}/inspect-out"; fi\nexit 0\n`);
+        chmodSync(resolve(dir, 'infra/scripts/ssm-run.sh'), 0o755);
+        chmodSync(resolve(dir, 'bin/docker'), 0o755);
+        const output = resolve(dir, 'github-output');
+        writeFileSync(output, '');
+        const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', script], {
+          cwd: dir,
+          encoding: 'utf8',
+          env: {
+            PATH: `${resolve(dir, 'bin')}:/usr/bin:/bin`,
+            GITHUB_OUTPUT: output,
+            RELEASE_ENV: 'production',
+            RUN_ID: '1234567890',
+            INSTANCE_ID: 'i-0123456789abcdef0',
+            AWS_REGION: 'eu-west-1',
+            ...env,
+          },
+        });
+        return { status: result.status, written: readFileSync(output, 'utf8') };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    const built = (ssmOut: string, ssmExit = 0, digest = DIGEST) =>
+      execute(stepRun('record-built', 'built'), { VERSION_ID: 'b'.repeat(40), DIGEST: digest }, { ssmOut, ssmExit });
+
+    it('DSN-1/API-98 record-built: đúng MỘT dòng release_id=<uuid> được ghi vào GITHUB_OUTPUT, dòng lạ khác bị bỏ qua', () => {
+      expect(built(`release_id=${UUID}\n`)).toEqual({ status: 0, written: `release_id=${UUID}\n` });
+      expect(built(`lưu ý\nrelease_id=${UUID}\nlock_kind=release\n`)).toEqual({ status: 0, written: `release_id=${UUID}\n` });
+    });
+
+    it('DSN-1/API-98 record-built: hai dòng release_id=, không có dòng, hoặc không phải uuid thì thất bại và KHÔNG ghi gì', () => {
+      const other = '99999999-1111-2222-3333-444455556666';
+      for (const out of [`release_id=${UUID}\nrelease_id=${other}\n`, 'noise\n', '', 'release_id=khong-phai-uuid\n', `release_id=${UUID.toUpperCase()}\n`, `release_id=${UUID}x\n`]) {
+        const result = built(out);
+        expect(result.status, JSON.stringify(out)).not.toBe(0);
+        expect(result.written, JSON.stringify(out)).toBe('');
+      }
+    });
+
+    it('DSN-1/API-98 record-built: ssm-run lỗi hoặc digest không hợp lệ thì thất bại và KHÔNG ghi gì', () => {
+      const failed = built(`release_id=${UUID}\n`, 1);
+      expect(failed.status).not.toBe(0);
+      expect(failed.written).toBe('');
+      const bad = built(`release_id=${UUID}\n`, 0, 'sha256:xyz');
+      expect(bad.status).not.toBe(0);
+      expect(bad.written).toBe('');
+    });
+
+    const IMAGE = '111111111111.dkr.ecr.eu-west-1.amazonaws.com/mail-alias';
+    const push = (inspect: string) =>
+      execute(stepRun('build-push', 'push'), { IMAGE_REPOSITORY: IMAGE, VERSION_ID: 'b'.repeat(40) }, { inspect });
+
+    it('DSN-1/API-98 build-push: digest lấy từ RepoDigests thuộc kho ảnh của mình dù không đứng đầu danh sách', () => {
+      const other = `sha256:${'c'.repeat(64)}`;
+      const result = push(`example.com/other@${other}\n${IMAGE}@${DIGEST}\n`);
+      expect(result).toEqual({ status: 0, written: `digest=${DIGEST}\nimage_repository=${IMAGE}\n` });
+    });
+
+    it('DSN-1/API-98 build-push: không có digest của kho ảnh mình, hoặc digest sai dạng, thì thất bại và KHÔNG ghi gì', () => {
+      for (const inspect of ['', `example.com/other@${DIGEST}\n`, `${IMAGE}@sha256:zz\n`]) {
+        const result = push(inspect);
+        expect(result.status, JSON.stringify(inspect)).not.toBe(0);
+        expect(result.written, JSON.stringify(inspect)).toBe('');
+      }
+    });
   });
 });
