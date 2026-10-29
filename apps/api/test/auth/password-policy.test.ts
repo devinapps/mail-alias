@@ -16,6 +16,10 @@ describe('validatePasswordPolicy', () => {
     expect(validatePasswordPolicy('Abcdefg1é')).toEqual(['missing_special']);
   });
 
+  it('DSN-1/RZ-04 "Abcdefg!" chỉ thiếu chữ số', () => {
+    expect(validatePasswordPolicy('Abcdefg!')).toEqual(['missing_digit']);
+  });
+
   it('SPEC-1/AC-57 "Abcde1!" (7 ký tự, đủ 4 loại) bị từ chối vì thiếu độ dài 8', () => {
     expect(validatePasswordPolicy('Abcde1!')).toEqual(['too_short']);
   });
