@@ -1,9 +1,10 @@
 import 'reflect-metadata';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 import { AlertSender, type AlertContent, type AlertMessage, type AlertTransport } from '../../src/alerts/alert-sender';
 import type { AppConfig } from '../../src/common/config/config.schema';
 import { createLogger } from '../../src/common/logging/logger';
@@ -361,5 +362,49 @@ describe('ops-cli pipeline-alert: defaultCommands (đường chạy thật, khô
 
     expect(r.code).toBe(2);
     expect(r.log()).toBe('');
+  });
+});
+
+// Đối chiếu với workflow thật: job `alert` của release.yml chọn tên stage từ danh sách `name=$RESULT_...` trong bước alert,
+// và lệnh chỉ nhận tên thuộc PIPELINE_ALERT_STAGES. Hai bên lệch nhau thì lỗi ở job đó làm lệnh exit 2 và không có thư.
+describe('ops-cli pipeline-alert: đối chiếu với .github/workflows/release.yml', () => {
+  interface WorkflowJob {
+    needs?: string | string[];
+    steps: { name?: string; run?: string }[];
+  }
+  const workflow = parse(readFileSync(resolve(__dirname, '../../../../.github/workflows/release.yml'), 'utf8')) as {
+    jobs: Record<string, WorkflowJob>;
+  };
+  const alertJob = workflow.jobs.alert!;
+  const selectorRun = alertJob.steps.find((step) => step.name === 'alert')?.run ?? '';
+  // Tên các job mà bước alert xét kết quả: "<job>=$RESULT_<JOB>".
+  const selectable = [...selectorRun.matchAll(/"([a-z][a-z0-9-]*)=\$RESULT_[A-Z0-9_]+"/g)].map((match) => match[1]!);
+  // Job không phải một giai đoạn có thể báo lỗi: config-check lỗi thì không cảnh báo (begin bị bỏ qua), end-on-failure chạy sau.
+  const NOT_STAGES = ['config-check', 'alert', 'end-on-failure'];
+  const alertNeeds = [alertJob.needs ?? []].flat();
+
+  it('SPEC-4/AC-05: bước alert của release.yml có danh sách tên stage để chọn (không rỗng, không trùng)', () => {
+    expect(selectable.length).toBeGreaterThan(0);
+    expect(new Set(selectable).size).toBe(selectable.length);
+  });
+
+  it('SPEC-4/AC-05: mọi tên stage mà job alert có thể truyền đều thuộc PIPELINE_ALERT_STAGES (nếu không, lỗi ở job đó không có thư)', () => {
+    const accepted: readonly string[] = PIPELINE_ALERT_STAGES;
+    expect(selectable.filter((name) => !accepted.includes(name))).toEqual([]);
+  });
+
+  it('SPEC-4/AC-05: mọi tên trong PIPELINE_ALERT_STAGES là job có thật mà alert xét (trừ unknown), không còn tên cũ', () => {
+    expect(PIPELINE_ALERT_STAGES.filter((name) => name !== 'unknown' && !selectable.includes(name))).toEqual([]);
+  });
+
+  it('SPEC-4/AC-05: danh sách tên trong bước alert chứa mọi job mà alert.needs chứa (trừ config-check, alert, end-on-failure), và ngược lại; thêm job mới thì phải cập nhật cả hai', () => {
+    const needsStages = alertNeeds.filter((name) => !NOT_STAGES.includes(name));
+    expect(needsStages.filter((name) => !selectable.includes(name))).toEqual([]);
+    expect(selectable.filter((name) => !needsStages.includes(name))).toEqual([]);
+  });
+
+  it('SPEC-4/AC-05: mọi job của workflow (trừ config-check, alert, end-on-failure) đều nằm trong alert.needs, để không job nào lỗi mà không cảnh báo', () => {
+    const jobIds = Object.keys(workflow.jobs).filter((name) => !NOT_STAGES.includes(name));
+    expect(jobIds.filter((name) => !alertNeeds.includes(name))).toEqual([]);
   });
 });

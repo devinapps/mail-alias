@@ -9,20 +9,29 @@ const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
 const EXIT_USAGE = 2;
 
-// Tên các job của workflow release (.github/workflows/release.yml) có thể báo lỗi tới hộp thư vận hành, cộng `unknown`.
-// Danh sách cố định: tên job là giá trị duy nhất của giai đoạn nên không có chuỗi tự do nào vào thư. KHI workflow thêm
-// hay đổi tên job (PLAN-1/TK-42, TK-43) thì danh sách này và test pipeline-alert.test.ts phải được sửa cùng lúc.
+// Tên các job của workflow release (.github/workflows/release.yml) mà job `alert` có thể truyền (danh sách `name=$RESULT_...`
+// trong bước alert), theo thứ tự chuỗi job, cộng `unknown`. `begin` có trong danh sách: `alert` vẫn chạy khi `begin` lỗi
+// (run khác đang giữ khóa) vì điều kiện của nó là `needs.begin.result != 'skipped'`. `config-check` không có: lỗi ở đó thì
+// `begin` bị bỏ qua nên không cảnh báo. Danh sách cố định nên không có chuỗi tự do nào vào thư. Khi workflow thêm hay đổi
+// tên job (PLAN-1/TK-43...) thì danh sách này và danh sách trong bước alert phải sửa cùng lúc: test đối chiếu
+// pipeline-alert.test.ts đỏ nếu hai bên lệch nhau.
 export const PIPELINE_ALERT_STAGES = [
+  'begin',
   'heartbeat-checks',
   'secret-scan',
   'unit',
   'build-push',
   'record-built',
+  'heartbeat-deploy-staging',
   'deploy-staging',
+  'heartbeat-isolation',
   'isolation',
+  'heartbeat-e2e',
   'e2e',
+  'heartbeat-smoke',
   'smoke',
   'staging-ok',
+  'staging-failed',
   'unknown',
 ] as const;
 

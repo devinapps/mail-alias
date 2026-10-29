@@ -513,9 +513,9 @@ jobs:
   # DSN-1/API-98 (Errors), SPEC-4/R-02, AC-05: lỗi ở bất kỳ stage nào đã chạy thì đúng MỘT cảnh báo tới hộp thư vận hành
   # (không lặp ở job khác). Config-check lỗi thì `begin` bị bỏ qua nên không cảnh báo (SPEC-4/AC-12). Nội dung do lệnh ops
   # dựng từ run_id, môi trường và tên job cố định; không đưa dữ liệu không tin cậy (commit message, tên nhánh) vào thư.
-  # LỖ HỔNG: lệnh ops `pipeline-alert` (gửi qua SES từ EC2) CHƯA CÓ: `alert-test` (PLAN-1/TK-30) chỉ gửi thư thử, và
-  # `ssm-run.sh` chỉ cho release-state, live-check, remote-deploy. Cho tới khi một task sau thêm lệnh này (ops-cli,
-  # remote-deploy.sh ops, ssm-run.sh), job alert lỗi và hiện lỗi trên pipeline thay vì gửi thư.
+  # Lệnh ops `pipeline-alert` (PLAN-1/TK-51) gửi thư qua SES từ EC2; `--stage` phải thuộc PIPELINE_ALERT_STAGES
+  # (apps/api/src/ops-cli/pipeline-alert.command.ts). Thêm hay đổi tên job thì sửa danh sách `name=$RESULT_...` ở bước alert
+  # và PIPELINE_ALERT_STAGES cùng lúc: test apps/api/test/ops-cli/pipeline-alert.test.ts đối chiếu hai bên.
   alert:
     runs-on: ubuntu-latest
     timeout-minutes: 20
