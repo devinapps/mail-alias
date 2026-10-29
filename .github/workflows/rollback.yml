@@ -1,0 +1,180 @@
+# Workflow `rollback`: Operator rollback production về bản trước, một bước (DSN-1/API-99, RZ-79; SPEC-4/R-02, R-03, AC-91).
+#
+# Kích hoạt tay (`workflow_dispatch`); không `concurrency` (nó hủy lần chờ cũ hơn thay vì từ chối): loại trừ lẫn nhau do khóa
+# `release_lock` của API-97, CÙNG một dòng khóa với workflow `release` và `rerun-live-check` (RZ-79). Không `continue-on-error`.
+#
+#   check-input -> run: begin (kind rollback) -> rollback (event) -> heartbeat -> deploy (bản trước theo git SHA)
+#     -> heartbeat -> check (kiểm live) -> end (nhả khóa, kể cả khi lỗi hay bị hủy)
+#
+# Lựa chọn của TK-44 (owner duyệt, SRC-24#L17-L18; DSN-1/API-99 "environment production cần người duyệt"):
+#   - Mọi việc chạm AWS nằm trong MỘT job `run` với Environment `production` (có người duyệt, TK-49): mỗi lần chạy chỉ duyệt
+#     một lần, TRƯỚC khi lấy khóa. Người duyệt từ chối hay run bị hủy lúc chờ duyệt thì chưa có gì được ghi. Không còn khe giữa
+#     event `rollback` và deploy do chờ duyệt (event đã ghi mà deploy chưa được duyệt).
+#   - `end` là bước cuối với `if: always() && steps.begin.outcome == 'success'`: chạy cả khi bước trước lỗi hay run bị hủy, chỉ
+#     khi chính run này đã lấy khóa. Bước dài có `timeout-minutes` riêng, tổng nhỏ hơn `timeout-minutes` của job, để bước quá
+#     giờ chỉ làm bước đó lỗi và `end` vẫn chạy. Khóa giữ tới `release.lock_stale_after` khi runner chết giữa chừng, hoặc khi
+#     `begin` đã lấy khóa trên máy mà mất phản hồi rồi bị hủy hay quá giờ (outcome không phải success nên `end` không chạy).
+#   - Role OIDC và biến (AWS_OIDC_ROLE_ARN, AWS_REGION, EC2_INSTANCE_ID, ECR_REPOSITORY, LOG_GROUP, SUPPORT_CONTACT) lấy từ biến
+#     của Environment `production`. `workflow_dispatch` chạy từ ref người dùng chọn, nên job chạy `infra/scripts/ssm-run.sh` của
+#     ref đó: chốt chặn là deployment branch policy của Environment (chỉ `main`) và người duyệt (TK-49).
+#   - Không cài phụ thuộc, không chạy mã của repo ngoài ssm-run.
+#   - Input `target_release_id` BẮT BUỘC (uuid): lệnh `release-state <run_id> <release_id> rollback` (TK-33) nhận release_id
+#     của bản ĐÍCH (bản trước, API-99 "release_id đích") rồi tự tìm bản đang phục vụ. Chưa có lệnh nào tra bản trước.
+#   - Thứ tự: event `rollback` ghi trước (đổi trạng thái, in digest và version_id của bản trước), rồi mới deploy lại bản trước
+#     (digest chỉ có từ kết quả của event). Deploy lỗi sau khi event đã ghi thì bảng `release` nói bản trước live trong khi máy
+#     còn chạy bản mới (cùng rủi ro đã chấp nhận ở `release`): Operator chạy `remote-deploy` của bản trước qua `ssm-run` rồi đối
+#     chiếu `state/current-image` trên EC2.
+#   - Bản trước và cấu hình theo git SHA của nó: checkout đúng `restored_version_id` vào thư mục `restored` và đóng gói bundle từ
+#     đó (--repo-root); ssm-run.sh vẫn là của commit đang chạy workflow. `--migrate=no` (TK-38: migrate-cli của image cũ từ chối
+#     lịch sử có migration mà nó không còn; expand-contract của RZ-79 cho phép chạy bản cũ trên schema mới).
+#   - Kiểm live sau rollback không có sự kiện để ghi (`rerun_live_check` chỉ áp cho bản live_check_failed, AC-111): kết quả là
+#     kết quả của job. Không rollback tiếp, không cảnh báo (SPEC-4/R-02 chỉ đòi cảnh báo cho pipeline release).
+#   - SPEC-4/N-01 (rollback ≤ 15 phút): timeout của các bước chưa bảo đảm mốc này; PLAN-5/TK-49 đo và siết.
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_release_id:
+        description: release_id (uuid) của bản trước, tức bản đích của rollback
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_ENV: production
+
+jobs:
+  # Kiểm input TRƯỚC khi chờ duyệt và lấy khóa: sai thì job `run` không chạy. Không chạm AWS.
+  # Độ dài 36 chặn giá trị nhiều dòng (grep khớp từng dòng).
+  check-input:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_RELEASE_ID: ${{ inputs.target_release_id }}
+    steps:
+      - name: check-input
+        run: |
+          [ "${#TARGET_RELEASE_ID}" -eq 36 ] && printf '%s' "$TARGET_RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::target_release_id phải là uuid chữ thường của bản trước'; exit 1; }
+
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: [check-input]
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ github.run_id }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TARGET_RELEASE_ID: ${{ inputs.target_release_id }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      SUPPORT_CONTACT: ${{ vars.SUPPORT_CONTACT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      # ECR login trước khi lấy khóa: không phụ thuộc kết quả của event, lỗi ở đây không để lại bản ghi release lệch máy thật.
+      - id: ecr
+        timeout-minutes: 5
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+
+      # RZ-79: lấy khóa phát hành kind rollback kèm run_id. Bị từ chối (exit 1) khi run khác còn giữ khóa. Mã 75: EC2 chưa khởi tạo.
+      - name: begin
+        id: begin
+        timeout-minutes: 5
+        run: |
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" begin "--env=$RELEASE_ENV" --kind=rollback || code=$?
+          if [ "$code" -eq 75 ]; then
+            echo '::error::EC2 chưa khởi tạo: cần một lần deploy khởi tạo thủ công (runbook TK-47) trước khi rollback chạy được'
+          fi
+          exit "$code"
+
+      # SPEC-4/R-03, X-05, X-10, AC-91: event rollback với bản đích. Máy trạng thái từ chối khi không có bản trước, đích không là
+      # bản trước, hoặc vi phạm luật một bước (exit 1). Thành công thì in restored_release_id, restored_version_id, restored_digest:
+      # ghi vào outputs của bước sau khi kiểm dạng từng giá trị (đúng một dòng mỗi khóa) và restored_release_id phải đúng bản đích.
+      - name: rollback
+        id: rollback
+        timeout-minutes: 5
+        run: |
+          uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+          [ "${#TARGET_RELEASE_ID}" -eq 36 ] && printf '%s' "$TARGET_RELEASE_ID" | grep -Eq "^$uuid\$" || { echo '::error::target_release_id không hợp lệ'; exit 1; }
+          out=$(infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$TARGET_RELEASE_ID" rollback)
+          field() {
+            all=$(printf '%s\n' "$out" | awk -v key="$1=" 'index($0, key) == 1 { n++ } END { print n + 0 }')
+            val=$(printf '%s\n' "$out" | sed -n -E "s/^$1=($2)\$/\\1/p")
+            [ "$all" -eq 1 ] && [ "$(printf '%s\n' "$val" | grep -c .)" -eq 1 ] || { echo "::error::release-state rollback không trả đúng một dòng $1 hợp lệ" >&2; return 1; }
+            printf '%s' "$val"
+          }
+          restored_id=$(field restored_release_id "$uuid")
+          version_id=$(field restored_version_id '[0-9a-f]{40}|[0-9a-f]{64}')
+          digest=$(field restored_digest 'sha256:[0-9a-f]{64}')
+          [ "$restored_id" = "$TARGET_RELEASE_ID" ] || { echo '::error::bản được khôi phục không phải bản đích'; exit 1; }
+          {
+            echo "release_id=$restored_id"
+            echo "version_id=$version_id"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: checkout-restored
+        timeout-minutes: 5
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.rollback.outputs.version_id }}
+          path: restored
+          persist-credentials: false
+
+      - name: heartbeat-deploy
+        timeout-minutes: 5
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+      # RZ-79, SPEC-4/R-03: deploy lại digest của bản trước (kho ảnh lấy từ ECR_REPOSITORY của Environment) kèm cấu hình của chính
+      # commit của nó: kiểm HEAD của `restored` trước khi đóng gói. `--migrate=no` bắt buộc (TK-38). LOG_GROUP dưới /production/.
+      - name: deploy
+        timeout-minutes: 25
+        env:
+          IMAGE_REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+          VERSION_ID: ${{ steps.rollback.outputs.version_id }}
+          DIGEST: ${{ steps.rollback.outputs.digest }}
+        run: |
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo '::error::digest của bước rollback không hợp lệ'; exit 1; }
+          printf '%s' "$VERSION_ID" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$' || { echo '::error::version_id của bước rollback không hợp lệ'; exit 1; }
+          head=$(git -C restored rev-parse HEAD)
+          [ "$head" = "$VERSION_ID" ] || { echo '::error::thư mục restored không ở đúng commit của bản trước'; exit 1; }
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" --repo-root "$GITHUB_WORKSPACE/restored" -- remote-deploy "--image=$IMAGE_REPOSITORY@$DIGEST" "--aws-region=$AWS_REGION" "--log-group=$LOG_GROUP" "--support-contact=$SUPPORT_CONTACT" --migrate=no
+
+      - name: heartbeat-check
+        timeout-minutes: 5
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+      # RZ-79, SPEC-4/AC-91: kiểm live (DSN-1/API-92, TK-35) trên máy production với release_id của bản được khôi phục. Mã thoát
+      # khác 0 thì bước đỏ với đúng mã đó: không rollback tiếp, không có sự kiện ghi. Cho tới PLAN-5/TK-09 nối cổng scope Gmail,
+      # live-check thật luôn thoát 1 (fail-closed, TK-35).
+      - name: check
+        timeout-minutes: 25
+        env:
+          RELEASE_ID: ${{ steps.rollback.outputs.release_id }}
+        run: |
+          printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id của bước rollback không hợp lệ'; exit 1; }
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- live-check "$RELEASE_ENV" "$RELEASE_ID" || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error::kiểm live sau rollback lỗi (mã thoát $code): bản trước đã live theo bản ghi release, không có thao tác hoàn tác tự động"
+          fi
+          exit "$code"
+
+      # RZ-79: nhả khóa của CHÍNH run này, cả khi bước trước lỗi hay run bị hủy; chỉ khi begin đã lấy được khóa. Không heartbeat
+      # trước: `end` tự kiểm chủ khóa, và heartbeat bị từ chối sẽ chặn chính việc nhả.
+      - name: end
+        if: always() && steps.begin.outcome == 'success'
+        timeout-minutes: 5
+        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
