@@ -3,6 +3,7 @@ packages:
   - "infra"
 allowBuilds:
   '@nestjs/core': false
+  argon2: false
   '@swc/core': false
   cpu-features: false
   protobufjs: false
