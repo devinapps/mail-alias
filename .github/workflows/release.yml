@@ -598,13 +598,21 @@ jobs:
 
   # SPEC-4/R-02, AC-06, AC-07, AC-64, X-03, X-04: kiểm live (DSN-1/API-92, lệnh worker của PLAN-1/TK-35) chạy trên chính máy
   # production với release_id của run; sự kiện deploy_production mang CẢ --deploy-ok=true và --live-check-ok trong MỘT lệnh
-  # (TK-33). Ba bước: (1) check: mã thoát 0 là đạt (ok=true); mọi mã khác (1 kiểm lỗi, 2 dùng sai; ssm-run đã ánh xạ 64 và 70,
-  # tức lỗi vận chuyển, về 1) là ok=false: fail-closed, không bao giờ đặt `live` khi chưa chứng minh được (lựa chọn của TK-43,
-  # owner duyệt: deploy đã đạt nên bản đã chạy trên production, ghi live_check_failed để Operator chạy lại kiểm live hay
-  # rollback); bước này thoát 0 để (2) record-live luôn ghi sự kiện: đạt thì `live`, lỗi thì `live_check_failed` (bản mới
-  # vẫn là version live, SPEC-4/AC-64, AC-108); (3) verdict thoát 1 khi kiểm lỗi: job đỏ, `finish` bị bỏ qua, alert gửi đúng
-  # một cảnh báo và end-on-failure nhả khóa. Không có bước hoàn tác tự động. Cho tới PLAN-5/TK-09 nối cổng scope Gmail,
-  # live-check thật luôn thoát 1 (fail-closed, PLAN-1/TK-35): mọi lần phát hành production thật kết thúc ở live_check_failed.
+  # (TK-33). Ba bước: (1) check: mã thoát 0 là đạt (ok=true); mọi mã khác là ok=false: 1 kiểm lỗi, 2 dùng sai; ssm-run chỉ
+  # ánh xạ mã 64 và 70 TỪ XA về 1, còn lỗi vận chuyển cục bộ vẫn thoát 70 và dùng sai thoát 64, nên dòng ::error:: in mã
+  # thoát để Operator thấy 70 là lỗi vận chuyển. Fail-closed: không bao giờ đặt `live` khi chưa chứng minh được (lựa chọn
+  # của TK-43, owner duyệt: deploy đã đạt nên bản đã chạy trên production, ghi live_check_failed để Operator chạy lại kiểm
+  # live hay rollback); bước này thoát 0 để (2) record-live luôn ghi sự kiện: đạt thì `live`, lỗi thì `live_check_failed`
+  # (bản mới vẫn là version live, SPEC-4/AC-64, AC-108). record-live thử lại tối đa 3 lần (nghỉ 5 giây) với mọi mã khác 0,
+  # vì ssm-run không phân biệt máy trạng thái từ chối với lỗi vận chuyển (đều có thể là mã 1), và một lỗi SSM thoáng qua ở
+  # đây làm `end` đánh failed bản ở passed_staging (SPEC-4/X-09) dù production đã chạy bản mới. Cửa sổ rủi ro còn lại,
+  # workflow chưa có biện pháp: (a) heartbeat-live-check lỗi, hoặc checkout/OIDC của live-check lỗi, sau khi deploy-production
+  # đạt; (b) run bị hủy giữa deploy-production và record-live; (c) cả 3 lần ghi đều lỗi; (d) lần ghi đầu đã được máy ghi nhưng
+  # phản hồi mất, lần thử lại bị máy từ chối. Cả bốn để bản ở failed trong khi production chạy bản mới: Operator đối chiếu
+  # `state/current-image` trên EC2 với bản ghi release rồi rollback hay phát hành bản build mới. (3) verdict thoát 1 khi
+  # kiểm lỗi: job đỏ, `finish` bị bỏ qua, alert gửi đúng một cảnh báo và end-on-failure nhả khóa. Không có bước hoàn tác tự
+  # động. Cho tới PLAN-5/TK-09 nối cổng scope Gmail, live-check thật luôn thoát 1 (fail-closed, PLAN-1/TK-35): mọi lần phát
+  # hành production thật kết thúc ở live_check_failed.
   live-check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -647,7 +655,15 @@ jobs:
             true | false) ;;
             *) echo '::error::không có kết quả kiểm live hợp lệ để ghi'; exit 1 ;;
           esac
-          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" deploy_production --deploy-ok=true "--live-check-ok=$LIVE_CHECK_OK"
+          code=0
+          for attempt in 1 2 3; do
+            code=0
+            infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" "$RELEASE_ID" deploy_production --deploy-ok=true "--live-check-ok=$LIVE_CHECK_OK" || code=$?
+            [ "$code" -ne 0 ] || break
+            echo "::error::không ghi được sự kiện deploy_production (lần $attempt, mã thoát $code)"
+            [ "$attempt" -eq 3 ] || sleep 5
+          done
+          exit "$code"
       - name: verdict
         env:
           LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}

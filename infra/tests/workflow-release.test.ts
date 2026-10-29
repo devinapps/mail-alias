@@ -797,14 +797,14 @@ describe('workflow release phần 1', () => {
     expect(JSON.stringify(job)).not.toMatch(/pnpm|npm|corepack|setup-node|docker/);
   });
 
-  it('SPEC-4/AC-07 web production gọi backend staging thì bản ở "live, kiểm lỗi": kiểm live chạy trên production (--env production, đối số production, không staging), chỗ config-json của live-check bắt lỗi này', () => {
+  it('SPEC-4/AC-07 kiểm live chạy trên production (--env production, đối số production, không staging) và kết quả được ghi bằng --live-check-ok', () => {
     const job = wf.jobs['live-check'];
     const call = liveCheckCall(job);
     expect(call).toMatch(/--env "\$RELEASE_ENV"/);
     expect(call).toMatch(/-- live-check "\$RELEASE_ENV" /);
     expect(wf.env?.RELEASE_ENV).toBe('production');
     // Kết quả kiểm lỗi (bất kỳ mã khác 0) được ghi bằng --live-check-ok=false, không bị nuốt thành đạt.
-    expect(recordCall(job)).toMatch(/deploy_production --deploy-ok=true "--live-check-ok=\$LIVE_CHECK_OK"$/);
+    expect(recordCall(job)).toMatch(/deploy_production --deploy-ok=true "--live-check-ok=\$LIVE_CHECK_OK" \|\| code=\$\?$/);
     const record = job.steps.find((s) => /deploy_production/.test(s.run ?? ''));
     expect(record?.env?.LIVE_CHECK_OK).toBe('${{ steps.check.outputs.ok }}');
     expect(job.steps.find((s) => s.id === 'check')?.name).toBe('check');
@@ -812,7 +812,7 @@ describe('workflow release phần 1', () => {
 
   it('SPEC-4/AC-06 kiểm live chạy xong thì sự kiện deploy_production ghi live hoặc live_check_failed theo kết quả, chỉ khi deploy đạt: guard release_id và LIVE_CHECK_OK, đúng một lệnh ghi, sau live-check', () => {
     const job = wf.jobs['live-check'];
-    const calls = jobs.flatMap(([id, j]) => runs(j).flatMap((r) => (r.match(/deploy_production[^\n]*/g) ?? []).map(() => id)));
+    const calls = jobs.flatMap(([id, j]) => runs(j).flatMap((r) => (r.match(/ssm-run\.sh[^\n]*deploy_production[^\n]*/g) ?? []).map(() => id)));
     expect(calls).toEqual(['live-check']);
     const text = runs(job).join('\n');
     expect(text).toMatch(UUID_CHECK);
@@ -903,14 +903,21 @@ describe('workflow release phần 1', () => {
       return found?.run as string;
     };
     // Chạy đoạn run như GitHub (`bash -e`), trong thư mục tạm có `infra/scripts/ssm-run.sh` và `docker` giả.
-    function execute(script: string, env: Record<string, string>, fake: { ssmOut?: string; ssmExit?: number; inspect?: string; smoke?: number; smokeMode?: number }) {
+    function execute(script: string, env: Record<string, string>, fake: { ssmOut?: string; ssmExit?: number; ssmExits?: number[]; inspect?: string; smoke?: number; smokeMode?: number }) {
       const dir = mkdtempSync(resolve(tmpdir(), 'release-wf-'));
       try {
         mkdirSync(resolve(dir, 'infra/scripts'), { recursive: true });
         mkdirSync(resolve(dir, 'bin'));
         writeFileSync(resolve(dir, 'ssm-out'), fake.ssmOut ?? '');
         writeFileSync(resolve(dir, 'inspect-out'), fake.inspect ?? '');
-        writeFileSync(resolve(dir, 'infra/scripts/ssm-run.sh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/ssm-calls"\ncat "${dir}/ssm-out"\nexit ${fake.ssmExit ?? 0}\n`);
+        // ssmExits: mã thoát theo từng lần gọi (lần thứ n dùng phần tử n-1; hết danh sách thì dùng ssmExit).
+        writeFileSync(resolve(dir, 'ssm-exits'), (fake.ssmExits ?? []).join('\n'));
+        writeFileSync(
+          resolve(dir, 'infra/scripts/ssm-run.sh'),
+          `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/ssm-calls"\ncat "${dir}/ssm-out"\nn=$(wc -l < "${dir}/ssm-calls")\ncode=$(sed -n "$(( n ))p" "${dir}/ssm-exits")\nexit "\${code:-${fake.ssmExit ?? 0}}"\n`,
+        );
+        writeFileSync(resolve(dir, 'bin/sleep'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/sleep-calls"\nexit 0\n`);
+        chmodSync(resolve(dir, 'bin/sleep'), 0o755);
         if (fake.smoke !== undefined) {
           writeFileSync(resolve(dir, 'infra/scripts/smoke-staging.sh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/smoke-calls"\nexit ${fake.smoke}\n`);
           chmodSync(resolve(dir, 'infra/scripts/smoke-staging.sh'), fake.smokeMode ?? 0o755);
@@ -945,6 +952,7 @@ describe('workflow release phần 1', () => {
           written: readFileSync(output, 'utf8'),
           calls: lines('ssm-calls'),
           smokeCalls: lines('smoke-calls'),
+          sleeps: lines('sleep-calls'),
           stderr: result.stderr + result.stdout,
         };
       } finally {
@@ -1127,7 +1135,7 @@ describe('workflow release phần 1', () => {
       expect(result.written).toBe('ok=true\n');
     });
 
-    it('SPEC-4/AC-07 live-check: kiểm lỗi (mã 1), dùng sai (2), lỗi vận chuyển ánh xạ về 1, hay mã lạ đều ghi ok=false (fail-closed, không bao giờ ok=true) mà bước vẫn thoát 0 để sự kiện được ghi', () => {
+    it('SPEC-4/AC-07 live-check: kiểm lỗi (mã 1), dùng sai (2), 70 (lỗi vận chuyển cục bộ, không ánh xạ), hay mã lạ đều ghi ok=false (fail-closed, không bao giờ ok=true) mà bước vẫn thoát 0 để sự kiện được ghi', () => {
       for (const code of [1, 2, 70, 75, 137]) {
         const result = check(code);
         expect(result.status, String(code)).toBe(0);
@@ -1145,8 +1153,8 @@ describe('workflow release phần 1', () => {
       }
     });
 
-    const record = (liveCheckOk: string, releaseId = UUID, ssmExit = 0) =>
-      execute(stepRun('live-check', 'record-live'), { RELEASE_ID: releaseId, LIVE_CHECK_OK: liveCheckOk }, { ssmExit });
+    const record = (liveCheckOk: string, releaseId = UUID, ssmExit = 0, ssmExits?: number[]) =>
+      execute(stepRun('live-check', 'record-live'), { RELEASE_ID: releaseId, LIVE_CHECK_OK: liveCheckOk }, { ssmExit, ssmExits });
     const recordLine = (ok: string) => `${SSM} --env production ${REGION} -- release-state 1234567890 ${UUID} deploy_production --deploy-ok=true --live-check-ok=${ok}`;
 
     it('SPEC-4/AC-64 record-live: kiểm live đạt thì ghi deploy_production --deploy-ok=true --live-check-ok=true (live); kiểm lỗi thì --live-check-ok=false (live_check_failed), không rollback', () => {
@@ -1168,7 +1176,28 @@ describe('workflow release phần 1', () => {
         expect(result.status, bad).not.toBe(0);
         expect(result.calls, bad).toEqual([]);
       }
-      expect(record('true', UUID, 1).status).not.toBe(0);
+    });
+
+    it('SPEC-4/AC-64 record-live: lỗi SSM thoáng qua thì thử lại tối đa 3 lần (nghỉ 5 giây): lần 1 và 2 lỗi, lần 3 đạt thì thoát 0 và gọi đúng 3 lần; thành công ngay chỉ gọi 1 lần', () => {
+      const flaky = record('false', UUID, 0, [70, 1, 0]);
+      expect(flaky.status).toBe(0);
+      expect(flaky.calls).toEqual([recordLine('false'), recordLine('false'), recordLine('false')]);
+      expect(flaky.sleeps).toEqual(['5', '5']);
+      const once = record('true', UUID, 0, [1, 0]);
+      expect(once.status).toBe(0);
+      expect(once.calls).toHaveLength(2);
+      const first = record('true');
+      expect(first.status).toBe(0);
+      expect(first.calls).toEqual([recordLine('true')]);
+      expect(first.sleeps).toEqual([]);
+    });
+
+    it('SPEC-4/AC-64 record-live: cả 3 lần lỗi thì thoát khác 0 với mã của lần cuối, không thử lần thứ 4, không nghỉ sau lần cuối', () => {
+      const failed = record('true', UUID, 1);
+      expect(failed.status).toBe(1);
+      expect(failed.calls).toEqual([recordLine('true'), recordLine('true'), recordLine('true')]);
+      expect(failed.sleeps).toEqual(['5', '5']);
+      expect(record('true', UUID, 0, [1, 1, 70, 0]).status).toBe(70);
     });
 
     it('SPEC-4/AC-64 verdict: kiểm live đạt thì job đạt; lỗi hay không rõ thì bước cuối thoát 1 (job đỏ, pipeline dừng với kết quả lỗi)', () => {
