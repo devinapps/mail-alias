@@ -4,20 +4,17 @@
 # Kích hoạt tay (`workflow_dispatch`); không `concurrency`, không `continue-on-error`: cùng dòng khóa `release_lock` với `release`
 # và `rollback` (RZ-79), nên bị từ chối khi run khác còn giữ khóa.
 #
-#   check-input -> begin (kind rerun_live_check) -> live-check (heartbeat, check, record, verdict) -> finish (end: nhả khóa)
-#   Khi lỗi hay bị hủy: end-on-failure (nhả khóa).
+#   check-input -> run: begin (kind rerun_live_check) -> check -> record -> verdict -> end (nhả khóa, kể cả khi lỗi hay bị hủy)
 #
-# Lựa chọn của TK-44 (đề xuất ở Notes TK-41, chờ owner xác nhận), cùng mẫu với `rollback.yml`:
-#   - Hai Environment như `rollback.yml` (xem đầu tệp đó: lý do, trust policy chấp nhận cả hai `sub`, mỗi job chờ duyệt riêng,
-#     gộp job là việc owner quyết): `production-manual` (có người duyệt) cho mọi job trừ `finish` và `end-on-failure`, hai job
-#     này dùng `production` (không duyệt) để nhả khóa không chờ duyệt. Các job id-token chạy `infra/scripts/ssm-run.sh` của ref
-#     được chọn khi kích hoạt `workflow_dispatch`; chốt chặn là deployment branch policy (chỉ `main`) và người duyệt (TK-49).
+# Lựa chọn của TK-44 (owner duyệt, SRC-24#L17-L18), cùng mẫu với `rollback.yml` (xem đầu tệp đó):
+#   - Một job `run` với Environment `production` (có người duyệt): một lần duyệt mỗi lần chạy, trước khi lấy khóa. `end` là bước
+#     cuối với `if: always() && steps.begin.outcome == 'success'`; bước dài có `timeout-minutes` riêng.
 #   - Input `release_id` BẮT BUỘC (uuid): bản ở "live, kiểm lỗi" cần chạy lại kiểm (lệnh `release-state <run_id> <release_id>
 #     rerun_live_check` và `live-check <env> <release_id>` đều nhận release_id; chưa có lệnh nào tự tìm bản đó). Bản không ở
 #     live_check_failed (ví dụ bản live, AC-111) thì máy trạng thái từ chối sự kiện: record lỗi sau 3 lần, job đỏ.
-#   - check, record, verdict gộp một job như `live-check` của release.yml: kiểm đạt thì ghi `--live-check-ok=true` (bản sang
-#     live, AC-109); kiểm lỗi thì ghi `--live-check-ok=false` (vẫn "live, kiểm lỗi", không rollback tự động, AC-110) và verdict
-#     làm job đỏ. Không cảnh báo (SPEC-4/R-02 chỉ đòi cảnh báo cho pipeline release): Operator tự kích hoạt và thấy kết quả.
+#   - Kiểm đạt thì ghi `--live-check-ok=true` (bản sang live, AC-109); kiểm lỗi thì ghi `--live-check-ok=false` (vẫn "live, kiểm
+#     lỗi", không rollback tự động, AC-110) và verdict làm job đỏ. Không cảnh báo (SPEC-4/R-02 chỉ đòi cảnh báo cho pipeline
+#     release): Operator tự kích hoạt và thấy kết quả.
 #   - Cho tới PLAN-5/TK-09 nối cổng scope Gmail, live-check thật luôn thoát 1 (fail-closed, TK-35).
 name: rerun-live-check
 
@@ -36,7 +33,7 @@ env:
   RELEASE_ENV: production
 
 jobs:
-  # Kiểm input TRƯỚC khi lấy khóa: sai thì không job nào khác chạy (begin bị bỏ qua nên end-on-failure cũng bỏ qua). Không chạm AWS.
+  # Kiểm input TRƯỚC khi chờ duyệt và lấy khóa: sai thì job `run` không chạy. Không chạm AWS.
   # Độ dài 36 chặn giá trị nhiều dòng (grep khớp từng dòng).
   check-input:
     runs-on: ubuntu-latest
@@ -48,45 +45,11 @@ jobs:
         run: |
           [ "${#RELEASE_ID}" -eq 36 ] && printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id phải là uuid chữ thường của bản cần kiểm live'; exit 1; }
 
-  # RZ-79: lấy khóa phát hành kind rerun_live_check kèm run_id. Bị từ chối (exit 1) khi run khác còn giữ khóa. Mã 75: EC2 chưa khởi tạo.
-  begin:
+  run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     needs: [check-input]
-    environment: production-manual
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RUN_ID: ${{ github.run_id }}
-      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: begin
-        run: |
-          code=0
-          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" begin "--env=$RELEASE_ENV" --kind=rerun_live_check || code=$?
-          if [ "$code" -eq 75 ]; then
-            echo '::error::EC2 chưa khởi tạo: cần một lần deploy khởi tạo thủ công (runbook TK-47) trước khi kiểm live chạy được'
-          fi
-          exit "$code"
-
-  # SPEC-4/AC-109, AC-110, X-12, X-13, DSN-1/API-92: kiểm live trên chính máy production với release_id của input (check:
-  # mã thoát 0 là đạt, mọi mã khác là ok=false; bước vẫn thoát 0 để record luôn ghi), ghi sự kiện rerun_live_check (record:
-  # thử lại tối đa 3 lần, nghỉ 5 giây, mọi mã khác 0, vì ssm-run không phân biệt máy từ chối với lỗi vận chuyển), rồi verdict
-  # thoát 1 khi kiểm lỗi: job đỏ, finish bị bỏ qua, end-on-failure nhả khóa. Không rollback tự động.
-  live-check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [begin]
-    environment: production-manual
+    environment: production
     permissions:
       contents: read
       id-token: write
@@ -103,10 +66,24 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: heartbeat
-        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" heartbeat "--env=$RELEASE_ENV"
+
+      # RZ-79: lấy khóa phát hành kind rerun_live_check kèm run_id. Bị từ chối (exit 1) khi run khác còn giữ khóa. Mã 75: EC2 chưa khởi tạo.
+      - name: begin
+        id: begin
+        timeout-minutes: 5
+        run: |
+          code=0
+          infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" begin "--env=$RELEASE_ENV" --kind=rerun_live_check || code=$?
+          if [ "$code" -eq 75 ]; then
+            echo '::error::EC2 chưa khởi tạo: cần một lần deploy khởi tạo thủ công (runbook TK-47) trước khi kiểm live chạy được'
+          fi
+          exit "$code"
+
+      # SPEC-4/AC-109, AC-110, X-12, X-13, DSN-1/API-92: kiểm live trên chính máy production với release_id của input: mã thoát 0
+      # là đạt, mọi mã khác là ok=false; bước vẫn thoát 0 để record luôn ghi.
       - name: check
         id: check
+        timeout-minutes: 25
         run: |
           [ "${#RELEASE_ID}" -eq 36 ] && printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo '::error::release_id không hợp lệ'; exit 1; }
           code=0
@@ -117,7 +94,11 @@ jobs:
             echo "::error::kiểm live production lỗi (mã thoát $code)"
             echo 'ok=false' >> "$GITHUB_OUTPUT"
           fi
+
+      # Ghi sự kiện rerun_live_check: thử lại tối đa 3 lần, nghỉ 5 giây, mọi mã khác 0, vì ssm-run không phân biệt máy từ chối
+      # với lỗi vận chuyển.
       - name: record
+        timeout-minutes: 10
         env:
           LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
         run: |
@@ -137,59 +118,16 @@ jobs:
             [ "$attempt" -eq 3 ] || sleep 5
           done
           exit "$code"
+
+      # Kiểm lỗi thì job đỏ; `end` vẫn nhả khóa. Không rollback tự động.
       - name: verdict
         env:
           LIVE_CHECK_OK: ${{ steps.check.outputs.ok }}
         run: |
           [ "$LIVE_CHECK_OK" = true ] || { echo '::error::kiểm live lại lỗi: bản vẫn ở "live, kiểm lỗi", không có thao tác hoàn tác tự động'; exit 1; }
 
-  # RZ-79: `end` ở job cuối của đường thành công: nhả khóa của CHÍNH run này. Không heartbeat ở đầu, như end-on-failure: `end`
-  # tự kiểm chủ khóa. Lỗi ở chính `end` thì end-on-failure (needs job này) thử nhả lại.
-  finish:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: [live-check]
-    environment: production
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RUN_ID: ${{ github.run_id }}
-      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      # RZ-79: nhả khóa của CHÍNH run này, cả khi bước trước lỗi hay run bị hủy; chỉ khi begin đã lấy được khóa.
       - name: end
-        run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
-
-  # RZ-79 (như RZ-78): run lỗi hoặc bị hủy thì nhả khóa (`end` xóa dòng khóa của CHÍNH run này). Không chạy khi `begin` bị bỏ
-  # qua (input sai): chưa lấy khóa, không có gì để nhả. Không heartbeat ở đầu: heartbeat bị từ chối sẽ chặn chính việc nhả.
-  end-on-failure:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: (failure() || cancelled()) && needs.begin.result != 'skipped'
-    needs: [begin, live-check, finish]
-    environment: production
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RUN_ID: ${{ github.run_id }}
-      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: end
+        if: always() && steps.begin.outcome == 'success'
+        timeout-minutes: 5
         run: infra/scripts/ssm-run.sh --instance-id "$INSTANCE_ID" --env "$RELEASE_ENV" --region "$AWS_REGION" -- release-state "$RUN_ID" end "--env=$RELEASE_ENV"
