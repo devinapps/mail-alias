@@ -169,13 +169,14 @@ describe('tự đổi mật khẩu (DSN-1/API-04, DSN-1/RZ-11, SPEC-1/R-11, R-04
     const { address } = await account();
     const cookie = await loginCookie(address);
     const responses = await Promise.all([change(cookie, PASSWORD, 'Cc3#ccccc'), change(cookie, PASSWORD, 'Dd4$ddddd')]);
-    const loser = responses.find((response) => response.status === 400);
-    if (loser) expect((await shape(loser)).code).toBe('CURRENT_PASSWORD_INCORRECT');
-    const statuses = responses.map((response) => response.status).sort();
-    expect(statuses).toEqual([204, 400]);
+    // Lần thua cuộc có hai kết cục hợp lệ tùy ai đến trước: lần thắng đã commit và kết thúc phiên trước khi SessionGuard của lần thua chạy (401), hoặc
+    // lần thua qua được guard rồi thấy mật khẩu hiện tại không còn đúng (400, mã riêng, được đếm như một lần thất bại: chủ ý, Notes TK-11).
+    const loser = responses.find((response) => response.status !== 204)!;
+    expect([400, 401]).toContain(loser.status);
+    if (loser.status === 400) expect((await shape(loser)).code).toBe('CURRENT_PASSWORD_INCORRECT');
+    expect(responses.filter((response) => response.status === 204)).toHaveLength(1);
     expect(await sessions()).toBe(0);
-    // Lần thua cuộc là mật khẩu hiện tại không còn đúng: mã riêng và được đếm như một lần thất bại (chủ ý, Notes TK-11).
-    expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [address])).rowCount).toBe(1);
+    expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [address])).rowCount).toBe(loser.status === 400 ? 1 : 0);
   });
 
   it('SPEC-1/R-21 đăng nhập bằng mật khẩu cũ đã verify xong thì mật khẩu bị đổi (qua API) trước khi mở phiên: không có phiên nào sống', async () => {

@@ -59,6 +59,12 @@ export class AlertIncidentService {
     });
   }
 
+  // Hub hết mang dấu: đóng sự cố hub (DSN-1/RZ-08). Bỏ khóa chống lặp để lần đặt dấu kế tiếp, dù ngay sau đó, mở sự cố mới.
+  resolveHubUnreachable(hubId: string): void {
+    this.recent.delete(`hub:${hubId}`);
+    this.schedule(() => this.repository.resolve('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()));
+  }
+
   // Chờ mọi cảnh báo đang chờ gửi xong (dùng trong test).
   async settled(): Promise<void> {
     while (this.pending.size > 0) await Promise.allSettled([...this.pending]);

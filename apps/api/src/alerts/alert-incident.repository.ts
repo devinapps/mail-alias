@@ -30,6 +30,14 @@ export class AlertIncidentRepository {
     return rowCount === 1;
   }
 
+  // Đóng sự cố chưa resolved của khóa (nếu có); lần mở sau là sự cố mới và gửi thư bắt đầu mới.
+  async resolve(kind: IncidentKind, subject: string, check: string, at: Date): Promise<void> {
+    await this.pool.query(
+      'UPDATE alert_incident SET resolved_at = $4 WHERE subject_kind = $1 AND subject = $2 AND check_name = $3 AND resolved_at IS NULL',
+      [kind, subject, check, at],
+    );
+  }
+
   async hubAddress(hubId: string): Promise<string | null> {
     const { rows } = await this.pool.query<{ address: string }>('SELECT address FROM hub WHERE id = $1', [hubId]);
     return rows[0]?.address ?? null;
