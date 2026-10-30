@@ -23,6 +23,7 @@ import { AuthService } from './auth.service';
 import { LoginThrottleRepository } from './login-throttle.repository';
 import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS, type LoginThrottleOptions, LoginThrottleService } from './login-throttle.service';
 import { ClientIpResolver, normalizeIp, sourceKeyOf } from './client-ip';
+import { LoginThrottleCleanupJob } from './login-throttle-cleanup.job';
 import { CookieSessionReader } from './session-reader';
 import { SessionCleanupJob } from './session-cleanup.job';
 import { SessionRepository } from './session.repository';
@@ -47,6 +48,7 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
     SessionService,
     CookieSessionReader,
     SessionCleanupJob,
+    LoginThrottleCleanupJob,
     {
       provide: LOGIN_THROTTLE_OPTIONS,
       inject: [CONFIG],
@@ -68,10 +70,12 @@ export class AuthModule implements OnModuleInit {
   // đăng ký vô hại; scheduler chỉ start ở worker.
   constructor(
     private readonly cleanup: SessionCleanupJob,
+    private readonly throttleCleanup: LoginThrottleCleanupJob,
     private readonly registry: JobRegistry,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(this.cleanup);
+    this.registry.register(this.throttleCleanup);
   }
 }

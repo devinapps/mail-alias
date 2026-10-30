@@ -19,7 +19,7 @@ import {
 } from './jobs/commands';
 import { type CatchUpRuntime, PgJobRunLookup, withCatchUp } from './jobs/catch-up';
 import { type Clock, JobRegistry, JobScheduler, type StopResult } from './jobs/job-registry';
-import { JobsModule } from './jobs/jobs.module';
+import { WorkerModule } from './worker.module';
 
 // Giá trị do kỹ sư chọn, không lấy từ spec: thời gian chờ job đang chạy xong khi nhận SIGTERM. `docker stop` mặc định chờ
 // 10 giây rồi SIGKILL, nên pipeline (TK-37) phải đặt thời gian chờ dừng của container lớn hơn tổng này và CLOSE_TIMEOUT_MS.
@@ -45,7 +45,7 @@ export interface WorkerDeps {
 
 async function bootstrapNest(): Promise<WorkerRuntime> {
   // abortOnError: false để lỗi dựng module (thiếu DATABASE_URL, cấu hình sai) tới được runWorker và thành exit 1 có log đã che.
-  const context = await NestFactory.createApplicationContext(JobsModule, { logger: false, abortOnError: false });
+  const context = await NestFactory.createApplicationContext(WorkerModule, { logger: false, abortOnError: false });
   return workerRuntime(context);
 }
 
