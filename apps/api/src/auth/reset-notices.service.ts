@@ -14,7 +14,8 @@ export interface ResetNotice {
 }
 
 // SPEC-1/R-15: thông báo liệt kê mọi lần admin đặt lại mật khẩu trong 30 ngày gần nhất, ở mọi lần đăng nhập, không tắt được.
-const WINDOW_DAYS = 30;
+// Tính bằng giờ (720) để cửa sổ không lệch theo múi giờ của phiên PostgreSQL (make_interval(days) đổi ngày theo múi giờ có DST).
+const WINDOW_HOURS = 30 * 24;
 
 @Injectable()
 export class ResetNoticesService {
@@ -28,9 +29,9 @@ export class ResetNoticesService {
   async forAccount(accountId: string): Promise<ResetNotice[]> {
     const { rows } = await this.pool.query<{ admin_address: string; at: Date }>(
       `SELECT admin_address, at FROM password_reset_notice
-        WHERE account_id = $1 AND at > $2::timestamptz - make_interval(days => $3::int)
+        WHERE account_id = $1 AND at > $2::timestamptz - make_interval(hours => $3::int)
         ORDER BY at, id`,
-      [accountId, this.clock.now(), WINDOW_DAYS],
+      [accountId, this.clock.now(), WINDOW_HOURS],
     );
     return rows.map((row) => ({ adminAddress: row.admin_address, at: row.at.toISOString(), text: this.sentence(row.admin_address, row.at) }));
   }

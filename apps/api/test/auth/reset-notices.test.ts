@@ -106,6 +106,18 @@ describe('thông báo đặt lại mật khẩu (SPEC-1/R-14, SPEC-1/R-15, DSN-1
     expect((await pool.query("SELECT 1 FROM security_history WHERE account_id = $1 AND kind = 'password_reset'", [target.id])).rowCount).toBe(1);
   });
 
+  it('SPEC-1/AC-96 đúng 30 ngày sau lần đặt lại thì thông báo không còn hiện (at > now - 30 ngày)', async () => {
+    at('2026-10-01T08:50:00Z');
+    const adminSide = await admin();
+    const target = await alias();
+    at('2026-10-01T09:00:00Z');
+    await reset(adminSide.cookie, target.id, TEMP_A);
+    const first = await login(target.address, TEMP_A);
+    await post('/api/auth/password', { currentPassword: TEMP_A, newPassword: NEW_PASSWORD }, cookieOf(first));
+    at('2026-10-31T09:00:00Z');
+    expect(((await (await login(target.address, NEW_PASSWORD)).json()) as { resetNotices: Notice[] }).resetNotices).toEqual([]);
+  });
+
   it('SPEC-1/AC-97 không có endpoint đóng thông báo (404); đăng nhập lại lúc 11:00 vẫn hiện thông báo của lần đặt lại lúc 09:00', async () => {
     const adminSide = await admin();
     const target = await alias();
