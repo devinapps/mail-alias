@@ -85,6 +85,12 @@ export class LoginThrottleService {
     return created;
   }
 
+  // DSN-1/RZ-14: gỡ khóa tài khoản dưới khóa tư vấn của nó (lấy trước khi khóa dòng account, đúng thứ tự RZ-12); bộ đếm lần sai giữ nguyên.
+  async clearAccountLock(tx: Tx, accountKey: string): Promise<void> {
+    await this.repository.lock(tx, 'account', accountKey);
+    await this.repository.deleteAccountLock(tx, accountKey);
+  }
+
   // SPEC-1/R-12: đăng nhập thành công đặt lại bộ đếm của tài khoản, không đụng bộ đếm nguồn.
   async recordSuccess(tx: Tx, accountKey: string, now: Date): Promise<void> {
     await this.repository.upsertReset(tx, accountKey, now);

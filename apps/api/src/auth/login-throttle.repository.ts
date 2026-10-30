@@ -38,6 +38,11 @@ export class LoginThrottleRepository {
   }
 
   // `accountKey` null: địa chỉ hoặc mật khẩu rỗng, chỉ được đếm theo nguồn.
+  // SPEC-1/R-12, DSN-1/RZ-14: gỡ khóa theo tài khoản (admin đặt mật khẩu tạm). Chỉ xóa dòng login_lock: không đụng login_failure và login_account_reset.
+  async deleteAccountLock(tx: Tx, accountKey: string): Promise<void> {
+    await tx.query("DELETE FROM login_lock WHERE scope = 'account' AND key = $1", [accountKey]);
+  }
+
   async insertFailure(tx: Tx, accountKey: string | null, sourceKey: string, at: Date): Promise<void> {
     await tx.query('INSERT INTO login_failure (account_key, source_key, at) VALUES ($1, $2, $3)', [accountKey, sourceKey, at]);
   }

@@ -9,6 +9,8 @@ import { createLogger } from '../common/logging/logger';
 import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
 import { JobsModule } from '../jobs/jobs.module';
+import { TemporaryPasswordController } from '../accounts/temporary-password.controller';
+import { TemporaryPasswordService } from '../accounts/temporary-password.service';
 import { AuthController } from './auth.controller';
 import { PasswordController } from './password.controller';
 import { PasswordService } from './password.service';
@@ -24,10 +26,12 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
 // Phiên đăng nhập (DSN-1/CMP-02): mở, đọc, dọn. Đăng nhập và đăng xuất (TK-05, TK-08) thêm vào module này.
 @Module({
   imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AlertIncidentModule],
-  controllers: [AuthController, PasswordController],
+  // Controller và service đặt mật khẩu tạm nằm ở accounts/ nhưng cần phiên, khóa tạm và băm của auth: đăng ký ở đây để tránh vòng nhập giữa AccountsModule và AuthModule.
+  controllers: [AuthController, PasswordController, TemporaryPasswordController],
   providers: [
     AuthService,
     PasswordService,
+    TemporaryPasswordService,
     ClientIpResolver,
     LoginThrottleRepository,
     LoginThrottleService,
