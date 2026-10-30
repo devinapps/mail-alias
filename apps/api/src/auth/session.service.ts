@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Tx } from '../db/transaction';
 import { sessionCookie } from './session-cookie';
 import type { Session } from '../common/guards/session.guard';
 import { SessionRepository } from './session.repository';
@@ -33,11 +34,11 @@ export class SessionService {
   ) {}
 
   // DSN-1/DM-08..DM-10: expires_at = created_at + SESSION_TTL; chỉ đường mở phiên (API-01) được gọi hàm này.
-  async create(accountId: string): Promise<OpenedSession> {
+  async create(accountId: string, tx?: Tx): Promise<OpenedSession> {
     const token = randomBytes(TOKEN_BYTES).toString('base64url');
     const createdAt = this.clock.now();
     const expiresAt = new Date(createdAt.getTime() + this.ttlSeconds * 1000);
-    await this.repository.insert(hashToken(token), accountId, createdAt, expiresAt);
+    await this.repository.insert(hashToken(token), accountId, createdAt, expiresAt, tx);
     return { token, expiresAt, cookie: sessionCookie(token, expiresAt) };
   }
 

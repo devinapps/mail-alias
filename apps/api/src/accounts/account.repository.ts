@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG_POOL } from '../db/db.module';
+import type { Tx } from '../db/transaction';
 
 export type AccountRole = 'alias' | 'admin';
 export type AccountState = 'enabled' | 'disabled' | 'setup_incomplete' | 'cleanup_pending';
@@ -105,6 +106,20 @@ export class AccountRepository {
       ],
     );
     return toAccount(rows[0]!);
+  }
+
+  // DSN-1/RZ-21: khóa dòng và đọc lại password_version (và state) ngay trước khi mở phiên; null khi tài khoản không còn.
+  async lockForLogin(tx: Tx, id: string): Promise<{ passwordVersion: string; state: AccountState } | null> {
+    const { rows } = await tx.query<{ password_version: string; state: AccountState }>(
+      'SELECT password_version, state FROM account WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    return rows[0] ? { passwordVersion: rows[0].password_version, state: rows[0].state } : null;
+  }
+
+  // DSN-1/RZ-20: băm lại cùng mật khẩu theo tham số hiện tại; chỉ đổi password_hash, không tăng password_version (mật khẩu không đổi).
+  async rehash(tx: Tx, id: string, passwordHash: string): Promise<void> {
+    await tx.query('UPDATE account SET password_hash = $2 WHERE id = $1', [id, passwordHash]);
   }
 
   // DSN-1/DM-05: chỉ đổi password_hash, password_version (tăng 1) và must_change_password; false khi không có id.

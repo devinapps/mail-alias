@@ -2,14 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { Session } from '../common/guards/session.guard';
 import { PG_POOL } from '../db/db.module';
+import type { Tx } from '../db/transaction';
 
 // DSN-1/DM-08..DM-10: bảng session chỉ giữ SHA-256 của token. Mốc thời gian do người gọi truyền (đồng hồ tiêm được), không phải now() của DB.
 @Injectable()
 export class SessionRepository {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
-  async insert(tokenHash: Buffer, accountId: string, createdAt: Date, expiresAt: Date): Promise<void> {
-    await this.pool.query('INSERT INTO session (token_hash, account_id, created_at, expires_at) VALUES ($1, $2, $3, $4)', [
+  // Truyền `tx` để phiên được mở trong giao dịch đã khóa dòng tài khoản (DSN-1/RZ-21).
+  async insert(tokenHash: Buffer, accountId: string, createdAt: Date, expiresAt: Date, tx?: Tx): Promise<void> {
+    const runner: { query(text: string, values?: unknown[]): Promise<unknown> } = tx ?? this.pool;
+    await runner.query('INSERT INTO session (token_hash, account_id, created_at, expires_at) VALUES ($1, $2, $3, $4)', [
       tokenHash,
       accountId,
       createdAt,
