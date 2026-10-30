@@ -4,7 +4,7 @@ import { AuditController } from './audit.controller';
 import { AuditQueryService } from './audit-query.service';
 import { AuditService } from './audit.service';
 
-// DSN-1/CMP-11. Cần PG_POOL từ DbModule (toàn cục). 
+// DSN-1/CMP-11. Cần PG_POOL từ DbModule (toàn cục).
 @Module({
   providers: [AuditService],
   exports: [AuditService],

@@ -23,7 +23,8 @@ function day(raw: unknown): string | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw badRequest();
   const parsed = new Date(`${raw}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) throw badRequest();
+  // PostgreSQL date không có năm 0: từ chối trước khi tới DB để không thành 500.
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw || Number(raw.slice(0, 4)) < 1) throw badRequest();
   return raw;
 }
 

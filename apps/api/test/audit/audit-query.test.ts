@@ -100,7 +100,7 @@ describe('xem nhật ký audit (DSN-1/API-11, DSN-1/RZ-19, SPEC-1/R-19)', () => 
 
   it('DSN-1/API-11 tham số sai bị 400: ngày không hợp lệ, from sau to, limit hoặc offset ngoài khoảng', async () => {
     const adminSide = await login('admin');
-    for (const bad of ['?from=2026-13-01', '?from=26/10/2026', '?to=2026-02-30', '?from=2026-10-27&to=2026-10-26', '?limit=0', '?limit=1000', '?offset=-1', '?limit=x', '?account=']) {
+    for (const bad of ['?from=2026-13-01', '?from=26/10/2026', '?to=2026-02-30', '?from=0000-01-01', '?from=2026-10-27&to=2026-10-26', '?limit=0', '?limit=1000', '?offset=-1', '?limit=x', '?account=']) {
       expect((await query(adminSide.cookie, bad)).status, bad).toBe(400);
     }
   });
