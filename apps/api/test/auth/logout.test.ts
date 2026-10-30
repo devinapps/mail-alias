@@ -7,8 +7,9 @@ import { Controller, Get, Module, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module';
+import { AuditService } from '../../src/audit/audit.service';
 import { SESSION_COOKIE } from '../../src/auth/session-cookie';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { getSession } from '../../src/common/guards/session.guard';
@@ -88,7 +89,7 @@ describe('đăng xuất (DSN-1/API-02, DSN-1/RZ-09, SPEC-1/R-09)', () => {
   const whoami = (cookie: string) => fetch(`${baseUrl}/probe/whoami`, { headers: { cookie } });
   const sessions = async (): Promise<number> => Number((await pool.query('SELECT count(*) FROM session')).rows[0].count);
   const logoutAudits = async () =>
-    (await pool.query<{ actor: string; target: string; result: string }>("SELECT actor, target, result FROM audit_entry WHERE action = 'logout' AND at >= $1", [testStart])).rows;
+    (await pool.query<{ actor: string; target: string; result: string; source_ip: string }>("SELECT actor, target, result, host(source_ip) AS source_ip FROM audit_entry WHERE action = 'logout' AND at >= $1", [testStart])).rows;
 
   it('SPEC-1/AC-15 đăng xuất thu hồi phiên ở server trước khi xác nhận: 204, cookie bị xóa, token cũ nhận 401', async () => {
     const { account } = await seedAccount(pool, { hubId });
@@ -131,7 +132,19 @@ describe('đăng xuất (DSN-1/API-02, DSN-1/RZ-09, SPEC-1/R-09)', () => {
     expect(await logoutAudits()).toEqual([]);
     await logout(cookie);
     await logout(cookie);
-    expect(await logoutAudits()).toEqual([{ actor: account.address, target: account.address, result: 'success' }]);
+    expect(await logoutAudits()).toEqual([{ actor: account.address, target: account.address, result: 'success', source_ip: '127.0.0.1' }]);
+  });
+
+  it('SPEC-1/R-09 lỗi hạ tầng giữa chừng (ghi audit lỗi) không được xác nhận: 500, không xóa cookie, phiên còn nguyên', async () => {
+    const { account } = await seedAccount(pool, { hubId });
+    const cookie = await loginCookie(account.address);
+    const spy = vi.spyOn(app.get(AuditService, { strict: false }), 'append').mockRejectedValueOnce(new Error('hỏng'));
+    const response = await logout(cookie);
+    spy.mockRestore();
+    expect(response.status).toBe(500);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(await sessions()).toBe(1);
+    expect((await whoami(cookie)).status).toBe(200);
   });
 
   it('DSN-1/RZ-09 chỉ thu hồi phiên của token đó: phiên khác của cùng tài khoản và của tài khoản khác còn nguyên', async () => {
