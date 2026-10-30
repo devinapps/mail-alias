@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { AppModule } from '../../src/app.module';
 import { Public } from '../../src/auth/public.decorator';
 import { REVIEWED_PUBLIC_ROUTES, type ReviewedRoute } from '../../src/auth/public-routes.reviewed';
 import { JwtOidcVerifier, OIDC_VERIFIER, PUBSUB_OIDC_OPTIONS, PubsubOidcGuard } from '../../src/auth/pubsub-oidc.guard';
-import { HttpExceptionFilter } from '../../src/common/errors/http-exception.filter';
+import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { PUBLIC_ROUTE } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
 
@@ -20,6 +21,18 @@ const CONFIG =
 
 // Route thử, thêm vào app thật (AppModule): một route mới chưa khai báo, một route chỉ mang metadata tự đặt, và endpoint Gmail push
 // thay cho endpoint thật của PLAN mail (cùng đường dẫn, cùng @Public() và guard OIDC).
+const AUDIENCE = 'https://api.example.invalid/internal/gmail/push';
+const SERVICE_ACCOUNT = 'sa@example.invalid';
+const pubsubKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+// Token Pub/Sub hợp lệ ký bằng khóa sinh tại chỗ của test (không gọi mạng).
+function pubsubToken(): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const head = encode({ alg: 'RS256', typ: 'JWT', kid: 'k1' });
+  const body = encode({ iss: 'https://accounts.google.com', aud: AUDIENCE, email: SERVICE_ACCOUNT, email_verified: true, exp: Date.now() / 1000 + 3600 });
+  return `${head}.${body}.${sign('RSA-SHA256', Buffer.from(`${head}.${body}`), pubsubKey.privateKey).toString('base64url')}`;
+}
+
 @Controller('probe')
 class UnlistedController {
   @Get('moi-chua-khai-bao')
@@ -54,8 +67,8 @@ class GmailPushProbeController {
   controllers: [UnlistedController, GmailPushProbeController],
   providers: [
     PubsubOidcGuard,
-    { provide: PUBSUB_OIDC_OPTIONS, useValue: { audience: 'https://api.example.invalid', serviceAccount: 'sa@example.invalid' } },
-    { provide: OIDC_VERIFIER, useValue: new JwtOidcVerifier({ keys: async () => undefined, clock: { now: () => new Date() } }) },
+    { provide: PUBSUB_OIDC_OPTIONS, useValue: { audience: AUDIENCE, serviceAccount: SERVICE_ACCOUNT } },
+    { provide: OIDC_VERIFIER, useValue: new JwtOidcVerifier({ keys: async (kid) => (kid === 'k1' ? pubsubKey.publicKey : undefined), clock: { now: () => new Date() } }) },
   ],
 })
 class ProbeModule {}
@@ -81,7 +94,12 @@ function discoverRoutes(app: NestExpressApplication): DiscoveredRoute[] {
     for (const wrapper of module.controllers.values()) {
       const type = wrapper.metatype as (new (...args: never[]) => object) | null;
       if (!type) continue;
-      for (const name of Object.getOwnPropertyNames(type.prototype)) {
+      // Nest quét cả chuỗi prototype: handler của lớp cha (controller extends base) cũng là route.
+      const names = new Set<string>();
+      for (let proto: object | null = type.prototype; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+        for (const name of Object.getOwnPropertyNames(proto)) names.add(name);
+      }
+      for (const name of names) {
         const handler = (type.prototype as Record<string, unknown>)[name];
         if (name === 'constructor' || typeof handler !== 'function') continue;
         const method = Reflect.getMetadata(METHOD_METADATA, handler) as number | undefined;
@@ -120,8 +138,9 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
 
     @Module({ imports: [AppModule, ProbeModule] })
     class RootModule {}
-    app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false });
-    app.useGlobalFilters(new HttpExceptionFilter(createLogger()));
+    // Dựng như main.ts: body parser giới hạn và bộ lọc lỗi của configureHttp chạy trước guard, nên AC-10 được kiểm dưới cấu hình thật.
+    app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
+    configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
     routes = discoverRoutes(app);
@@ -140,6 +159,8 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     fetch(`${baseUrl}${route.path.replace(/:[^/]+/g, 'x')}`, { method: route.method, headers: { 'content-type': 'application/json' }, body: route.method === 'GET' ? undefined : '{}' });
 
   it('SPEC-1/AC-10 mọi route của app ngoài danh sách công khai trả 401 khi không có phiên; path lạ trả 404', async () => {
+    // Ở giai đoạn này route thật của app chỉ có sức khỏe (công khai); các route bảo vệ là route thử ở trên. Khi TK-05, TK-08 và các task
+    // sau thêm controller vào AppModule, vòng lặp này tự phủ chúng. Không còn route thật nào ngoài sức khỏe ở đây thì đó là lúc siết lại.
     expect(routes.length).toBeGreaterThan(3);
     const protectedRoutes = routes.filter((route) => !route.public);
     expect(protectedRoutes.map(key)).toEqual(expect.arrayContaining(['GET /probe/moi-chua-khai-bao', 'POST /probe/ghi']));
@@ -175,6 +196,28 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     expect(unreviewedPublicRoutes([...routes, sneaky], REVIEWED_PUBLIC_ROUTES)).toEqual(['GET /api/moi-cong-khai']);
   });
 
+  it('SPEC-1/AC-112 discoverRoutes thấy cả route @Public() khai trên lớp cha của controller', async () => {
+    class BaseController {
+      @Public()
+      @Get('tu-lop-cha')
+      inherited() {
+        return {};
+      }
+    }
+    @Controller('ke-thua')
+    class ChildController extends BaseController {}
+    @Module({ controllers: [ChildController] })
+    class InheritModule {}
+    @Module({ imports: [InheritModule] })
+    class InheritRoot {}
+    const probe = await NestFactory.create<NestExpressApplication>(InheritRoot, { logger: false });
+    await probe.init();
+    const found = discoverRoutes(probe);
+    await probe.close();
+    expect(found).toEqual([{ method: 'GET', path: '/ke-thua/tu-lop-cha', public: true }]);
+    expect(unreviewedPublicRoutes(found, REVIEWED_PUBLIC_ROUTES)).toEqual(['GET /ke-thua/tu-lop-cha']);
+  });
+
   it('SPEC-1/AC-112 danh sách đã review đúng là đăng nhập, đăng xuất, sức khỏe và Gmail push (SSO công khai chưa có đường dẫn trong DSN-1)', () => {
     expect(REVIEWED_PUBLIC_ROUTES.map(key).sort()).toEqual([
       'GET /api/health/live',
@@ -191,8 +234,19 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     expect((await call(push!)).status).toBe(401);
   });
 
+  it('SPEC-1/AC-111 token hợp lệ đi qua cả ba guard toàn cục của AppModule (không phiên) và được nhận', async () => {
+    const response = await fetch(`${baseUrl}/internal/gmail/push`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${pubsubToken()}` },
+      body: '{}',
+    });
+    expect(response.status).toBe(204);
+  });
+
   it('SPEC-1/AC-25 không route công khai nào nhận địa chỉ email để đặt lại mật khẩu (phần máy chủ)', () => {
     const resetLike = /reset|forgot|recover|password|mat-khau/i;
+    // Bất biến thật: route công khai nào cũng nằm trong bốn dòng đã review, và không dòng nào là đặt lại mật khẩu; regex chỉ bắt thêm theo tên.
+    expect(unreviewedPublicRoutes(routes, REVIEWED_PUBLIC_ROUTES)).toEqual([]);
     for (const route of [...REVIEWED_PUBLIC_ROUTES, ...routes.filter((r) => r.public)]) {
       expect(route.path, key(route)).not.toMatch(resetLike);
     }

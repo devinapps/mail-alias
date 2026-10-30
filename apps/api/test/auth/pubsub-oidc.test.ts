@@ -26,6 +26,11 @@ const KID = 'kid-1';
 const keyPair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
 const trusted = keyPair();
 const stranger = keyPair();
+const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const pss = generateKeyPairSync('rsa-pss', { modulusLength: 2048 });
+
+// Khóa mà nguồn khóa trả cho từng kid: chỉ KID là khóa công khai RSA đúng loại.
+const KEYS: Record<string, KeyObject> = { [KID]: trusted.publicKey, 'kid-ec': ec.publicKey, 'kid-pss': pss.publicKey, 'kid-private': trusted.privateKey };
 
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -75,7 +80,7 @@ describe('guard token OIDC của Gmail push (DSN-1/RZ-06, DSN-1/API-81)', () => 
         {
           provide: OIDC_VERIFIER,
           useValue: new JwtOidcVerifier({
-            keys: async (kid) => (kid === KID ? trusted.publicKey : undefined),
+            keys: async (kid) => (kid === undefined ? undefined : KEYS[kid]),
             clock: { now: () => NOW },
           }),
         },
@@ -165,6 +170,23 @@ describe('guard token OIDC của Gmail push (DSN-1/RZ-06, DSN-1/API-81)', () => 
       ['HS256 ký bằng khóa công khai', hs256],
       ['không phải JWT', 'khong-phai-jwt'],
       ['ba phần rỗng', '..'],
+    ] as const) {
+      expect((await push(bad)).status, name).toBe(401);
+    }
+    expect(handled).toEqual([]);
+  });
+
+  it('DSN-1/API-81 khóa không phải khóa công khai RSA (EC, RSA-PSS, khóa riêng), kid không phải chuỗi, payload sửa sau khi ký: 401', async () => {
+    const signed = token();
+    const [head, , signature] = signed.split('.') as [string, string, string];
+    const tampered = `${head}.${b64({ iss: ISSUER, aud: AUDIENCE, email: testAddress('ke-gia-mao'), email_verified: true, exp: NOW_SECONDS + 3600 })}.${signature}`;
+    for (const [name, bad] of [
+      ['khóa EC', token({ key: ec.privateKey, header: { kid: 'kid-ec' } })],
+      ['khóa RSA-PSS', token({ key: pss.privateKey, header: { kid: 'kid-pss' } })],
+      ['khóa riêng thay cho khóa công khai', token({ header: { kid: 'kid-private' } })],
+      ['kid là số', token({ header: { kid: 1 } })],
+      ['thiếu kid', token({ header: { kid: undefined } })],
+      ['payload bị sửa sau khi ký', tampered],
     ] as const) {
       expect((await push(bad)).status, name).toBe(401);
     }

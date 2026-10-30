@@ -1,6 +1,7 @@
 import { type KeyObject, verify } from 'node:crypto';
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { unauthorized } from '../common/guards/session.guard';
+import { createLogger } from '../common/logging/logger';
 
 // SPEC-1/R-06, DSN-1/RZ-06, DSN-1/API-81: endpoint Gmail push không có phiên, chỉ nhận token OIDC của Pub/Sub; sai hoặc thiếu thì 401.
 export interface PubsubOidcOptions {
@@ -25,6 +26,9 @@ export interface OidcVerifier {
 export const OIDC_VERIFIER = Symbol('OIDC_VERIFIER');
 
 // Khóa công khai theo `kid` của token. Nguồn khóa thật (chứng chỉ của Google) do PLAN của mail cấp; test dùng khóa sinh tại chỗ.
+// Hợp đồng cho người viết nguồn khóa thật: `kid` do kẻ gửi token kiểm soát và được hỏi trước khi kiểm bất kỳ claim nào, nên nguồn
+// khóa phải giới hạn số lần làm mới theo `kid` lạ (không để request giả khuếch đại thành gọi mạng tới Google); trả undefined khi
+// không có khóa, ném lỗi khi không lấy được (guard coi cả hai là 401 và log lý do hạ tầng).
 export type OidcKeyResolver = (kid: string | undefined) => Promise<KeyObject | undefined>;
 
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'] as const;
@@ -76,6 +80,11 @@ export class JwtOidcVerifier implements OidcVerifier {
 
 const BEARER = /^Bearer (\S+)$/i;
 
+// Log phía server mang mã lý do tĩnh (không token, không claim): response luôn là 401 chung, nhưng vận hành cần phân biệt cấu hình thiếu
+// với nguồn khóa hỏng. Từ chối thường (chữ ký, audience, hết hạn) là việc bình thường của kẻ gửi bậy nên không log ở đây.
+let logger: ReturnType<typeof createLogger> | undefined;
+const log = () => (logger ??= createLogger().child({ component: 'pubsub-oidc' }));
+
 @Injectable()
 export class PubsubOidcGuard implements CanActivate {
   constructor(
@@ -86,7 +95,10 @@ export class PubsubOidcGuard implements CanActivate {
   // Mọi lý do từ chối cùng một 401, không nêu lý do. Lỗi của cổng kiểm (ví dụ không lấy được khóa) cũng là 401: không mở khi không kiểm được.
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const { audience, serviceAccount } = this.options;
-    if (!audience || !serviceAccount) throw unauthorized();
+    if (!audience || !serviceAccount) {
+      log().error({ reason: 'config_missing' }, 'Gmail push bị từ chối: thiếu gmail_push.oidc_audience hoặc oidc_service_account');
+      throw unauthorized();
+    }
     const header = context.switchToHttp().getRequest<{ headers?: Record<string, unknown> }>().headers?.authorization;
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) throw unauthorized();
@@ -94,7 +106,8 @@ export class PubsubOidcGuard implements CanActivate {
     let claims: OidcClaims;
     try {
       claims = await this.verifier.verify(token, audience);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof OidcRejected)) log().error({ reason: 'verifier_error', err: error }, 'Gmail push bị từ chối: cổng kiểm token lỗi');
       throw unauthorized();
     }
     if (claims.email_verified !== true || typeof claims.email !== 'string' || claims.email.toLowerCase() !== serviceAccount.toLowerCase()) {
