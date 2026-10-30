@@ -90,6 +90,8 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
   let testStart: Date;
   beforeEach(async () => {
     await pool.query('DELETE FROM session');
+    // Bảng khóa tạm của TK-06 và TK-07: mỗi test bắt đầu không dính lần thất bại của test trước (cùng IP 127.0.0.1).
+    for (const table of ['login_failure', 'login_lock', 'login_account_reset']) await pool.query(`DELETE FROM ${table}`);
     await pool.query('DELETE FROM account');
     await pool.query('DELETE FROM hub');
     testStart = (await pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now;
@@ -228,15 +230,74 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
     expect(await sessionCount()).toBe(0);
   });
 
-  it('DSN-1/RZ-08 hubUsability: dùng được khi có hub enabled không mang dấu (retiring vẫn dùng được); admin không cần hub', () => {
+  it('DSN-1/RZ-08 hubUsability: dùng được khi có hub enabled không mang dấu (admin không cần hub', () => {
     const enabled = { state: 'enabled', unreachableSince: null } as const;
     expect(hubUsability({ role: 'alias', hubId: 'h' }, enabled)).toBe('usable');
-    expect(hubUsability({ role: 'alias', hubId: 'h' }, { ...enabled, retiring: true } as never)).toBe('usable');
     expect(hubUsability({ role: 'alias', hubId: null }, null)).toBe('no_hub');
     expect(hubUsability({ role: 'alias', hubId: 'h' }, null)).toBe('no_hub');
     expect(hubUsability({ role: 'alias', hubId: 'h' }, { state: 'disabled', unreachableSince: null })).toBe('no_hub');
     expect(hubUsability({ role: 'alias', hubId: 'h' }, { state: 'enabled', unreachableSince: new Date() })).toBe('unreachable');
     expect(hubUsability({ role: 'admin', hubId: null }, null)).toBe('usable');
+  });
+
+  it('DSN-1/RZ-08 hub đang retiring (còn alias trên nó) vẫn dùng được: đăng nhập thành công', async () => {
+    const hubId = await seedHub(pool, { retiring: true });
+    const { account } = await seedAccount(pool, { hubId });
+    expect((await login({ address: account.address, password: PASSWORD })).status).toBe(200);
+    expect(await sessionCount()).toBe(1);
+  });
+
+  // Móc vào giữa verify và mở phiên (như SPEC-1/AC-59): `change` chạy ngay khi verify trả đúng.
+  async function afterVerify(change: () => Promise<void>, run: () => Promise<void>): Promise<void> {
+    const original = hasher.verify.bind(hasher);
+    hasher.verify = async (hash, password) => {
+      const ok = await original(hash, password);
+      if (ok) await change();
+      return ok;
+    };
+    try {
+      await run();
+    } finally {
+      hasher.verify = original;
+    }
+  }
+
+  it('SPEC-1/R-21 tài khoản bị tắt sau khi verify xong và trước khi mở phiên: không có phiên (kiểm lại state dưới khóa dòng)', async () => {
+    const hubId = await seedHub(pool);
+    const { account } = await seedAccount(pool, { hubId });
+    await afterVerify(
+      async () => void (await pool.query("UPDATE account SET state = 'disabled' WHERE id = $1", [account.id])),
+      async () => {
+        const response = await login({ address: account.address, password: PASSWORD });
+        expect(response.status).toBe(401);
+        expect(response.headers.get('set-cookie')).toBeNull();
+      },
+    );
+    expect(await sessionCount()).toBe(0);
+  });
+
+  it('SPEC-1/R-21 tài khoản bị xóa sau khi verify xong và trước khi mở phiên: 401, không phiên, không lỗi 500', async () => {
+    const hubId = await seedHub(pool);
+    const { account } = await seedAccount(pool, { hubId });
+    await afterVerify(
+      async () => void (await pool.query('DELETE FROM account WHERE id = $1', [account.id])),
+      async () => expect((await login({ address: account.address, password: PASSWORD })).status).toBe(401),
+    );
+    expect(await sessionCount()).toBe(0);
+  });
+
+  it('DSN-1/RZ-02 địa chỉ chứa ký tự NUL (PostgreSQL không nhận) vẫn là thất bại chung 401 và đúng một bản ghi audit, không phải 500', async () => {
+    const hubId = await seedHub(pool);
+    const { account } = await seedAccount(pool, { hubId });
+    const reference = await failureShape(await login({ address: account.address, password: 'Sai1!sai' }));
+    for (const address of ['a\u0000b@example.invalid', `${account.address}\u0000`, '\u0000']) {
+      const response = await login({ address, password: PASSWORD });
+      expect(response.status, JSON.stringify(address)).toBe(401);
+      expect(await failureShape(response)).toEqual(reference);
+    }
+    const nul = (await auditRows()).filter((row) => row.target === '(không hợp lệ)');
+    expect(nul).toHaveLength(3);
+    expect(await sessionCount()).toBe(0);
   });
 
   it('DSN-1/RZ-01 phản hồi thành công mang mustChangePassword; không có mật khẩu hay mã băm ở bất kỳ đâu', async () => {

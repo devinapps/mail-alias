@@ -16,6 +16,8 @@ export const LOGIN_AUDIT = { action: 'login', success: 'success', failure: 'fail
 // audit.service.ts giới hạn actor và target 512 ký tự; địa chỉ nhập tùy ý không được làm hỏng bản ghi (và biến thất bại thành 500).
 const MAX_AUDIT_TEXT = 512;
 const EMPTY_ADDRESS = '(rỗng)';
+// PostgreSQL không nhận ký tự NUL trong text: địa chỉ chứa nó không thể là tài khoản nào và không ghi được vào audit.
+const INVALID_ADDRESS = '(không hợp lệ)';
 // security_history.source_ip NOT NULL: ClientIpResolver (TK-07) luôn trả IP hợp lệ; trước đó request không có địa chỉ nguồn thì ghi 0.0.0.0.
 const UNKNOWN_SOURCE = '0.0.0.0';
 
@@ -46,13 +48,16 @@ export class AuthService {
   ) {}
 
   // DSN-1/RZ-01: thứ tự kiểm của bảng quyết định SPEC-1/R-01 (khóa tạm là việc của TK-06): rỗng → tồn tại → mật khẩu → enabled →
-  // hub dùng được → mở phiên. Mọi nhánh thất bại cùng một lỗi (SPEC-1/R-02) và mọi nhánh chạy đúng một lần verify Argon2id (DSN-1/RZ-02).
+  // hub dùng được → mở phiên. Mọi nhánh thất bại cùng một lỗi (SPEC-1/R-02) và mỗi nhánh gọi đúng một lần verify (DSN-1/RZ-02): băm
+  // thật, hoặc băm giả khi không có tài khoản. Verify chỉ chạy Argon2id khi băm đúng định dạng: băm bcrypt cũ tốn theo cost cũ, băm hỏng
+  // trả false ngay (Notes TK-02, TK-05).
   async login(input: { address?: string; password?: string }, sourceIp: string | null): Promise<LoginResult> {
     const address = normalizeAddress(input.address ?? '');
     const password = input.password ?? '';
     const source = cleanIp(sourceIp);
 
-    const credentials = address === '' || password === '' ? null : await this.accounts.findCredentialsByAddress(address);
+    const credentials =
+      address === '' || password === '' || address.includes('\0') ? null : await this.accounts.findCredentialsByAddress(address);
     // SPEC-1/R-03: verify chạy ngoài giao dịch (tốn thời gian, không giữ khóa); địa chỉ không tồn tại cũng verify trên băm giả.
     const verified = credentials ? await this.hasher.verify(credentials.passwordHash, password) : await this.hasher.verifyUnknownAccount(password);
     if (!credentials || !verified) return this.fail(address, source);
@@ -92,7 +97,7 @@ export class AuthService {
   }
 
   private async fail(address: string, source: string | null): Promise<never> {
-    const shown = address === '' ? EMPTY_ADDRESS : address.slice(0, MAX_AUDIT_TEXT);
+    const shown = address === '' ? EMPTY_ADDRESS : address.includes('\0') ? INVALID_ADDRESS : address.slice(0, MAX_AUDIT_TEXT);
     await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.failure });
     throw genericLoginFailure();
   }

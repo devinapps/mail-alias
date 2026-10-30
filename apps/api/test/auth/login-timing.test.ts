@@ -30,6 +30,7 @@ describe('thời gian xử lý đăng nhập (SPEC-1/R-02, DSN-1/RZ-02)', () => 
   let dir: string;
   let close: () => Promise<void>;
   let service: AuthService;
+  let hasher: PasswordHasher;
   const known: string[] = [];
 
   beforeAll(async () => {
@@ -55,7 +56,7 @@ describe('thời gian xử lý đăng nhập (SPEC-1/R-02, DSN-1/RZ-02)', () => 
 
     // Mỗi phía dùng địa chỉ khác nhau ở mỗi lần đo: không lần nào dính khóa tạm theo tài khoản của TK-06.
     const hubId = await seedHub(pool);
-    const hasher = context.get(PasswordHasher, { strict: false });
+    hasher = context.get(PasswordHasher, { strict: false });
     for (let i = 0; i < SAMPLES + 1; i += 1) known.push((await seedAccount(pool, { hubId, address: testAddress(`known${i}`) }, hasher)).account.address);
   }, STARTUP_TIMEOUT_MS);
 
@@ -75,6 +76,36 @@ describe('thời gian xử lý đăng nhập (SPEC-1/R-02, DSN-1/RZ-02)', () => 
     await expect(service.login({ address, password }, '127.0.0.1')).rejects.toMatchObject({ status: 401 });
     return performance.now() - start;
   };
+
+  // Ngưỡng 50 ms của spec rộng hơn thời gian một lần Argon2id trên máy nhanh, nên riêng phép đo không bắt được việc bỏ băm giả:
+  // kiểm thẳng rằng mỗi nhánh thất bại chạy đúng một lần xác minh mật khẩu (DSN-1/RZ-02).
+  it('SPEC-1/AC-03 địa chỉ không tồn tại chạy đúng một lần băm giả, mật khẩu sai chạy đúng một lần verify trên băm thật, địa chỉ rỗng cũng một lần', async () => {
+    const calls = { verify: 0, unknown: 0 };
+    const verify = hasher.verify.bind(hasher);
+    const unknown = hasher.verifyUnknownAccount.bind(hasher);
+    hasher.verify = async (hash, password) => {
+      calls.verify += 1;
+      return verify(hash, password);
+    };
+    hasher.verifyUnknownAccount = async (password) => {
+      calls.unknown += 1;
+      return unknown(password);
+    };
+    try {
+      const run = async (address: string) => {
+        calls.verify = 0;
+        calls.unknown = 0;
+        await attempt(address, 'Sai1!sai');
+        return { ...calls };
+      };
+      expect(await run(testAddress('khong-ton-tai'))).toEqual({ verify: 0, unknown: 1 });
+      expect(await run(known[0]!)).toEqual({ verify: 1, unknown: 0 });
+      expect(await run('')).toEqual({ verify: 0, unknown: 1 });
+    } finally {
+      hasher.verify = verify;
+      hasher.verifyUnknownAccount = unknown;
+    }
+  });
 
   it('SPEC-1/AC-03 qua 100 lần đo mỗi phía, trung vị thời gian xử lý của địa chỉ không tồn tại và mật khẩu sai chênh nhau dưới 50 ms', async () => {
     await attempt(known[SAMPLES]!, 'Sai1!sai');
