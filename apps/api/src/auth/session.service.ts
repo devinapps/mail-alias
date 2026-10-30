@@ -42,6 +42,12 @@ export class SessionService {
     return { token, expiresAt, cookie: sessionCookie(token, expiresAt) };
   }
 
+  // SPEC-1/R-09: thu hồi phiên của token; token sai định dạng hay không có dòng thì không có gì để thu hồi (null), không phải lỗi.
+  async revoke(token: string, tx: Tx): Promise<string | null> {
+    if (!TOKEN_FORMAT.test(token)) return null;
+    return this.repository.revoke(hashToken(token), tx);
+  }
+
   // SPEC-1/R-05, R-07: chỉ token có dòng trong `session` và chưa hết hạn.
   resolve(token: string): Promise<Session | null> {
     if (!TOKEN_FORMAT.test(token)) return Promise.resolve(null);

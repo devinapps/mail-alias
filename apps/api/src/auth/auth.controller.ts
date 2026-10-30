@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { ClientIpResolver } from './client-ip';
 import { LoginDto } from './dto/login.dto';
 import { Public } from './public.decorator';
+import { clearedSessionCookie, readSessionToken } from './session-cookie';
 
 interface LoginResponse {
   setHeader(name: string, value: string): unknown;
@@ -23,5 +24,14 @@ export class AuthController {
     const { cookie, ...body } = await this.auth.login(dto, this.clientIp.resolve(request));
     response.setHeader('Set-Cookie', cookie);
     return body;
+  }
+
+  // SPEC-1/R-06: đăng xuất không cần phiên hợp lệ để trình duyệt luôn về được trang đăng nhập; luôn 204 và xóa cookie, sau khi phiên đã bị thu hồi.
+  @Public()
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Req() request: object, @Res({ passthrough: true }) response: LoginResponse): Promise<void> {
+    await this.auth.logout(readSessionToken(request), this.clientIp.resolve(request));
+    response.setHeader('Set-Cookie', clearedSessionCookie());
   }
 }

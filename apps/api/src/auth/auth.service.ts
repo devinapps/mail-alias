@@ -17,6 +17,7 @@ import { SessionService } from './session.service';
 export const LOGIN_AUDIT = {
   action: 'login',
   lockAction: 'login_locked',
+  logoutAction: 'logout',
   success: 'success',
   failure: 'failure',
   lockedOut: 'locked_out',
@@ -137,5 +138,18 @@ export class AuthService {
       resetNotices: [],
       cookie: outcome.cookie,
     };
+  }
+
+  // SPEC-1/R-09, DSN-1/RZ-09, API-02: thu hồi phiên của token rồi mới trả (người gọi trả 204 sau khi hàm này commit). Token thiếu, hết hạn,
+  // đã thu hồi hay sai định dạng không phải lỗi. SPEC-1/R-19: đúng một bản ghi audit khi có phiên bị thu hồi, cùng giao dịch với việc xóa.
+  async logout(token: string | undefined, sourceIp: string | null): Promise<void> {
+    if (token === undefined) return;
+    const source = normalizeIp(sourceIp);
+    await withTransaction(this.pool, async (tx) => {
+      const address = await this.sessions.revoke(token, tx);
+      if (address !== null) {
+        await this.audit.append({ actor: address, target: address, sourceIp: source, action: LOGIN_AUDIT.logoutAction, result: LOGIN_AUDIT.success }, tx);
+      }
+    });
   }
 }

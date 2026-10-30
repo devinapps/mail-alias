@@ -31,6 +31,16 @@ export class SessionRepository {
     return rows[0] ? { accountId: rows[0].account_id, role: rows[0].role } : null;
   }
 
+  // DSN-1/RZ-09: thu hồi đúng phiên của băm này (kể cả đã hết hạn); trả địa chỉ của tài khoản nếu có dòng bị xóa, null nếu không.
+  async revoke(tokenHash: Buffer, tx: Tx): Promise<string | null> {
+    const { rows } = await tx.query<{ address: string }>(
+      `WITH deleted AS (DELETE FROM session WHERE token_hash = $1 RETURNING account_id)
+       SELECT a.address FROM deleted d JOIN account a ON a.id = d.account_id`,
+      [tokenHash],
+    );
+    return rows[0]?.address ?? null;
+  }
+
   // Trả số phiên đã xóa.
   async deleteExpired(now: Date): Promise<number> {
     const result = await this.pool.query('DELETE FROM session WHERE expires_at <= $1', [now]);
