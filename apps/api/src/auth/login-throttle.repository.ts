@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import type { Tx } from '../db/transaction';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { PG_POOL } from '../db/db.module';
+import { advisoryXactLock, type Tx } from '../db/transaction';
 
 export interface AccountLock {
   lockedAt: Date;
@@ -10,9 +12,18 @@ export interface AccountLock {
 // do người gọi truyền (đồng hồ của app đọc sau khi giữ khóa), không dùng now() của DB: thứ tự mốc bằng thứ tự lấy khóa (DSN-1/RZ-12).
 @Injectable()
 export class LoginThrottleRepository {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
   // Khóa tư vấn theo giao dịch: tuần tự hóa mọi lượt của cùng một tài khoản, có tác dụng cả khi chưa có dòng login_lock.
   async lockAccount(tx: Tx, accountKey: string): Promise<void> {
-    await tx.query("SELECT pg_advisory_xact_lock(hashtext('login:account:' || $1::text))", [accountKey]);
+    await advisoryXactLock(tx, `login:account:${accountKey}`);
+  }
+
+  // Kiểm nhanh ngoài giao dịch (không khóa): để request tới tài khoản đang khóa không tốn thêm việc nào so với request khác; quyết định cuối
+  // vẫn do enter() đọc lại dưới khóa tư vấn.
+  async isAccountLocked(accountKey: string, now: Date): Promise<boolean> {
+    const { rowCount } = await this.pool.query("SELECT 1 FROM login_lock WHERE scope = 'account' AND key = $1 AND locked_until > $2", [accountKey, now]);
+    return rowCount === 1;
   }
 
   async findAccountLock(tx: Tx, accountKey: string): Promise<AccountLock | null> {

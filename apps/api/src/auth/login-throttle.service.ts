@@ -32,8 +32,14 @@ export class LoginThrottleService {
     @Inject(LOGIN_THROTTLE_LOGGER) private readonly logger: Logger,
   ) {}
 
+  // Tài khoản đang bị khóa lúc này? Kiểm ngoài giao dịch, trước mọi việc tốn kém của request (hub, băm lại), để 429 không có oracle thời gian.
+  async isLocked(accountKey: string | null): Promise<boolean> {
+    return accountKey !== null && (await this.repository.isAccountLocked(accountKey, this.clock.now()));
+  }
+
   // Giữ khóa tư vấn của tài khoản rồi đọc lại login_lock: hai request cùng chờ khóa không đếm thêm và không gia hạn khóa vừa đặt.
-  // `accountKey` null (địa chỉ hoặc mật khẩu rỗng): không có trạng thái theo tài khoản, chỉ được đếm theo nguồn (TK-07).
+  // `accountKey` là địa chỉ tra cứu được, kể cả khi mật khẩu rỗng (bảng R-01: khóa đứng đầu, mọi lần thử bị 429); null khi địa chỉ rỗng hay
+  // không hợp lệ: không có trạng thái theo tài khoản.
   async enter(tx: Tx, accountKey: string | null): Promise<LoginTurn> {
     if (accountKey !== null) await this.repository.lockAccount(tx, accountKey);
     const now = this.clock.now();
@@ -45,8 +51,9 @@ export class LoginThrottleService {
     return { now, lockedMinutes: null };
   }
 
-  // Ghi một lần thất bại (sai mật khẩu, hoặc đúng mật khẩu nhưng bị từ chối) và khóa khi đủ ngưỡng. Trả true khi chính lần này tạo khóa:
-  // lần đó vẫn nhận thất bại chung, từ lần sau mới là 429.
+  // Ghi một lần thất bại (sai mật khẩu, hoặc đúng mật khẩu nhưng bị từ chối) và khóa khi đủ ngưỡng. `accountKey` null (mật khẩu rỗng, địa chỉ
+  // rỗng): chỉ được đếm theo nguồn (TK-07), không theo tài khoản. Trả true khi chính lần này tạo khóa: lần đó vẫn nhận thất bại chung, từ
+  // lần sau mới là 429.
   async recordFailure(tx: Tx, accountKey: string | null, sourceKey: string, now: Date): Promise<boolean> {
     if (accountKey === null) return false;
     await this.repository.insertFailure(tx, accountKey, sourceKey, now);
@@ -54,9 +61,13 @@ export class LoginThrottleService {
     if (failures < this.options.accountThreshold) return false;
 
     await this.repository.upsertAccountLock(tx, accountKey, now, new Date(now.getTime() + this.options.lockSeconds * 1000));
-    // Một dòng log mỗi lần khóa, không mang địa chỉ (địa chỉ không tồn tại có thể là chuỗi người dùng gõ nhầm).
-    this.logger.warn({ scope: 'account', lockSeconds: this.options.lockSeconds }, 'Tài khoản đăng nhập bị khóa tạm');
     return true;
+  }
+
+  // Một dòng log mỗi lần khóa, ghi SAU khi giao dịch commit (rollback thì không có khóa nào để ghi), không mang địa chỉ (địa chỉ không tồn
+  // tại có thể là chuỗi người dùng gõ nhầm).
+  logLocked(): void {
+    this.logger.warn({ scope: 'account', lockSeconds: this.options.lockSeconds }, 'Tài khoản đăng nhập bị khóa tạm');
   }
 
   // SPEC-1/R-12: đăng nhập thành công đặt lại bộ đếm của tài khoản.

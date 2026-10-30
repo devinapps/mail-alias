@@ -50,7 +50,7 @@ function cleanIp(raw: string | null | undefined): string | null {
 
 type Outcome =
   | { kind: 'locked'; lockedMinutes: number }
-  | { kind: 'failed' }
+  | { kind: 'failed'; lockedNow: boolean }
   | { kind: 'opened'; cookie: string };
 
 @Injectable()
@@ -71,26 +71,31 @@ export class AuthService {
     const address = normalizeAddress(input.address ?? '');
     const password = input.password ?? '';
     const source = cleanIp(sourceIp);
-    // SPEC-1/R-12: địa chỉ hoặc mật khẩu rỗng chỉ được đếm theo nguồn (TK-07), không theo tài khoản.
-    const countable = address !== '' && password !== '' && !address.includes('\0');
-    const accountKey = countable ? address.slice(0, MAX_ADDRESS_KEY) : null;
+    // SPEC-1/R-12: `lockKey` là địa chỉ tra cứu được (khóa tạm chặn mọi lần thử tới nó, kể cả mật khẩu rỗng); `countKey` còn đòi mật khẩu không
+    // rỗng, vì địa chỉ hoặc mật khẩu rỗng chỉ được đếm theo nguồn (TK-07), không theo tài khoản.
+    const lookupable = address !== '' && !address.includes('\0');
+    const lockKey = lookupable ? address.slice(0, MAX_ADDRESS_KEY) : null;
+    const countKey = lockKey !== null && password !== '' ? lockKey : null;
     const shown = address === '' ? EMPTY_ADDRESS : address.includes('\0') ? INVALID_ADDRESS : address.slice(0, MAX_ADDRESS_KEY);
 
-    const credentials = countable ? await this.accounts.findCredentialsByAddress(address) : null;
+    const credentials = lookupable && password !== '' ? await this.accounts.findCredentialsByAddress(address) : null;
     // SPEC-1/R-03: verify chạy ngoài giao dịch (tốn thời gian, không giữ khóa); địa chỉ không tồn tại cũng verify trên băm giả. Khóa tạm được đọc
     // sau đó trong giao dịch (DSN-1/RZ-12), nên request đang bị khóa vẫn tốn thời gian như mọi request.
     const verified = credentials ? await this.hasher.verify(credentials.passwordHash, password) : await this.hasher.verifyUnknownAccount(password);
 
+    // Tài khoản đang khóa thì bỏ qua mọi việc tốn thêm của đường mật khẩu đúng (truy vấn hub, băm lại): request đúng mật khẩu và request sai
+    // tốn như nhau, nên 429 không để lộ mật khẩu đúng qua thời gian. Giao dịch bên dưới vẫn đọc lại khóa dưới khóa tư vấn để quyết định cuối.
+    const alreadyLocked = await this.throttle.isLocked(lockKey);
     // Đủ điều kiện mở phiên nếu không bị khóa: mật khẩu đúng, enabled, và (với alias) có hub dùng được. Tới TK-09, alias không có hub dùng được
     // chỉ bị từ chối chung như sai mật khẩu, không phiên (TK-09 thêm thông báo và cảnh báo riêng của SPEC-1/R-08).
-    const account = credentials && verified && credentials.account.state === 'enabled' && (await loadHubUsability(this.pool, credentials.account)) === 'usable'
+    const account = !alreadyLocked && credentials && verified && credentials.account.state === 'enabled' && (await loadHubUsability(this.pool, credentials.account)) === 'usable'
       ? credentials.account
       : null;
     // DSN-1/RZ-20: băm không đạt tham số hiện tại được băm lại ở lần đúng này, tính trước khi giữ khóa.
     const rehashed = account && this.hasher.needsRehash(credentials!.passwordHash) ? await this.hasher.hash(password) : null;
 
     const outcome = await withTransaction<Outcome>(this.pool, async (tx) => {
-      const turn = await this.throttle.enter(tx, accountKey);
+      const turn = await this.throttle.enter(tx, lockKey);
       if (turn.lockedMinutes !== null) {
         // Lần thử bị 429: không đếm, không gia hạn khóa, một bản ghi audit.
         await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.lockedOut }, tx);
@@ -101,14 +106,14 @@ export class AuthService {
       // enabled. Nếu không thì lần này là thất bại như sai mật khẩu.
       const locked = account ? await this.accounts.lockForLogin(tx, account.id) : null;
       if (!account || !locked || locked.passwordVersion !== account.passwordVersion || locked.state !== 'enabled') {
-        const lockedNow = await this.throttle.recordFailure(tx, accountKey, source ?? UNKNOWN_SOURCE, turn.now);
+        const lockedNow = await this.throttle.recordFailure(tx, countKey, source ?? UNKNOWN_SOURCE, turn.now);
         await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.failure }, tx);
         // SPEC-1/R-19: lần thất bại tạo khóa ghi thêm một bản ghi khóa (hai bản ghi), vẫn trả thất bại chung.
         if (lockedNow) await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.lockAction, result: LOGIN_AUDIT.locked }, tx);
-        return { kind: 'failed' };
+        return { kind: 'failed', lockedNow };
       }
 
-      await this.throttle.recordSuccess(tx, accountKey!, turn.now);
+      await this.throttle.recordSuccess(tx, countKey!, turn.now);
       if (rehashed !== null) await this.accounts.rehash(tx, account.id, rehashed);
       const session = await this.sessions.create(account.id, tx);
       // SPEC-1/R-19: đúng một bản ghi audit cho lần đăng nhập, cùng giao dịch với phiên; SPEC-1/R-15: một dòng lịch sử bảo mật.
@@ -123,7 +128,10 @@ export class AuthService {
 
     // Lỗi chỉ ném sau khi giao dịch đã commit: ném trong giao dịch sẽ rollback dòng thất bại và audit.
     if (outcome.kind === 'locked') throw tooManyAttempts(outcome.lockedMinutes);
-    if (outcome.kind === 'failed') throw genericLoginFailure();
+    if (outcome.kind === 'failed') {
+      if (outcome.lockedNow) this.throttle.logLocked();
+      throw genericLoginFailure();
+    }
     return {
       role: account!.role,
       displayName: account!.displayName,

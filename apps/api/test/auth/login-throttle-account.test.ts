@@ -5,10 +5,14 @@ import { join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import * as bcrypt from 'bcryptjs';
 import { Pool } from 'pg';
 import type { Logger } from 'pino';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module';
+import { AccountRepository } from '../../src/accounts/account.repository';
+import { PasswordHasher } from '../../src/auth/password-hasher';
+import { PG_POOL } from '../../src/db/db.module';
 import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS } from '../../src/auth/login-throttle.service';
 import { SESSION_CLOCK } from '../../src/auth/session.service';
 import { parseConfig } from '../../src/common/config/config.loader';
@@ -44,6 +48,8 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
   let options: ThrottleOptions;
   let logger: Logger;
   let clock: { now(): Date };
+  let hasher: PasswordHasher;
+  let appPool: Pool;
   const realNow = () => new Date();
   let testStart: Date;
 
@@ -71,6 +77,8 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     options = app.get(LOGIN_THROTTLE_OPTIONS, { strict: false });
     logger = app.get(LOGIN_THROTTLE_LOGGER, { strict: false });
     clock = app.get(SESSION_CLOCK, { strict: false });
+    hasher = app.get(PasswordHasher, { strict: false });
+    appPool = app.get(PG_POOL, { strict: false });
     hubId = await seedHub(pool);
   }, STARTUP_TIMEOUT_MS);
 
@@ -147,7 +155,7 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     expect(await attempt('10:15:00', address, PASSWORD)).toBe(200);
   });
 
-  it('SPEC-1/AC-46 thông báo khóa mang thời gian khóa đang áp dụng: 15 phút mặc định, rồi 30 phút khi cấu hình đổi', async () => {
+  it('SPEC-1/AC-46 phản hồi 429 mang thời gian khóa đang áp dụng (mã và số phút: 15 mặc định, rồi 30 khi cấu hình đổi); câu chữ hiển thị do client dựng nên chưa kiểm ở đây', async () => {
     const first = await newAccount();
     for (let i = 0; i < 5; i += 1) await attempt('10:00:00', first.address, WRONG);
     const response = await login(first.address, PASSWORD);
@@ -210,10 +218,13 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     expect(await audits(address)).toEqual(Array(4).fill('login:failure'));
 
     expect(await attempt('10:00:04', address, WRONG)).toBe(401);
-    expect(await audits(address)).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked']);
+    // Hai bản ghi của lần thứ 5 cùng giao dịch (cùng `at`, id là uuid ngẫu nhiên) nên so theo tập hợp, không theo thứ tự.
+    expect([...(await audits(address))].sort()).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked'].sort());
 
     expect(await attempt('10:00:05', address, WRONG)).toBe(429);
-    expect(await audits(address)).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked', 'login:locked_out']);
+    const sixth = await audits(address);
+    expect([...sixth].sort()).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked', 'login:locked_out'].sort());
+    expect(sixth.at(-1)).toBe('login:locked_out');
   });
 
   it('SPEC-1/AC-69 alias bị tắt, mật khẩu đúng: 5 lần nhận thất bại chung, lần thứ 6 nhận 429', async () => {
@@ -255,6 +266,56 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     for (let i = 0; i < 5; i += 1) await attempt('10:00:00', locked.address, WRONG);
     expect(await attempt('10:00:01', locked.address, PASSWORD)).toBe(429);
     expect(await attempt('10:00:01', other.address, PASSWORD)).toBe(200);
+  });
+
+  it('SPEC-1/R-12 mật khẩu rỗng trên tài khoản đang bị khóa cũng nhận 429 (bảng R-01: khóa đứng đầu), không đếm thêm và không lộ gì so với tài khoản không tồn tại', async () => {
+    const locked = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', locked.address, WRONG);
+    setNow('10:00:30');
+    const lockedShape = await shape(await login(locked.address, ''));
+    expect(lockedShape).toMatchObject({ status: 429, code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 15 } });
+    // Tài khoản không bị khóa: mật khẩu rỗng vẫn là thất bại chung và không được đếm theo tài khoản (chỉ đếm theo nguồn, TK-07).
+    const free = await newAccount();
+    expect((await login(free.address, '')).status).toBe(401);
+    expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [free.address])).rowCount).toBe(0);
+    // Địa chỉ rỗng hay chỉ có khoảng trắng không phải tài khoản nào: không bị chặn bởi khóa của ai.
+    expect((await login('', PASSWORD)).status).toBe(401);
+  });
+
+  it('SPEC-1/R-12 tài khoản đang khóa: request đúng mật khẩu không tốn thêm truy vấn hub hay băm lại nào so với request sai (không có oracle thời gian)', async () => {
+    const accounts = new AccountRepository(pool);
+    const legacy = await accounts.insert({ address: testAddress('legacy'), displayName: 'Cu', role: 'alias', state: 'enabled', passwordHash: bcrypt.hashSync(PASSWORD, 4), hubId });
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', legacy.address, WRONG);
+
+    const hash = vi.spyOn(hasher, 'hash');
+    const queries: string[] = [];
+    const query = appPool.query.bind(appPool) as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(appPool, 'query').mockImplementation(((text: unknown, ...rest: unknown[]) => {
+      queries.push(typeof text === 'string' ? text : '');
+      return query(text, ...rest);
+    }) as never);
+    setNow('10:00:30');
+    expect((await login(legacy.address, PASSWORD)).status).toBe(429);
+    expect(hash).not.toHaveBeenCalled();
+    expect(queries.filter((text) => /FROM hub/i.test(text))).toEqual([]);
+  });
+
+  it('SPEC-1/R-21 mật khẩu đổi sau khi verify xong và trước khi mở phiên được đếm như một lần thất bại', async () => {
+    const accounts = new AccountRepository(pool);
+    const { address, id } = await newAccount();
+    const original = hasher.verify.bind(hasher);
+    hasher.verify = async (hash, password) => {
+      const ok = await original(hash, password);
+      if (ok) await accounts.setPassword(id, await hasher.hash('Temp5678!'), false);
+      return ok;
+    };
+    try {
+      setNow('10:00:00');
+      expect((await login(address, PASSWORD)).status).toBe(401);
+    } finally {
+      hasher.verify = original;
+    }
+    expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [address])).rowCount).toBe(1);
   });
 
   it('DSN-1/DM-11 bốn tham số login.* có mặc định 5, 20, 15 phút, 15 phút; cấu hình được; khóa lạ trong login bị từ chối', () => {
