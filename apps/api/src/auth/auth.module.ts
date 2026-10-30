@@ -1,8 +1,10 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
+import { AlertIncidentModule } from '../alerts/alerts.module';
 import { AuditModule } from '../audit/audit.module';
 import { CONFIG, ConfigModule } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
+import { ClockModule } from '../common/clock.module';
 import { createLogger } from '../common/logging/logger';
 import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
@@ -15,11 +17,11 @@ import { ClientIpResolver, normalizeIp, sourceKeyOf } from './client-ip';
 import { CookieSessionReader } from './session-reader';
 import { SessionCleanupJob } from './session-cleanup.job';
 import { SessionRepository } from './session.repository';
-import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.service';
+import { SESSION_TTL_SECONDS, SessionService } from './session.service';
 
 // Phiên đăng nhập (DSN-1/CMP-02): mở, đọc, dọn. Đăng nhập và đăng xuất (TK-05, TK-08) thêm vào module này.
 @Module({
-  imports: [ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule],
+  imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AlertIncidentModule],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -30,7 +32,6 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
     SessionService,
     CookieSessionReader,
     SessionCleanupJob,
-    { provide: SESSION_CLOCK, useValue: { now: () => new Date() } },
     {
       provide: LOGIN_THROTTLE_OPTIONS,
       inject: [CONFIG],

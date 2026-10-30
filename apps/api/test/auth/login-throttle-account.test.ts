@@ -22,6 +22,9 @@ import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 
+// Mỗi test chạy hàng chục request Argon2id; khi cả bộ test chạy song song trên một máy, 5 giây mặc định không đủ.
+vi.setConfig({ testTimeout: 120_000 });
+
 const STARTUP_TIMEOUT_MS = 180_000;
 const PASSWORD = 'Aa1!aaaa';
 const WRONG = 'Sai1!sai';

@@ -1,8 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { type HubUsability, hubUsability } from '../accounts/hub-usability';
 import type { Session } from '../common/guards/session.guard';
 import { PG_POOL } from '../db/db.module';
 import type { Tx } from '../db/transaction';
+
+export interface LiveSession extends Session {
+  address: string;
+  hubId: string | null;
+  hub: HubUsability;
+}
 
 // DSN-1/DM-08..DM-10: bảng session chỉ giữ SHA-256 của token. Mốc thời gian do người gọi truyền (đồng hồ tiêm được), không phải now() của DB.
 @Injectable()
@@ -20,15 +27,25 @@ export class SessionRepository {
     ]);
   }
 
-  // SPEC-1/R-05: còn hạn khi now < expires_at (tuổi đúng TTL là hết hạn). Vai trò đọc từ account.role ở mỗi lần (SPEC-1/R-16).
-  async findLive(tokenHash: Buffer, now: Date): Promise<Session | null> {
-    const { rows } = await this.pool.query<{ account_id: string; role: Session['role'] }>(
-      `SELECT s.account_id, a.role
-         FROM session s JOIN account a ON a.id = s.account_id
+  // SPEC-1/R-05: còn hạn khi now < expires_at (tuổi đúng TTL là hết hạn). Vai trò đọc từ account.role ở mỗi lần (SPEC-1/R-16); hub dùng được hay không
+  // tính từ account.hub_id và hub.state, hub.unreachable_since ở mỗi lần (DSN-1/RZ-08, API-18).
+  async findLive(tokenHash: Buffer, now: Date): Promise<LiveSession | null> {
+    const { rows } = await this.pool.query<{ account_id: string; role: Session['role']; address: string; hub_id: string | null; hub_state: string | null; unreachable_since: Date | null }>(
+      `SELECT s.account_id, a.role, a.address, a.hub_id, h.state AS hub_state, h.unreachable_since
+         FROM session s JOIN account a ON a.id = s.account_id LEFT JOIN hub h ON h.id = a.hub_id
         WHERE s.token_hash = $1 AND $2 < s.expires_at`,
       [tokenHash, now],
     );
-    return rows[0] ? { accountId: rows[0].account_id, role: rows[0].role } : null;
+    const row = rows[0];
+    if (!row) return null;
+    const hub = row.hub_state === null ? null : { state: row.hub_state, unreachableSince: row.unreachable_since };
+    return {
+      accountId: row.account_id,
+      role: row.role,
+      address: row.address,
+      hubId: row.hub_id,
+      hub: hubUsability({ role: row.role, hubId: row.hub_id }, hub),
+    };
   }
 
   // DSN-1/RZ-09: thu hồi đúng phiên của băm này (kể cả đã hết hạn); trả địa chỉ của tài khoản nếu có dòng bị xóa, null nếu không.

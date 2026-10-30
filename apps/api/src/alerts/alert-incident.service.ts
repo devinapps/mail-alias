@@ -1,0 +1,75 @@
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Logger } from 'pino';
+import { SESSION_CLOCK, type SessionClock } from '../auth/session.service';
+import { AlertIncidentRepository } from './alert-incident.repository';
+import { AlertSender } from './alert-sender';
+import { createLogger } from '../common/logging/logger';
+
+const NO_HUB_CHECK = 'no_hub';
+const HUB_UNREACHABLE_CHECK = 'unreachable';
+// SPEC-1/R-08 (a): tối đa một email mỗi giờ cho mỗi alias, mốc neo vào lần gửi trước (DSN-1/RZ-08).
+const ACCOUNT_REMINDER_SECONDS = 3600;
+
+// DSN-1/CMP-10, DSN-1/RZ-08, SPEC-1/R-08: cảnh báo khi alias không có hub dùng được. Gửi SAU khi đã trả phản hồi (setImmediate), không bao giờ làm hỏng
+// request: lỗi chỉ ghi log. Nhắc mỗi giờ và đóng sự cố hub theo SPEC-4/R-11 là việc của PLAN của SPEC-4, mở rộng cùng service này.
+@Injectable()
+export class AlertIncidentService {
+  private readonly pending = new Set<Promise<void>>();
+  private readonly logger: Logger = createLogger().child({ component: 'alert-incident' });
+
+  constructor(
+    private readonly repository: AlertIncidentRepository,
+    @Inject(SESSION_CLOCK) private readonly clock: SessionClock,
+    // Chưa nối vào AppModule: cần khóa cấu hình From và region của SES do owner chốt (AlertsModule.register). Thiếu thì chỉ ghi sự cố và log.
+    @Optional() private readonly sender?: AlertSender,
+  ) {}
+
+  // (a) Alias không có hub: cảnh báo toàn vẹn dữ liệu nêu tên alias, tối đa một thư mỗi giờ cho mỗi alias.
+  notifyNoHub(account: { id: string; address: string }): void {
+    this.schedule(async () => {
+      const now = this.clock.now();
+      const send =
+        (await this.repository.open('account', account.id, NO_HUB_CHECK, now)) ||
+        (await this.repository.claimRenotify('account', account.id, NO_HUB_CHECK, now, ACCOUNT_REMINDER_SECONDS));
+      if (send) {
+        await this.deliver({
+          subject: `Cảnh báo toàn vẹn dữ liệu: alias ${account.address} không có hub dùng được`,
+          text: `Alias ${account.address} đăng nhập hoặc gửi request nhưng không có hub dùng được (chưa gán, hub bị tắt hay bị gỡ). Cần admin kiểm tra.`,
+        });
+      }
+    });
+  }
+
+  // (b) Hub mang dấu không truy cập được: cảnh báo theo sự cố của hub, mở một lần cho mỗi hub, không nêu tên alias.
+  notifyHubUnreachable(hubId: string): void {
+    this.schedule(async () => {
+      if (!(await this.repository.open('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()))) return;
+      const address = (await this.repository.hubAddress(hubId)) ?? hubId;
+      await this.deliver({
+        subject: `Sự cố hub ${address}: hộp thư không truy cập được`,
+        text: `Hub ${address} đang mang dấu không truy cập được; người dùng của hub nhận thông báo tạm thời không truy cập được.`,
+      });
+    });
+  }
+
+  // Chờ mọi cảnh báo đang chờ gửi xong (dùng trong test).
+  async settled(): Promise<void> {
+    while (this.pending.size > 0) await Promise.allSettled([...this.pending]);
+  }
+
+  private async deliver(content: { subject: string; text: string }): Promise<void> {
+    if (!this.sender) {
+      this.logger.warn('Chưa cấu hình bộ gửi cảnh báo (AlertSender): sự cố đã ghi, chưa gửi thư');
+      return;
+    }
+    await this.sender.send(content);
+  }
+
+  private schedule(task: () => Promise<void>): void {
+    const job: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
+      .then(task)
+      .catch((error: unknown) => this.logger.error({ err: error }, 'Không xử lý được cảnh báo sự cố'))
+      .finally(() => void this.pending.delete(job));
+    this.pending.add(job);
+  }
+}

@@ -220,12 +220,13 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
     expect(await sessionCount()).toBe(0);
   });
 
-  it('DSN-1/RZ-01 alias không có hub dùng được (chưa gán, hub tắt, hub mang dấu) không mở phiên; TK-09 đặt lại thông báo riêng', async () => {
+  it('SPEC-1/R-08 alias không có hub dùng được không mở phiên: chưa gán hoặc hub tắt là 403, hub mang dấu là 503 (chi tiết ở login-hub-unusable.test.ts)', async () => {
     const disabledHub = await seedHub(pool, { state: 'disabled' });
     const unreachableHub = await seedHub(pool, { unreachable_since: new Date() });
-    for (const hubId of [null, disabledHub, unreachableHub]) {
+    const expected: [string | null, number][] = [[null, 403], [disabledHub, 403], [unreachableHub, 503]];
+    for (const [hubId, status] of expected) {
       const { account } = await seedAccount(pool, { hubId });
-      expect((await login({ address: account.address, password: PASSWORD })).status).toBe(401);
+      expect((await login({ address: account.address, password: PASSWORD })).status).toBe(status);
     }
     expect(await sessionCount()).toBe(0);
   });

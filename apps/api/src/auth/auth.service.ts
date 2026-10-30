@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository, normalizeAddress } from '../accounts/account.repository';
-import { loadHubUsability } from '../accounts/hub-usability';
+import { type HubUsability, loadHubUsability } from '../accounts/hub-usability';
+import { AlertIncidentService } from '../alerts/alert-incident.service';
 import { AuditService } from '../audit/audit.service';
 import { PG_POOL } from '../db/db.module';
 import { withTransaction } from '../db/transaction';
-import { genericLoginFailure, tooManyAttempts } from './auth.messages';
+import { accountNotSetUp, genericLoginFailure, mailboxUnavailable, tooManyAttempts } from './auth.messages';
 import { normalizeIp, sourceKeyOf, UNKNOWN_SOURCE_KEY } from './client-ip';
 import type { ThrottleScope } from './login-throttle.repository';
 import { LoginThrottleService } from './login-throttle.service';
@@ -43,6 +44,7 @@ export interface LoginResult {
 type Outcome =
   | { kind: 'locked'; lockedMinutes: number }
   | { kind: 'failed'; locksCreated: ThrottleScope[] }
+  | { kind: 'hub'; hub: Exclude<HubUsability, 'usable'> }
   | { kind: 'opened'; cookie: string };
 
 @Injectable()
@@ -54,6 +56,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly throttle: LoginThrottleService,
+    private readonly alerts: AlertIncidentService,
   ) {}
 
   // DSN-1/RZ-01: thứ tự kiểm của bảng quyết định SPEC-1/R-01: khóa → rỗng → tồn tại → mật khẩu → enabled → hub dùng được → mở phiên.
@@ -80,13 +83,12 @@ export class AuthService {
     // Tài khoản đang khóa thì bỏ qua mọi việc tốn thêm của đường mật khẩu đúng (truy vấn hub, băm lại): request đúng mật khẩu và request sai
     // tốn như nhau, nên 429 không để lộ mật khẩu đúng qua thời gian. Giao dịch bên dưới vẫn đọc lại khóa dưới khóa tư vấn để quyết định cuối.
     const alreadyLocked = await this.throttle.isLocked(lockKey, sourceKey);
-    // Đủ điều kiện mở phiên nếu không bị khóa: mật khẩu đúng, enabled, và (với alias) có hub dùng được. Tới TK-09, alias không có hub dùng được
-    // chỉ bị từ chối chung như sai mật khẩu, không phiên (TK-09 thêm thông báo và cảnh báo riêng của SPEC-1/R-08).
-    const account = !alreadyLocked && credentials && verified && credentials.account.state === 'enabled' && (await loadHubUsability(this.pool, credentials.account)) === 'usable'
-      ? credentials.account
-      : null;
+    // Đủ điều kiện nếu không bị khóa: mật khẩu đúng và enabled. Alias còn phải có hub dùng được (SPEC-1/R-08): khi mật khẩu đã đúng mà hub không dùng
+    // được thì từ chối riêng (403 hay 503 + cảnh báo), không đếm vào khóa tạm (không nằm trong các lần thất bại của SPEC-1/R-12).
+    const account = !alreadyLocked && credentials && verified && credentials.account.state === 'enabled' ? credentials.account : null;
+    const hub: HubUsability = account ? await loadHubUsability(this.pool, account) : 'usable';
     // DSN-1/RZ-20: băm không đạt tham số hiện tại được băm lại ở lần đúng này, tính trước khi giữ khóa.
-    const rehashed = account && this.hasher.needsRehash(credentials!.passwordHash) ? await this.hasher.hash(password) : null;
+    const rehashed = account && hub === 'usable' && this.hasher.needsRehash(credentials!.passwordHash) ? await this.hasher.hash(password) : null;
 
     const outcome = await withTransaction<Outcome>(this.pool, async (tx) => {
       const turn = await this.throttle.enter(tx, lockKey, sourceKey);
@@ -111,6 +113,10 @@ export class AuthService {
         return { kind: 'failed', locksCreated };
       }
 
+      if (hub !== 'usable') {
+        await this.audit.append({ actor: account.address, target: account.address, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.failure }, tx);
+        return { kind: 'hub', hub };
+      }
       await this.throttle.recordSuccess(tx, countKey!, turn.now);
       if (rehashed !== null) await this.accounts.rehash(tx, account.id, rehashed);
       const session = await this.sessions.create(account.id, tx);
@@ -127,6 +133,12 @@ export class AuthService {
 
     // Lỗi chỉ ném sau khi giao dịch đã commit: ném trong giao dịch sẽ rollback dòng thất bại và audit.
     if (outcome.kind === 'locked') throw tooManyAttempts(outcome.lockedMinutes);
+    if (outcome.kind === 'hub') {
+      // Gửi cảnh báo sau khi trả phản hồi (setImmediate trong service), lỗi chỉ ghi log: người dùng luôn nhận cùng thông báo.
+      if (outcome.hub === 'no_hub') this.alerts.notifyNoHub({ id: account!.id, address: account!.address });
+      else this.alerts.notifyHubUnreachable(account!.hubId!);
+      throw outcome.hub === 'no_hub' ? accountNotSetUp() : mailboxUnavailable();
+    }
     if (outcome.kind === 'failed') {
       for (const scope of outcome.locksCreated) this.throttle.logLocked(scope);
       throw genericLoginFailure();

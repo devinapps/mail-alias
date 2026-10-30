@@ -1,4 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { AlertIncidentRepository } from './alert-incident.repository';
+import { AlertIncidentService } from './alert-incident.service';
 import { z } from 'zod';
 import { createLogger } from '../common/logging/logger';
 import {
@@ -42,3 +44,7 @@ export class AlertsModule {
     };
   }
 }
+
+// SPEC-1/R-08: sự cố cảnh báo theo hub và theo alias. AlertSender chưa được cấp ở đây (cần khóa cấu hình From và region); thiếu thì chỉ ghi sự cố.
+@Module({ providers: [AlertIncidentRepository, AlertIncidentService], exports: [AlertIncidentService] })
+export class AlertIncidentModule {}

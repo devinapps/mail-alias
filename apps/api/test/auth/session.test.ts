@@ -9,6 +9,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AlertIncidentRepository } from '../../src/alerts/alert-incident.repository';
+import { AlertIncidentService } from '../../src/alerts/alert-incident.service';
 import { CookieSessionReader } from '../../src/auth/session-reader';
 import { SessionRepository } from '../../src/auth/session.repository';
 import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from '../../src/auth/session.service';
@@ -64,6 +66,8 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   let baseUrl: string;
   let sessions: SessionService;
   const clock = new FakeClock();
+  // Alias chỉ có phiên dùng được khi có hub dùng được (DSN-1/API-18): các test cổng phiên dùng chung một hub.
+  let defaultHub: string;
 
   beforeAll(async () => {
     database = await createTestDatabase();
@@ -80,6 +84,8 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
         { provide: SESSION_TTL_SECONDS, useValue: TTL_SECONDS },
         SessionRepository,
         SessionService,
+        AlertIncidentRepository,
+        AlertIncidentService,
         CookieSessionReader,
         { provide: SESSION_READER, useExisting: CookieSessionReader },
         { provide: APP_GUARD, useClass: SessionGuard },
@@ -87,6 +93,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
     })
     class ProbeModule {}
 
+    defaultHub = await seedHub(pool);
     app = await NestFactory.create<NestExpressApplication>(ProbeModule, { logger: false });
     app.useGlobalFilters(new HttpExceptionFilter(createLogger()));
     await app.listen(0, '127.0.0.1');
@@ -116,7 +123,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   const withToken = (token: string): string => `${SESSION_COOKIE}=${token}`;
 
   it('SPEC-1/AC-08 phiên tạo 08:00:00, TTL 24 giờ: 07:59:59 thành công, 08:00:00 và 08:00:01 ngày sau trả 401', async () => {
-    const { account } = await seedAccount(pool);
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
     const expected: [number, number][] = [
       [TTL_SECONDS - 1, 200],
       [TTL_SECONDS, 401],
@@ -160,7 +167,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   });
 
   it('DSN-1/DM-08 token 32 byte base64url; DB chỉ giữ SHA-256, không giữ token; expires_at = created_at + TTL (DM-10)', async () => {
-    const { account } = await seedAccount(pool);
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
     const { token, expiresAt } = await sessions.create(account.id);
 
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -182,7 +189,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   });
 
   it('DSN-1/DM-08 hai phiên của cùng tài khoản có token và băm khác nhau', async () => {
-    const { account } = await seedAccount(pool);
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
     const first = await sessions.create(account.id);
     const second = await sessions.create(account.id);
     expect(first.token).not.toBe(second.token);
@@ -191,7 +198,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   });
 
   it('DSN-1/DM-08 cookie phiên HttpOnly, Secure, SameSite=Strict, hết hạn đúng lúc phiên hết hạn', async () => {
-    const { account } = await seedAccount(pool);
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
     const response = await fetch(`${baseUrl}/probe/open/${account.id}`, { method: 'POST' });
     const setCookie = response.headers.get('set-cookie') ?? '';
     const [pair, ...attributes] = setCookie.split(';').map((part) => part.trim());
@@ -212,7 +219,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   });
 
   it('SPEC-1/R-16 vai trò đọc từ account.role ở mỗi request, không từ token', async () => {
-    const { account } = await seedAccount(pool, { role: 'alias' });
+    const { account } = await seedAccount(pool, { role: 'alias', hubId: defaultHub });
     const { token } = await sessions.create(account.id);
     expect(await (await call(withToken(token))).json()).toMatchObject({ accountId: account.id, role: 'alias' });
 
@@ -221,7 +228,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
   });
 
   it('DSN-1/DM-09 xóa tài khoản xóa theo mọi phiên của nó: token cũ nhận 401', async () => {
-    const { account } = await seedAccount(pool);
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
     const { token } = await sessions.create(account.id);
     expect((await call(withToken(token))).status).toBe(200);
     await pool.query('DELETE FROM account WHERE id = $1', [account.id]);
