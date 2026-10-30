@@ -6,11 +6,12 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Logger } from 'pino';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountRepository } from '../../src/accounts/account.repository';
 import { AppModule } from '../../src/app.module';
 import { PasswordHasher } from '../../src/auth/password-hasher';
-import { LOGIN_THROTTLE_OPTIONS } from '../../src/auth/login-throttle.service';
+import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS } from '../../src/auth/login-throttle.service';
 import { SESSION_CLOCK } from '../../src/auth/session.service';
 import { parseConfig } from '../../src/common/config/config.loader';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
@@ -42,6 +43,8 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
   let sharedHash: string;
   let options: ThrottleOptions;
   let clock: { now(): Date };
+  let logger: Logger;
+  let testStart: Date;
   const realNow = () => new Date();
   let serial = 0;
 
@@ -68,6 +71,7 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     baseUrl = await app.getUrl();
     options = app.get(LOGIN_THROTTLE_OPTIONS, { strict: false });
     clock = app.get(SESSION_CLOCK, { strict: false });
+    logger = app.get(LOGIN_THROTTLE_LOGGER, { strict: false });
     hubId = await seedHub(pool);
     sharedHash = await app.get(PasswordHasher, { strict: false }).hash(PASSWORD);
   }, STARTUP_TIMEOUT_MS);
@@ -88,10 +92,12 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     original.now = clock.now;
     original.office = options.officeSourceKeys;
     for (const table of ['login_failure', 'login_lock', 'login_account_reset', 'session']) await pool.query(`DELETE FROM ${table}`);
+    testStart = (await pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now;
   });
   afterEach(() => {
     clock.now = original.now ?? realNow;
     options.officeSourceKeys = original.office;
+    vi.restoreAllMocks();
   });
 
   const setNow = (clockTime: string): void => {
@@ -131,15 +137,26 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     for (const address of addresses) out.push((await login(address, password, ip)).status);
     return out;
   };
+  const audits = async (target: string) =>
+    (await pool.query<{ action: string; result: string }>('SELECT action, result FROM audit_entry WHERE target = $1 AND at >= $2 ORDER BY action, result', [target, testStart])).rows.map(
+      (row) => `${row.action}:${row.result}`,
+    );
   const sourceLock = async (key: string) =>
     (await pool.query<{ locked_at: Date; locked_until: Date }>("SELECT locked_at, locked_until FROM login_lock WHERE scope = 'source' AND key = $1", [key])).rows[0];
 
   it('SPEC-1/AC-48 sai mật khẩu 19 lần trên 19 tài khoản, lần thứ 20 nhận thất bại chung và khóa IP, tài khoản thứ 21 với mật khẩu đúng nhận 429', async () => {
     const ip = '198.51.100.20';
     const list = await newAccounts(21);
+    const warn = vi.spyOn(logger, 'warn');
     expect(await statuses(list.slice(0, 19), WRONG, ip)).toEqual(Array(19).fill(401));
+    expect(warn).not.toHaveBeenCalled();
     expect((await login(list[19]!, WRONG, ip)).status).toBe(401);
     expect(await sourceLock(ip)).toBeDefined();
+    // Một dòng log cho khóa nguồn, chỉ mang phạm vi và thời gian khóa: không IP, không địa chỉ.
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatchObject({ scope: 'source' });
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain(ip);
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain(list[19]!);
     const response = await login(list[20]!, PASSWORD, ip);
     expect(response.status).toBe(429);
     expect(await shape(response)).toMatchObject({ code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 15 } });
@@ -188,7 +205,7 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     const list = await newAccounts(22);
     await statuses(list.slice(0, 20), WRONG, '198.51.100.7');
     expect((await login(list[20]!, WRONG, '198.51.100.7')).status).toBe(429);
-    expect((await login(list[21]!, WRONG, '198.51.100.8')).status).not.toBe(429);
+    expect((await login(list[21]!, WRONG, '198.51.100.8')).status).toBe(401);
   });
 
   it('SPEC-1/AC-77 IPv6 đếm theo dải /64: hai client cùng /64 mỗi bên 10 lần thì client thứ ba cùng /64 nhận 429, /64 khác thì không', async () => {
@@ -196,7 +213,7 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     await statuses(list.slice(0, 10), WRONG, '2001:db8:1:1::1');
     await statuses(list.slice(10, 20), WRONG, '2001:db8:1:1::2');
     expect((await login(list[20]!, WRONG, '2001:db8:1:1::3')).status).toBe(429);
-    expect((await login(list[21]!, WRONG, '2001:db8:1:2::1')).status).not.toBe(429);
+    expect((await login(list[21]!, WRONG, '2001:db8:1:2::1')).status).toBe(401);
   });
 
   it('DSN-1/RZ-12 15 thất bại trên tài khoản khác cộng 4 trên A (19 của IP), A đăng nhập đúng, thất bại nữa là lần thứ 20 của IP: thất bại chung rồi khóa', async () => {
@@ -223,7 +240,9 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     expect(await sourceLock(ip)).toEqual(before);
     expect((await pool.query('SELECT 1 FROM login_failure WHERE source_key = $1', [ip])).rowCount).toBe(20);
     setNow('10:14:59');
-    expect((await login(list[21]!, PASSWORD, ip)).status).toBe(429);
+    const almost = await login(list[21]!, PASSWORD, ip);
+    expect(almost.status).toBe(429);
+    expect(await shape(almost)).toMatchObject({ code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 15 } });
     setNow('10:15:00');
     expect((await login(list[22]!, PASSWORD, ip)).status).toBe(200);
   });
@@ -244,6 +263,40 @@ describe('khóa tạm theo nguồn (SPEC-1/R-12, DSN-1/RZ-12)', () => {
     for (let i = 0; i < 10; i += 1) expect((await login('khong-ton-tai@example.invalid', '', ip)).status).toBe(401);
     expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key IS NULL AND source_key = $1', [ip])).rowCount).toBe(20);
     expect((await login('', PASSWORD, ip)).status).toBe(429);
+  });
+
+  it('SPEC-1/R-19 lần thất bại tạo khóa nguồn ghi hai bản ghi (thất bại và khóa, target khóa là khóa nguồn); lần thử bị 429 ghi một bản ghi', async () => {
+    const ip = '198.51.100.100';
+    const list = await newAccounts(21);
+    await statuses(list.slice(0, 19), WRONG, ip);
+    expect((await login(list[19]!, WRONG, ip)).status).toBe(401);
+    expect(await audits(list[19]!)).toEqual(['login:failure']);
+    expect(await audits(ip)).toEqual(['login_locked:locked']);
+    expect((await login(list[20]!, WRONG, ip)).status).toBe(429);
+    expect(await audits(list[20]!)).toEqual(['login:locked_out']);
+    expect(await audits(ip)).toEqual(['login_locked:locked']);
+  });
+
+  it('SPEC-1/R-19 một lần thất bại vừa là lần thứ 5 của tài khoản vừa là lần thứ 20 của IP tạo cả hai khóa: ba bản ghi (thất bại, khóa tài khoản, khóa nguồn)', async () => {
+    const ip = '198.51.100.101';
+    const list = await newAccounts(17);
+    const a = list[0]!;
+    await statuses(list.slice(1, 16), WRONG, ip);
+    for (let i = 0; i < 4; i += 1) expect((await login(a, WRONG, ip)).status).toBe(401);
+    expect((await login(a, WRONG, ip)).status).toBe(401);
+    expect(await audits(a)).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked'].sort());
+    expect(await audits(ip)).toEqual(['login_locked:locked']);
+    expect(await sourceLock(ip)).toBeDefined();
+    expect((await pool.query("SELECT 1 FROM login_lock WHERE scope = 'account' AND key = $1", [a])).rowCount).toBe(1);
+  });
+
+  it('SPEC-1/R-12 IPv6 văn phòng khớp theo /64: client khác cùng /64 với IP văn phòng cũng dùng ngưỡng 100, /64 khác vẫn 20', async () => {
+    options.officeSourceKeys = new Set(['2001:db8:1:1::/64']);
+    const list = await newAccounts(42);
+    const results = await statuses(list.slice(0, 21), WRONG, '2001:db8:1:1::9');
+    expect(results.every((status) => status === 401)).toBe(true);
+    await statuses(list.slice(21, 41), WRONG, '2001:db8:1:2::9');
+    expect((await login(list[41]!, WRONG, '2001:db8:1:2::9')).status).toBe(429);
   });
 
   it('SPEC-1/R-12 khóa nguồn và khóa tài khoản độc lập: IP khác vẫn đăng nhập được tài khoản của IP bị khóa, và ngược lại', async () => {

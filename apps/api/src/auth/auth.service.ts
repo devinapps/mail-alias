@@ -29,8 +29,6 @@ const MAX_ADDRESS_KEY = 512;
 const EMPTY_ADDRESS = '(rỗng)';
 // PostgreSQL không nhận ký tự NUL trong text: địa chỉ chứa nó không thể là tài khoản nào và không ghi được vào audit.
 const INVALID_ADDRESS = '(không hợp lệ)';
-// security_history.source_ip NOT NULL: request không có IP hợp lệ (không xảy ra sau Caddy) thì ghi 0.0.0.0.
-const UNKNOWN_SOURCE = '0.0.0.0';
 
 export interface LoginResult {
   role: 'alias' | 'admin';
@@ -120,7 +118,8 @@ export class AuthService {
       await tx.query("INSERT INTO security_history (account_id, kind, actor, source_ip) VALUES ($1, 'login', $2, $3)", [
         account.id,
         account.address,
-        source ?? UNKNOWN_SOURCE,
+        // security_history.source_ip NOT NULL: request không có IP hợp lệ (không xảy ra sau Caddy) thì ghi cùng khóa nguồn chung.
+        source ?? UNKNOWN_SOURCE_KEY,
       ]);
       return { kind: 'opened', cookie: session.cookie };
     });
