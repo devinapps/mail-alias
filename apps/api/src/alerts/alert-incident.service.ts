@@ -20,6 +20,8 @@ const DEDUPE_MAX_ENTRIES = 10_000;
 export class AlertIncidentService {
   private readonly pending = new Set<Promise<void>>();
   private readonly recent = new Map<string, number>();
+  // Các việc cùng khóa chạy nối đuôi nhau: mở rồi đóng sự cố của một hub không được đảo thứ tự (đóng chạy trước mở thì sự cố mồ côi).
+  private readonly tails = new Map<string, Promise<void>>();
   private readonly logger: Logger = createLogger().child({ component: 'alert-incident' });
 
   constructor(
@@ -32,7 +34,7 @@ export class AlertIncidentService {
   // (a) Alias không có hub: cảnh báo toàn vẹn dữ liệu nêu tên alias, tối đa một thư mỗi giờ cho mỗi alias.
   notifyNoHub(account: { id: string; address: string }): void {
     if (this.seenRecently(`account:${account.id}`)) return;
-    this.schedule(async () => {
+    this.schedule(`account:${account.id}`, async () => {
       const now = this.clock.now();
       const send =
         (await this.repository.open('account', account.id, NO_HUB_CHECK, now)) ||
@@ -49,7 +51,7 @@ export class AlertIncidentService {
   // (b) Hub mang dấu không truy cập được: cảnh báo theo sự cố của hub, mở một lần cho mỗi hub, không nêu tên alias.
   notifyHubUnreachable(hubId: string): void {
     if (this.seenRecently(`hub:${hubId}`)) return;
-    this.schedule(async () => {
+    this.schedule(`hub:${hubId}`, async () => {
       if (!(await this.repository.open('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()))) return;
       const address = (await this.repository.hubAddress(hubId)) ?? hubId;
       await this.deliver({
@@ -62,7 +64,7 @@ export class AlertIncidentService {
   // Hub hết mang dấu: đóng sự cố hub (DSN-1/RZ-08). Bỏ khóa chống lặp để lần đặt dấu kế tiếp, dù ngay sau đó, mở sự cố mới.
   resolveHubUnreachable(hubId: string): void {
     this.recent.delete(`hub:${hubId}`);
-    this.schedule(() => this.repository.resolve('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()));
+    this.schedule(`hub:${hubId}`, () => this.repository.resolve('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()));
   }
 
   // Chờ mọi cảnh báo đang chờ gửi xong (dùng trong test).
@@ -90,11 +92,17 @@ export class AlertIncidentService {
     return false;
   }
 
-  private schedule(task: () => Promise<void>): void {
-    const job: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
+  private schedule(key: string, task: () => Promise<void>): void {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    const job: Promise<void> = previous
+      .then(() => new Promise<void>((resolve) => setImmediate(resolve)))
       .then(task)
       .catch((error: unknown) => this.logger.error({ err: error }, 'Không xử lý được cảnh báo sự cố'))
-      .finally(() => void this.pending.delete(job));
+      .finally(() => {
+        this.pending.delete(job);
+        if (this.tails.get(key) === job) this.tails.delete(key);
+      });
+    this.tails.set(key, job);
     this.pending.add(job);
   }
 }

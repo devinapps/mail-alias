@@ -187,6 +187,25 @@ describe('dấu hub không truy cập được (SPEC-1/T-07, SPEC-1/R-08, DSN-1/
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it('DSN-1/RZ-08 đặt dấu 10:00:00, gỡ 10:00:10, đặt lại 10:00:20 (trong 60 giây): sự cố cũ được đóng, đúng một sự cố mới mở và có hai thư bắt đầu', async () => {
+    const { hubId } = await fixture();
+    await check('10:00:00', hubId, 'auto', { impersonation: false });
+    await check('10:00:10', hubId, 'manual', {});
+    await check('10:00:20', hubId, 'manual', { impersonation: false });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((await pool.query('SELECT 1 FROM alert_incident WHERE subject = $1 AND resolved_at IS NULL', [hubId])).rowCount).toBe(1);
+    expect((await pool.query('SELECT 1 FROM alert_incident WHERE subject = $1', [hubId])).rowCount).toBe(2);
+  });
+
+  it('DSN-1/RZ-08 đặt dấu rồi gỡ dấu liền không chờ cảnh báo xong: việc mở và đóng sự cố chạy đúng thứ tự, không sự cố nào còn mở', async () => {
+    const { hubId } = await fixture();
+    at('10:00:00');
+    await service.applyCheck({ hubId, source: 'auto', ...OK, impersonation: false });
+    await service.applyCheck({ hubId, source: 'manual', ...OK });
+    await alerts.settled();
+    expect((await pool.query('SELECT 1 FROM alert_incident WHERE subject = $1 AND resolved_at IS NULL', [hubId])).rowCount).toBe(0);
+  });
+
   it('SPEC-1/T-07 hai lượt lỗi Gmail đến cùng lúc được tuần tự hóa (khóa dòng hub): chuỗi đếm đủ 2 và hub mang dấu, không mất lần cập nhật', async () => {
     const { hubId } = await fixture();
     at('10:00:00');
