@@ -13,6 +13,7 @@ import {
   createAlertTestCommand,
   type AlertSenderSettings,
 } from './alert-test.command';
+import { createMigrateAccountsCommand } from './migrate-accounts.command';
 import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
@@ -99,6 +100,19 @@ export function defaultCommands(
       lockStaleAfterSeconds: () => {
         if (!env.CONFIG_FILE) throw new Error('CONFIG_FILE missing');
         return loadConfig(env.CONFIG_FILE).release.lock_stale_after;
+      },
+    }),
+    // SPEC-1/R-20, DSN-1/RZ-20: nguồn thật (DynamoDB của app cũ) là PLAN-2/TK-26, cần quyền đọc do owner cấp; chưa có thì lệnh thoát 1 (fail-closed).
+    createMigrateAccountsCommand({
+      logger,
+      source: {
+        list: async () => {
+          throw new Error('chưa có bộ đọc tài khoản của app cũ (PLAN-2/TK-26)');
+        },
+      },
+      open: () => {
+        const pool = createPoolFromEnv(env, { logger });
+        return { pool, close: () => pool.end() };
       },
     }),
   ];
