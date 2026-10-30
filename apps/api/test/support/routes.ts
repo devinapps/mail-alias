@@ -14,13 +14,17 @@ export interface DiscoveredRoute {
   roles: readonly string[] | undefined;
 }
 
-const join2 = (...parts: unknown[]): string =>
-  `/${parts
-    .filter((part): part is string => typeof part === 'string')
-    .join('/')
-    .split('/')
-    .filter(Boolean)
-    .join('/')}`;
+const joinPath = (...parts: string[]): string => `/${parts.join('/').split('/').filter(Boolean).join('/')}`;
+
+// PATH_METADATA có thể là chuỗi hoặc mảng chuỗi (một route phục vụ nhiều đường dẫn). Kiểu khác (regex...) không thể so tiền tố nên ném lỗi:
+// im lặng bỏ qua sẽ để lọt route không có @Roles.
+function pathsOf(meta: unknown): string[] {
+  const list = Array.isArray(meta) ? meta : [meta];
+  return list.map((entry) => {
+    if (typeof entry !== 'string') throw new Error(`Đường dẫn route không phải chuỗi: ${String(entry)}`);
+    return entry;
+  });
+}
 
 // Mọi route của app đang chạy, đọc từ metadata của mọi controller trong mọi module (kể cả handler kế thừa từ lớp cha).
 export function discoverRoutes(app: NestExpressApplication): DiscoveredRoute[] {
@@ -39,12 +43,16 @@ export function discoverRoutes(app: NestExpressApplication): DiscoveredRoute[] {
         if (name === 'constructor' || typeof handler !== 'function') continue;
         const method = Reflect.getMetadata(METHOD_METADATA, handler) as number | undefined;
         if (method === undefined) continue;
-        routes.push({
-          method: RequestMethod[method]!,
-          path: join2(Reflect.getMetadata(PATH_METADATA, type), Reflect.getMetadata(PATH_METADATA, handler)),
-          public: Reflect.getMetadata(PUBLIC_ROUTE, handler) === true || Reflect.getMetadata(PUBLIC_ROUTE, type) === true,
-          roles: (Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, type)) as readonly string[] | undefined,
-        });
+        for (const base of pathsOf(Reflect.getMetadata(PATH_METADATA, type) ?? '')) {
+          for (const own of pathsOf(Reflect.getMetadata(PATH_METADATA, handler) ?? '')) {
+            routes.push({
+              method: RequestMethod[method]!,
+              path: joinPath(base, own),
+              public: Reflect.getMetadata(PUBLIC_ROUTE, handler) === true || Reflect.getMetadata(PUBLIC_ROUTE, type) === true,
+              roles: (Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, type)) as readonly string[] | undefined,
+            });
+          }
+        }
       }
     }
   }

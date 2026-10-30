@@ -42,18 +42,23 @@ describe('khóa vai trò ở máy chủ (SPEC-1/R-16, DSN-1/RZ-16, API-15, API-1
     }
   });
 
-  it('SPEC-1/AC-32 alias gọi chức năng liệt kê tài khoản của khu admin bỏ qua giao diện: 403 (không có lý do hộp thư); route hộp thư vẫn vào được', async () => {
+  it('SPEC-1/AC-32 alias gọi route khu admin bỏ qua giao diện: 403 (không có lý do hộp thư); route hộp thư vẫn vào được; admin vào được route admin (route liệt kê tài khoản do PLAN của SPEC-2 thêm, bảng tiền tố sẽ bắt nó)', async () => {
     const { cookie } = await login('alias');
-    for (const path of ['/api/admin/accounts', '/api/admin/accounts/x/security-history']) {
-      const response = await get(path, cookie);
-      expect([403, 404], path).toContain(response.status);
-    }
     const forbidden = await get('/api/admin/accounts/00000000-0000-4000-8000-000000000000/security-history', cookie);
     expect(forbidden.status).toBe(403);
     const result = await body(forbidden);
     expect(result.code).toBe('FORBIDDEN');
     expect(result.details?.reason).toBeUndefined();
     for (const path of MAILBOX_PATHS) expect((await get(path, cookie)).status, path).toBe(200);
+    // Đối chứng phía admin: cùng khu vực, admin vào được (đặt mật khẩu tạm cho một alias).
+    const adminSide = await login('admin');
+    const target = await login('alias');
+    const reset = await fetch(`${harness.baseUrl}/api/admin/accounts/${target.account.id}/temporary-password`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: adminSide.cookie },
+      body: JSON.stringify({ temporaryPassword: 'Temp1234!' }),
+    });
+    expect(reset.status).toBe(204);
   });
 
   it('SPEC-1/AC-83 alias phải đổi mật khẩu bị 403 cùng mã FORBIDDEN ở route hộp thư; alias đã đổi mật khẩu gọi khu admin cũng 403 cùng mã', async () => {

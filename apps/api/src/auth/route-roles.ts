@@ -14,7 +14,9 @@ export const ROLE_PREFIXES: readonly { prefix: string; role: Role }[] = [
 
 // Vai trò bắt buộc của một đường dẫn route (khớp nguyên tiền tố hoặc tiền tố + '/'), null nếu không thuộc nhóm nào.
 export function requiredRoleFor(path: string): Role | null {
-  const match = ROLE_PREFIXES.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
+  // Express mặc định không phân biệt hoa thường: '/api/Mail/x' cũng phục vụ '/api/mail/x'.
+  const lower = path.toLowerCase();
+  const match = ROLE_PREFIXES.find(({ prefix }) => lower === prefix || lower.startsWith(`${prefix}/`));
   return match?.role ?? null;
 }
 
@@ -22,6 +24,8 @@ export function requiredRoleFor(path: string): Role | null {
 export function unlabelledRoutes(routes: readonly DiscoveredLike[]): string[] {
   return routes
     .filter((route) => {
+      // Đoạn đầu dưới /api là tham số hoặc wildcard ('/api/:section/x', '/api/*') có thể khớp tiền tố có vai trò mà bảng không thấy: luôn bị bắt.
+      if (/^\/api\/(:|\*)/.test(route.path)) return true;
       const required = requiredRoleFor(route.path);
       if (required === null) return false;
       return route.public || route.roles === undefined || route.roles.length !== 1 || route.roles[0] !== required;

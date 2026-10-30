@@ -69,4 +69,53 @@ describe('mọi route dưới tiền tố có vai trò đều khai @Roles (SPEC-
     await app.close();
     expect(unlabelledRoutes(found)).toEqual(['GET /api/mail/moi', 'GET /api/calendar/sai']);
   });
+
+  it('SPEC-1/R-16 đường dẫn dạng mảng, chữ hoa và tham số ngay dưới /api không lọt qua bộ quét; kiểu đường dẫn lạ làm test đỏ thay vì bị bỏ qua', async () => {
+    @Controller(['api/files', 'khac'])
+    class ManyPaths {
+      @Get('mot')
+      one() {
+        return {};
+      }
+    }
+    @Controller('api/Docs')
+    class UpperCase {
+      @Get('x')
+      x() {
+        return {};
+      }
+    }
+    @Controller('api')
+    class Wildcard {
+      @Get(':section/y')
+      y() {
+        return {};
+      }
+    }
+    @Module({ controllers: [ManyPaths, UpperCase, Wildcard] })
+    class TrickyModule {}
+    @Module({ imports: [TrickyModule] })
+    class TrickyRoot {}
+    const app = await NestFactory.create<NestExpressApplication>(TrickyRoot, { logger: false });
+    await app.init();
+    const found = discoverRoutes(app);
+    await app.close();
+    expect(unlabelledRoutes(found).sort()).toEqual(['GET /api/:section/y', 'GET /api/Docs/x', 'GET /api/files/mot']);
+
+    @Controller({ path: /regex/ as never })
+    class Regexy {
+      @Get('z')
+      z() {
+        return {};
+      }
+    }
+    @Module({ controllers: [Regexy] })
+    class RegexModule {}
+    @Module({ imports: [RegexModule] })
+    class RegexRoot {}
+    const regexApp = await NestFactory.create<NestExpressApplication>(RegexRoot, { logger: false });
+    await regexApp.init();
+    expect(() => discoverRoutes(regexApp)).toThrow(/không phải chuỗi/);
+    await regexApp.close();
+  });
 });

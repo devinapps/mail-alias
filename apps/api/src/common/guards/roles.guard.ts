@@ -8,7 +8,7 @@ export const ROLES_KEY = 'mailAlias:roles';
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 
 // Route không gắn @Roles không giới hạn vai trò. Route có @Roles mà không có phiên trên request thì 401 (fail-closed).
-// Thông báo "login admin không có hộp thư" (SPEC-1/R-16) thuộc nghiệp vụ đăng nhập, chưa có ở khung này.
+// Lý do "login admin không có hộp thư" (SPEC-1/R-16) đi trong details.reason; client dựng câu chữ (TK-20 tới TK-23).
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
