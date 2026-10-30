@@ -12,6 +12,7 @@ import { JobsModule } from '../jobs/jobs.module';
 import { TemporaryPasswordController } from '../accounts/temporary-password.controller';
 import { TemporaryPasswordService } from '../accounts/temporary-password.service';
 import { AuthController } from './auth.controller';
+import { ResetNoticesService } from './reset-notices.service';
 import { PasswordController } from './password.controller';
 import { PasswordService } from './password.service';
 import { AuthService } from './auth.service';
@@ -31,6 +32,7 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
   providers: [
     AuthService,
     PasswordService,
+    ResetNoticesService,
     TemporaryPasswordService,
     ClientIpResolver,
     LoginThrottleRepository,

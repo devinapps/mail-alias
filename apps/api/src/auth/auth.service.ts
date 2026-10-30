@@ -11,6 +11,7 @@ import { normalizeIp, sourceKeyOf, UNKNOWN_SOURCE_KEY } from './client-ip';
 import type { ThrottleScope } from './login-throttle.repository';
 import { LoginThrottleService } from './login-throttle.service';
 import { PasswordHasher } from './password-hasher';
+import { type ResetNotice, ResetNoticesService } from './reset-notices.service';
 import { SessionService } from './session.service';
 
 // Tên loại sự kiện và kết quả audit của đăng nhập (SPEC-1/R-19): do người làm đặt, audit.service.ts cho phép mọi chuỗi.
@@ -36,8 +37,8 @@ export interface LoginResult {
   role: 'alias' | 'admin';
   displayName: string;
   mustChangePassword: boolean;
-  // Thông báo đặt lại 30 ngày gần nhất: TK-13 (ResetNoticesService) điền; tới đó luôn rỗng.
-  resetNotices: never[];
+  // SPEC-1/R-15: mọi lần admin đặt lại mật khẩu trong 30 ngày gần nhất, ở mọi lần đăng nhập.
+  resetNotices: ResetNotice[];
   cookie: string;
 }
 
@@ -57,6 +58,7 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly throttle: LoginThrottleService,
     private readonly alerts: AlertIncidentService,
+    private readonly notices: ResetNoticesService,
   ) {}
 
   // DSN-1/RZ-01: thứ tự kiểm của bảng quyết định SPEC-1/R-01: khóa → rỗng → tồn tại → mật khẩu → enabled → hub dùng được → mở phiên.
@@ -147,7 +149,7 @@ export class AuthService {
       role: account!.role,
       displayName: account!.displayName,
       mustChangePassword: account!.mustChangePassword,
-      resetNotices: [],
+      resetNotices: await this.notices.forAccount(account!.id),
       cookie: outcome.cookie,
     };
   }

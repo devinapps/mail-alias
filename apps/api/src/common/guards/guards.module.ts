@@ -1,5 +1,6 @@
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { MustChangePasswordGuard } from '../../auth/must-change-password.guard';
 import { AliasIsolationGuard } from './alias-isolation.guard';
 import { RolesGuard } from './roles.guard';
 import { SessionGuard } from './session.guard';
@@ -11,6 +12,8 @@ import { SessionGuard } from './session.guard';
 // 3. RolesGuard (DSN-1/RZ-16): route không gắn @IsolatedObject (controller mail, lịch... chỉ có @Roles('alias')) vẫn trả 403 cho admin.
 export const GUARD_PROVIDERS: Provider[] = [
   { provide: APP_GUARD, useClass: SessionGuard },
+  // SPEC-1/R-14: tài khoản phải đổi mật khẩu bị 403 trên mọi route trừ các route khai @AllowWhenMustChange(); sau SessionGuard (cần phiên).
+  { provide: APP_GUARD, useClass: MustChangePasswordGuard },
   { provide: APP_GUARD, useClass: AliasIsolationGuard },
   { provide: APP_GUARD, useClass: RolesGuard },
 ];

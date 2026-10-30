@@ -125,7 +125,7 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
     // Cookie mở được phiên thật qua SessionGuard: route thử trả đúng tài khoản và vai trò.
     const me = await fetch(`${baseUrl}/probe/whoami`, { headers: { cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toEqual({ accountId: account.id, role: 'alias' });
+    expect(await me.json()).toEqual({ accountId: account.id, role: 'alias', mustChangePassword: false });
   });
 
   it('SPEC-1/AC-02 admin enabled đăng nhập đúng mật khẩu: phiên mở, vai trò admin (không cần hub)', async () => {

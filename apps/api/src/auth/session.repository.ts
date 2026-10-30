@@ -30,8 +30,8 @@ export class SessionRepository {
   // SPEC-1/R-05: còn hạn khi now < expires_at (tuổi đúng TTL là hết hạn). Vai trò đọc từ account.role ở mỗi lần (SPEC-1/R-16); hub dùng được hay không
   // tính từ account.hub_id và hub.state, hub.unreachable_since ở mỗi lần (DSN-1/RZ-08, API-18).
   async findLive(tokenHash: Buffer, now: Date): Promise<LiveSession | null> {
-    const { rows } = await this.pool.query<{ account_id: string; role: Session['role']; address: string; hub_id: string | null; hub_state: string | null; unreachable_since: Date | null }>(
-      `SELECT s.account_id, a.role, a.address, a.hub_id, h.state AS hub_state, h.unreachable_since
+    const { rows } = await this.pool.query<{ account_id: string; role: Session['role']; address: string; must_change: boolean; hub_id: string | null; hub_state: string | null; unreachable_since: Date | null }>(
+      `SELECT s.account_id, a.role, a.address, a.must_change_password AS must_change, a.hub_id, h.state AS hub_state, h.unreachable_since
          FROM session s JOIN account a ON a.id = s.account_id LEFT JOIN hub h ON h.id = a.hub_id
         WHERE s.token_hash = $1 AND $2 < s.expires_at`,
       [tokenHash, now],
@@ -43,6 +43,7 @@ export class SessionRepository {
       accountId: row.account_id,
       role: row.role,
       address: row.address,
+      mustChangePassword: row.must_change,
       hubId: row.hub_id,
       hub: hubUsability({ role: row.role, hubId: row.hub_id }, hub),
     };
