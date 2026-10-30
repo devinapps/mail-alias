@@ -9,12 +9,17 @@ const NO_HUB_CHECK = 'no_hub';
 const HUB_UNREACHABLE_CHECK = 'unreachable';
 // SPEC-1/R-08 (a): tối đa một email mỗi giờ cho mỗi alias, mốc neo vào lần gửi trước (DSN-1/RZ-08).
 const ACCOUNT_REMINDER_SECONDS = 3600;
+// Chống lặp trong tiến trình: một cookie còn sống của alias mất hub không được bơm hai truy vấn ghi cho mỗi request. Cùng khóa trong khoảng này thì bỏ qua
+// (đã được xử lý hoặc sẽ được xử lý bởi lượt trước); đồng hồ app, nên test đổi giờ vẫn thấy.
+const DEDUPE_MS = 60_000;
+const DEDUPE_MAX_ENTRIES = 10_000;
 
 // DSN-1/CMP-10, DSN-1/RZ-08, SPEC-1/R-08: cảnh báo khi alias không có hub dùng được. Gửi SAU khi đã trả phản hồi (setImmediate), không bao giờ làm hỏng
 // request: lỗi chỉ ghi log. Nhắc mỗi giờ và đóng sự cố hub theo SPEC-4/R-11 là việc của PLAN của SPEC-4, mở rộng cùng service này.
 @Injectable()
 export class AlertIncidentService {
   private readonly pending = new Set<Promise<void>>();
+  private readonly recent = new Map<string, number>();
   private readonly logger: Logger = createLogger().child({ component: 'alert-incident' });
 
   constructor(
@@ -26,6 +31,7 @@ export class AlertIncidentService {
 
   // (a) Alias không có hub: cảnh báo toàn vẹn dữ liệu nêu tên alias, tối đa một thư mỗi giờ cho mỗi alias.
   notifyNoHub(account: { id: string; address: string }): void {
+    if (this.seenRecently(`account:${account.id}`)) return;
     this.schedule(async () => {
       const now = this.clock.now();
       const send =
@@ -42,6 +48,7 @@ export class AlertIncidentService {
 
   // (b) Hub mang dấu không truy cập được: cảnh báo theo sự cố của hub, mở một lần cho mỗi hub, không nêu tên alias.
   notifyHubUnreachable(hubId: string): void {
+    if (this.seenRecently(`hub:${hubId}`)) return;
     this.schedule(async () => {
       if (!(await this.repository.open('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()))) return;
       const address = (await this.repository.hubAddress(hubId)) ?? hubId;
@@ -63,6 +70,18 @@ export class AlertIncidentService {
       return;
     }
     await this.sender.send(content);
+  }
+
+  private seenRecently(key: string): boolean {
+    const now = this.clock.now().getTime();
+    const last = this.recent.get(key);
+    if (last !== undefined && now - last >= 0 && now - last < DEDUPE_MS) return true;
+    if (this.recent.size >= DEDUPE_MAX_ENTRIES) {
+      for (const [entry, at] of this.recent) if (Math.abs(now - at) >= DEDUPE_MS) this.recent.delete(entry);
+      if (this.recent.size >= DEDUPE_MAX_ENTRIES) this.recent.clear();
+    }
+    this.recent.set(key, now);
+    return false;
   }
 
   private schedule(task: () => Promise<void>): void {

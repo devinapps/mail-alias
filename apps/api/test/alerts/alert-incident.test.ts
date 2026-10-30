@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseConfig } from '../../src/common/config/config.loader';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertIncidentService } from '../../src/alerts/alert-incident.service';
 import { startHarness, type Harness } from '../support/app-harness';
 import { seedAccount, seedHub } from '../support/accounts';
@@ -30,6 +31,9 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
     await pool.query('DELETE FROM alert_incident');
     send.mockReset().mockResolvedValue(true);
   });
+  afterEach(() => {
+    clock.now = original.now!;
+  });
   const at = (time: string) => {
     const when = T(time);
     clock.now = () => when;
@@ -46,7 +50,6 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
     for (const time of ['10:00:00', '10:20:00', '10:40:00']) await alertAccount(time, account);
     expect(send).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(send.mock.calls[0])).toContain(account.address);
-    clock.now = original.now!;
   });
 
   it('SPEC-1/AC-109 tối đa một thư mỗi giờ cho alias, neo vào lần gửi trước: 10:00 tới 10:40 một thư, 11:05 một thư nữa, 11:30 không', async () => {
@@ -74,6 +77,17 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
     expect(text).toContain(hubAddress);
     expect(text).not.toContain(x.address);
     expect(text).not.toContain(y.address);
+  });
+
+  it('DSN-1/RZ-08 một cookie còn sống bơm 200 request trong một phút chỉ tạo đúng một lượt xử lý (không hai truy vấn ghi cho mỗi request)', async () => {
+    const account = await alias();
+    const spy = vi.spyOn(pool, 'query');
+    at('10:00:00');
+    for (let i = 0; i < 200; i += 1) service.notifyNoHub(account);
+    await service.settled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls.filter(([text]) => /alert_incident/.test(String(text))).length).toBeLessThanOrEqual(2);
+    spy.mockRestore();
   });
 
   it('SPEC-1/AC-13 gửi lỗi vẫn ghi nhận lần gửi đã thử (last_notified_at) và không ném lỗi', async () => {
@@ -109,5 +123,12 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
     await alertAccount('10:00:00', account);
     (service as unknown as { sender: unknown }).sender = { send };
     expect((await pool.query('SELECT 1 FROM alert_incident WHERE subject = $1', [account.id])).rowCount).toBe(1);
+  });
+
+  it('DSN-1/CMP-10 khóa alerts.from_address và alerts.ses_region đọc được, tùy chọn, và địa chỉ gửi phải là email', () => {
+    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
+    expect(parseConfig(base).alerts).toEqual({});
+    expect(parseConfig(`${base}alerts:\n  from_address: alerts@example.test\n  ses_region: ap-southeast-1\n`).alerts).toEqual({ from_address: 'alerts@example.test', ses_region: 'ap-southeast-1' });
+    expect(() => parseConfig(`${base}alerts:\n  from_address: khong-phai-email\n`)).toThrow(/from_address/);
   });
 });

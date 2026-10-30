@@ -1,7 +1,10 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AlertIncidentRepository } from './alert-incident.repository';
 import { AlertIncidentService } from './alert-incident.service';
+import type { Logger } from 'pino';
 import { z } from 'zod';
+import { CONFIG } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
 import { createLogger } from '../common/logging/logger';
 import {
   ALERT_FROM_ADDRESS,
@@ -46,5 +49,22 @@ export class AlertsModule {
 }
 
 // SPEC-1/R-08: sự cố cảnh báo theo hub và theo alias. AlertSender chưa được cấp ở đây (cần khóa cấu hình From và region); thiếu thì chỉ ghi sự cố.
-@Module({ providers: [AlertIncidentRepository, AlertIncidentService], exports: [AlertIncidentService] })
+@Module({
+  providers: [
+    AlertIncidentRepository,
+    AlertIncidentService,
+    // Bộ gửi chỉ được dựng khi cấu hình có đủ alerts.from_address và alerts.ses_region; thiếu thì không có AlertSender (undefined).
+    { provide: ALERT_FROM_ADDRESS, inject: [CONFIG], useFactory: (config: AppConfig) => config.alerts.from_address },
+    { provide: ALERT_LOGGER, useFactory: () => createLogger().child({ component: 'alerts' }) },
+    {
+      provide: AlertSender,
+      inject: [CONFIG, ALERT_LOGGER],
+      useFactory: (config: AppConfig, logger: Logger) =>
+        config.alerts.from_address && config.alerts.ses_region
+          ? new AlertSender(config, config.alerts.from_address, new SesAlertTransport(createSesClient(config.alerts.ses_region)), logger)
+          : undefined,
+    },
+  ],
+  exports: [AlertIncidentService],
+})
 export class AlertIncidentModule {}

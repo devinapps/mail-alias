@@ -57,6 +57,9 @@ export const configSchema = z
       // SPEC-1/R-12: IP văn phòng dùng ngưỡng nguồn 100 thay cho source_threshold. Tùy chọn: owner cấp giá trị vào infra/config.
       office_ips: z.array(z.string().refine((value) => isIP(value) !== 0, 'phải là địa chỉ IP hợp lệ')).default([]),
     }),
+    // DSN-1/CMP-10, DEC-13: địa chỉ gửi đã xác minh và region của SES cho cảnh báo vận hành. Tùy chọn vì owner cấp sau; thiếu một trong hai thì
+    // không gửi được thư cảnh báo (sự cố vẫn được ghi, log báo chưa cấu hình).
+    alerts: section({ from_address: z.email().optional(), ses_region: z.string().min(1).optional() }),
     // DSN-1/RZ-06, API-81: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Tùy chọn vì owner cấp sau;
     // thiếu một trong hai thì PubsubOidcGuard từ chối mọi token.
     gmail_push: section({ oidc_audience: z.string().min(1).optional(), oidc_service_account: z.email().optional() }),
