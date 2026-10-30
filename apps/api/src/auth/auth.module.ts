@@ -1,7 +1,7 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
 import { AlertIncidentModule } from '../alerts/alerts.module';
-import { AuditModule } from '../audit/audit.module';
+import { AuditAdminModule, AuditModule } from '../audit/audit.module';
 import { CONFIG, ConfigModule } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
 import { ClockModule } from '../common/clock.module';
@@ -30,7 +30,7 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
 
 // Phiên đăng nhập (DSN-1/CMP-02): mở, đọc, dọn. Đăng nhập và đăng xuất (TK-05, TK-08) thêm vào module này.
 @Module({
-  imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AlertIncidentModule],
+  imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AuditAdminModule, AlertIncidentModule],
   // Controller và service đặt mật khẩu tạm nằm ở accounts/ nhưng cần phiên, khóa tạm và băm của auth: đăng ký ở đây để tránh vòng nhập giữa AccountsModule và AuthModule.
   controllers: [AuthController, PasswordController, SecurityHistoryController, TemporaryPasswordController, AdminRoleController],
   providers: [
