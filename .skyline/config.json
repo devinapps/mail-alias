@@ -3,10 +3,10 @@
   "project": "mailAlias",
   "owner": "HoaNguyen",
   "root": "specs",
-  "tests": [
-    {
-      "name": "mailAlias",
-      "path": "specs/mailAlias.spec.js"
-    }
-  ]
+  "tests": { 
+    "fast": ["pnpm typecheck", "pnpm test:unit"], 
+    "e2eFile":    "pnpm test:e2e {file}", 
+    "e2eFull": "pnpm test:e2e" 
+  },
+  "testDirs": ["apps", "infra", "tools"]
 }
