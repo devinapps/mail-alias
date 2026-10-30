@@ -11,8 +11,8 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const PASSWORD = 'Aa1!aaaa';
 
-// Mức hàm. Các endpoint tắt, bật, đổi hub, xóa và retire thuộc SPEC-2 và PLAN-3 phải gọi đúng các hàm này trong cùng giao dịch (DSN-1/RZ-10);
-// khi PLAN-3 xong thì chạy lại với endpoint thật.
+// Mức hàm: endpoint tắt, bật, đổi hub, xóa và retire thuộc SPEC-2 và PLAN-3 phải gọi các hàm này trong cùng giao dịch (DSN-1/RZ-10).
+
 describe('kết thúc phiên đúng chỗ (SPEC-1/R-10, DSN-1/RZ-10)', () => {
   let harness: Harness;
   let pool: Pool;
