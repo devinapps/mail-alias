@@ -18,6 +18,7 @@ import { SESSION_CLOCK } from '../../src/auth/session.service';
 import { parseConfig } from '../../src/common/config/config.loader';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { createLogger } from '../../src/common/logging/logger';
+import { withTransaction } from '../../src/db/transaction';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
@@ -309,7 +310,7 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     const original = hasher.verify.bind(hasher);
     hasher.verify = async (hash, password) => {
       const ok = await original(hash, password);
-      if (ok) await accounts.setPassword(id, await hasher.hash('Temp5678!'), false);
+      if (ok) await withTransaction(pool, async (tx) => void (await accounts.setPassword(tx, id, await hasher.hash('Temp5678!'), false)));
       return ok;
     };
     try {

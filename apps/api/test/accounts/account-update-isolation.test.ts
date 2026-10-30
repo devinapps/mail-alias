@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AccountRepository } from '../../src/accounts/account.repository';
@@ -46,10 +48,11 @@ describe('cập nhật thuộc tài khoản không đụng thuộc tính khác (
 
   // Mỗi kiểu cập nhật: hàm áp dụng và đúng tập cột được phép đổi.
   const cases: [string, (id: string, tx: Parameters<Parameters<typeof withTransaction>[1]>[0]) => Promise<void>, string[]][] = [
-    ['mật khẩu tự đổi', async (id, tx) => void (await accounts.setPassword(id, await hasher.hash('Bb2@bbbbb'), false, tx)), ['password_hash', 'password_version']],
-    ['mật khẩu tạm (admin đặt lại)', async (id, tx) => void (await accounts.setPassword(id, await hasher.hash('Cc3#ccccc'), true, tx)), ['must_change_password', 'password_hash', 'password_version']],
+    ['mật khẩu tự đổi', async (id, tx) => void (await accounts.setPassword(tx, id, await hasher.hash('Bb2@bbbbb'), false)), ['password_hash', 'password_version']],
+    ['mật khẩu tạm (admin đặt lại)', async (id, tx) => void (await accounts.setPassword(tx, id, await hasher.hash('Cc3#ccccc'), true)), ['must_change_password', 'password_hash', 'password_version']],
     ['tắt', (id, tx) => accounts.setState(tx, id, 'disabled'), ['state']],
     ['tắt kèm cờ', (id, tx) => accounts.setState(tx, id, 'disabled', { disabledBeforeMove: true }), ['disabled_before_move', 'state']],
+    ['tắt kèm cả hai cờ', (id, tx) => accounts.setState(tx, id, 'disabled', { migratedDisabled: true, disabledBeforeMove: true }), ['disabled_before_move', 'migrated_disabled', 'state']],
     ['vai trò', (id, tx) => accounts.setRole(tx, id, 'admin'), ['role']],
     ['hub', (id, tx) => accounts.setHub(tx, id, otherHub), ['hub_id']],
     ['tên hiển thị', (id, tx) => accounts.setDisplayName(tx, id, 'Ten Moi'), ['display_name']],
@@ -68,6 +71,14 @@ describe('cập nhật thuộc tài khoản không đụng thuộc tính khác (
     });
   }
 
+  it('SPEC-1/AC-38 mật khẩu tạm đặt lên tài khoản đang phải đổi mật khẩu: chỉ password_hash và password_version đổi (cờ giữ true)', async () => {
+    const account = await fixture();
+    await pool.query('UPDATE account SET must_change_password = true WHERE id = $1', [account.id]);
+    const before = await snapshot(account.id);
+    await withTransaction(pool, async (tx) => void (await accounts.setPassword(tx, account.id, await hasher.hash('Dd4$ddddd'), true)));
+    expect(changedColumns(before.account, (await snapshot(account.id)).account)).toEqual(['password_hash', 'password_version']);
+  });
+
   it('SPEC-1/AC-38 tắt rồi bật lại và cấp vai trò admin liên tiếp: sau mỗi bước chỉ cột của bước đó đổi, hub và các bước cấp phát giữ nguyên', async () => {
     const account = await fixture();
     const start = await snapshot(account.id);
@@ -83,5 +94,8 @@ describe('cập nhật thuộc tài khoản không đụng thuộc tính khác (
   it('DSN-1/RZ-18 không có hàm cập nhật cả thực thể: mọi hàm set* của kho nhận đúng một nhóm thuộc tính', () => {
     const setters = Object.getOwnPropertyNames(AccountRepository.prototype).filter((name) => name.startsWith('set')).sort();
     expect(setters).toEqual(['setDisplayName', 'setHub', 'setPassword', 'setRole', 'setState']);
+    // Số câu UPDATE account trong kho: năm hàm set* và rehash (nâng cấp băm cùng mật khẩu, không phải đổi mật khẩu); thêm câu UPDATE thứ bảy phải qua đây.
+    const source = readFileSync(join(__dirname, '../../src/accounts/account.repository.ts'), 'utf8');
+    expect(source.match(/UPDATE account\b/g)).toHaveLength(6);
   });
 });

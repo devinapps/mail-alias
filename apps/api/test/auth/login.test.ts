@@ -17,6 +17,7 @@ import { SESSION_COOKIE } from '../../src/auth/session-cookie';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { getSession } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
+import { withTransaction } from '../../src/db/transaction';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
@@ -181,7 +182,7 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
       const ok = await original(hash, password);
       if (ok && !changed) {
         changed = true;
-        await accounts.setPassword(account.id, await hasher.hash('Temp5678!'), true);
+        await withTransaction(pool, async (tx) => void (await accounts.setPassword(tx, account.id, await hasher.hash('Temp5678!'), true)));
       }
       return ok;
     };

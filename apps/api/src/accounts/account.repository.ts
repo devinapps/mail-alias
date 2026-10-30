@@ -157,9 +157,9 @@ export class AccountRepository {
   }
 
   // DSN-1/DM-05: chỉ đổi password_hash, password_version (tăng 1) và must_change_password; false khi không có id.
-  async setPassword(id: string, passwordHash: string, mustChangePassword: boolean, tx?: Tx): Promise<boolean> {
-    const runner: { query(text: string, values?: unknown[]): Promise<{ rowCount: number | null }> } = tx ?? this.pool;
-    const result = await runner.query(
+  // `tx` bắt buộc và đứng đầu như mọi hàm set*: đổi mật khẩu phải cùng giao dịch với SessionService.endAll (DSN-1/RZ-10).
+  async setPassword(tx: Tx, id: string, passwordHash: string, mustChangePassword: boolean): Promise<boolean> {
+    const result = await tx.query(
       `UPDATE account
        SET password_hash = $2, password_version = password_version + 1, must_change_password = $3
        WHERE id = $1`,

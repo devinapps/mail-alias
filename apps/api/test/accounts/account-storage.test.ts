@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AccountRepository } from '../../src/accounts/account.repository';
 import { PasswordHasher } from '../../src/auth/password-hasher';
+import { withTransaction } from '../../src/db/transaction';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
@@ -61,7 +62,8 @@ describe('kho tài khoản (DSN-1/DM-05, DSN-1/RZ-03)', () => {
       PASSWORDS.map((password) => seedAccount(pool, { password }, hasher)),
     );
     // Đổi mật khẩu một lần: tài khoản thứ ba đổi sang đúng mật khẩu của tài khoản thứ nhất.
-    await repository.setPassword(third!.account.id, await hasher.hash(PASSWORDS[0]), false);
+    const sameHash = await hasher.hash(PASSWORDS[0]);
+    await withTransaction(pool, (tx) => repository.setPassword(tx, third!.account.id, sameHash, false));
 
     const { rows } = await pool.query<Record<string, unknown> & { id: string; password_hash: string }>(
       'SELECT * FROM account',
@@ -96,7 +98,7 @@ describe('kho tài khoản (DSN-1/DM-05, DSN-1/RZ-03)', () => {
     const before = (await pool.query('SELECT * FROM account WHERE id = $1', [account.id])).rows[0];
 
     const newHash = await hasher.hash('Bb2@bbbb');
-    await expect(repository.setPassword(account.id, newHash, true)).resolves.toBe(true);
+    await expect(withTransaction(pool, (tx) => repository.setPassword(tx, account.id, newHash, true))).resolves.toBe(true);
 
     const after = (await pool.query('SELECT * FROM account WHERE id = $1', [account.id])).rows[0];
     expect(after).toEqual({
@@ -108,9 +110,8 @@ describe('kho tài khoản (DSN-1/DM-05, DSN-1/RZ-03)', () => {
   });
 
   it('DSN-1/DM-05 setPassword cho id không tồn tại không đổi gì và trả false', async () => {
-    await expect(
-      repository.setPassword('00000000-0000-4000-8000-000000000000', await hasher.hash('Bb2@bbbb'), false),
-    ).resolves.toBe(false);
+    const hash = await hasher.hash('Bb2@bbbb');
+    await expect(withTransaction(pool, (tx) => repository.setPassword(tx, '00000000-0000-4000-8000-000000000000', hash, false))).resolves.toBe(false);
   });
 
   it('DSN-1/RZ-03 DTO tài khoản là whitelist không có password_hash', async () => {

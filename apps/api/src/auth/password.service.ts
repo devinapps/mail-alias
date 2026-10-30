@@ -76,7 +76,7 @@ export class PasswordService {
       if (unchanged) return { kind: 'unchanged' };
       // SPEC-1/R-10, R-18: chỉ đổi mật khẩu, rồi kết thúc mọi phiên (kể cả phiên hiện tại) trong cùng giao dịch, một bản ghi audit.
       // Hiếm: khóa hết hạn giữa lần kiểm nhanh và giao dịch nên chưa băm; băm tại chỗ thay vì ghi null.
-      await this.accounts.setPassword(account.id, newHash ?? (await this.hasher.hash(newPassword)), false, tx);
+      await this.accounts.setPassword(tx, account.id, newHash ?? (await this.hasher.hash(newPassword)), false);
       await this.sessions.endAll(tx, account.id);
       await this.audit.append(entry(LOGIN_AUDIT.success), tx);
       return { kind: 'changed' };
