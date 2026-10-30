@@ -124,9 +124,11 @@ export class AuthService {
       const session = await this.sessions.create(account.id, tx);
       // SPEC-1/R-19: đúng một bản ghi audit cho lần đăng nhập, cùng giao dịch với phiên; SPEC-1/R-15: một dòng lịch sử bảo mật.
       await this.audit.append({ actor: account.address, target: account.address, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.success }, tx);
-      await tx.query("INSERT INTO security_history (account_id, kind, actor, source_ip) VALUES ($1, 'login', $2, $3)", [
+      // `at` theo đồng hồ app (cùng mốc `$t` của lượt), như thông báo và lịch sử của TK-12.
+      await tx.query("INSERT INTO security_history (account_id, kind, actor, at, source_ip) VALUES ($1, 'login', $2, $3, $4)", [
         account.id,
         account.address,
+        turn.now,
         // security_history.source_ip NOT NULL: request không có IP hợp lệ (không xảy ra sau Caddy) thì ghi cùng khóa nguồn chung.
         source ?? UNKNOWN_SOURCE_KEY,
       ]);
