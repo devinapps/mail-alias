@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sessionCookie } from './session-cookie';
-import { type LiveSession, SessionRepository } from './session.repository';
+import type { Session } from '../common/guards/session.guard';
+import { SessionRepository } from './session.repository';
 
 export interface SessionClock {
   now(): Date;
@@ -41,7 +42,7 @@ export class SessionService {
   }
 
   // SPEC-1/R-05, R-07: chỉ token có dòng trong `session` và chưa hết hạn.
-  resolve(token: string): Promise<LiveSession | null> {
+  resolve(token: string): Promise<Session | null> {
     if (!TOKEN_FORMAT.test(token)) return Promise.resolve(null);
     return this.repository.findLive(hashToken(token), this.clock.now());
   }

@@ -21,7 +21,7 @@ export interface GuardsModuleOptions {
   providers?: Provider[];
 }
 
-// Chưa nối vào AppModule (task sau). Thiếu SESSION_READER thì SessionGuard từ chối mọi route không @Public().
+// AppModule nối vào bằng register() (PLAN-2/TK-03). Thiếu SESSION_READER thì SessionGuard từ chối mọi route không @Public().
 @Module({})
 export class GuardsModule {
   static register({ imports = [], providers = [] }: GuardsModuleOptions = {}): DynamicModule {

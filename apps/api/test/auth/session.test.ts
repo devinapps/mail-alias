@@ -137,7 +137,7 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
     expect((await call(withToken(''))).status).toBe(401);
   });
 
-  it('SPEC-1/AC-11 ticket SSO, authorization code và browser-session ID đều nhận 401 (DSN-1/RZ-07, API-13)', async () => {
+  it('SPEC-1/AC-11 ticket SSO, authorization code và browser-session ID đều nhận 401 (DSN-1/RZ-07, API-13); chỉ chứng minh cổng chỉ đọc cookie phiên của app và chỉ nhận token có dòng trong session, chưa có bảng SSO thật hay route Inbox', async () => {
     const hub = await seedHub(pool);
     const { account } = await seedAccount(pool, { hubId: hub });
     const { token } = await sessions.create(account.id);

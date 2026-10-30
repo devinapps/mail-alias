@@ -1,8 +1,9 @@
-import { Module, type OnModuleInit, Optional } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { CONFIG, ConfigModule } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
 import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
+import { JobsModule } from '../jobs/jobs.module';
 import { CookieSessionReader } from './session-reader';
 import { SessionCleanupJob } from './session-cleanup.job';
 import { SessionRepository } from './session.repository';
@@ -10,7 +11,7 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
 
 // Phiên đăng nhập (DSN-1/CMP-02): mở, đọc, dọn. Đăng nhập và đăng xuất (TK-05, TK-08) thêm vào module này.
 @Module({
-  imports: [ConfigModule, DbModule],
+  imports: [ConfigModule, DbModule, JobsModule],
   providers: [
     SessionRepository,
     SessionService,
@@ -22,13 +23,14 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
   exports: [SessionService, SessionRepository, CookieSessionReader],
 })
 export class AuthModule implements OnModuleInit {
-  // JobRegistry chỉ có trong tiến trình worker (JobsModule); ở tiến trình api thì không có gì để đăng ký.
+  // JobRegistry là của JobsModule: phải import nó thì Nest mới tiêm được. Ở tiến trình api registry không bao giờ start nên
+  // đăng ký vô hại; scheduler chỉ start ở worker.
   constructor(
     private readonly cleanup: SessionCleanupJob,
-    @Optional() private readonly registry?: JobRegistry,
+    private readonly registry: JobRegistry,
   ) {}
 
   onModuleInit(): void {
-    this.registry?.register(this.cleanup);
+    this.registry.register(this.cleanup);
   }
 }

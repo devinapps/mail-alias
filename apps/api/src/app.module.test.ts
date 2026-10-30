@@ -7,7 +7,9 @@ import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from './app.module';
 import { CookieSessionReader } from './auth/session-reader';
+import { SESSION_TTL_SECONDS } from './auth/session.service';
 import { SESSION_READER } from './common/guards/session.guard';
+import { JobRegistry } from './jobs/job-registry';
 
 // AppModule cần cấu hình và chuỗi kết nối để dựng (ConfigModule, DbModule); pool của pg chỉ nối khi có truy vấn đầu tiên.
 const CONFIG = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
@@ -50,6 +52,13 @@ describe('khởi động api', () => {
   it('SessionGuard toàn cục đọc phiên bằng cookie của app (DSN-1/RZ-05)', async () => {
     const context = await NestFactory.createApplicationContext(AppModule, { logger: false });
     expect(context.get(SESSION_READER, { strict: false })).toBeInstanceOf(CookieSessionReader);
+    await context.close();
+  });
+
+  it('SPEC-1/R-05: AppModule lấy SESSION_TTL từ cấu hình (mặc định 24h = 86400 giây) và đăng ký session-cleanup vào JobRegistry', async () => {
+    const context = await NestFactory.createApplicationContext(AppModule, { logger: false });
+    expect(context.get(SESSION_TTL_SECONDS, { strict: false })).toBe(24 * 3600);
+    expect(context.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toContain('session-cleanup');
     await context.close();
   });
 
