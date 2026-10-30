@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoginThrottleService } from '../../src/auth/login-throttle.service';
 import { PasswordHasher } from '../../src/auth/password-hasher';
 import { SESSION_COOKIE } from '../../src/auth/session-cookie';
 import { seedAccount, seedHub } from '../support/accounts';
@@ -101,6 +102,8 @@ describe('tự đổi mật khẩu (DSN-1/API-04, DSN-1/RZ-11, SPEC-1/R-11, R-04
     expect((await shape(response)).code).toBe('PASSWORD_UNCHANGED');
     expect((await whoami(cookie)).status).toBe(200);
     expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [address])).rowCount).toBe(0);
+    // Không đổi gì nên không ghi audit (ngoài lần đăng nhập).
+    expect(await audits(address)).toEqual(['login:success']);
   });
 
   it('SPEC-1/AC-24 sai mật khẩu hiện tại 5 lần ở màn hình đổi mật khẩu thì lần đăng nhập đúng kế tiếp bị từ chối do khóa', async () => {
@@ -165,9 +168,46 @@ describe('tự đổi mật khẩu (DSN-1/API-04, DSN-1/RZ-11, SPEC-1/R-11, R-04
   it('SPEC-1/R-21 hai lần đổi song song cùng mật khẩu hiện tại: đúng một lần thành công, lần kia bị từ chối (mật khẩu hiện tại không còn đúng)', async () => {
     const { address } = await account();
     const cookie = await loginCookie(address);
-    const statuses = (await Promise.all([change(cookie, PASSWORD, 'Cc3#ccccc'), change(cookie, PASSWORD, 'Dd4$ddddd')])).map((response) => response.status).sort();
+    const responses = await Promise.all([change(cookie, PASSWORD, 'Cc3#ccccc'), change(cookie, PASSWORD, 'Dd4$ddddd')]);
+    const loser = responses.find((response) => response.status === 400);
+    if (loser) expect((await shape(loser)).code).toBe('CURRENT_PASSWORD_INCORRECT');
+    const statuses = responses.map((response) => response.status).sort();
     expect(statuses).toEqual([204, 400]);
     expect(await sessions()).toBe(0);
+    // Lần thua cuộc là mật khẩu hiện tại không còn đúng: mã riêng và được đếm như một lần thất bại (chủ ý, Notes TK-11).
+    expect((await pool.query('SELECT 1 FROM login_failure WHERE account_key = $1', [address])).rowCount).toBe(1);
+  });
+
+  it('SPEC-1/R-21 đăng nhập bằng mật khẩu cũ đã verify xong thì mật khẩu bị đổi (qua API) trước khi mở phiên: không có phiên nào sống', async () => {
+    const { address } = await account();
+    const cookie = await loginCookie(address);
+    const original = hasher.verify.bind(hasher);
+    let armed = true;
+    hasher.verify = async (hash, password) => {
+      const ok = await original(hash, password);
+      if (ok && armed && password === PASSWORD) {
+        armed = false;
+        expect((await change(cookie, PASSWORD, NEW_PASSWORD)).status).toBe(204);
+      }
+      return ok;
+    };
+    try {
+      expect((await login(address, PASSWORD)).status).toBe(401);
+    } finally {
+      hasher.verify = original;
+    }
+    expect(await sessions()).toBe(0);
+    expect((await login(address, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  it('SPEC-1/R-12 khóa hết hạn giữa lần kiểm nhanh và giao dịch: vẫn đổi được (băm tại chỗ), không phải 500', async () => {
+    const { address } = await account();
+    const cookie = await loginCookie(address);
+    const spy = vi.spyOn(harness.app.get(LoginThrottleService, { strict: false }), 'isLocked').mockResolvedValueOnce(true);
+    const response = await change(cookie, PASSWORD, NEW_PASSWORD);
+    spy.mockRestore();
+    expect(response.status).toBe(204);
+    expect((await login(address, NEW_PASSWORD)).status).toBe(200);
   });
 
   it('DSN-1/API-04 không có phiên thì 401; thiếu trường thì 400 theo ValidationPipe; không nhận trường thừa', async () => {
