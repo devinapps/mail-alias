@@ -1,8 +1,16 @@
 import 'reflect-metadata';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from './app.module';
+import { CookieSessionReader } from './auth/session-reader';
+import { SESSION_READER } from './common/guards/session.guard';
+
+// AppModule cần cấu hình và chuỗi kết nối để dựng (ConfigModule, DbModule); pool của pg chỉ nối khi có truy vấn đầu tiên.
+const CONFIG = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
 
 @Injectable()
 class Dependency {}
@@ -16,8 +24,32 @@ class Consumer {
 class ProbeModule {}
 
 describe('khởi động api', () => {
-  it('AppModule rỗng khởi động được', async () => {
+  const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
+  let dir: string;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'app-module-'));
+    writeFileSync(join(dir, 'config.yaml'), CONFIG);
+    process.env.CONFIG_FILE = join(dir, 'config.yaml');
+    process.env.DATABASE_URL = 'postgres://user:pass@127.0.0.1:1/unused';
+  });
+
+  afterAll(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('AppModule khởi động được', async () => {
     const context = await NestFactory.createApplicationContext(AppModule, { logger: false });
+    await context.close();
+  });
+
+  it('SessionGuard toàn cục đọc phiên bằng cookie của app (DSN-1/RZ-05)', async () => {
+    const context = await NestFactory.createApplicationContext(AppModule, { logger: false });
+    expect(context.get(SESSION_READER, { strict: false })).toBeInstanceOf(CookieSessionReader);
     await context.close();
   });
 
