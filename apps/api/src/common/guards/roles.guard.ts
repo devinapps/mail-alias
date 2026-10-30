@@ -18,7 +18,12 @@ export class RolesGuard implements CanActivate {
     if (roles === undefined) return true;
     const session = getSession(context.switchToHttp().getRequest<object>());
     if (!session) throw unauthorized();
-    if (!roles.includes(session.role)) throw new AppError(ErrorCode.FORBIDDEN, 403);
+    if (!roles.includes(session.role)) {
+      // SPEC-1/R-16: admin vào route hộp thư (chỉ @Roles('alias')) nhận 403 kèm lý do "login admin không có hộp thư" cho client dựng câu; alias vào route admin
+      // nhận 403 thường, cùng mã FORBIDDEN với từ chối do phải đổi mật khẩu.
+      const mailboxOnly = roles.length === 1 && roles[0] === 'alias' && session.role === 'admin';
+      throw new AppError(ErrorCode.FORBIDDEN, 403, mailboxOnly ? { reason: 'admin_has_no_mailbox' } : undefined);
+    }
     return true;
   }
 }

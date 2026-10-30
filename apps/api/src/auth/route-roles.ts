@@ -1,0 +1,30 @@
+import type { Role } from '../common/guards/session.guard';
+import type { DiscoveredLike } from './route-roles.types';
+
+// SPEC-1/R-16, DSN-1/RZ-16: tiền tố route và vai trò duy nhất được vào. Controller dưới các tiền tố này phải khai @Roles đúng vai trò;
+// test role-coverage quét mọi route của app, nên PLAN nào thêm controller mà quên @Roles sẽ làm test đỏ.
+export const ROLE_PREFIXES: readonly { prefix: string; role: Role }[] = [
+  { prefix: '/api/admin', role: 'admin' },
+  { prefix: '/api/mail', role: 'alias' },
+  { prefix: '/api/calendar', role: 'alias' },
+  { prefix: '/api/files', role: 'alias' },
+  { prefix: '/api/docs', role: 'alias' },
+  { prefix: '/api/sso', role: 'alias' },
+];
+
+// Vai trò bắt buộc của một đường dẫn route (khớp nguyên tiền tố hoặc tiền tố + '/'), null nếu không thuộc nhóm nào.
+export function requiredRoleFor(path: string): Role | null {
+  const match = ROLE_PREFIXES.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
+  return match?.role ?? null;
+}
+
+// Route dưới tiền tố mà không khai đúng một vai trò bắt buộc, hoặc lại là route công khai (công khai bỏ qua phiên nên không thể là route theo vai trò).
+export function unlabelledRoutes(routes: readonly DiscoveredLike[]): string[] {
+  return routes
+    .filter((route) => {
+      const required = requiredRoleFor(route.path);
+      if (required === null) return false;
+      return route.public || route.roles === undefined || route.roles.length !== 1 || route.roles[0] !== required;
+    })
+    .map((route) => `${route.method} ${route.path}`);
+}

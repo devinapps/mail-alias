@@ -34,7 +34,7 @@ export interface Harness {
 }
 
 // AppModule thật + Postgres thật (migration 0001 tới 0004 và 0009) + route thử cần phiên (/probe/whoami), dựng như main.ts.
-export async function startHarness(): Promise<Harness> {
+export async function startHarness(extraModules: unknown[] = []): Promise<Harness> {
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
   const database: TestDatabase = await createTestDatabase();
   const pool = new Pool({ connectionString: database.connectionUri });
@@ -47,7 +47,7 @@ export async function startHarness(): Promise<Harness> {
   writeFileSync(join(dir, 'config.yaml'), CONFIG);
   process.env.CONFIG_FILE = join(dir, 'config.yaml');
   process.env.DATABASE_URL = database.connectionUri;
-  @Module({ imports: [AppModule, ProbeModule] })
+  @Module({ imports: [AppModule, ProbeModule, ...(extraModules as never[])] })
   class RootModule {}
   const app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
   configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });
