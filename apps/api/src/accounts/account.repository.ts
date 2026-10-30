@@ -86,6 +86,11 @@ export class AccountRepository {
     return rows[0] ? toAccount(rows[0]) : null;
   }
 
+  // SPEC-1/R-18: đổi vai trò chỉ đổi cột role (hub, địa chỉ, trạng thái giữ nguyên).
+  async setRole(tx: Tx, id: string, role: AccountRole): Promise<void> {
+    await tx.query('UPDATE account SET role = $2 WHERE id = $1', [id, role]);
+  }
+
   async findCredentialsById(id: string): Promise<AccountCredentials | null> {
     const { rows } = await this.pool.query<AccountRow & { password_hash: string }>(`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM account WHERE id = $1`, [id]);
     return rows[0] ? { account: toAccount(rows[0]), passwordHash: rows[0].password_hash } : null;

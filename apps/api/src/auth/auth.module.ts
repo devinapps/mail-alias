@@ -9,6 +9,8 @@ import { createLogger } from '../common/logging/logger';
 import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
 import { JobsModule } from '../jobs/jobs.module';
+import { AdminRoleController } from '../accounts/admin-role.controller';
+import { AdminRoleService } from '../accounts/admin-role.service';
 import { TemporaryPasswordController } from '../accounts/temporary-password.controller';
 import { TemporaryPasswordService } from '../accounts/temporary-password.service';
 import { AuthController } from './auth.controller';
@@ -30,13 +32,14 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
 @Module({
   imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AlertIncidentModule],
   // Controller và service đặt mật khẩu tạm nằm ở accounts/ nhưng cần phiên, khóa tạm và băm của auth: đăng ký ở đây để tránh vòng nhập giữa AccountsModule và AuthModule.
-  controllers: [AuthController, PasswordController, SecurityHistoryController, TemporaryPasswordController],
+  controllers: [AuthController, PasswordController, SecurityHistoryController, TemporaryPasswordController, AdminRoleController],
   providers: [
     AuthService,
     PasswordService,
     SecurityHistoryService,
     ResetNoticesService,
     TemporaryPasswordService,
+    AdminRoleService,
     ClientIpResolver,
     LoginThrottleRepository,
     LoginThrottleService,
