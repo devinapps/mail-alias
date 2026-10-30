@@ -166,6 +166,14 @@ describe('admin đặt mật khẩu tạm (DSN-1/API-08, DSN-1/RZ-14, SPEC-1/R-1
     expect(JSON.stringify(audits)).not.toContain(TEMP);
   });
 
+  it('SPEC-1/R-14 admin được đặt mật khẩu tạm cho admin khác (spec chỉ cấm đặt cho chính mình): phiên của admin kia bị kết thúc', async () => {
+    const caller = await admin();
+    const other = await admin();
+    expect((await reset(caller.cookie, other.account.id, TEMP)).status).toBe(204);
+    expect((await whoami(other.cookie)).status).toBe(401);
+    expect((await whoami(caller.cookie)).status).toBe(200);
+  });
+
   it('DSN-1/API-08 thiếu trường hoặc trường thừa bị 400 và không đổi gì', async () => {
     const { cookie } = await admin();
     const target = await alias();
