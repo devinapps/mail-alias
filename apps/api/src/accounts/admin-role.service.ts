@@ -52,23 +52,23 @@ export class AdminRoleService {
       const target = admins.find((row) => row.id === targetId) ?? (await this.lockRow(tx, targetId));
       if (target === null) throw notFound();
       // Người gọi phải còn là admin lúc giữ khóa (có thể vừa bị thu hồi bởi request song song).
-      const actorRole = admins.find((row) => row.id === actorId)?.role ?? (await this.roleOf(tx, actorId));
-      if (actorRole !== 'admin') throw forbidden();
+      const actor = admins.find((row) => row.id === actorId) ?? (await this.rowOf(tx, actorId));
+      if (actor === null || actor.role !== 'admin') throw forbidden();
       if (target.id === actorId) throw forbidden();
 
       if (to === 'alias') {
+        // Chỉ đạt tới được khi người gọi vẫn nằm trong `admins` (đã qua kiểm 403 ở trên), nên với đích là admin khác thì luôn có từ hai admin; giữ theo RZ-17 làm lưới an toàn.
         if (target.role === 'admin' && admins.length === 1) throw conflict('LAST_ADMIN');
         if (target.role === 'admin' && target.hub_id === null) throw conflict('ADMIN_ONLY_LOGIN');
       }
       if (target.role === to) return { changed: false };
       if (to === 'admin' && target.hub_id !== null && !confirmed) throw conflict('CONFIRMATION_REQUIRED', { confirmationRequired: true });
 
-      const actor = await this.accounts.findById(actorId);
       // SPEC-1/R-10, R-18: chỉ đổi role, rồi kết thúc mọi phiên của đích, một bản ghi audit, cùng giao dịch.
       await this.accounts.setRole(tx, target.id, to);
       await this.sessions.revokeAll(target.id, tx);
       await this.audit.append(
-        { actor: actor!.address, target: target.address, sourceIp: source, action: ROLE_AUDIT.action, result: to === 'admin' ? ROLE_AUDIT.granted : ROLE_AUDIT.revoked },
+        { actor: actor.address, target: target.address, sourceIp: source, action: ROLE_AUDIT.action, result: to === 'admin' ? ROLE_AUDIT.granted : ROLE_AUDIT.revoked },
         tx,
       );
       return { changed: true };
@@ -85,8 +85,8 @@ export class AdminRoleService {
     return rows[0] ?? null;
   }
 
-  private async roleOf(tx: Tx, id: string): Promise<AccountRole | null> {
-    const { rows } = await tx.query<{ role: AccountRole }>('SELECT role FROM account WHERE id = $1', [id]);
-    return rows[0]?.role ?? null;
+  private async rowOf(tx: Tx, id: string): Promise<Row | null> {
+    const { rows } = await tx.query<Row>('SELECT id, address, role, hub_id FROM account WHERE id = $1', [id]);
+    return rows[0] ?? null;
   }
 }

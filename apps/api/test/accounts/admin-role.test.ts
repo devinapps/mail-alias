@@ -56,18 +56,45 @@ describe('cấp và thu hồi vai trò admin (DSN-1/API-09, API-10, DSN-1/RZ-17,
     expect((await whoami(a.cookie)).status).toBe(200);
   });
 
-  it('SPEC-1/AC-34 hai admin duy nhất A và B thu hồi chéo cùng lúc: đúng một lần thành công, lần kia bị từ chối, còn đúng một admin', async () => {
-    for (let round = 0; round < 4; round += 1) {
-      await pool.query('DELETE FROM account');
-      // Hai admin đều có hub (trước đây là alias): admin không hub là login chỉ admin nên không bị thu hồi được (SPEC-1/AC-86).
-      const a = await admin({ hubId });
-      const b = await admin({ hubId });
-      const [fromA, fromB] = await Promise.all([revoke(a.cookie, b.account.id), revoke(b.cookie, a.account.id)]);
+  it('SPEC-1/AC-34 hai admin A và B thu hồi chéo cùng lúc: đúng một lần thành công, lần kia bị từ chối, còn đúng một admin; hai request thật sự chờ khóa của nhau', async () => {
+    // Hai admin đều có hub (trước đây là alias): admin không hub là login chỉ admin nên không thu hồi được (SPEC-1/AC-86).
+    const a = await admin({ hubId });
+    const b = await admin({ hubId });
+    // Giữ khóa hai dòng admin ở một giao dịch riêng để cả hai request chắc chắn chồng lên nhau, rồi nhả: kết quả không còn phụ thuộc thời điểm.
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query("SELECT id FROM account WHERE role = 'admin' ORDER BY id FOR UPDATE");
+      const pending = Promise.all([revoke(a.cookie, b.account.id), revoke(b.cookie, a.account.id)]);
+      const deadline = Date.now() + 15_000;
+      for (;;) {
+        const waiting = Number((await pool.query("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'")).rows[0].count);
+        if (waiting >= 2) break;
+        if (Date.now() > deadline) throw new Error('hai request không cùng chờ khóa');
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      await holder.query('COMMIT');
+      const [fromA, fromB] = await pending;
       const statuses = [fromA.status, fromB.status];
-      expect(statuses.filter((status) => status === 200), `vòng ${round}: ${statuses}`).toHaveLength(1);
+      expect(statuses.filter((status) => status === 200), `${statuses}`).toHaveLength(1);
       expect(statuses.filter((status) => status === 403 || status === 409)).toHaveLength(1);
-      expect(Number((await pool.query("SELECT count(*) FROM account WHERE role = 'admin'")).rows[0].count)).toBe(1);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
     }
+    expect(Number((await pool.query("SELECT count(*) FROM account WHERE role = 'admin'")).rows[0].count)).toBe(1);
+  });
+
+  it('SPEC-1/R-17 một admin duy nhất thu hồi người không phải admin: 200 changed:false (không phải 409 admin cuối); cấp cho admin đã có hub không cần xác nhận: 200 changed:false', async () => {
+    const solo = await admin();
+    const d = await alias();
+    const revoked = await revoke(solo.cookie, d.account.id);
+    expect(revoked.status).toBe(200);
+    expect(await shape(revoked)).toEqual({ changed: false });
+    const other = await admin({ hubId });
+    const granted = await grant(solo.cookie, other.account.id);
+    expect(granted.status).toBe(200);
+    expect(await shape(granted)).toEqual({ changed: false });
   });
 
   it('SPEC-1/AC-35 cấp cho alias đang dùng (có hub) mà chưa xác nhận: 409 yêu cầu xác nhận, vai trò chưa đổi', async () => {
@@ -86,6 +113,7 @@ describe('cấp và thu hồi vai trò admin (DSN-1/API-09, API-10, DSN-1/RZ-17,
     expect((await grant(a.cookie, c.account.id)).status).toBe(409);
     expect((await grant(a.cookie, c.account.id, { confirmed: 'true' })).status).toBe(400);
     expect((await grant(a.cookie, c.account.id, { confirmed: 1 })).status).toBe(400);
+    expect((await grant(a.cookie, c.account.id, { confirmed: true, extra: 1 })).status).toBe(400);
     expect(await roleOf(c.account.id)).toBe('alias');
   });
 
