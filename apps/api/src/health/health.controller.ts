@@ -1,6 +1,7 @@
 import { Controller, Get, Inject, Res } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import type { Logger } from 'pino';
+import { Public } from '../auth/public.decorator';
 import { generateReferenceId } from '../common/errors/reference-id';
 import { PG_POOL } from '../db/db.module';
 
@@ -18,7 +19,7 @@ interface StatusResponse {
 }
 
 // DSN-1/API-90: thân chỉ có {status, version}; 503 chỉ có {status:"unavailable"}.
-// SPEC-1/R-06: endpoint nằm trong danh sách công khai nên không cần phiên (đánh dấu @Public() thuộc PLAN-2, khi SessionGuard có).
+// SPEC-1/R-06: endpoint nằm trong danh sách công khai (auth/public-routes.reviewed.ts) nên không cần phiên.
 @Controller('api/health')
 export class HealthController {
   constructor(
@@ -28,6 +29,7 @@ export class HealthController {
     @Inject(HEALTH_LOGGER) private readonly logger: Logger,
   ) {}
 
+  @Public()
   @Get('live')
   async live(@Res({ passthrough: true }) response: StatusResponse): Promise<{ status: 'ok'; version: string } | { status: 'unavailable' }> {
     // Không có version thì không có gì đúng để báo (bản live phải báo đúng artifact, SPEC-4/DF-01): từ chối, không trả chuỗi rỗng.

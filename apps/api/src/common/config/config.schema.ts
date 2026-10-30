@@ -46,6 +46,9 @@ export const configSchema = z
 
     // DSN-1/DM-10: SESSION_TTL mặc định 24h.
     session: section({ ttl: duration.prefault('24h') }),
+    // DSN-1/RZ-06, API-81: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Tùy chọn vì owner cấp sau;
+    // thiếu một trong hai thì PubsubOidcGuard từ chối mọi token.
+    gmail_push: section({ oidc_audience: z.string().min(1).optional(), oidc_service_account: z.email().optional() }),
     // DSN-1/RZ-93: giới hạn body của request qua backend (trả 413 khi vượt); bắt buộc, không nguồn nào cho mặc định.
     http: section({ body_limit_bytes: bytes }),
     // DSN-1/DM-38..DM-41
