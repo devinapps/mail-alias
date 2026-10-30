@@ -11,6 +11,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { LoginThrottleRepository } from './login-throttle.repository';
 import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS, type LoginThrottleOptions, LoginThrottleService } from './login-throttle.service';
+import { ClientIpResolver, normalizeIp, sourceKeyOf } from './client-ip';
 import { CookieSessionReader } from './session-reader';
 import { SessionCleanupJob } from './session-cleanup.job';
 import { SessionRepository } from './session.repository';
@@ -22,6 +23,7 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
   controllers: [AuthController],
   providers: [
     AuthService,
+    ClientIpResolver,
     LoginThrottleRepository,
     LoginThrottleService,
     SessionRepository,
@@ -34,6 +36,8 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
       inject: [CONFIG],
       useFactory: (config: AppConfig): LoginThrottleOptions => ({
         accountThreshold: config.login.account_threshold,
+        sourceThreshold: config.login.source_threshold,
+        officeSourceKeys: new Set(config.login.office_ips.map((ip) => sourceKeyOf(normalizeIp(ip)!))),
         windowSeconds: config.login.window,
         lockSeconds: config.login.lock_duration,
       }),

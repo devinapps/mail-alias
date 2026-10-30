@@ -15,6 +15,8 @@ import { seedAccount, seedHub } from '../support/accounts';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 
 const STARTUP_TIMEOUT_MS = 180_000;
+// Mỗi test chạy hàng chục request Argon2id; khi cả bộ test chạy song song trên một máy, 5 giây mặc định không đủ.
+const TEST_TIMEOUT_MS = 60_000;
 const PASSWORD = 'Aa1!aaaa';
 const WRONG = 'Sai1!sai';
 const CONFIG =
@@ -71,8 +73,14 @@ describe('khóa tạm: đồng thời (DSN-1/RZ-12)', () => {
     testStart = (await pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now;
   });
 
+  // Mỗi test (và mỗi vòng của test cuối) dùng IP riêng để khóa theo nguồn (TK-07) không chen vào kết quả của khóa theo tài khoản.
+  let currentIp = '192.0.2.1';
   const login = (address: string, password: string) =>
-    fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, password }) });
+    fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': currentIp },
+      body: JSON.stringify({ address, password }),
+    });
   const newAccount = async () => (await seedAccount(pool, { hubId })).account;
   const failTimes = async (address: string, times: number) => {
     for (let i = 0; i < times; i += 1) expect((await login(address, WRONG)).status).toBe(401);
@@ -95,7 +103,7 @@ describe('khóa tạm: đồng thời (DSN-1/RZ-12)', () => {
     const trail = await audits(address);
     expect(trail.filter((entry) => entry === 'login:failure')).toHaveLength(5);
     expect(trail.filter((entry) => entry === 'login_locked:locked' || entry === 'login:locked_out').sort()).toEqual(['login:locked_out', 'login_locked:locked']);
-  });
+  }, TEST_TIMEOUT_MS);
 
   it('DSN-1/RZ-12 mười thất bại song song từ bộ đếm 0: đúng 5 lần được đếm (thất bại chung), 5 lần còn lại nhận 429, một khóa, không dòng thừa', async () => {
     const { address } = await newAccount();
@@ -107,11 +115,12 @@ describe('khóa tạm: đồng thời (DSN-1/RZ-12)', () => {
     const trail = await audits(address);
     expect(trail.filter((entry) => entry === 'login_locked:locked')).toHaveLength(1);
     expect(trail.filter((entry) => entry === 'login:locked_out')).toHaveLength(5);
-  });
+  }, TEST_TIMEOUT_MS);
 
   it('DSN-1/RZ-12 một lần đúng và một lần sai song song khi bộ đếm đang 4 được tuần tự hóa: hoặc sai trước (khóa, đúng nhận 429), hoặc đúng trước (thành công, đặt lại, sai không khóa)', async () => {
     const outcomes = { wrongFirst: 0, rightFirst: 0 };
     for (let round = 0; round < 8; round += 1) {
+      currentIp = `192.0.2.${10 + round}`;
       const { address } = await newAccount();
       await failTimes(address, 4);
       const [right, wrong] = await Promise.all([login(address, PASSWORD), login(address, WRONG)]);
@@ -133,5 +142,5 @@ describe('khóa tạm: đồng thời (DSN-1/RZ-12)', () => {
       }
     }
     expect(outcomes.wrongFirst + outcomes.rightFirst).toBe(8);
-  });
+  }, TEST_TIMEOUT_MS);
 });

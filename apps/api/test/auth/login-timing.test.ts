@@ -71,9 +71,15 @@ describe('thời gian xử lý đăng nhập (SPEC-1/R-02, DSN-1/RZ-02)', () => 
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
+  // Mỗi lần thử từ một IP riêng: hơn 200 lần thất bại từ một IP sẽ dính khóa theo nguồn (TK-07) và làm phép đo vô nghĩa.
+  let sourceSerial = 0;
+  const nextIp = (): string => {
+    sourceSerial += 1;
+    return `10.${Math.floor(sourceSerial / 65_536) % 256}.${Math.floor(sourceSerial / 256) % 256}.${sourceSerial % 256}`;
+  };
   const attempt = async (address: string, password: string): Promise<number> => {
     const start = performance.now();
-    await expect(service.login({ address, password }, '127.0.0.1')).rejects.toMatchObject({ status: 401 });
+    await expect(service.login({ address, password }, nextIp())).rejects.toMatchObject({ status: 401 });
     return performance.now() - start;
   };
 

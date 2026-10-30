@@ -1,4 +1,3 @@
-import { isIP } from 'node:net';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository, normalizeAddress } from '../accounts/account.repository';
@@ -7,6 +6,8 @@ import { AuditService } from '../audit/audit.service';
 import { PG_POOL } from '../db/db.module';
 import { withTransaction } from '../db/transaction';
 import { genericLoginFailure, tooManyAttempts } from './auth.messages';
+import { normalizeIp, sourceKeyOf, UNKNOWN_SOURCE_KEY } from './client-ip';
+import type { ThrottleScope } from './login-throttle.repository';
 import { LoginThrottleService } from './login-throttle.service';
 import { PasswordHasher } from './password-hasher';
 import { SessionService } from './session.service';
@@ -28,8 +29,7 @@ const MAX_ADDRESS_KEY = 512;
 const EMPTY_ADDRESS = '(rỗng)';
 // PostgreSQL không nhận ký tự NUL trong text: địa chỉ chứa nó không thể là tài khoản nào và không ghi được vào audit.
 const INVALID_ADDRESS = '(không hợp lệ)';
-// security_history.source_ip và login_failure.source_key NOT NULL: ClientIpResolver (TK-07) luôn trả IP hợp lệ; trước đó request không có
-// địa chỉ nguồn thì ghi 0.0.0.0.
+// security_history.source_ip NOT NULL: request không có IP hợp lệ (không xảy ra sau Caddy) thì ghi 0.0.0.0.
 const UNKNOWN_SOURCE = '0.0.0.0';
 
 export interface LoginResult {
@@ -41,16 +41,9 @@ export interface LoginResult {
   cookie: string;
 }
 
-// IPv4 viết dạng IPv6 (::ffff:1.2.3.4) về IPv4; bỏ zone id; không phải IP hợp lệ thì null.
-function cleanIp(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const ip = raw.split('%')[0]!.replace(/^::ffff:/i, '');
-  return isIP(ip) === 0 ? null : ip;
-}
-
 type Outcome =
   | { kind: 'locked'; lockedMinutes: number }
-  | { kind: 'failed'; lockedNow: boolean }
+  | { kind: 'failed'; locksCreated: ThrottleScope[] }
   | { kind: 'opened'; cookie: string };
 
 @Injectable()
@@ -70,7 +63,9 @@ export class AuthService {
   async login(input: { address?: string; password?: string }, sourceIp: string | null): Promise<LoginResult> {
     const address = normalizeAddress(input.address ?? '');
     const password = input.password ?? '';
-    const source = cleanIp(sourceIp);
+    // `source` là IP chuẩn hóa (ghi audit và lịch sử bảo mật); `sourceKey` là khóa đếm: IPv4 nguyên văn hoặc /64 của IPv6 (SPEC-1/R-12).
+    const source = normalizeIp(sourceIp);
+    const sourceKey = source === null ? UNKNOWN_SOURCE_KEY : sourceKeyOf(source);
     // SPEC-1/R-12: `lockKey` là địa chỉ tra cứu được (khóa tạm chặn mọi lần thử tới nó, kể cả mật khẩu rỗng); `countKey` còn đòi mật khẩu không
     // rỗng, vì địa chỉ hoặc mật khẩu rỗng chỉ được đếm theo nguồn (TK-07), không theo tài khoản.
     const lookupable = address !== '' && !address.includes('\0');
@@ -85,7 +80,7 @@ export class AuthService {
 
     // Tài khoản đang khóa thì bỏ qua mọi việc tốn thêm của đường mật khẩu đúng (truy vấn hub, băm lại): request đúng mật khẩu và request sai
     // tốn như nhau, nên 429 không để lộ mật khẩu đúng qua thời gian. Giao dịch bên dưới vẫn đọc lại khóa dưới khóa tư vấn để quyết định cuối.
-    const alreadyLocked = await this.throttle.isLocked(lockKey);
+    const alreadyLocked = await this.throttle.isLocked(lockKey, sourceKey);
     // Đủ điều kiện mở phiên nếu không bị khóa: mật khẩu đúng, enabled, và (với alias) có hub dùng được. Tới TK-09, alias không có hub dùng được
     // chỉ bị từ chối chung như sai mật khẩu, không phiên (TK-09 thêm thông báo và cảnh báo riêng của SPEC-1/R-08).
     const account = !alreadyLocked && credentials && verified && credentials.account.state === 'enabled' && (await loadHubUsability(this.pool, credentials.account)) === 'usable'
@@ -95,7 +90,7 @@ export class AuthService {
     const rehashed = account && this.hasher.needsRehash(credentials!.passwordHash) ? await this.hasher.hash(password) : null;
 
     const outcome = await withTransaction<Outcome>(this.pool, async (tx) => {
-      const turn = await this.throttle.enter(tx, lockKey);
+      const turn = await this.throttle.enter(tx, lockKey, sourceKey);
       if (turn.lockedMinutes !== null) {
         // Lần thử bị 429: không đếm, không gia hạn khóa, một bản ghi audit.
         await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.lockedOut }, tx);
@@ -106,11 +101,15 @@ export class AuthService {
       // enabled. Nếu không thì lần này là thất bại như sai mật khẩu.
       const locked = account ? await this.accounts.lockForLogin(tx, account.id) : null;
       if (!account || !locked || locked.passwordVersion !== account.passwordVersion || locked.state !== 'enabled') {
-        const lockedNow = await this.throttle.recordFailure(tx, countKey, source ?? UNKNOWN_SOURCE, turn.now);
+        const locksCreated = await this.throttle.recordFailure(tx, countKey, sourceKey, turn.now);
         await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.failure }, tx);
-        // SPEC-1/R-19: lần thất bại tạo khóa ghi thêm một bản ghi khóa (hai bản ghi), vẫn trả thất bại chung.
-        if (lockedNow) await this.audit.append({ actor: shown, target: shown, sourceIp: source, action: LOGIN_AUDIT.lockAction, result: LOGIN_AUDIT.locked }, tx);
-        return { kind: 'failed', lockedNow };
+        // SPEC-1/R-19: lần thất bại tạo khóa ghi thêm một bản ghi cho mỗi khóa tạo ra (khóa tài khoản: target là địa chỉ; khóa nguồn: target là
+        // khóa nguồn), vẫn trả thất bại chung.
+        for (const scope of locksCreated) {
+          const target = scope === 'account' ? shown : sourceKey;
+          await this.audit.append({ actor: shown, target, sourceIp: source, action: LOGIN_AUDIT.lockAction, result: LOGIN_AUDIT.locked }, tx);
+        }
+        return { kind: 'failed', locksCreated };
       }
 
       await this.throttle.recordSuccess(tx, countKey!, turn.now);
@@ -129,7 +128,7 @@ export class AuthService {
     // Lỗi chỉ ném sau khi giao dịch đã commit: ném trong giao dịch sẽ rollback dòng thất bại và audit.
     if (outcome.kind === 'locked') throw tooManyAttempts(outcome.lockedMinutes);
     if (outcome.kind === 'failed') {
-      if (outcome.lockedNow) this.throttle.logLocked();
+      for (const scope of outcome.locksCreated) this.throttle.logLocked(scope);
       throw genericLoginFailure();
     }
     return {

@@ -319,9 +319,9 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
   });
 
   it('DSN-1/DM-11 bốn tham số login.* có mặc định 5, 20, 15 phút, 15 phút; cấu hình được; khóa lạ trong login bị từ chối', () => {
-    expect(parseConfig(BASE_CONFIG).login).toEqual({ account_threshold: 5, source_threshold: 20, window: 900, lock_duration: 900 });
+    expect(parseConfig(BASE_CONFIG).login).toEqual({ account_threshold: 5, source_threshold: 20, window: 900, lock_duration: 900, office_ips: [] });
     const custom = parseConfig(`${BASE_CONFIG}login:\n  account_threshold: 3\n  source_threshold: 50\n  window: 10m\n  lock_duration: 30m\n`);
-    expect(custom.login).toEqual({ account_threshold: 3, source_threshold: 50, window: 600, lock_duration: 1800 });
+    expect(custom.login).toEqual({ account_threshold: 3, source_threshold: 50, window: 600, lock_duration: 1800, office_ips: [] });
     expect(() => parseConfig(`${BASE_CONFIG}login:\n  lock_durations: 30m\n`)).toThrow(/lock_durations/);
   });
 });
