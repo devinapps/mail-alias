@@ -1,0 +1,60 @@
+import { Injectable } from '@nestjs/common';
+import type { Tx } from '../db/transaction';
+
+export interface AccountLock {
+  lockedAt: Date;
+  lockedUntil: Date;
+}
+
+// DSN-1/DM-11: ba bảng không có khóa ngoại, khóa là chuỗi địa chỉ đã chuẩn hóa (kể cả địa chỉ không tồn tại) hay IP. Mọi mốc thời gian
+// do người gọi truyền (đồng hồ của app đọc sau khi giữ khóa), không dùng now() của DB: thứ tự mốc bằng thứ tự lấy khóa (DSN-1/RZ-12).
+@Injectable()
+export class LoginThrottleRepository {
+  // Khóa tư vấn theo giao dịch: tuần tự hóa mọi lượt của cùng một tài khoản, có tác dụng cả khi chưa có dòng login_lock.
+  async lockAccount(tx: Tx, accountKey: string): Promise<void> {
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext('login:account:' || $1::text))", [accountKey]);
+  }
+
+  async findAccountLock(tx: Tx, accountKey: string): Promise<AccountLock | null> {
+    const { rows } = await tx.query<{ locked_at: Date; locked_until: Date }>(
+      "SELECT locked_at, locked_until FROM login_lock WHERE scope = 'account' AND key = $1",
+      [accountKey],
+    );
+    return rows[0] ? { lockedAt: rows[0].locked_at, lockedUntil: rows[0].locked_until } : null;
+  }
+
+  async insertFailure(tx: Tx, accountKey: string | null, sourceKey: string, at: Date): Promise<void> {
+    await tx.query('INSERT INTO login_failure (account_key, source_key, at) VALUES ($1, $2, $3)', [accountKey, sourceKey, at]);
+  }
+
+  // Đếm lần thất bại của tài khoản sau lần đặt lại gần nhất và trong cửa sổ trượt tính ngược từ `at`; lần cách đúng một cửa sổ bị loại (at > ...).
+  async countAccountFailures(tx: Tx, accountKey: string, at: Date, windowSeconds: number): Promise<number> {
+    const { rows } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM login_failure
+        WHERE account_key = $1
+          AND at > greatest(
+            $2::timestamptz - make_interval(secs => $3::double precision),
+            COALESCE((SELECT reset_at FROM login_account_reset WHERE account_key = $1), '-infinity'::timestamptz)
+          )`,
+      [accountKey, at, windowSeconds],
+    );
+    return rows[0]!.n;
+  }
+
+  async upsertAccountLock(tx: Tx, accountKey: string, lockedAt: Date, lockedUntil: Date): Promise<void> {
+    await tx.query(
+      `INSERT INTO login_lock (scope, key, locked_at, locked_until) VALUES ('account', $1, $2, $3)
+       ON CONFLICT (scope, key) DO UPDATE SET locked_at = EXCLUDED.locked_at, locked_until = EXCLUDED.locked_until`,
+      [accountKey, lockedAt, lockedUntil],
+    );
+  }
+
+  // Đăng nhập thành công chỉ ghi mốc đặt lại; không xóa hay sửa dòng login_failure nào để bộ đếm theo nguồn không giảm.
+  async upsertReset(tx: Tx, accountKey: string, resetAt: Date): Promise<void> {
+    await tx.query(
+      `INSERT INTO login_account_reset (account_key, reset_at) VALUES ($1, $2)
+       ON CONFLICT (account_key) DO UPDATE SET reset_at = EXCLUDED.reset_at`,
+      [accountKey, resetAt],
+    );
+  }
+}

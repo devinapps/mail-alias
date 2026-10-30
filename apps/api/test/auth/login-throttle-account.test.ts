@@ -1,0 +1,266 @@
+import 'reflect-metadata';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Pool } from 'pg';
+import type { Logger } from 'pino';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../../src/app.module';
+import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS } from '../../src/auth/login-throttle.service';
+import { SESSION_CLOCK } from '../../src/auth/session.service';
+import { parseConfig } from '../../src/common/config/config.loader';
+import { configureHttp } from '../../src/common/errors/http-exception.filter';
+import { createLogger } from '../../src/common/logging/logger';
+import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
+import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { createTestDatabase, type TestDatabase } from '../support/postgres';
+
+const STARTUP_TIMEOUT_MS = 180_000;
+const PASSWORD = 'Aa1!aaaa';
+const WRONG = 'Sai1!sai';
+const BASE_CONFIG =
+  'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
+
+interface ThrottleOptions {
+  accountThreshold: number;
+  windowSeconds: number;
+  lockSeconds: number;
+}
+
+// Mốc ngày cố định, giờ phút giây ghi như trong AC.
+const T = (clock: string): Date => new Date(`2026-03-10T${clock}.000Z`);
+
+describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)', () => {
+  const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
+  let database: TestDatabase;
+  let pool: Pool;
+  let dir: string;
+  let app: NestExpressApplication;
+  let baseUrl: string;
+  let hubId: string;
+  let options: ThrottleOptions;
+  let logger: Logger;
+  let clock: { now(): Date };
+  const realNow = () => new Date();
+  let testStart: Date;
+
+  beforeAll(async () => {
+    database = await createTestDatabase();
+    pool = new Pool({ connectionString: database.connectionUri });
+    for (const role of ['mailalias_api', 'mailalias_audit_cleanup']) {
+      await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
+    }
+    dir = mkdtempSync(join(tmpdir(), 'throttle-'));
+    for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^000[1-4]_/.test(name))) {
+      writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
+    }
+    await runMigrations(pool, { dir });
+    writeFileSync(join(dir, 'config.yaml'), BASE_CONFIG);
+    process.env.CONFIG_FILE = join(dir, 'config.yaml');
+    process.env.DATABASE_URL = database.connectionUri;
+
+    @Module({ imports: [AppModule] })
+    class RootModule {}
+    app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
+    configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });
+    await app.listen(0, '127.0.0.1');
+    baseUrl = await app.getUrl();
+    options = app.get(LOGIN_THROTTLE_OPTIONS, { strict: false });
+    logger = app.get(LOGIN_THROTTLE_LOGGER, { strict: false });
+    clock = app.get(SESSION_CLOCK, { strict: false });
+    hubId = await seedHub(pool);
+  }, STARTUP_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await app?.close();
+    await pool?.end();
+    await database?.drop();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const original = { now: undefined as undefined | (() => Date), lockSeconds: 0 };
+  beforeEach(async () => {
+    original.now = clock.now;
+    original.lockSeconds = options.lockSeconds;
+    for (const table of ['login_failure', 'login_lock', 'login_account_reset', 'session']) await pool.query(`DELETE FROM ${table}`);
+    testStart = (await pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now;
+  });
+  afterEach(() => {
+    clock.now = original.now ?? realNow;
+    options.lockSeconds = original.lockSeconds;
+    vi.restoreAllMocks();
+  });
+
+  const setNow = (clockTime: string): void => {
+    const at = T(clockTime);
+    clock.now = () => at;
+  };
+  const login = (address: string, password: string) =>
+    fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, password }) });
+  const shape = async (response: Response) => {
+    const body = (await response.json()) as { code: string; message: string; details?: unknown };
+    return { status: response.status, code: body.code, message: body.message.replace(/Mã tham chiếu: .+$/, ''), details: body.details };
+  };
+  const newAccount = async (fields: Parameters<typeof seedAccount>[1] = {}) => (await seedAccount(pool, { hubId, ...fields })).account;
+  // Một lượt đăng nhập ở thời điểm `clockTime`; trả trạng thái HTTP.
+  const attempt = async (clockTime: string, address: string, password: string): Promise<number> => {
+    setNow(clockTime);
+    return (await login(address, password)).status;
+  };
+  const audits = async (target: string) =>
+    (await pool.query<{ action: string; result: string }>('SELECT action, result FROM audit_entry WHERE target = $1 AND at >= $2 ORDER BY at, id', [target, testStart])).rows.map(
+      (row) => `${row.action}:${row.result}`,
+    );
+  const lockRow = async (key: string) =>
+    (await pool.query<{ locked_at: Date; locked_until: Date }>("SELECT locked_at, locked_until FROM login_lock WHERE scope = 'account' AND key = $1", [key])).rows[0];
+
+  it('SPEC-1/AC-21 sai 4 lần, đăng nhập đúng, sai thêm 4 lần, đăng nhập đúng nữa: cả hai lần đúng thành công (lần đúng đầu đặt lại bộ đếm)', async () => {
+    const { address } = await newAccount();
+    for (const second of ['10:00:00', '10:00:10', '10:00:20', '10:00:30']) expect(await attempt(second, address, WRONG)).toBe(401);
+    expect(await attempt('10:01:00', address, PASSWORD)).toBe(200);
+    for (const second of ['10:02:00', '10:02:10', '10:02:20', '10:02:30']) expect(await attempt(second, address, WRONG)).toBe(401);
+    expect(await attempt('10:03:00', address, PASSWORD)).toBe(200);
+    expect(await lockRow(address)).toBeUndefined();
+  });
+
+  it('SPEC-1/AC-22 sai 5 lần trong 15 phút rồi đăng nhập đúng ngay: lần đúng bị từ chối do khóa, một dòng log ghi lần khóa', async () => {
+    const { address } = await newAccount();
+    const warn = vi.spyOn(logger, 'warn');
+    for (const second of ['10:00:00', '10:00:01', '10:00:02', '10:00:03', '10:00:04']) expect(await attempt(second, address, WRONG)).toBe(401);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain(address);
+    expect(await attempt('10:00:05', address, PASSWORD)).toBe(429);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('SPEC-1/AC-23 khóa lúc 10:00:00: đăng nhập đúng lúc 10:14:59 bị 429, lúc 10:15:00 thành công', async () => {
+    const { address } = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', address, WRONG);
+    expect(await attempt('10:14:59', address, PASSWORD)).toBe(429);
+    expect(await attempt('10:15:00', address, PASSWORD)).toBe(200);
+  });
+
+  it('SPEC-1/AC-46 thông báo khóa mang thời gian khóa đang áp dụng: 15 phút mặc định, rồi 30 phút khi cấu hình đổi', async () => {
+    const first = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', first.address, WRONG);
+    const response = await login(first.address, PASSWORD);
+    expect(response.status).toBe(429);
+    const defaultShape = await shape(response);
+    expect(defaultShape).toMatchObject({ code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 15 } });
+
+    options.lockSeconds = 30 * 60;
+    const second = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('11:00:00', second.address, WRONG);
+    expect(await shape(await login(second.address, PASSWORD))).toMatchObject({ status: 429, code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 30 } });
+    // Khóa đã đặt giữ nguyên thời gian của nó khi cấu hình đổi sau đó.
+    setNow('10:00:30');
+    expect(await shape(await login(first.address, PASSWORD))).toMatchObject({ details: { lockMinutes: 15 } });
+  });
+
+  it('SPEC-1/AC-47 lần sai lúc 10:00, 10:05, 10:10, 10:14 rồi sai lúc 10:16: không khóa (cửa sổ 10:01 tới 10:16 có 4 lần); đúng lúc 10:16:30 thành công', async () => {
+    const { address } = await newAccount();
+    for (const minute of ['10:00:00', '10:05:00', '10:10:00', '10:14:00']) expect(await attempt(minute, address, WRONG)).toBe(401);
+    expect(await attempt('10:16:00', address, WRONG)).toBe(401);
+    expect(await lockRow(address)).toBeUndefined();
+    expect(await attempt('10:16:30', address, PASSWORD)).toBe(200);
+  });
+
+  it('SPEC-1/AC-67 sai lúc 10:00:00, 10:01, 10:02, 10:03 rồi sai lúc 10:15:00: lần 10:00:00 cách đúng 15 phút ra khỏi cửa sổ nên không khóa; đúng lúc 10:15:01 thành công', async () => {
+    const { address } = await newAccount();
+    for (const minute of ['10:00:00', '10:01:00', '10:02:00', '10:03:00']) await attempt(minute, address, WRONG);
+    expect(await attempt('10:15:00', address, WRONG)).toBe(401);
+    expect(await lockRow(address)).toBeUndefined();
+    expect(await attempt('10:15:01', address, PASSWORD)).toBe(200);
+  });
+
+  it('SPEC-1/AC-49 địa chỉ không tồn tại bị đếm theo chuỗi đã chuẩn hóa: sai 5 lần rồi thử nữa nhận 429 giống hệt tài khoản có thật bị khóa', async () => {
+    const ghost = testAddress('ghost');
+    for (const second of ['10:00:00', '10:00:01', '10:00:02', '10:00:03', '10:00:04']) {
+      expect(await attempt(second, ` ${ghost.toUpperCase()} `, WRONG)).toBe(401);
+    }
+    const real = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', real.address, WRONG);
+    setNow('10:00:05');
+    const ghostShape = await shape(await login(ghost, WRONG));
+    const realShape = await shape(await login(real.address, WRONG));
+    expect(ghostShape.status).toBe(429);
+    expect(ghostShape).toEqual(realShape);
+  });
+
+  it('SPEC-1/AC-56 khóa lúc 10:00:00: sai lúc 10:05 nhận 429 và không gia hạn; khóa vẫn mở lại lúc 10:15:00', async () => {
+    const { address } = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', address, WRONG);
+    const before = await lockRow(address);
+    expect(await attempt('10:05:00', address, WRONG)).toBe(429);
+    expect(await lockRow(address)).toEqual(before);
+    expect((await pool.query("SELECT 1 FROM login_failure WHERE account_key = $1 AND at = $2", [address, T('10:05:00')])).rowCount).toBe(0);
+    expect(await attempt('10:15:00', address, PASSWORD)).toBe(200);
+  });
+
+  it('SPEC-1/AC-68 lần thứ 5 là thất bại chung và tạo hai bản ghi audit (thất bại và khóa); lần thứ 6 nhận 429 và tạo một bản ghi audit', async () => {
+    const { address } = await newAccount();
+    for (const second of ['10:00:00', '10:00:01', '10:00:02', '10:00:03']) await attempt(second, address, WRONG);
+    expect(await audits(address)).toEqual(Array(4).fill('login:failure'));
+
+    expect(await attempt('10:00:04', address, WRONG)).toBe(401);
+    expect(await audits(address)).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked']);
+
+    expect(await attempt('10:00:05', address, WRONG)).toBe(429);
+    expect(await audits(address)).toEqual([...Array(5).fill('login:failure'), 'login_locked:locked', 'login:locked_out']);
+  });
+
+  it('SPEC-1/AC-69 alias bị tắt, mật khẩu đúng: 5 lần nhận thất bại chung, lần thứ 6 nhận 429', async () => {
+    const { address } = await newAccount({ state: 'disabled' });
+    const statuses = [];
+    for (let i = 0; i < 6; i += 1) statuses.push(await attempt(`10:00:0${i}`, address, PASSWORD));
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+  });
+
+  it('SPEC-1/AC-74 địa chỉ không tồn tại: bản ghi audit có target là địa chỉ đã chuẩn hóa', async () => {
+    const ghost = testAddress('ghost');
+    setNow('10:00:00');
+    await login(` ${ghost.toUpperCase()} `, 'mat-khau-bat-ky');
+    expect(await audits(ghost)).toEqual(['login:failure']);
+  });
+
+  it('DSN-1/RZ-12 đăng nhập thành công chỉ UPSERT login_account_reset, không xóa hay sửa dòng login_failure nào', async () => {
+    const { address } = await newAccount();
+    for (const second of ['10:00:00', '10:00:10', '10:00:20']) await attempt(second, address, WRONG);
+    const before = (await pool.query('SELECT id, at FROM login_failure WHERE account_key = $1 ORDER BY at', [address])).rows;
+    expect(await attempt('10:01:00', address, PASSWORD)).toBe(200);
+    expect((await pool.query('SELECT id, at FROM login_failure WHERE account_key = $1 ORDER BY at', [address])).rows).toEqual(before);
+    const reset = await pool.query<{ reset_at: Date }>('SELECT reset_at FROM login_account_reset WHERE account_key = $1', [address]);
+    expect(reset.rows).toEqual([{ reset_at: T('10:01:00') }]);
+  });
+
+  it('DSN-1/RZ-12 lần thất bại ghi at = mốc của lượt thử; lần bị khóa không ghi login_failure; khóa đặt đúng locked_at và locked_until', async () => {
+    const { address } = await newAccount();
+    for (const second of ['10:00:00', '10:00:01', '10:00:02', '10:00:03', '10:00:04']) await attempt(second, address, WRONG);
+    expect((await pool.query('SELECT count(*)::int AS n FROM login_failure WHERE account_key = $1', [address])).rows[0].n).toBe(5);
+    expect(await lockRow(address)).toEqual({ locked_at: T('10:00:04'), locked_until: T('10:15:04') });
+    await attempt('10:00:05', address, WRONG);
+    expect((await pool.query('SELECT count(*)::int AS n FROM login_failure WHERE account_key = $1', [address])).rows[0].n).toBe(5);
+  });
+
+  it('DSN-1/RZ-12 khóa của một tài khoản không ảnh hưởng tài khoản khác', async () => {
+    const locked = await newAccount();
+    const other = await newAccount();
+    for (let i = 0; i < 5; i += 1) await attempt('10:00:00', locked.address, WRONG);
+    expect(await attempt('10:00:01', locked.address, PASSWORD)).toBe(429);
+    expect(await attempt('10:00:01', other.address, PASSWORD)).toBe(200);
+  });
+
+  it('DSN-1/DM-11 bốn tham số login.* có mặc định 5, 20, 15 phút, 15 phút; cấu hình được; khóa lạ trong login bị từ chối', () => {
+    expect(parseConfig(BASE_CONFIG).login).toEqual({ account_threshold: 5, source_threshold: 20, window: 900, lock_duration: 900 });
+    const custom = parseConfig(`${BASE_CONFIG}login:\n  account_threshold: 3\n  source_threshold: 50\n  window: 10m\n  lock_duration: 30m\n`);
+    expect(custom.login).toEqual({ account_threshold: 3, source_threshold: 50, window: 600, lock_duration: 1800 });
+    expect(() => parseConfig(`${BASE_CONFIG}login:\n  lock_durations: 30m\n`)).toThrow(/lock_durations/);
+  });
+});

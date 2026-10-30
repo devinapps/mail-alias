@@ -3,11 +3,14 @@ import { AccountsModule } from '../accounts/accounts.module';
 import { AuditModule } from '../audit/audit.module';
 import { CONFIG, ConfigModule } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
+import { createLogger } from '../common/logging/logger';
 import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
 import { JobsModule } from '../jobs/jobs.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginThrottleRepository } from './login-throttle.repository';
+import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS, type LoginThrottleOptions, LoginThrottleService } from './login-throttle.service';
 import { CookieSessionReader } from './session-reader';
 import { SessionCleanupJob } from './session-cleanup.job';
 import { SessionRepository } from './session.repository';
@@ -19,11 +22,23 @@ import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from './session.se
   controllers: [AuthController],
   providers: [
     AuthService,
+    LoginThrottleRepository,
+    LoginThrottleService,
     SessionRepository,
     SessionService,
     CookieSessionReader,
     SessionCleanupJob,
     { provide: SESSION_CLOCK, useValue: { now: () => new Date() } },
+    {
+      provide: LOGIN_THROTTLE_OPTIONS,
+      inject: [CONFIG],
+      useFactory: (config: AppConfig): LoginThrottleOptions => ({
+        accountThreshold: config.login.account_threshold,
+        windowSeconds: config.login.window,
+        lockSeconds: config.login.lock_duration,
+      }),
+    },
+    { provide: LOGIN_THROTTLE_LOGGER, useFactory: () => createLogger().child({ component: 'login-throttle' }) },
     { provide: SESSION_TTL_SECONDS, inject: [CONFIG], useFactory: (config: AppConfig) => config.session.ttl },
   ],
   exports: [SessionService, SessionRepository, CookieSessionReader],

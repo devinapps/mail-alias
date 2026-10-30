@@ -46,6 +46,14 @@ export const configSchema = z
 
     // DSN-1/DM-10: SESSION_TTL mặc định 24h.
     session: section({ ttl: duration.prefault('24h') }),
+    // SPEC-1/R-12, DSN-1/DM-11: bốn tham số khóa tạm là mặc định cấu hình được (ngưỡng tài khoản 5, ngưỡng IP 20, cửa sổ 15 phút,
+    // thời gian khóa 15 phút). IP văn phòng và ngưỡng 100 của nó do TK-07 thêm.
+    login: section({
+      account_threshold: z.number().int().positive().default(5),
+      source_threshold: z.number().int().positive().default(20),
+      window: duration.prefault('15m'),
+      lock_duration: duration.prefault('15m'),
+    }),
     // DSN-1/RZ-06, API-81: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Tùy chọn vì owner cấp sau;
     // thiếu một trong hai thì PubsubOidcGuard từ chối mọi token.
     gmail_push: section({ oidc_audience: z.string().min(1).optional(), oidc_service_account: z.email().optional() }),
