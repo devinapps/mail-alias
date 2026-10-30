@@ -15,7 +15,7 @@ const USAGE = 'Usage: ops-cli migrate-accounts <--prepare|--apply>';
 // SPEC-1/R-20: tên hiển thị rỗng hay dài hơn 100 ký tự (cùng phép đo với ràng buộc account_display_name_length_check).
 const MAX_DISPLAY_NAME = 100;
 
-export type ProblemReason = 'duplicate_after_normalize' | 'display_name_empty' | 'display_name_too_long' | 'hub_missing' | 'already_exists';
+export type ProblemReason = 'duplicate_after_normalize' | 'display_name_empty' | 'display_name_too_long' | 'hub_missing' | 'alias_without_hub' | 'already_exists';
 export interface MigrationProblem {
   address: string;
   reason: ProblemReason;
@@ -32,6 +32,7 @@ export function prepareMigration(accounts: readonly LegacyAccount[], knownHubs: 
     if ((counts.get(key) ?? 0) > 1) problems.push({ address: account.address, reason: 'duplicate_after_normalize' });
     if (name === '') problems.push({ address: account.address, reason: 'display_name_empty' });
     else if ([...name].length > MAX_DISPLAY_NAME) problems.push({ address: account.address, reason: 'display_name_too_long' });
+    if (account.role === 'alias' && account.hubAddress === null) problems.push({ address: account.address, reason: 'alias_without_hub' });
     if (account.hubAddress !== null && !knownHubs.has(normalizeAddress(account.hubAddress))) problems.push({ address: account.address, reason: 'hub_missing' });
     if (existing.has(key)) problems.push({ address: account.address, reason: 'already_exists' });
   }
@@ -80,7 +81,7 @@ export function createMigrateAccountsCommand(deps: MigrateAccountsDeps): OpsComm
                VALUES ($1, $2, $3, $4, $5, 1, $6, $7)`,
               [
                 normalizeAddress(account.address),
-                account.displayName.trim(),
+                account.displayName,
                 account.role,
                 account.state,
                 account.passwordHash,

@@ -73,6 +73,10 @@ describe('chuyển tài khoản từ app cũ (SPEC-1/R-20, DSN-1/RZ-20)', () => 
   });
 
   it('SPEC-1/AC-89 alias tắt vẫn tắt, cờ phải đổi mật khẩu giữ, phiên cũ 401, băm bcrypt của E thành Argon2id sau lần đăng nhập đúng', async () => {
+    await run([legacy({ address: 'other@company-domain' })], ['--apply']);
+    expect((await login('other@company-domain')).status).toBe(200);
+    const before = (await pool.query('SELECT count(*)::int AS n FROM session')).rows[0].n;
+    expect(before).toBe(1);
     await run(
       [
         legacy({ address: 'off@company-domain', state: 'disabled' }),
@@ -84,7 +88,8 @@ describe('chuyển tài khoản từ app cũ (SPEC-1/R-20, DSN-1/RZ-20)', () => 
     expect((await row('off@company-domain'))!.state).toBe('disabled');
     expect((await login('off@company-domain')).status).toBe(401);
     expect((await row('must@company-domain'))!.must_change_password).toBe(true);
-    expect((await pool.query('SELECT count(*)::int AS n FROM session')).rows[0].n).toBe(0);
+    // Phiên đang sống của một tài khoản khác ở app mới không bị lệnh đụng tới, lệnh không tạo phiên nào, và cookie của app cũ (không có dòng nào) bị từ chối.
+    expect((await pool.query('SELECT count(*)::int AS n FROM session')).rows[0].n).toBe(before);
     const old = await fetch(`${harness.baseUrl}/probe/whoami`, { headers: { cookie: 'mailalias_session=phien-cu-cua-app-cu' } });
     expect(old.status).toBe(401);
 
@@ -119,15 +124,17 @@ describe('chuyển tài khoản từ app cũ (SPEC-1/R-20, DSN-1/RZ-20)', () => 
 
   it('SPEC-1/AC-91 lịch sử bảo mật của alias sau khi chuyển không có mục nào trước ngày chuyển', async () => {
     await run([legacy({ address: 'hist@company-domain' })], ['--apply']);
-    const account = (await row('hist@company-domain'))!;
     expect((await pool.query('SELECT count(*)::int AS n FROM security_history WHERE account_id = (SELECT id FROM account WHERE address = $1)', ['hist@company-domain'])).rows[0].n).toBe(0);
-    expect(account).toBeDefined();
     const response = await login('hist@company-domain');
     const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const migratedAt = Date.now();
     const history = await fetch(`${harness.baseUrl}/api/me/security-history`, { headers: { cookie } });
-    const body = (await history.json()) as { entries?: { at: string }[] } | { at: string }[];
-    const entries = Array.isArray(body) ? body : (body.entries ?? []);
-    expect(entries.filter((entry) => new Date(entry.at).getTime() < Date.now() - 60_000)).toEqual([]);
+    expect(history.status).toBe(200);
+    const entries = (await history.json()) as { at: string }[];
+    expect(Array.isArray(entries)).toBe(true);
+    // Chỉ có mục do chính lần đăng nhập vừa rồi tạo (nếu có); không mục nào có thời điểm trước lần chuyển.
+    expect(entries.every((entry) => new Date(entry.at).getTime() >= migratedAt - 60_000)).toBe(true);
+    expect(entries.length).toBeLessThanOrEqual(1);
   });
 
   it('DSN-1/RZ-20 hub không có trong bảng hub hoặc địa chỉ đã tồn tại ở app mới: nằm trong danh sách xử lý và lệnh dừng, không chép dòng nào', async () => {
@@ -136,6 +143,14 @@ describe('chuyển tài khoản từ app cũ (SPEC-1/R-20, DSN-1/RZ-20)', () => 
     expect(result.code).toBe(1);
     expect(result.out.filter((line) => line.toLowerCase().includes('@company-domain'))).toHaveLength(2);
     expect(await row('new@company-domain')).toBeUndefined();
+  });
+
+  it('DSN-1/RZ-20 alias không có hub trong nguồn nằm trong danh sách xử lý; tên được chép nguyên văn (không cắt khoảng trắng)', async () => {
+    const result = await run([legacy({ address: 'nohub@company-domain', hubAddress: null })], ['--apply']);
+    expect(result.code).toBe(1);
+    expect(result.out.join('\n')).toContain('alias_without_hub');
+    expect((await run([legacy({ address: 'sp@company-domain', displayName: '  Ten Co Cach  ' })], ['--apply'])).code).toBe(0);
+    expect((await row('sp@company-domain'))!.display_name).toBe('  Ten Co Cach  ');
   });
 
   it('DSN-1/RZ-20 dùng sai: không có --prepare hay --apply thì exit 2', async () => {
