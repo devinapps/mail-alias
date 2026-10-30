@@ -79,6 +79,9 @@ describe('không lộ mật khẩu hay mã băm (SPEC-1/AC-55, SPEC-1/R-03, DSN-
         for (const secret of [PASSWORD, WRONG, NEW_PASSWORD, TEMP, 'temp1234', ...hashes]) expect(text.includes(secret), `${name} chứa một bí mật`).toBe(false);
         expect(text, name).not.toMatch(/\$argon2|\$2[aby]\$/);
       }
+      // Đối chứng dương: phép quét thấy được một chuỗi có thật trong log và trong thân phản hồi, nên "không thấy bí mật" không phải do quét hỏng.
+      expect(logs.join('')).toContain('request failed');
+      expect(bodies.join('\n')).toContain(a.displayName);
       expect(logs.length).toBeGreaterThan(0);
       expect(bodies.length).toBeGreaterThan(10);
     } finally {

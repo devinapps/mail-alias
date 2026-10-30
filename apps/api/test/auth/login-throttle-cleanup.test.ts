@@ -41,12 +41,12 @@ describe('dọn bảng khóa tạm đăng nhập (khe của PLAN-2/TK-06)', () =
   };
   const count = async (table: string) => Number((await pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
 
-  it('xóa dòng login_failure cũ hơn cửa sổ (15 phút), login_lock hết hạn và login_account_reset cũ hơn cửa sổ; giữ các dòng còn trong cửa sổ', async () => {
-    await pool.query("INSERT INTO login_failure (account_key, source_key, at) VALUES ('a', '1.1.1.1', $1), ('a', '1.1.1.1', $2), ('a', '1.1.1.1', $3)", [T('09:44:59'), T('09:45:00'), T('09:45:01')]);
-    await pool.query("INSERT INTO login_lock (scope, key, locked_at, locked_until) VALUES ('account', 'a', $1, $2), ('source', '1.1.1.1', $3, $4)", [T('09:30:00'), T('09:59:59'), T('09:40:00'), T('10:00:01')]);
-    await pool.query("INSERT INTO login_account_reset (account_key, reset_at) VALUES ('a', $1), ('b', $2)", [T('09:45:00'), T('09:50:00')]);
+  it('xóa dòng login_failure cũ hơn cửa sổ (15 phút) cộng đệm 1 phút, login_lock hết hạn quá đệm và login_account_reset cũ hơn cửa sổ cộng đệm; giữ các dòng còn trong cửa sổ hoặc trong đệm', async () => {
+    await pool.query("INSERT INTO login_failure (account_key, source_key, at) VALUES ('a', '1.1.1.1', $1), ('a', '1.1.1.1', $2), ('a', '1.1.1.1', $3)", [T('09:43:59'), T('09:44:00'), T('09:44:01')]);
+    await pool.query("INSERT INTO login_lock (scope, key, locked_at, locked_until) VALUES ('account', 'a', $1, $2), ('source', '1.1.1.1', $3, $4)", [T('09:30:00'), T('09:58:59'), T('09:40:00'), T('10:00:01')]);
+    await pool.query("INSERT INTO login_account_reset (account_key, reset_at) VALUES ('a', $1), ('b', $2)", [T('09:44:00'), T('09:50:00')]);
     await runAt('10:00:00');
-    expect((await pool.query('SELECT at FROM login_failure ORDER BY at')).rows.map((row) => row.at)).toEqual([T('09:45:01')]);
+    expect((await pool.query('SELECT at FROM login_failure ORDER BY at')).rows.map((row) => row.at)).toEqual([T('09:44:01')]);
     expect((await pool.query('SELECT scope FROM login_lock')).rows).toEqual([{ scope: 'source' }]);
     expect((await pool.query('SELECT account_key FROM login_account_reset')).rows).toEqual([{ account_key: 'b' }]);
   });

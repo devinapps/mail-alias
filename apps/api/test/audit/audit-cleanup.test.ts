@@ -77,14 +77,13 @@ describe('job dọn audit đủ một năm (SPEC-1/R-19, DSN-1/RZ-19, SPEC-4/T-1
     await expect(cleanupPool.query("INSERT INTO audit_entry (actor, target, action, result) VALUES ('x', 'y', 'a', 'b')")).rejects.toThrow(/permission denied/);
   });
 
-  it('DSN-1/RZ-19 múi giờ công ty quyết định mốc: cùng thời điểm UTC nhưng múi giờ khác nhau cho kết quả khác nhau', async () => {
+  it('DSN-1/RZ-19 múi giờ quyết định mốc (so giờ treo tường): bản ghi 15:00 giờ New York ngày 08/03/2025 (trước khi bắt đầu DST), một năm sau là 15:00 EDT ngày 08/03/2026 = 19:00 UTC, trong khi theo UTC là 20:00 UTC', async () => {
     const label = tag();
-    await insert(label, '2025-10-27T03:00:00Z');
-    // Ở múi giờ UTC, một năm sau là 03:00 UTC ngày 27/10/2026: 02:59:59Z còn, 03:00:00Z bị xóa; so cả ngày lẫn giờ nên không phụ thuộc nửa đêm.
-    await repository.deleteExpired(new Date('2026-10-27T02:59:59Z'), 'UTC');
-    expect(await exists(label, '2025-10-27T03:00:00Z')).toBe(true);
-    await repository.deleteExpired(new Date('2026-10-27T03:00:00Z'), 'UTC');
-    expect(await exists(label, '2025-10-27T03:00:00Z')).toBe(false);
+    await insert(label, '2025-03-08T20:00:00Z');
+    await repository.deleteExpired(new Date('2026-03-08T19:30:00Z'), 'UTC');
+    expect(await exists(label, '2025-03-08T20:00:00Z')).toBe(true);
+    await repository.deleteExpired(new Date('2026-03-08T19:30:00Z'), 'America/New_York');
+    expect(await exists(label, '2025-03-08T20:00:00Z')).toBe(false);
   });
 
   describe('AuditCleanupJob', () => {

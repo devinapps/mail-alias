@@ -1,4 +1,5 @@
-import { Inject, Module, type OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Module, type OnApplicationShutdown, type OnModuleInit, Optional } from '@nestjs/common';
+import type { Pool } from 'pg';
 import { ClockModule } from '../common/clock.module';
 import { ConfigModule } from '../common/config/config.module';
 import { createLogger } from '../common/logging/logger';
@@ -43,12 +44,17 @@ export class AuditAdminModule {}
     AuditCleanupJob,
   ],
 })
-export class AuditJobsModule implements OnModuleInit {
+export class AuditJobsModule implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly job: AuditCleanupJob,
     private readonly registry: JobRegistry,
-    @Optional() @Inject(AUDIT_CLEANUP_POOL) private readonly pool?: unknown,
+    @Optional() @Inject(AUDIT_CLEANUP_POOL) private readonly pool?: Pool,
   ) {}
+
+  // Pool của role dọn audit do module này tạo nên module này đóng (DbModule chỉ đóng pool của nó).
+  async onApplicationShutdown(): Promise<void> {
+    await this.pool?.end();
+  }
 
   onModuleInit(): void {
     if (this.pool === undefined) {
