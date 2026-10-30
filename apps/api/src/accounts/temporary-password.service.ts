@@ -50,7 +50,7 @@ export class TemporaryPasswordService {
       if (rowCount !== 1) throw notFound();
       const at = this.clock.now();
       await this.accounts.setPassword(target.id, hash, true, tx);
-      await this.sessions.revokeAll(target.id, tx);
+      await this.sessions.endAll(tx, target.id);
       await tx.query('INSERT INTO password_reset_notice (account_id, admin_id, admin_address, at) VALUES ($1, $2, $3, $4)', [target.id, actor.id, actor.address, at]);
       await tx.query("INSERT INTO security_history (account_id, kind, actor, at, source_ip) VALUES ($1, 'password_reset', $2, $3, $4)", [target.id, actor.address, at, source]);
       await this.audit.append(

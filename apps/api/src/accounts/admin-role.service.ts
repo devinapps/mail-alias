@@ -66,7 +66,7 @@ export class AdminRoleService {
 
       // SPEC-1/R-10, R-18: chỉ đổi role, rồi kết thúc mọi phiên của đích, một bản ghi audit, cùng giao dịch.
       await this.accounts.setRole(tx, target.id, to);
-      await this.sessions.revokeAll(target.id, tx);
+      await this.sessions.endAll(tx, target.id);
       await this.audit.append(
         { actor: actor.address, target: target.address, sourceIp: source, action: ROLE_AUDIT.action, result: to === 'admin' ? ROLE_AUDIT.granted : ROLE_AUDIT.revoked },
         tx,

@@ -42,7 +42,7 @@ export async function startHarness(extraModules: unknown[] = []): Promise<Harnes
     await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
   }
   const dir = mkdtempSync(join(tmpdir(), 'harness-'));
-  for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-4]|0009)_/.test(name))) writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
+  for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-5]|0009)_/.test(name))) writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
   await runMigrations(pool, { dir });
   writeFileSync(join(dir, 'config.yaml'), CONFIG);
   process.env.CONFIG_FILE = join(dir, 'config.yaml');

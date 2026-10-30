@@ -41,8 +41,15 @@ export class SessionService {
     return { token, expiresAt, cookie: sessionCookie(token, expiresAt) };
   }
 
-  revokeAll(accountId: string, tx: Tx): Promise<void> {
+  // DSN-1/RZ-10: kết thúc mọi phiên của một tài khoản. PHẢI gọi trong cùng giao dịch với đổi hoặc đặt lại mật khẩu, đổi vai trò, đổi hub, tắt
+  // tài khoản; KHÔNG gọi khi đổi display_name. Xóa cứng tài khoản xóa phiên qua cascade (không cần gọi).
+  endAll(tx: Tx, accountId: string): Promise<void> {
     return this.repository.revokeAll(accountId, tx);
+  }
+
+  // DSN-1/RZ-10: retire hub kết thúc phiên của mọi alias của hub, cùng giao dịch với việc retire.
+  endAllForHub(tx: Tx, hubId: string): Promise<void> {
+    return this.repository.revokeAllForHub(hubId, tx);
   }
 
   // SPEC-1/R-09: thu hồi phiên của token; token sai định dạng hay không có dòng thì không có gì để thu hồi (null), không phải lỗi.

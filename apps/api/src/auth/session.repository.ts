@@ -54,6 +54,11 @@ export class SessionRepository {
     await tx.query('DELETE FROM session WHERE account_id = $1', [accountId]);
   }
 
+  // SPEC-1/R-10: retire hub kết thúc phiên của mọi alias đang ở hub đó.
+  async revokeAllForHub(hubId: string, tx: Tx): Promise<void> {
+    await tx.query('DELETE FROM session WHERE account_id IN (SELECT id FROM account WHERE hub_id = $1)', [hubId]);
+  }
+
   // DSN-1/RZ-09: thu hồi đúng phiên của băm này (kể cả đã hết hạn); trả địa chỉ của tài khoản nếu có dòng bị xóa, null nếu không.
   async revoke(tokenHash: Buffer, tx: Tx): Promise<string | null> {
     const { rows } = await tx.query<{ address: string }>(

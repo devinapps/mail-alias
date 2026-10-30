@@ -86,6 +86,25 @@ export class AccountRepository {
     return rows[0] ? toAccount(rows[0]) : null;
   }
 
+  // DSN-1/RZ-18: mỗi kiểu cập nhật là một câu UPDATE riêng với danh sách cột cố định; không có hàm cập nhật cả thực thể. Mật khẩu: password_hash,
+  // password_version, must_change_password (setPassword); vai trò: role (setRole); tắt hoặc bật: state, migrated_disabled, disabled_before_move
+  // (setState, hai cờ để null thì giữ nguyên); hub: hub_id (setHub); tên hiển thị: display_name (setDisplayName). Không hàm nào tự kết thúc phiên:
+  // người gọi gọi SessionService.endAll trong cùng giao dịch khi RZ-10 đòi (mọi kiểu trừ tên hiển thị).
+  async setState(tx: Tx, id: string, state: AccountState, flags: { migratedDisabled?: boolean; disabledBeforeMove?: boolean } = {}): Promise<void> {
+    await tx.query(
+      `UPDATE account SET state = $2, migrated_disabled = COALESCE($3, migrated_disabled), disabled_before_move = COALESCE($4, disabled_before_move) WHERE id = $1`,
+      [id, state, flags.migratedDisabled ?? null, flags.disabledBeforeMove ?? null],
+    );
+  }
+
+  async setHub(tx: Tx, id: string, hubId: string | null): Promise<void> {
+    await tx.query('UPDATE account SET hub_id = $2 WHERE id = $1', [id, hubId]);
+  }
+
+  async setDisplayName(tx: Tx, id: string, displayName: string): Promise<void> {
+    await tx.query('UPDATE account SET display_name = $2 WHERE id = $1', [id, displayName]);
+  }
+
   // SPEC-1/R-18: đổi vai trò chỉ đổi cột role (hub, địa chỉ, trạng thái giữ nguyên).
   async setRole(tx: Tx, id: string, role: AccountRole): Promise<void> {
     await tx.query('UPDATE account SET role = $2 WHERE id = $1', [id, role]);
