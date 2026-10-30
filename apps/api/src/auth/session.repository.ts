@@ -48,6 +48,11 @@ export class SessionRepository {
     };
   }
 
+  // SPEC-1/R-10: kết thúc mọi phiên của một tài khoản, trong giao dịch đổi thuộc tính của nó.
+  async revokeAll(accountId: string, tx: Tx): Promise<void> {
+    await tx.query('DELETE FROM session WHERE account_id = $1', [accountId]);
+  }
+
   // DSN-1/RZ-09: thu hồi đúng phiên của băm này (kể cả đã hết hạn); trả địa chỉ của tài khoản nếu có dòng bị xóa, null nếu không.
   async revoke(tokenHash: Buffer, tx: Tx): Promise<string | null> {
     const { rows } = await tx.query<{ address: string }>(

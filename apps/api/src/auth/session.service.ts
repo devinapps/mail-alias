@@ -41,6 +41,10 @@ export class SessionService {
     return { token, expiresAt, cookie: sessionCookie(token, expiresAt) };
   }
 
+  revokeAll(accountId: string, tx: Tx): Promise<void> {
+    return this.repository.revokeAll(accountId, tx);
+  }
+
   // SPEC-1/R-09: thu hồi phiên của token; token sai định dạng hay không có dòng thì không có gì để thu hồi (null), không phải lỗi.
   async revoke(token: string, tx: Tx): Promise<string | null> {
     if (!TOKEN_FORMAT.test(token)) return null;

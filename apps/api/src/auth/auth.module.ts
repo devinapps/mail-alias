@@ -10,6 +10,8 @@ import { DbModule } from '../db/db.module';
 import { JobRegistry } from '../jobs/job-registry';
 import { JobsModule } from '../jobs/jobs.module';
 import { AuthController } from './auth.controller';
+import { PasswordController } from './password.controller';
+import { PasswordService } from './password.service';
 import { AuthService } from './auth.service';
 import { LoginThrottleRepository } from './login-throttle.repository';
 import { LOGIN_THROTTLE_LOGGER, LOGIN_THROTTLE_OPTIONS, type LoginThrottleOptions, LoginThrottleService } from './login-throttle.service';
@@ -22,9 +24,10 @@ import { SESSION_TTL_SECONDS, SessionService } from './session.service';
 // Phiên đăng nhập (DSN-1/CMP-02): mở, đọc, dọn. Đăng nhập và đăng xuất (TK-05, TK-08) thêm vào module này.
 @Module({
   imports: [ClockModule, ConfigModule, DbModule, JobsModule, AccountsModule, AuditModule, AlertIncidentModule],
-  controllers: [AuthController],
+  controllers: [AuthController, PasswordController],
   providers: [
     AuthService,
+    PasswordService,
     ClientIpResolver,
     LoginThrottleRepository,
     LoginThrottleService,

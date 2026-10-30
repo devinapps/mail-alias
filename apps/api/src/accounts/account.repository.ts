@@ -81,6 +81,11 @@ export class AccountRepository {
     return rows[0] ? toAccount(rows[0]) : null;
   }
 
+  async findCredentialsById(id: string): Promise<AccountCredentials | null> {
+    const { rows } = await this.pool.query<AccountRow & { password_hash: string }>(`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM account WHERE id = $1`, [id]);
+    return rows[0] ? { account: toAccount(rows[0]), passwordHash: rows[0].password_hash } : null;
+  }
+
   async findCredentialsByAddress(address: string): Promise<AccountCredentials | null> {
     const { rows } = await this.pool.query<AccountRow & { password_hash: string }>(
       `SELECT ${ACCOUNT_COLUMNS}, password_hash FROM account WHERE address = $1`,
@@ -123,8 +128,9 @@ export class AccountRepository {
   }
 
   // DSN-1/DM-05: chỉ đổi password_hash, password_version (tăng 1) và must_change_password; false khi không có id.
-  async setPassword(id: string, passwordHash: string, mustChangePassword: boolean): Promise<boolean> {
-    const result = await this.pool.query(
+  async setPassword(id: string, passwordHash: string, mustChangePassword: boolean, tx?: Tx): Promise<boolean> {
+    const runner: { query(text: string, values?: unknown[]): Promise<{ rowCount: number | null }> } = tx ?? this.pool;
+    const result = await runner.query(
       `UPDATE account
        SET password_hash = $2, password_version = password_version + 1, must_change_password = $3
        WHERE id = $1`,
