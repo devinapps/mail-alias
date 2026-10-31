@@ -12,6 +12,7 @@ import { PostgresReleaseRepository } from '../../src/ops-cli/release/release.rep
 import { createReleaseStateCommand } from '../../src/ops-cli/release/release-state.command';
 import type { ReleaseState } from '../../src/ops-cli/release/release-state.machine';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
+import { BASE_CONFIG } from '../support/base-config';
 
 const STARTUP_TIMEOUT_MS = 120_000;
 // Giá trị thử, không phải mặc định: release.lock_stale_after không có mặc định (DSN-1/DM-45).
@@ -639,7 +640,7 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
       const file = join(dir, 'config.yaml');
       writeFileSync(
         file,
-        ['ops:', '  mailbox: ops@example.test', 'release:', '  lock_stale_after: 15m', 'web:', '  origin: https://app.example.test', 'http:', '  body_limit_bytes: 1048576', 'gmail_push:', '  oidc_audience: https://app.example.test/internal/gmail/push', '  oidc_service_account: push@example.test', 'mail:', '  signing_key_param: /test/secrets/mail-signing-key', '  temp_dir: /tmp/mail-alias', ''].join('\n'),
+        BASE_CONFIG,
       );
       const silent = createLogger({ stream: new Writable({ write: (_chunk, _encoding, done) => done() }) });
       const commands = (env: Record<string, string | undefined>) => defaultCommands(env, undefined, silent);

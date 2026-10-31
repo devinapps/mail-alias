@@ -18,6 +18,7 @@ import { GmailPushController } from '../../src/mail-index/gmail-push.controller'
 import { googleKeyResolver } from '../../src/mail-index/push-auth';
 import { SyncService } from '../../src/mail-index/sync.service';
 import { testAddress } from '../support/accounts';
+import { BASE_CONFIG, BASE_CONFIG_VALUES } from '../support/base-config';
 
 // PLAN-4/TK-08, DSN-1/API-81: POST /internal/gmail/push. Guard OIDC của PLAN-2 (PubsubOidcGuard) dùng lại; ở đây kiểm controller và nguồn khóa Google.
 const AUDIENCE = 'https://api.example.invalid/internal/gmail/push';
@@ -196,21 +197,10 @@ describe('nguồn khóa công khai của Google (DSN-1/API-81)', () => {
 });
 
 // Cấu hình tối thiểu để ConfigModule dựng được; chuỗi kết nối giả vì pool của pg chỉ nối khi có truy vấn đầu tiên.
-const CONFIG = `ops:
-  mailbox: ${testAddress('ops')}
-release:
-  lock_stale_after: 15m
-web:
-  origin: https://app.example.test
-http:
-  body_limit_bytes: 1048576
-gmail_push:
-  oidc_audience: ${AUDIENCE}
-  oidc_service_account: ${SERVICE_ACCOUNT}
-mail:
-  signing_key_param: /test/secrets/mail-signing-key
-  temp_dir: /tmp/mail-alias
-`;
+const CONFIG = BASE_CONFIG.replace(BASE_CONFIG_VALUES.pushAudience, AUDIENCE).replace(
+  BASE_CONFIG_VALUES.pushServiceAccount,
+  SERVICE_ACCOUNT,
+);
 
 describe('MailIndexModule mang Gmail push và job đồng bộ (DSN-1/API-81)', () => {
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };

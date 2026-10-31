@@ -8,11 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG, ConfigModule } from './config.module';
 import { ConfigError, loadConfigFromEnvOrExit, loadConfigOrExit, parseConfig } from './config.loader';
 
-// Cấu hình tối thiểu: chỉ các khóa bắt buộc, không có mặc định.
+// Cấu hình tối thiểu: chỉ các khóa bắt buộc, không có mặc định (một nguồn chung với test khác, xem base-config.ts).
 // 1_048_576 chỉ là giá trị thử (SPEC-4/AC-48), không phải mặc định của schema.
+// Tệp này nằm trong src nên không import được test/support/base-config.ts (tsconfig của api có rootDir src); khóa bắt buộc mới phải thêm
+// cả ở đây, config-check.test.ts, mail.config.test.ts và app.module.test.ts.
+const V = {
+  opsMailbox: 'ops@example.test',
+  allowedDomain: 'example.test',
+  directoryAdmin: 'directory-admin@example.test',
+  probeMailbox: 'probe@example.test',
+};
 const REQUIRED = `
 ops:
-  mailbox: ops@example.test
+  mailbox: ${V.opsMailbox}
 release:
   lock_stale_after: 15m
 web:
@@ -25,6 +33,11 @@ gmail_push:
 mail:
   signing_key_param: /test/secrets/mail-signing-key
   temp_dir: /tmp/mail-alias
+company:
+  allowed_domains: [${V.allowedDomain}]
+google:
+  directory_admin: ${V.directoryAdmin}
+  probe_mailboxes: [${V.probeMailbox}]
 `;
 
 const withoutLine = (text: string, line: string) =>
@@ -42,6 +55,10 @@ function messageOf(action: () => unknown): string {
   }
   return expect.unreachable();
 }
+
+// company đã có trong REQUIRED (allowed_domains): thêm timezone vào cùng mục để YAML không trùng khóa.
+const withTimezone = (value: string) =>
+  REQUIRED.replace('company:\n', `company:\n  timezone: ${value}\n`);
 
 let dir: string;
 let file: string;
@@ -81,11 +98,41 @@ describe('SPEC-4/AC-13 feature switch không đặt thì tính năng tắt', () 
 
 describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa', () => {
   it('DSN-1/RZ-80: thiếu ops.mailbox, lỗi nêu đúng khóa ops.mailbox', () => {
-    expect(() => parseConfig(withoutLine(REQUIRED, 'mailbox: ops@example.test'))).toThrow(/ops\.mailbox/);
+    expect(() => parseConfig(withoutLine(REQUIRED, `mailbox: ${V.opsMailbox}`))).toThrow(/ops\.mailbox/);
   });
 
   it('DSN-1/DM-45: thiếu release.lock_stale_after (không có mặc định), lỗi nêu đúng khóa', () => {
     expect(() => parseConfig(withoutLine(REQUIRED, 'lock_stale_after: 15m'))).toThrow(/release\.lock_stale_after/);
+  });
+
+  it('DSN-1/RZ-23: thiếu company.allowed_domains (domain được phép của địa chỉ), lỗi nêu đúng khóa', () => {
+    expect(() => parseConfig(withoutLine(REQUIRED, `allowed_domains: [${V.allowedDomain}]`))).toThrow(
+      /company\.allowed_domains/,
+    );
+  });
+
+  it('DSN-1/RZ-36: thiếu google.directory_admin (quản trị viên directory), lỗi nêu đúng khóa', () => {
+    expect(() =>
+      parseConfig(withoutLine(REQUIRED, `directory_admin: ${V.directoryAdmin}`)),
+    ).toThrow(/google\.directory_admin/);
+  });
+
+  it('DSN-1/RZ-36: thiếu google.probe_mailboxes (hộp thư kiểm tra), lỗi nêu đúng khóa', () => {
+    expect(() => parseConfig(withoutLine(REQUIRED, `probe_mailboxes: [${V.probeMailbox}]`))).toThrow(
+      /google\.probe_mailboxes/,
+    );
+  });
+
+  it('DSN-1/RZ-80: loadConfigOrExit thiếu khóa Google của SPEC-2 thì thoát với mã 1 và in đúng tên từng khóa', () => {
+    writeFileSync(file, withoutLine(withoutLine(REQUIRED, `allowed_domains: [${V.allowedDomain}]`), `probe_mailboxes: [${V.probeMailbox}]`));
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const log = vi.fn();
+    loadConfigOrExit(file, { exit, log });
+    expect(exit).toHaveBeenCalledWith(1);
+    const printed = log.mock.calls.flat().join('\n');
+    expect(printed).toContain('company.allowed_domains');
+    expect(printed).toContain('google.probe_mailboxes');
+    expect(printed).not.toContain('google.directory_admin');
   });
 
   it('DSN-1/RZ-89: thiếu web.origin, lỗi nêu đúng khóa', () => {
@@ -111,12 +158,15 @@ describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa
         'mail.signing_key_param',
         'mail.temp_dir',
         'http.body_limit_bytes',
+        'company.allowed_domains',
+        'google.directory_admin',
+        'google.probe_mailboxes',
       ]);
     }
   });
 
   it('DSN-1/RZ-80: giá trị sai kiểu thì nêu tên khóa', () => {
-    expect(() => parseConfig(REQUIRED.replace('ops@example.test', 'khong-phai-dia-chi'))).toThrow(/ops\.mailbox/);
+    expect(() => parseConfig(REQUIRED.replace(V.opsMailbox, 'khong-phai-dia-chi'))).toThrow(/ops\.mailbox/);
   });
 
   it('DSN-1/RZ-80: loadConfigOrExit thoát với mã 1 và in tên khóa ra stderr', () => {
@@ -141,7 +191,7 @@ describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa
     writeFileSync(file, REQUIRED);
     const exit = vi.fn() as unknown as (code: number) => never;
     const config = loadConfigFromEnvOrExit({ CONFIG_FILE: file }, { exit, log: vi.fn() });
-    expect(config.ops.mailbox).toBe('ops@example.test');
+    expect(config.ops.mailbox).toBe(V.opsMailbox);
     expect(exit).not.toHaveBeenCalled();
   });
 });
@@ -217,15 +267,15 @@ describe('DSN-1/RZ-89 web.origin phải là origin trần', () => {
 
 describe('DSN-1/DM-44 company.timezone phải là múi giờ IANA có thật', () => {
   it.each(['Mars/Olympus', 'Gio_Viet_Nam'])('múi giờ %s bị từ chối và nêu khóa', (timezone) => {
-    expect(() => parseConfig(`${REQUIRED}company:\n  timezone: ${timezone}\n`)).toThrow(/company\.timezone/);
+    expect(() => parseConfig(withTimezone(timezone))).toThrow(/company\.timezone/);
   });
 
   it('múi giờ rỗng bị từ chối', () => {
-    expect(() => parseConfig(`${REQUIRED}company:\n  timezone: ""\n`)).toThrow(/company\.timezone/);
+    expect(() => parseConfig(withTimezone('""'))).toThrow(/company\.timezone/);
   });
 
   it('múi giờ America/New_York được nhận', () => {
-    expect(parseConfig(`${REQUIRED}company:\n  timezone: America/New_York\n`).company.timezone).toBe(
+    expect(parseConfig(withTimezone('America/New_York')).company.timezone).toBe(
       'America/New_York',
     );
   });
@@ -266,13 +316,85 @@ describe('DSN-1/DM-38..DM-44 mặc định của khóa không bắt buộc', () 
 describe('DSN-1/RZ-80 giá trị trong tệp lấy thay mặc định', () => {
   it('giá trị đặt trong tệp thay mặc định; ops.mailbox, web.origin, http.body_limit_bytes lấy từ tệp', () => {
     const custom = parseConfig(
-      `${REQUIRED}limits:\n  drive_upload_bytes: 1000\nsession:\n  ttl: 2h\ncompany:\n  timezone: UTC\n`,
+      `${withTimezone('UTC')}limits:\n  drive_upload_bytes: 1000\nsession:\n  ttl: 2h\n`,
     );
     expect(custom.limits.drive_upload_bytes).toBe(1000);
     expect(custom.session.ttl).toBe(7200);
     expect(custom.company.timezone).toBe('UTC');
-    expect(custom.ops.mailbox).toBe('ops@example.test');
+    expect(custom.ops.mailbox).toBe(V.opsMailbox);
     expect(custom.web.origin).toBe('https://app.example.test');
     expect(custom.http.body_limit_bytes).toBe(1_048_576);
+  });
+});
+
+describe('DSN-1/RZ-23 company.allowed_domains', () => {
+  it('nhận nhiều domain chữ thường', () => {
+    const config = parseConfig(REQUIRED.replace(`[${V.allowedDomain}]`, `[${V.allowedDomain}, mail.${V.allowedDomain}]`));
+    expect(config.company.allowed_domains).toEqual([V.allowedDomain, `mail.${V.allowedDomain}`]);
+  });
+
+  it.each([
+    ['rỗng', '[]'],
+    ['có @', '[user@example.test]'],
+    ['chữ hoa', '[Example.Test]'],
+    ['không có dấu chấm', '[localhost]'],
+  ])('allowed_domains %s bị từ chối và nêu khóa', (_name, value) => {
+    expect(() => parseConfig(REQUIRED.replace(`[${V.allowedDomain}]`, value))).toThrow(/company\.allowed_domains/);
+  });
+});
+
+describe('DSN-1/RZ-36 khóa Google của SPEC-2', () => {
+  it('google.directory_admin không phải địa chỉ bị từ chối và nêu khóa', () => {
+    expect(() => parseConfig(REQUIRED.replace(V.directoryAdmin, 'khong-phai-dia-chi'))).toThrow(
+      /google\.directory_admin/,
+    );
+  });
+
+  it('google.probe_mailboxes rỗng bị từ chối và nêu khóa', () => {
+    expect(() => parseConfig(REQUIRED.replace(`[${V.probeMailbox}]`, '[]'))).toThrow(/google\.probe_mailboxes/);
+  });
+
+  it('google.probe_mailboxes nhận nhiều hộp thư', () => {
+    const config = parseConfig(REQUIRED.replace(`[${V.probeMailbox}]`, `[${V.probeMailbox}, ${V.probeMailbox.replace('probe', 'probe2')}]`));
+    expect(config.google.probe_mailboxes).toEqual([V.probeMailbox, V.probeMailbox.replace('probe', 'probe2')]);
+  });
+
+  it('khóa google lạ bị từ chối và nêu khóa', () => {
+    expect(() => parseConfig(`${REQUIRED}  linked_mailbox: {}\n`)).toThrow(/google\.linked_mailbox/);
+  });
+});
+
+describe('DSN-1/DM-23 google.linked_mailboxes (LINKED_MAILBOXES: map admin sang hộp thư liên kết)', () => {
+  it('không đặt thì là map rỗng (admin không có hộp thư liên kết, SPEC-2/R-17 từ chối khi gửi)', () => {
+    expect(parseConfig(REQUIRED).google.linked_mailboxes).toEqual({});
+  });
+
+  it('đặt thì đọc nguyên map admin sang hộp thư', () => {
+    const config = parseConfig(
+      `${REQUIRED}  linked_mailboxes:\n    admin@example.test: staff@example.test\n`,
+    );
+    expect(config.google.linked_mailboxes).toEqual({ 'admin@example.test': 'staff@example.test' });
+  });
+
+  it('hộp thư liên kết không phải địa chỉ thì bị từ chối và nêu khóa', () => {
+    expect(() =>
+      parseConfig(`${REQUIRED}  linked_mailboxes:\n    admin@example.test: khong-phai-dia-chi\n`),
+    ).toThrow(/google\.linked_mailboxes/);
+  });
+});
+
+describe('DSN-1/RZ-38 google.announce_concurrency', () => {
+  it('mặc định 5 (ANNOUNCE_CONCURRENCY=5)', () => {
+    expect(parseConfig(REQUIRED).google.announce_concurrency).toBe(5);
+  });
+
+  it('đặt trong tệp thì thay mặc định', () => {
+    expect(parseConfig(`${REQUIRED}  announce_concurrency: 3\n`).google.announce_concurrency).toBe(3);
+  });
+
+  it.each(['0', '-1', '2.5'])('giá trị %s bị từ chối và nêu khóa', (value) => {
+    expect(() => parseConfig(`${REQUIRED}  announce_concurrency: ${value}\n`)).toThrow(
+      /google\.announce_concurrency/,
+    );
   });
 });

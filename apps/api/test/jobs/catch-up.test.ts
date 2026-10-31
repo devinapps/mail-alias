@@ -23,6 +23,7 @@ import { previousMark } from '../../src/jobs/schedule';
 import { JobsModule } from '../../src/jobs/jobs.module';
 import { workerRuntime } from '../../src/worker';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
+import { BASE_CONFIG } from '../support/base-config';
 
 const STARTUP_TIMEOUT_MS = 120_000;
 const MINUTE = 60_000;
@@ -756,24 +757,7 @@ describe('DEC-06: worker.ts nối chạy bù vào scheduler', () => {
     const file = join(dir, 'config.yaml');
     writeFileSync(
       file,
-      [
-        'ops:',
-        '  mailbox: ops@example.test',
-        'release:',
-        '  lock_stale_after: 15m',
-        'web:',
-        '  origin: https://app.example.test',
-        'http:',
-        '  body_limit_bytes: 1048576',
-        'gmail_push:',
-        '  oidc_audience: https://app.example.test/internal/gmail/push',
-        '  oidc_service_account: push@example.test',
-        'mail:',
-        '  signing_key_param: /test/secrets/mail-signing-key',
-        '  temp_dir: /tmp/mail-alias',
-        'company:',
-        '  timezone: America/New_York',
-      ].join('\n'),
+      BASE_CONFIG.replace('company:\n', 'company:\n  timezone: America/New_York\n'),
     );
     vi.stubEnv('CONFIG_FILE', file);
     vi.stubEnv('DATABASE_URL', database.connectionUri);

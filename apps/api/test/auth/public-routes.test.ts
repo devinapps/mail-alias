@@ -14,9 +14,8 @@ import { REVIEWED_PUBLIC_ROUTES, type ReviewedRoute } from '../../src/auth/publi
 import { JwtOidcVerifier, OIDC_VERIFIER, PUBSUB_OIDC_OPTIONS, PubsubOidcGuard } from '../../src/auth/pubsub-oidc.guard';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { createLogger } from '../../src/common/logging/logger';
+import { BASE_CONFIG as CONFIG } from '../support/base-config';
 
-const CONFIG =
-  'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n';
 
 // Route thử, thêm vào app thật (AppModule): một route mới chưa khai báo, một route chỉ mang metadata tự đặt, và endpoint Gmail push
 // thay cho endpoint thật của PLAN mail (cùng đường dẫn, cùng @Public() và guard OIDC).

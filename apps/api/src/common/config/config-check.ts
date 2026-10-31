@@ -6,6 +6,9 @@ const SETTING_NAMES = new Map<string, string>([
   ['release.lock_stale_after', 'thời hạn để khóa phát hành bị coi là quá hạn'],
   ['web.origin', 'origin web của môi trường'],
   ['http.body_limit_bytes', 'giới hạn dung lượng body của request'],
+  ['company.allowed_domains', 'domain được phép của địa chỉ'],
+  ['google.directory_admin', 'quản trị viên directory của Google Workspace'],
+  ['google.probe_mailboxes', 'hộp thư kiểm tra của Google Workspace'],
 ]);
 
 export interface CheckIo {

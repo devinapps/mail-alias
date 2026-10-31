@@ -36,6 +36,14 @@ const timezone = z.string().refine((value) => {
 const section = <T extends z.ZodRawShape>(shape: T) =>
   z.preprocess((value) => value ?? {}, z.object(shape).strict());
 
+// DSN-1/RZ-23: domain của địa chỉ là hostname chữ thường (địa chỉ được lowercase trước khi so), ít nhất hai nhãn.
+const domain = z
+  .string()
+  .regex(
+    /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/,
+    'phải là domain chữ thường dạng example.com, không có @',
+  );
+
 // SPEC-4/R-04, DSN-1/RZ-80: schema của tệp cấu hình theo môi trường (DSN-1/DM-37).
 export const configSchema = z
   .object({
@@ -77,7 +85,20 @@ export const configSchema = z
       drive_quota_per_alias_bytes: bytes.default(10_737_418_240),
     }),
     // DSN-1/DM-44
-    company: section({ timezone: timezone.default('Asia/Ho_Chi_Minh') }),
+    // SPEC-2/R-02, DSN-1/RZ-23: allowed_domains bắt buộc, không mặc định (không domain nào là mặc định hợp lý của một môi trường).
+    company: section({
+      timezone: timezone.default('Asia/Ho_Chi_Minh'),
+      allowed_domains: z.array(domain).min(1),
+    }),
+    // SPEC-2/R-15, DSN-1/RZ-36: directory_admin (Directory API mạo danh) và probe_mailboxes (luồng SPEC-2/R-07) bắt buộc, không mặc định.
+    // DSN-1/DM-23: linked_mailboxes là LINKED_MAILBOXES (map địa chỉ admin sang hộp thư liên kết), tùy chọn: admin không có mục thì
+    // SPEC-2/R-17 từ chối gửi thông báo. DSN-1/RZ-38: announce_concurrency là ANNOUNCE_CONCURRENCY, mặc định 5.
+    google: section({
+      directory_admin: z.email(),
+      probe_mailboxes: z.array(z.email()).min(1),
+      linked_mailboxes: z.record(z.email(), z.email()).default({}),
+      announce_concurrency: z.number().int().positive().default(5),
+    }),
 
     // SPEC-4/R-04: feature switch không đặt thì tắt; gỡ khỏi tệp thì tắt tính năng mà không đổi code.
     features: section({ mail_search: z.boolean().default(false) }),

@@ -15,6 +15,7 @@ import {
   createAlertTestCommand,
 } from '../../src/ops-cli/alert-test.command';
 import { createCliLogger, defaultCommands, runOpsCli, type CliIo } from '../../src/ops-cli/main';
+import { BASE_CONFIG, BASE_CONFIG_VALUES, withoutConfigLine } from '../support/base-config';
 
 // Địa chỉ dưới đây chỉ là giá trị thử; test không gọi SES thật.
 const OPS = 'ops@example.test';
@@ -188,22 +189,7 @@ describe('ops-cli alert-test: defaultCommands (đường chạy thật, không t
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  const validYaml = [
-    'ops:',
-    `  mailbox: ${OPS}`,
-    'release:',
-    '  lock_stale_after: 15m',
-    'web:',
-    '  origin: https://app.example.test',
-    'http:',
-    '  body_limit_bytes: 1048576',
-    'gmail_push:',
-    '  oidc_audience: https://app.example.test/internal/gmail/push',
-    '  oidc_service_account: push@example.test',
-    'mail:',
-    '  signing_key_param: /test/secrets/mail-signing-key',
-    '  temp_dir: /tmp/mail-alias',
-  ].join('\n');
+  const validYaml = BASE_CONFIG.replace(BASE_CONFIG_VALUES.opsMailbox, OPS);
 
   function configFile(name: string, text: string): string {
     const file = join(dir, name);
@@ -228,7 +214,7 @@ describe('ops-cli alert-test: defaultCommands (đường chạy thật, không t
   it('SPEC-4/AC-37: tệp cấu hình sai thì thoát 1, log config_invalid kèm tên khóa và không lộ giá trị cấu hình', async () => {
     const file = configFile(
       'invalid.yaml',
-      ['ops:', `  mailbox: ${OPS}`, 'web:', '  origin: https://gia-tri-bi-mat.example.test/duong-dan', 'http:', '  body_limit_bytes: 1'].join('\n'),
+      withoutConfigLine(validYaml.replace(BASE_CONFIG_VALUES.webOrigin, 'https://gia-tri-bi-mat.example.test/duong-dan'), 'lock_stale_after: 15m'),
     );
 
     const r = await runAlertTest({ CONFIG_FILE: file }, { region: REGION, fromAddress: FROM });
