@@ -209,15 +209,17 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, from: { name: 'Toi', address: a.address }, to: [x.address], body: 'Thu hai', owners: [{ who: a, sent: true }] });
     await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, from: x, to: [hub.address], cc: [cc], subject: 'Chu de chung', body: 'Thu ba noi dung day du', owners: [{ who: a }] });
 
-    // Chủ dự án quyết: chi tiết chỉ dựng từ thư của view đang mở nên thư alias đã gửi (m2) chỉ hiện ở Sent, không xen vào Inbox.
+    // Chủ dự án quyết (SPEC-3/AC-18): ở Inbox, thư alias đã gửi còn hoạt động (m2) xen vào hội thoại cùng thư nhận.
     const { messages } = await detail(a.cookie, 't1');
     expect(messages.map((message) => [message.id, message.sent, message.expanded])).toEqual([
       ['m1', false, false],
+      ['m2', true, false],
       ['m3', false, true],
     ]);
     expect(messages[0]).toMatchObject({ internalDate: NOW - 3 * MINUTE, sender: { name: 'Xuan X', address: x.address }, snippet: 'Thu mot' });
     expect(messages[0]!.content).toBeUndefined();
-    expect(messages[1]).toMatchObject({
+    expect(messages[1]!.sender).toMatchObject({ address: a.address });
+    expect(messages[2]).toMatchObject({
       sender: { name: 'Xuan X', address: x.address },
       to: [hub.address],
       cc: [cc],
@@ -350,17 +352,60 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     await mail({ id: 'm6', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a, view: 'purged' }] });
   };
 
-  it('SPEC-3/R-05 phụ (chủ dự án quyết): hội thoại có thư ở Inbox, Sent, Trash, Spam, Imported và purged: mỗi view mở chỉ thấy thư của view đó (purged không bao giờ), số thẻ khớp số thư của dòng danh sách', async () => {
+  it('SPEC-3/R-05 phụ (chủ dự án quyết): hội thoại có thư ở Inbox, Sent, Trash, Spam, Imported và purged: mỗi view mở chỉ thấy thư của view đó (Inbox thêm thư alias đã gửi còn hoạt động; purged không bao giờ), số thẻ khớp số thư của dòng danh sách', async () => {
     await seedAllViews();
     const repository = new ThreadListRepository(pool);
-    const expected = { inbox: ['m1'], sent: ['m5'], trash: ['m2'], spam: ['m3'], imported: ['m4'] } as const;
+    const expected = { inbox: ['m1', 'm5'], sent: ['m5'], trash: ['m2'], spam: ['m3'], imported: ['m4'] } as const;
     for (const [view, ids] of Object.entries(expected)) {
       const { messages } = await detail(a.cookie, 't1', undefined, view);
       expect(messages.map((message) => message.id), view).toEqual(ids);
       expect(messages.filter((message) => message.expanded), view).toHaveLength(1);
       const row = (await repository.page(a.id, view as keyof typeof expected)).threads.find((thread) => thread.threadId === 't1');
-      expect(messages.length, view).toBe(row?.messageIds.length);
+      // Danh sách Inbox đếm thư theo VIEW_FILTER của inbox (không có thư gửi); chi tiết Inbox thêm thư alias đã gửi còn hoạt động.
+      const sentShown = view === 'inbox' ? messages.filter((message) => message.sent).length : 0;
+      expect(messages.length - sentShown, view).toBe(row?.messageIds.length);
     }
+  });
+
+  it('SPEC-3/AC-18 hội thoại thư 1 nhận từ X, thư 2 alias gửi, thư 3 nhận từ X: mở ở Inbox ra đủ 3 thẻ từ cũ tới mới, chỉ thư 2 có cờ sent, thư 3 mở rộng', async () => {
+    const x = person('Xuan X');
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 3 * MINUTE, from: x, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, from: { name: 'Toi', address: a.address }, to: [x.address], owners: [{ who: a, sent: true }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, from: x, owners: [{ who: a }] });
+    const { messages } = await detail(a.cookie, 't1', undefined, 'inbox');
+    expect(messages.map((message) => [message.id, message.sent, message.expanded])).toEqual([
+      ['m1', false, false],
+      ['m2', true, false],
+      ['m3', false, true],
+    ]);
+    // focus vào thư gửi (thuộc tập Inbox) mở rộng đúng thư đó.
+    const focused = await detail(a.cookie, 't1', 'm2', 'inbox');
+    expect(focused.messages.map((message) => [message.id, message.expanded])).toEqual([
+      ['m1', false],
+      ['m2', true],
+      ['m3', false],
+    ]);
+  });
+
+  it('SPEC-3/AC-18 phụ (chủ dự án quyết): thư alias đã gửi nhưng đã xóa (Trash) không hiện ở Inbox, thư Spam, Imported và purged cũng không; thư gửi của alias khác không bao giờ hiện', async () => {
+    const x = person('Xuan X');
+    const me = { name: 'Toi', address: a.address };
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 8 * MINUTE, from: x, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 7 * MINUTE, from: me, owners: [{ who: a, sent: true, view: 'trash' }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - 6 * MINUTE, from: x, owners: [{ who: a, view: 'spam' }] });
+    await mail({ id: 'm4', thread: 't1', internalDate: NOW - 5 * MINUTE, from: x, owners: [{ who: a, view: 'imported' }] });
+    await mail({ id: 'm5', thread: 't1', internalDate: NOW - 4 * MINUTE, from: x, owners: [{ who: a, view: 'purged' }] });
+    await mail({ id: 'm6', thread: 't1', internalDate: NOW - 3 * MINUTE, from: { name: 'Nguoi B', address: b.address }, owners: [{ who: b, sent: true }] });
+    await mail({ id: 'm7', thread: 't1', internalDate: NOW - 2 * MINUTE, from: me, owners: [{ who: a, sent: true }] });
+    expect((await detail(a.cookie, 't1', undefined, 'inbox')).messages.map((message) => message.id)).toEqual(['m1', 'm7']);
+    // focus vào thư gửi đã xóa, Spam, Imported hay thư gửi của alias khác khi mở Inbox: 404 cùng thân với id không tồn tại.
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
+    for (const focus of ['m2', 'm3', 'm4', 'm5', 'm6']) {
+      expect(await errorShape(await get(a.cookie, `/threads/t1?view=inbox&focus=${focus}`)), focus).toEqual(missing);
+    }
+    // Mở với view=sent ra chỉ thư gửi còn hoạt động của alias.
+    expect((await detail(a.cookie, 't1', undefined, 'sent')).messages.map((message) => [message.id, message.sent])).toEqual([['m7', true]]);
+    expect((await detail(b.cookie, 't1', undefined, 'sent')).messages.map((message) => message.id)).toEqual(['m6']);
   });
 
   it('SPEC-3/R-05 phụ (chủ dự án quyết): thư đã xóa (Trash) không hiện lại ở Inbox khi hội thoại có thư trả lời mới', async () => {

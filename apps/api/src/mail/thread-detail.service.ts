@@ -118,8 +118,9 @@ export class ThreadDetailService {
     @Optional() private readonly client?: GmailMailClient,
   ) {}
 
-  // Thư của alias trong hội thoại ở view đang mở, từ cũ tới mới; thư `focus` hoặc mới nhất mở rộng (SPEC-3/R-09). Chỉ dựng từ thư của view (cùng bộ lọc
-  // VIEW_FILTER với danh sách; purged không thuộc view nào) nên số thẻ luôn khớp số thư của dòng danh sách và thư đã xóa không hiện lại ở Inbox.
+  // Thư của alias trong hội thoại ở view đang mở, từ cũ tới mới; thư `focus` hoặc mới nhất mở rộng (SPEC-3/R-09). Dựng từ thư của view theo VIEW_FILTER
+  // như danh sách (purged không thuộc view nào; thư đã xóa không hiện lại ở Inbox khi có thư trả lời mới). Riêng Inbox thêm thư alias đã gửi còn hoạt động
+  // (active và sent_by_alias, chủ dự án quyết, SPEC-3/AC-18: thư gửi xen vào hội thoại Inbox với nhãn Sent); số thư của dòng danh sách Inbox không đổi.
   async thread(session: Session, threadId: string, view: MailView, focus?: string): Promise<ThreadDetail> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi truy vấn và lời gọi Google.
     requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
@@ -129,7 +130,7 @@ export class ThreadDetailService {
          JOIN account a ON a.id = s.alias_id
          JOIN hub h ON h.id = a.hub_id
          JOIN message_index m ON m.hub_id = a.hub_id AND m.id = s.gmail_message_id
-        WHERE s.alias_id = $1 AND m.thread_id = $2 AND ${VIEW_FILTER[view]}
+        WHERE s.alias_id = $1 AND m.thread_id = $2 AND (${VIEW_FILTER[view]}${view === 'inbox' ? " OR (s.view = 'active' AND s.sent_by_alias)" : ''})
         ORDER BY m.internal_date, m.id`,
       [session.accountId, threadId],
     );
