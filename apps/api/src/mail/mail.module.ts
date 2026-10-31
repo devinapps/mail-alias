@@ -2,6 +2,8 @@ import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '
 import { AccountsModule } from '../accounts/accounts.module';
 import { ALIAS_OBJECT_LOOKUP } from '../common/guards/alias-isolation.guard';
 import { MailOwnershipLookup } from './mail-ownership.lookup';
+import { ReadStateController } from './read-state.controller';
+import { ReadStateService } from './read-state.service';
 import { ThreadDetailController } from './thread-detail.controller';
 import { ThreadDetailService } from './thread-detail.service';
 import { ThreadListController } from './thread-list.controller';
@@ -22,8 +24,8 @@ export class MailModule {
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController, ThreadDetailController],
-      providers: [ThreadListService, ThreadDetailService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
+      controllers: [ThreadListController, ThreadDetailController, ReadStateController],
+      providers: [ThreadListService, ThreadDetailService, ReadStateService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
       exports: [ALIAS_OBJECT_LOOKUP],
     };
   }
