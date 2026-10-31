@@ -95,8 +95,24 @@ export class HistoryProcessor {
   // Lập chỉ mục theo id thư (đồng bộ toàn hub dùng lại). Thư đã bị xóa khỏi Gmail (404) bị bỏ qua; số thư đã lập chỉ mục được trả về.
   // `arrivalSpam`: thư nào có SPAM lúc tới (nếu biết); thư không có trong map lấy trạng thái spam theo nhãn hiện tại.
   async indexMessages(hub: HubRef, ids: readonly string[], arrivalSpam: ReadonlyMap<string, boolean> = new Map()): Promise<number> {
+    return (await this.fetchAndStore(hub, ids, arrivalSpam)).length;
+  }
+
+  // Dựng lại chỉ mục (đồng bộ toàn hub): như indexMessages, rồi thư mang SPAM trong nhãn mới mà đã có trạng thái từ trước lần này thì gỡ SPAM
+  // (SPEC-3/R-06, DSN-1/RZ-50). Thư chưa có trạng thái lấy trạng thái đầu theo nhãn hiện tại và giữ nguyên nhãn.
+  async reindexMessages(hub: HubRef, ids: readonly string[]): Promise<number> {
+    const prior = await this.statesOf(hub, ids);
+    const messages = await this.fetchAndStore(hub, ids, new Map());
+    await this.removeLateSpam(
+      hub,
+      messages.filter((message) => message.labels.includes('SPAM') && prior.has(message.id)).map((message) => message.id),
+    );
+    return messages.length;
+  }
+
+  private async fetchAndStore(hub: HubRef, ids: readonly string[], arrivalSpam: ReadonlyMap<string, boolean>): Promise<IndexedMessage[]> {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
-    let indexed = 0;
+    const indexed: IndexedMessage[] = [];
     for (let start = 0; start < ids.length; start += BATCH_SIZE) {
       const items = await this.gmail.batchGetMetadata(ref, ids.slice(start, start + BATCH_SIZE), HEADERS);
       const messages: IndexedMessage[] = [];
@@ -105,7 +121,7 @@ export class HistoryProcessor {
         else if (!(item.error instanceof GmailApiError && item.error.status === 404)) throw item.error;
       }
       await this.store(hub, messages, arrivalSpam);
-      indexed += messages.length;
+      indexed.push(...messages);
     }
     return indexed;
   }

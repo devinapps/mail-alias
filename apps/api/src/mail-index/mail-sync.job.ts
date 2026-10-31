@@ -22,14 +22,24 @@ export class MailSyncJob implements JobDefinition {
   async run({ logger }: JobContext): Promise<void> {
     let failed = 0;
     for (const hub of await this.sync.enabledHubs()) {
+      let outcome: string | undefined;
+      let watch: string | undefined;
+      let hubFailed = false;
       try {
-        const outcome = await this.sync.syncHub(hub);
-        const watch = await this.watch.renewIfDue(hub);
-        logger.info({ hubId: hub.id, outcome, watch }, 'Đã đồng bộ hub');
+        outcome = await this.sync.syncHub(hub);
       } catch (error) {
-        failed += 1;
+        hubFailed = true;
         logger.error({ hubId: hub.id, err: error }, 'Đồng bộ hub lỗi');
       }
+      // Sync lỗi không được làm mất gia hạn watch: một thư độc làm sync lỗi mãi thì watch hết hạn sau 7 ngày và push mất.
+      try {
+        watch = await this.watch.renewIfDue(hub);
+      } catch (error) {
+        hubFailed = true;
+        logger.error({ hubId: hub.id, err: error }, 'Gia hạn watch của hub lỗi');
+      }
+      if (hubFailed) failed += 1;
+      else logger.info({ hubId: hub.id, outcome, watch }, 'Đã đồng bộ hub');
     }
     if (failed > 0) throw new Error(`mail-sync: ${failed} hub lỗi`);
   }
