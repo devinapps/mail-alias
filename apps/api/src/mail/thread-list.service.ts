@@ -37,6 +37,10 @@ interface ListCursor {
   l: number;
 }
 
+// `c` là cursor keyset của repository (base64url của JSON nhỏ): chỉ nhận ký tự base64url và độ dài có trần, phần còn lại do repository kiểm.
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const MAX_KEYSET_CURSOR_LENGTH = 512;
+
 const encodeListCursor = (cursor: ListCursor): string => Buffer.from(JSON.stringify(cursor)).toString('base64url');
 
 function decodeListCursor(cursor: string): ListCursor {
@@ -47,7 +51,7 @@ function decodeListCursor(cursor: string): ListCursor {
     throw new AppError(ErrorCode.BAD_REQUEST, 400);
   }
   const { c, l } = (typeof value === 'object' && value !== null ? value : {}) as { c?: unknown; l?: unknown };
-  if (typeof c !== 'string' || c === '' || typeof l !== 'number' || !Number.isSafeInteger(l)) throw new AppError(ErrorCode.BAD_REQUEST, 400);
+  if (typeof c !== 'string' || c.length > MAX_KEYSET_CURSOR_LENGTH || !BASE64URL.test(c) || typeof l !== 'number' || !Number.isSafeInteger(l)) throw new AppError(ErrorCode.BAD_REQUEST, 400);
   return { c, l };
 }
 
