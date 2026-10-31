@@ -1,0 +1,143 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRuntimeConfig } from '../config/runtime-config';
+import { strings } from '../i18n/vi';
+import { routes } from '../routes';
+import { sessionStore } from './session-store';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+describe('trang đăng nhập', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  let supportEmail = 'it@example.test';
+  let loginResponse: () => Response = () => json({}, 500);
+
+  beforeEach(() => {
+    supportEmail = 'it@example.test';
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === '/config.json') return json({ apiUrl: 'https://app.example.test', supportContactEmail: supportEmail });
+      if (String(input) === '/api/auth/login') return loginResponse();
+      return new Response(null, { status: 401 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    resetRuntimeConfig();
+    sessionStore.clear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const open = () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/login'] });
+    render(<RouterProvider router={router} />);
+    return router;
+  };
+  const submit = async (address: string, password: string) => {
+    fireEvent.change(await screen.findByLabelText(strings.login.address), { target: { value: address } });
+    fireEvent.change(screen.getByLabelText(strings.login.password), { target: { value: password } });
+    fireEvent.click(screen.getByRole('button', { name: strings.login.submit }));
+  };
+  const loginBody = () => {
+    const call = fetchMock.mock.calls.find(([input]) => String(input) === '/api/auth/login');
+    return { init: call?.[1], body: JSON.parse(String(call?.[1]?.body)) as { address: string; password: string } };
+  };
+
+  it('SPEC-1/AC-01 alias đăng nhập với địa chỉ có khoảng trắng và chữ hoa: vào /inbox và trang hiện tên hiển thị', async () => {
+    loginResponse = () => json({ role: 'alias', displayName: 'First Last', mustChangePassword: false, resetNotices: [] });
+    const router = open();
+
+    await submit(' First.Last@example.test ', 'Aa1!aaaa');
+
+    await screen.findByRole('heading', { name: strings.inbox.title });
+    expect(router.state.location.pathname).toBe('/inbox');
+    expect(screen.getByText('First Last')).toBeTruthy();
+    const { init, body } = loginBody();
+    expect(init?.method).toBe('POST');
+    expect(body).toEqual({ address: ' First.Last@example.test ', password: 'Aa1!aaaa' });
+  });
+
+  it('SPEC-1/AC-02 admin đăng nhập đúng mật khẩu: vào khu admin, không vào Inbox', async () => {
+    loginResponse = () => json({ role: 'admin', displayName: 'Quan Tri', mustChangePassword: false, resetNotices: [] });
+    const router = open();
+
+    await submit('admin@example.test', 'Aa1!aaaa');
+
+    await screen.findByRole('heading', { name: strings.admin.title });
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(screen.queryByRole('heading', { name: strings.inbox.title })).toBeNull();
+  });
+
+  it('SPEC-1/R-14 tài khoản phải đổi mật khẩu được đưa tới màn hình đổi mật khẩu thay vì Inbox', async () => {
+    loginResponse = () => json({ role: 'alias', displayName: 'First Last', mustChangePassword: true, resetNotices: [] });
+    const router = open();
+
+    await submit('first.last@example.test', 'Aa1!aaaa');
+
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(router.state.location.pathname).toBe('/change-password');
+  });
+
+  it.each([
+    ['401 thất bại chung', 401, { code: 'INVALID_CREDENTIALS' }, strings.login.errors.invalidCredentials],
+    ['429 bị khóa tạm', 429, { code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 15 } }, 'Quá nhiều lần thử, thử lại sau 15 phút'],
+    ['403 alias không có hub', 403, { code: 'ACCOUNT_NOT_SET_UP' }, strings.login.errors.notSetUp],
+    ['503 hub không truy cập được', 503, { code: 'MAILBOX_UNAVAILABLE', referenceId: 'ABC123' }, 'Hộp thư tạm thời không truy cập được, đội vận hành đã được báo. Mã tham chiếu: ABC123'],
+    ['500 lỗi khác', 500, { code: 'INTERNAL_ERROR', referenceId: 'XYZ789' }, `${strings.login.errors.unexpected} Mã tham chiếu: XYZ789`],
+  ])('DSN-1/API-01 %s: hiện câu tiếng Việt, ở lại trang đăng nhập, không lưu phiên và xóa ô mật khẩu', async (_name, status, body, expected) => {
+    loginResponse = () => json(body, status);
+    const router = open();
+
+    await submit('first.last@example.test', 'Sai1!sai');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(expected);
+    expect(router.state.location.pathname).toBe('/login');
+    expect(sessionStore.get()).not.toMatchObject({ kind: 'active' });
+    expect((screen.getByLabelText(strings.login.password) as HTMLInputElement).value).toBe('');
+  });
+
+  it('SPEC-1/AC-46 bị khóa tạm thì câu hiển thị nêu đúng số phút của khóa (lockMinutes của máy chủ), không phải số cố định', async () => {
+    loginResponse = () => json({ code: 'TOO_MANY_ATTEMPTS', details: { lockMinutes: 30 } }, 429);
+    open();
+    await submit('first.last@example.test', 'Aa1!aaaa');
+    expect((await screen.findByRole('alert')).textContent).toBe('Quá nhiều lần thử, thử lại sau 30 phút');
+  });
+
+  it('mất kết nối khi đăng nhập: hiện câu lỗi chung và cho thử lại', async () => {
+    loginResponse = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    open();
+    await submit('first.last@example.test', 'Aa1!aaaa');
+    expect((await screen.findByRole('alert')).textContent).toBe(strings.login.errors.unexpected);
+    expect((screen.getByRole('button', { name: strings.login.submit }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('SPEC-1/AC-25 trang hiện gợi ý "quên mật khẩu, liên hệ admin" với mailto lấy từ config.json; đổi config rồi mở lại thì link đổi theo', async () => {
+    open();
+    let link = await screen.findByRole('link', { name: strings.login.forgot.link });
+    expect(link.getAttribute('href')).toBe('mailto:it@example.test');
+    expect(document.body.textContent).toContain(strings.login.forgot.text);
+    cleanup();
+
+    supportEmail = 'help@example.test';
+    resetRuntimeConfig();
+    open();
+    link = await screen.findByRole('link', { name: strings.login.forgot.link });
+    expect(link.getAttribute('href')).toBe('mailto:help@example.test');
+  });
+
+  it('SPEC-1/AC-25 không có config.json dùng được: vẫn hiện câu gợi ý nhưng không có link, và trang không có ô hay đường đặt lại qua email', async () => {
+    fetchMock.mockImplementation(async (input) => (String(input) === '/config.json' ? new Response('<html>', { status: 200 }) : new Response(null, { status: 401 })));
+    open();
+    await screen.findByLabelText(strings.login.address);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/config.json', expect.anything()));
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(document.body.textContent).toContain(strings.login.forgot.text);
+    expect(document.querySelectorAll('input[type="email"], input[type="text"]')).toHaveLength(1); // chỉ ô địa chỉ đăng nhập
+    expect(screen.queryByText(/đặt lại mật khẩu/i)).toBeNull();
+  });
+});

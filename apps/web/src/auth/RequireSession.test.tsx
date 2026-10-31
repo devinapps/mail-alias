@@ -8,8 +8,8 @@ import { strings } from '../i18n/vi';
 import { routes } from '../routes';
 import { sessionStore } from './session-store';
 
-const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias' } as const;
-const admin = { address: 'qt@example.test', displayName: 'Quan Tri', role: 'admin' } as const;
+const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false } as const;
+const admin = { address: 'qt@example.test', displayName: 'Quan Tri', role: 'admin', mustChangePassword: false } as const;
 
 const respond = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
