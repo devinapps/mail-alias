@@ -77,7 +77,22 @@ describe('khung màn hình mail', () => {
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('SPEC-3/AC-07 (hành vi phụ, SPEC-3/R-29): phiên admin nhận 403 thì khung hiện thông báo admin không có hộp thư', async () => {
+  it('SPEC-3/AC-07 (hành vi phụ, SPEC-3/R-29): đường thật của phiên admin là guard chuyển về /admin, không vào khung mail và không gọi API mail', async () => {
+    sessionStore.set({ ...alias, role: 'admin' });
+    const router = open('/inbox');
+    await screen.findByRole('heading', { name: strings.admin.title });
+    expect(router.state.location.pathname).toBe('/admin');
+    await act(async () => {
+      await router.navigate('/mail/spam');
+    });
+    await screen.findByRole('heading', { name: strings.admin.title });
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(screen.queryByRole('navigation', { name: mailStrings.navLabel })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: mailStrings.viewLabels.spam })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('SPEC-3/AC-07 (hành vi phụ, SPEC-3/R-29): lưới an toàn phía client khi API mail từ chối 403 dưới phiên admin thì khung hiện thông báo admin không có hộp thư', async () => {
     sessionStore.set({ ...alias, role: 'admin' });
     const router = createMemoryRouter([{ path: '/inbox', element: <MailLayout /> }], { initialEntries: ['/inbox'] });
     render(<RouterProvider router={router} />);

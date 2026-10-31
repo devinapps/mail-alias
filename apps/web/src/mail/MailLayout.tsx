@@ -6,8 +6,9 @@ import { onMailForbidden } from './api';
 import { mailStrings, mailViews, viewPath } from './view-route';
 
 // Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view.
-// 403 của API mail: phiên admin thì thay cả khung bằng thông báo admin không có hộp thư (SPEC-3/R-29); phiên alias thì đó là lỗi chung,
-// giữ điều hướng và cho thử lại. Cả hai chỉ có hiệu lực tới khi đổi route.
+// Đường thật của phiên admin là guard (RequireSession role="alias" trong mail-routes) chuyển về /admin trước khi khung này mount.
+// 403 của API mail: thông báo admin không có hộp thư (SPEC-3/R-29) chỉ là lưới an toàn phía client khi API từ chối mà phiên vẫn là admin,
+// thay cả khung; phiên alias thì đó là lỗi chung, giữ điều hướng và cho thử lại. Cả hai chỉ có hiệu lực tới khi đổi route.
 export function MailLayout() {
   const [forbidden, setForbidden] = useState(false);
   const { key } = useLocation();
