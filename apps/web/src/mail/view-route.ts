@@ -7,6 +7,9 @@ export const mailStrings = {
   viewLabels: { inbox: 'Inbox', sent: 'Sent', spam: 'Spam', trash: 'Trash', imported: 'Imported' } satisfies Record<MailView, string>,
   // SPEC-3/R-29: phiên admin nhận thông báo này thay cho mọi chức năng mail.
   adminNoMailbox: 'Tài khoản admin không có hộp thư.',
+  // 403 dưới phiên alias không phải do admin (ví dụ CSRF, tường lửa): lỗi chung, thử lại được.
+  forbiddenGeneric: 'Yêu cầu bị từ chối, chưa tải được hộp thư.',
+  retry: 'Thử lại',
 } as const;
 
 // SPEC-3/R-03, DSN-1/RZ-47: tên view lạ (kể cả tên label Gmail hay khác chữ hoa) trở về Inbox; chỉ so khớp đúng năm giá trị.

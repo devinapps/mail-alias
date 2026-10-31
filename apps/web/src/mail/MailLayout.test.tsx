@@ -7,6 +7,7 @@ import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { routes } from '../routes';
 import { fetchThreads, MailApiError } from './api';
+import { MailLayout } from './MailLayout';
 import { mailRoutes } from './mail-routes';
 import { mailStrings } from './view-route';
 
@@ -69,14 +70,56 @@ describe('khung màn hình mail', () => {
     expect(new MailApiError(500)).toBeInstanceOf(Error);
   });
 
-  it('phiên admin (API trả 403): khung hiện thông báo admin không có hộp thư', async () => {
+  it('SPEC-3/AC-07 (hành vi phụ, địa chỉ trang): /mail/inbox chuẩn hóa về /inbox và mục Inbox được đánh dấu', async () => {
+    const router = open('/mail/inbox');
+    await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
+    expect(router.state.location.pathname).toBe('/inbox');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('SPEC-3/AC-07 (hành vi phụ, SPEC-3/R-29): phiên admin nhận 403 thì khung hiện thông báo admin không có hộp thư', async () => {
+    sessionStore.set({ ...alias, role: 'admin' });
+    const router = createMemoryRouter([{ path: '/inbox', element: <MailLayout /> }], { initialEntries: ['/inbox'] });
+    render(<RouterProvider router={router} />);
+    fetchMock.mockResolvedValueOnce(respond(403));
+    await act(async () => {
+      await fetchThreads('inbox').catch(() => undefined);
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe(mailStrings.adminNoMailbox);
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('SPEC-3/AC-07 (hành vi phụ): phiên alias nhận 403 không liên quan admin thì hiện lỗi chung có Thử lại, không hiện thông báo admin, và hết khi đổi route', async () => {
     open('/inbox');
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     fetchMock.mockResolvedValueOnce(respond(403));
     await act(async () => {
       await fetchThreads('inbox').catch(() => undefined);
     });
-    expect((await screen.findByRole('alert')).textContent).toBe(mailStrings.adminNoMailbox);
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(mailStrings.forbiddenGeneric);
+    expect(screen.queryByText(mailStrings.adminNoMailbox)).toBeNull();
+    expect(screen.getByRole('button', { name: mailStrings.retry })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: mailStrings.navLabel })).toBeTruthy();
+
+    await act(async () => {
+      screen.getByRole('link', { name: mailStrings.viewLabels.sent }).click();
+    });
+    await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.sent });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('SPEC-3/AC-07 (hành vi phụ): Thử lại sau 403 của alias dựng lại vùng nội dung của view', async () => {
+    open('/inbox');
+    await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
+    fetchMock.mockResolvedValueOnce(respond(403));
+    await act(async () => {
+      await fetchThreads('inbox').catch(() => undefined);
+    });
+    await act(async () => {
+      (await screen.findByRole('button', { name: mailStrings.retry })).click();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox })).toBeTruthy();
   });
 });

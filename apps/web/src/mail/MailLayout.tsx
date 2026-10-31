@@ -1,18 +1,28 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
 import { mailStrings, mailViews, viewPath } from './view-route';
 
-// Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view; phiên admin (403 của API mail) thay vùng nội dung bằng thông báo.
+// Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view.
+// 403 của API mail: phiên admin thì thay cả khung bằng thông báo admin không có hộp thư (SPEC-3/R-29); phiên alias thì đó là lỗi chung,
+// giữ điều hướng và cho thử lại. Cả hai chỉ có hiệu lực tới khi đổi route.
 export function MailLayout() {
   const [forbidden, setForbidden] = useState(false);
-  useEffect(() => onMailForbidden(() => setForbidden(true)), []);
+  const { key } = useLocation();
+  const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+  const isAdmin = state.kind === 'active' && state.session.role === 'admin';
+
+  useEffect(() => {
+    setForbidden(false);
+    return onMailForbidden(() => setForbidden(true));
+  }, [key]);
 
   return (
     <main>
       <h1>{strings.inbox.title}</h1>
-      {forbidden ? (
+      {forbidden && isAdmin ? (
         <p role="alert">{mailStrings.adminNoMailbox}</p>
       ) : (
         <>
@@ -23,7 +33,16 @@ export function MailLayout() {
               </NavLink>
             ))}
           </nav>
-          <Outlet />
+          {forbidden ? (
+            <div role="alert">
+              <p>{mailStrings.forbiddenGeneric}</p>
+              <button type="button" onClick={() => setForbidden(false)}>
+                {mailStrings.retry}
+              </button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </>
       )}
     </main>
