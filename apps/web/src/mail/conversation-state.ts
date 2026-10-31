@@ -1,4 +1,5 @@
 import { mailFetch } from './api';
+import type { ContentType } from './MessageBody';
 
 // Trạng thái, kiểu dữ liệu và lời gọi API của màn hình hội thoại (DSN-1/API-61..64, SPEC-3/R-09, R-16).
 // Chuỗi giao diện và các lời gọi API nằm ở đây vì apps/web/src/i18n/vi.ts và api.ts nằm ngoài Files của TK-19;
@@ -41,6 +42,8 @@ export interface MessageData {
   date?: string;
   subject?: string;
   content?: string;
+  // SPEC-3/R-21, R-22: 'html' là HTML đã làm sạch ở server; thiếu hay giá trị lạ coi là 'text' (an toàn hơn).
+  contentType?: ContentType;
   attachments?: AttachmentData[];
 }
 
@@ -52,8 +55,11 @@ export interface ThreadDetailData {
 export interface MessageBodyData {
   id: string;
   content: string;
+  contentType?: ContentType;
   attachments: AttachmentData[];
 }
+
+const toContentType = (value: unknown): ContentType => (value === 'html' ? 'html' : 'text');
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -94,7 +100,8 @@ export function parseMessageBody(body: unknown): MessageBodyData {
   if (!isRecord(body) || typeof body.id !== 'string' || typeof body.content !== 'string' || !isAttachments(body.attachments)) {
     throw new Error('Phản hồi nội dung thư sai hình dạng');
   }
-  return { id: body.id, content: body.content, attachments: body.attachments };
+  // Thiếu contentType thì giữ thiếu (conversation-state.test.ts của TK-19 so sánh nguyên đối tượng); reducer coi thiếu là 'text'.
+  return { id: body.id, content: body.content, ...(body.contentType !== undefined && { contentType: toContentType(body.contentType) }), attachments: body.attachments };
 }
 
 // Địa chỉ hội thoại: /mail/thread/:threadId, thêm ?focus=<id thư> để mở rộng chính thư đó (SPEC-3/R-09). Id đi qua URL ở dạng mã hóa.
@@ -128,6 +135,7 @@ export interface Card {
   cc?: string[];
   date?: string;
   content?: string;
+  contentType: ContentType;
   attachments?: AttachmentData[];
 }
 
@@ -149,8 +157,9 @@ export type ConversationAction =
 
 export const initialConversationState: ConversationState = { status: 'loading' };
 
-const toCard = ({ id, sent, expanded, internalDate, sender, snippet, to, cc, date, content, attachments }: MessageData): Card => ({
+const toCard = ({ id, sent, expanded, internalDate, sender, snippet, to, cc, date, content, contentType, attachments }: MessageData): Card => ({
   id,
+  contentType: toContentType(contentType),
   sent,
   open: expanded,
   body: expanded ? 'ready' : 'idle',
@@ -189,7 +198,7 @@ export function conversationReducer(state: ConversationState, action: Conversati
     case 'bodyRetry':
       return mapCard(state, action.id, (card) => ({ ...card, body: 'loading' }));
     case 'bodyLoaded':
-      return mapCard(state, action.body.id, (card) => ({ ...card, body: 'ready', content: action.body.content, attachments: action.body.attachments }));
+      return mapCard(state, action.body.id, (card) => ({ ...card, body: 'ready', content: action.body.content, contentType: toContentType(action.body.contentType), attachments: action.body.attachments }));
     case 'bodyFailed':
       return mapCard(state, action.id, (card) => ({ ...card, body: 'error' }));
   }

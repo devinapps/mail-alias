@@ -21,7 +21,7 @@ const sender = (name: string) => ({ name, address: `${name.toLowerCase()}@exampl
 // Hội thoại của AC-18: thư 1 nhận từ X, thư 2 alias gửi, thư 3 nhận từ X; server trả từ cũ tới mới.
 const THREAD = 'T1';
 const attachment = { id: '1', name: 'bao-gia.pdf', size: 2048, mimeType: 'application/pdf' };
-const bodies: Record<string, { id: string; content: string; attachments: unknown[] }> = {
+const bodies: Record<string, { id: string; content: string; contentType?: string; attachments: unknown[] }> = {
   m1: { id: 'm1', content: 'Nội dung thư 1', attachments: [attachment] },
   m2: { id: 'm2', content: 'Nội dung thư 2', attachments: [] },
 };
@@ -349,7 +349,94 @@ describe('màn hình hội thoại', () => {
     expect(server.unread).toBe(true);
   });
 
-  it('SPEC-3/R-09: nội dung thư hiện dạng văn bản, mã HTML trong nội dung không được dựng thành thẻ', async () => {
+  it('SPEC-3/AC-48: tên người gửi, địa chỉ, tiêu đề, snippet và tên tệp chứa "<script>" hiện dạng văn bản, không phần tử nào được tạo; link https trong nội dung mở tab mới an toàn', async () => {
+    const evil = '<script>window.__pwn=1</script>';
+    const detail = detailFor(null);
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/api/mail/threads/T1' && (init?.method ?? 'GET') === 'GET') {
+        return json(200, {
+          ...detail,
+          messages: detail.messages.map((m) => ({
+            ...m,
+            sender: { name: evil, address: 'x<b>@example.test' },
+            snippet: evil,
+            ...(m.expanded && {
+              subject: evil,
+              content: '<p onclick="window.__pwn=1">Xem <a href="https://x.com/a">link</a> <a href="javascript:alert(1)">js</a><img src=x onerror="window.__pwn=1"></p>',
+              contentType: 'html',
+              attachments: [{ id: '9', name: evil, size: 10, mimeType: 'text/plain' }],
+            }),
+          })),
+        });
+      }
+      return fakeApi(input, init);
+    });
+    open(conversationPath(THREAD));
+    const list = await cards();
+    const third = list[2] as HTMLElement;
+    expect(within(third).getByTestId('sender').textContent).toBe(evil);
+    expect(within(third).getByTestId('from').textContent).toContain(`${evil} (x<b>@example.test)`);
+    expect(within(list[0] as HTMLElement).getByTestId('snippet').textContent).toBe(evil);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(evil);
+    expect(within(third).getByRole('list', { name: conversationStrings.attachments }).textContent).toContain(evil);
+    expect(document.body.querySelector('script, img, b')).toBeNull();
+    const content = within(third).getByTestId('content');
+    expect(content.querySelector('[onclick], img')).toBeNull();
+    const link = within(content).getByRole('link', { name: 'link' });
+    expect(link.getAttribute('href')).toBe('https://x.com/a');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(content).queryByRole('link', { name: 'js' })).toBeNull();
+    expect(content.textContent).toContain('js');
+  });
+
+  it('SPEC-3/AC-49: thư contentType html hiện thẻ đã làm sạch, thư contentType text hiện link; thiếu contentType coi là văn bản; mở thư thu gọn lấy contentType từ body', async () => {
+    const detail = detailFor(null);
+    bodies.m1 = { id: 'm1', content: '<div>Dòng 1</div><div><b>Dòng 2</b></div>', contentType: 'html', attachments: [] };
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/api/mail/threads/T1' && (init?.method ?? 'GET') === 'GET') {
+        return json(200, { ...detail, messages: detail.messages.map((m) => (m.expanded ? { ...m, content: 'See https://x.com/a.', contentType: 'text' } : m)) });
+      }
+      return fakeApi(input, init);
+    });
+    open(conversationPath(THREAD));
+    const list = await cards();
+    const third = list[2] as HTMLElement;
+    expect(within(third).getByRole('link', { name: 'https://x.com/a' }).getAttribute('href')).toBe('https://x.com/a');
+    expect(within(third).getByTestId('content').textContent).toBe('See https://x.com/a.');
+    await act(async () => {
+      within(list[0] as HTMLElement).getByTestId('toggle').click();
+    });
+    const first = within((await cards())[0] as HTMLElement);
+    await waitFor(() => expect(first.getByTestId('content').querySelectorAll('div > div')).toHaveLength(2));
+    expect(first.getByTestId('content').querySelector('b')?.textContent).toBe('Dòng 2');
+    bodies.m1 = { id: 'm1', content: 'Nội dung thư 1', attachments: [attachment] };
+  });
+
+  it('SPEC-3/AC-50: link docs.google.com trong thư mở trình xem Drive của app, docs.google.com.evil.test mở như link ngoài tab mới', async () => {
+    const detail = detailFor(null);
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/api/mail/threads/T1' && (init?.method ?? 'GET') === 'GET') {
+        return json(200, {
+          ...detail,
+          messages: detail.messages.map((m) => (m.expanded ? { ...m, content: 'https://docs.google.com/document/d/abc https://docs.google.com.evil.test/x' } : m)),
+        });
+      }
+      return fakeApi(input, init);
+    });
+    open(conversationPath(THREAD));
+    const content = within(((await cards())[2] as HTMLElement)).getByTestId('content');
+    const [doc, evil] = within(content).getAllByRole('link');
+    expect(doc?.getAttribute('href')).toBe(`/drive/view?url=${encodeURIComponent('https://docs.google.com/document/d/abc')}`);
+    expect(doc?.getAttribute('target')).toBeNull();
+    expect(evil?.getAttribute('href')).toBe('https://docs.google.com.evil.test/x');
+    expect(evil?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('SPEC-3/R-09: nội dung văn bản thuần (contentType text hay thiếu) hiện dạng văn bản, mã HTML trong nội dung không được dựng thành thẻ', async () => {
     const hostile = '<img src=x onerror=alert(1)><b>đậm</b>';
     fetchMock.mockImplementation(async (input, init) => {
       const url = new URL(String(input), 'http://web.test');
