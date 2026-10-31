@@ -28,4 +28,13 @@ describe('tách địa chỉ theo RFC 5322 (SPEC-3/R-02, DSN-1/RZ-46)', () => {
     expect(parseAddressList('không phải địa chỉ')).toEqual([]);
     expect(parseAddressList('"chưa đóng <a@x>')).toEqual([]);
   });
+
+  it('SPEC-3/AC-04 ký tự điều khiển (NUL, tab, DEL) làm header hỏng, không địa chỉ nào được tin', () => {
+    expect(parseAddressList('e@y\u0000')).toEqual([]);
+    expect(parseAddressList('a@x, e\u0000@y')).toEqual([]);
+    expect(parseAddressList('"e\u0000" <a@x>')).toEqual([]);
+    expect(parseAddressList('e@\ty')).toEqual([]);
+    expect(parseAddressList('e@y\u007f')).toEqual([]);
+    expect(extractAddresses(['a@x', 'e@y\u0000'])).toEqual(['a@x']);
+  });
 });
