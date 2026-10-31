@@ -10,6 +10,8 @@ const LINE_BREAK = /\r\n|\r|\n/g;
 interface Emphasis {
   open: string;
   close: string;
+  // font-weight đặt rõ là không đậm (normal, lighter, số dưới 600).
+  plainWeight: boolean;
 }
 
 // Thứ tự lồng cố định: đậm, nghiêng, gạch chân, gạch ngang.
@@ -18,20 +20,23 @@ function emphasisOf(style: string): Emphasis {
   let italic = false;
   let underline = false;
   let strike = false;
+  let plainWeight = false;
   for (const declaration of style.split(';')) {
     const colon = declaration.indexOf(':');
     if (colon < 0) continue;
     const name = declaration.slice(0, colon).trim().toLowerCase();
     const value = declaration.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
-    if (name === 'font-weight') bold = value === 'bold' || value === 'bolder' || (/^\d+$/.test(value) && Number(value) >= 600);
-    else if (name === 'font-style') italic = value.startsWith('italic') || value.startsWith('oblique');
+    if (name === 'font-weight') {
+      bold = value === 'bold' || value === 'bolder' || (/^\d+$/.test(value) && Number(value) >= 600);
+      plainWeight = value === 'normal' || value === 'lighter' || (/^\d+$/.test(value) && Number(value) < 600);
+    } else if (name === 'font-style') italic = value.startsWith('italic') || value.startsWith('oblique');
     else if (name === 'text-decoration' || name === 'text-decoration-line') {
       underline = value.includes('underline');
       strike = value.includes('line-through');
     }
   }
   const tags = [bold && 'strong', italic && 'em', underline && 'u', strike && 's'].filter((tag): tag is string => tag !== false);
-  return { open: tags.map((tag) => `<${tag}>`).join(''), close: [...tags].reverse().map((tag) => `</${tag}>`).join('') };
+  return { open: tags.map((tag) => `<${tag}>`).join(''), close: [...tags].reverse().map((tag) => `</${tag}>`).join(''), plainWeight };
 }
 
 const styleOf = (attributes: string): string => {
@@ -42,6 +47,9 @@ const styleOf = (attributes: string): string => {
 interface Frame {
   name: string;
   close: string;
+  // Thẻ b hay strong có font-weight không đậm (Google Docs bọc cả nội dung dán bằng `<b style="font-weight:normal">`): thẻ mở không xuất ra nên thẻ đóng
+  // tương ứng cũng bỏ, nội dung giữ nguyên.
+  dropped: boolean;
 }
 
 // Bộ phân tích HTML của thư viện làm sạch tốn thời gian bậc hai theo độ sâu lồng (mỗi thẻ mở dồn cả ngăn xếp): thư lồng hàng chục nghìn thẻ chưa đóng
@@ -125,25 +133,33 @@ export function normalizeHtml(html: string): string {
       const where = positions.get(name);
       if (where && where.length > 0) {
         const target = where[where.length - 1]!;
+        let dropped = false;
         while (stack.length > target) {
           const frame = stack.pop()!;
           positions.get(frame.name)!.pop();
           out.push(frame.close);
+          // Khung cuối cùng bị lấy ra là khung của chính thẻ đóng này.
+          dropped = frame.dropped;
         }
+        if (!dropped) out.push(tag);
+      } else {
+        out.push(tag);
       }
       if (name === 'pre') preDepth = Math.max(0, preDepth - 1);
-      out.push(tag);
     } else {
-      out.push(tag);
       if (name === 'pre') preDepth++;
       if (!VOID_TAGS.has(name)) {
         const emphasis = emphasisOf(styleOf(html.slice(nameStart + name.length, end)));
+        const dropped = (name === 'b' || name === 'strong') && emphasis.plainWeight;
+        if (!dropped) out.push(tag);
         out.push(emphasis.open);
-        stack.push({ name, close: emphasis.close });
+        stack.push({ name, close: emphasis.close, dropped });
         if (stack.length > MAX_DEPTH) return textOnly(html);
         const where = positions.get(name);
         if (where) where.push(stack.length - 1);
         else positions.set(name, [stack.length - 1]);
+      } else {
+        out.push(tag);
       }
     }
     i = end + 1;
