@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
+import { formatCompanyTime } from '../format-time';
 import { strings } from '../i18n/vi';
 
 interface Entry {
@@ -11,14 +12,6 @@ interface Entry {
 
 // Khớp DEFAULT_LIMIT của apps/api/src/auth/security-history.controller.ts: trả đủ một trang thì có thể còn trang sau.
 const PAGE_SIZE = 50;
-
-// Máy chủ trả ISO UTC; hiện giờ công ty "HH:mm DD/MM/YYYY" như câu của thông báo đặt lại (múi giờ cố định của công ty, SPEC-1/R-15).
-const COMPANY_TIME_ZONE = 'Asia/Ho_Chi_Minh';
-function formatTime(iso: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: COMPANY_TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso));
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
-  return `${part('hour')}:${part('minute')} ${part('day')}/${part('month')}/${part('year')}`;
-}
 
 const kindLabel = (kind: string): string => (strings.securityHistory.kinds as Record<string, string>)[kind] ?? strings.securityHistory.otherKind;
 
@@ -79,7 +72,7 @@ export function SecurityHistoryPage() {
               <tr key={`${entry.at}-${index}`}>
                 <td>{kindLabel(entry.kind)}</td>
                 <td>{entry.actor}</td>
-                <td>{formatTime(entry.at)}</td>
+                <td>{formatCompanyTime(entry.at)}</td>
                 <td>{entry.sourceIp}</td>
               </tr>
             ))}

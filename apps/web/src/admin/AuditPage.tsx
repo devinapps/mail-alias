@@ -1,0 +1,130 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import { apiFetch } from '../api/client';
+import { formatCompanyTime } from '../format-time';
+import { strings } from '../i18n/vi';
+
+interface Entry {
+  actor: string;
+  target: string;
+  at: string;
+  sourceIp: string | null;
+  action: string;
+  result: string;
+}
+
+interface Filter {
+  account: string;
+  from: string;
+  to: string;
+}
+
+// Khớp DEFAULT_LIMIT của apps/api/src/audit/audit.controller.ts: trả đủ một trang thì có thể còn trang sau.
+const PAGE_SIZE = 50;
+
+const label = (labels: Record<string, string>, key: string, fallback: string): string => labels[key] ?? fallback;
+
+// DSN-1/API-11, SPEC-1/R-19: chỉ đọc, lọc theo tài khoản và ngày (máy chủ tính ngày theo múi giờ công ty); không có thao tác sửa hay xóa.
+export function AuditPage() {
+  const text = strings.admin.audit;
+  const [form, setForm] = useState<Filter>({ account: '', from: '', to: '' });
+  const [applied, setApplied] = useState<Filter>(form);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [more, setMore] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  const load = async (filter: Filter, offset: number) => {
+    const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+    for (const key of ['account', 'from', 'to'] as const) if (filter[key].trim() !== '') query.set(key, filter[key].trim());
+    setPending(true);
+    setFailed(false);
+    try {
+      const response = await apiFetch(`/api/admin/audit?${query}`);
+      if (!response.ok) {
+        if (response.status !== 401) setFailed(true);
+        return;
+      }
+      const page = (await response.json()) as Entry[];
+      setEntries((current) => (offset === 0 ? page : [...current, ...page]));
+      setMore(page.length === PAGE_SIZE);
+      setLoaded(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  useEffect(() => {
+    void load(applied, 0);
+  }, [applied]);
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    // Lọc lại với cùng giá trị vẫn tải lại.
+    if (form.account === applied.account && form.from === applied.from && form.to === applied.to) void load(form, 0);
+    else setApplied(form);
+  };
+
+  return (
+    <main>
+      <h1>{text.title}</h1>
+      <form onSubmit={onSubmit}>
+        <label>
+          {text.account}
+          <input type="text" name="account" value={form.account} onChange={(event) => setForm({ ...form, account: event.target.value })} />
+        </label>
+        <label>
+          {text.from}
+          <input type="date" name="from" value={form.from} onChange={(event) => setForm({ ...form, from: event.target.value })} />
+        </label>
+        <label>
+          {text.to}
+          <input type="date" name="to" value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} />
+        </label>
+        <button type="submit" disabled={pending}>
+          {text.apply}
+        </button>
+      </form>
+      {failed && <p role="alert">{text.failed}</p>}
+      {failed && !loaded && (
+        <button type="button" disabled={pending} onClick={() => void load(applied, 0)}>
+          {text.retry}
+        </button>
+      )}
+      {loaded && entries.length === 0 && <p>{text.empty}</p>}
+      {entries.length > 0 && (
+        <table aria-label={text.title}>
+          <thead>
+            <tr>
+              <th>{text.columns.at}</th>
+              <th>{text.columns.actor}</th>
+              <th>{text.columns.target}</th>
+              <th>{text.columns.action}</th>
+              <th>{text.columns.result}</th>
+              <th>{text.columns.sourceIp}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((entry, index) => (
+              <tr key={`${entry.at}-${index}`}>
+                <td>{formatCompanyTime(entry.at)}</td>
+                <td>{entry.actor}</td>
+                <td>{entry.target}</td>
+                <td>{label(text.actions, entry.action, text.otherAction)}</td>
+                <td>{label(text.results, entry.result, text.otherResult)}</td>
+                <td>{entry.sourceIp ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {more && (
+        <button type="button" disabled={pending} onClick={() => void load(applied, entries.length)}>
+          {text.more}
+        </button>
+      )}
+    </main>
+  );
+}
