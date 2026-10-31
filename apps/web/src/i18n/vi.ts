@@ -62,6 +62,9 @@ export const strings = {
     empty: 'Chưa có hoạt động nào.',
     failed: 'Không tải được lịch sử bảo mật. Hãy thử lại.',
     more: 'Xem thêm',
+    retry: 'Thử lại',
+    // Kiểu bản ghi mà web chưa có nhãn riêng: không hiện mã tiếng Anh của máy chủ.
+    otherKind: 'Hoạt động khác',
     columns: { kind: 'Loại', actor: 'Người thực hiện', at: 'Thời điểm', sourceIp: 'Địa chỉ nguồn' },
     kinds: { login: 'Đăng nhập', password_reset: 'Đặt lại mật khẩu' },
   },

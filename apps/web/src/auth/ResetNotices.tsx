@@ -8,8 +8,8 @@ export function ResetNotices({ notices }: { notices: readonly ResetNotice[] }) {
   return (
     <section aria-label={strings.resetNotices.label}>
       <ul>
-        {notices.map((notice) => (
-          <li key={notice.at}>{notice.text}</li>
+        {notices.map((notice, index) => (
+          <li key={`${notice.at}-${index}`}>{notice.text}</li>
         ))}
       </ul>
     </section>

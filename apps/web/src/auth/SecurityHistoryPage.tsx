@@ -20,7 +20,7 @@ function formatTime(iso: string): string {
   return `${part('hour')}:${part('minute')} ${part('day')}/${part('month')}/${part('year')}`;
 }
 
-const kindLabel = (kind: string): string => (strings.securityHistory.kinds as Record<string, string>)[kind] ?? kind;
+const kindLabel = (kind: string): string => (strings.securityHistory.kinds as Record<string, string>)[kind] ?? strings.securityHistory.otherKind;
 
 // DSN-1/API-05, SPEC-1/R-15: chỉ đọc lịch sử của chính mình; không có thao tác sửa hay xóa.
 export function SecurityHistoryPage() {
@@ -58,6 +58,11 @@ export function SecurityHistoryPage() {
     <main>
       <h1>{strings.securityHistory.title}</h1>
       {failed && <p role="alert">{strings.securityHistory.failed}</p>}
+      {failed && !loaded && (
+        <button type="button" disabled={pending} onClick={() => void load(0)}>
+          {strings.securityHistory.retry}
+        </button>
+      )}
       {loaded && entries.length === 0 && <p>{strings.securityHistory.empty}</p>}
       {entries.length > 0 && (
         <table aria-label={strings.securityHistory.title}>

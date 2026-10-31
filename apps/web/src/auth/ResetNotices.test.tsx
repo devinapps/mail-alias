@@ -67,6 +67,14 @@ describe('thông báo đặt lại mật khẩu', () => {
     expect(within(await screen.findByRole('region', { name: strings.resetNotices.label })).getByText(sentence)).toBeTruthy();
   });
 
+  it('SPEC-1/R-15 hai lần đặt lại cùng một thời điểm đều hiện đủ, không dòng nào rơi mất', async () => {
+    notices = [notice, { ...notice, adminAddress: 'b@inapps.net', text: 'b@inapps.net đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' }];
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/login'] })} />);
+    await signIn();
+    const region = await screen.findByRole('region', { name: strings.resetNotices.label });
+    expect(within(region).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('SPEC-1/R-15 nhiều lần đặt lại trong 30 ngày hiện đủ, theo thứ tự máy chủ trả; không có thông báo thì không hiện vùng nào', async () => {
     notices = [{ ...notice, text: 'a đặt lại mật khẩu lúc 09:00 ngày 01/10/2026' }, notice];
     const view = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/login'] })} />);

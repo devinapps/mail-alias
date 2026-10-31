@@ -86,6 +86,21 @@ describe('lịch sử bảo mật', () => {
     page = () => json({ code: 'INTERNAL' }, 500);
     open();
     expect((await screen.findByRole('alert')).textContent).toContain(strings.securityHistory.failed);
+
+    page = () => json(entries);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: strings.securityHistory.retry }));
+    });
+    expect(await screen.findByRole('table', { name: strings.securityHistory.title })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('SPEC-1/R-15 kiểu bản ghi lạ hiện nhãn tiếng Việt chung, không lộ mã của máy chủ', async () => {
+    page = () => json([{ ...entries[0], kind: 'password_change' }]);
+    open();
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    expect(table.textContent).toContain(strings.securityHistory.otherKind);
+    expect(table.textContent).not.toContain('password_change');
     page = () => json(entries);
   });
 });
