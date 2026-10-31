@@ -34,25 +34,50 @@ export class HistoryProcessor {
     @Inject(StateWriter) private readonly states: StateWriter,
   ) {}
 
-  // Thư mới (messageAdded) kể từ startHistoryId. Lỗi Gmail (kể cả historyId hết hạn, 404) ném nguyên vẹn để người gọi quyết định.
+  // Thư mới (messageAdded) và label SPAM mới gắn (labelAdded) kể từ startHistoryId. Lỗi Gmail (kể cả historyId hết hạn, 404) ném nguyên vẹn để người gọi quyết định.
   async processHistory(hub: HubRef, startHistoryId: string): Promise<HistoryResult> {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     const ids = new Set<string>();
+    const spammed = new Set<string>();
     let historyId = startHistoryId;
     let pageToken: string | undefined;
     do {
       const page = await this.gmail.listHistory(ref, {
         startHistoryId,
-        historyTypes: ['messageAdded'],
+        historyTypes: ['messageAdded', 'labelAdded'],
         ...(pageToken === undefined ? {} : { pageToken }),
       });
       for (const record of page.history ?? []) {
         for (const added of record.messagesAdded ?? []) ids.add(added.message.id);
+        for (const change of record.labelsAdded ?? []) if (change.labelIds.includes('SPAM')) spammed.add(change.message.id);
       }
       historyId = page.historyId;
       pageToken = page.nextPageToken;
     } while (pageToken !== undefined);
-    return { historyId, indexed: await this.indexMessages(hub, [...ids]) };
+    const indexed = await this.indexMessages(hub, [...ids]);
+    // Thư vừa được lập chỉ mục trong lần này lấy trạng thái đầu theo label lúc đó, nên không phải "SPAM đến muộn".
+    await this.removeLateSpam(hub, [...spammed].filter((id) => !ids.has(id)));
+    return { historyId, indexed };
+  }
+
+  // SPEC-3/R-06, DSN-1/RZ-50: Google gắn SPAM sau khi thư đã có trạng thái thì gỡ label SPAM qua client Gmail (CMP-05) để Gmail không tự xóa thư.
+  // Trạng thái của mọi alias giữ nguyên, view không đổi. Thư chưa có trạng thái (không thuộc alias nào) giữ nguyên label.
+  private async removeLateSpam(hub: HubRef, candidates: readonly string[]): Promise<void> {
+    if (candidates.length === 0) return;
+    const withState = await withTransaction(this.pool, (tx) => this.states.messagesWithState(tx, hub.id, candidates));
+    const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
+    const removed: string[] = [];
+    for (const id of candidates.filter((candidate) => withState.has(candidate))) {
+      try {
+        await this.gmail.modifyMessage(ref, id, { removeLabelIds: ['SPAM'] });
+        removed.push(id);
+      } catch (error) {
+        // Thư đã bị xóa khỏi Gmail (404) thì không còn gì để gỡ.
+        if (!(error instanceof GmailApiError && error.status === 404)) throw error;
+      }
+    }
+    // Làm mới label trong chỉ mục; dòng trạng thái đã có không bị ghi đè khi ghi trạng thái đầu.
+    await this.indexMessages(hub, removed);
   }
 
   // Lập chỉ mục theo id thư (đồng bộ toàn hub dùng lại). Thư đã bị xóa khỏi Gmail (404) bị bỏ qua; số thư đã lập chỉ mục được trả về.
