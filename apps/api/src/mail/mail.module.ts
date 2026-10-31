@@ -1,5 +1,9 @@
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
+import { ALIAS_OBJECT_LOOKUP } from '../common/guards/alias-isolation.guard';
+import { MailOwnershipLookup } from './mail-ownership.lookup';
+import { ThreadDetailController } from './thread-detail.controller';
+import { ThreadDetailService } from './thread-detail.service';
 import { ThreadListController } from './thread-list.controller';
 import { ThreadListService } from './thread-list.service';
 
@@ -15,9 +19,12 @@ export class MailModule {
   static register({ imports = [], providers = [] }: MailModuleOptions = {}): DynamicModule {
     return {
       module: MailModule,
+      // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
+      global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController],
-      providers: [ThreadListService, ...providers],
+      controllers: [ThreadListController, ThreadDetailController],
+      providers: [ThreadListService, ThreadDetailService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
+      exports: [ALIAS_OBJECT_LOOKUP],
     };
   }
 }
