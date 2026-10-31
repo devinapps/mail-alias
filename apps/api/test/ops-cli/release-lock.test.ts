@@ -639,7 +639,7 @@ describe('khóa phát hành bền trên PostgreSQL (DSN-1/RZ-78, DSN-1/DM-45)', 
       const file = join(dir, 'config.yaml');
       writeFileSync(
         file,
-        ['ops:', '  mailbox: ops@example.test', 'release:', '  lock_stale_after: 15m', 'web:', '  origin: https://app.example.test', 'http:', '  body_limit_bytes: 1048576', ''].join('\n'),
+        ['ops:', '  mailbox: ops@example.test', 'release:', '  lock_stale_after: 15m', 'web:', '  origin: https://app.example.test', 'http:', '  body_limit_bytes: 1048576', 'gmail_push:', '  oidc_audience: https://app.example.test/internal/gmail/push', '  oidc_service_account: push@example.test', 'mail:', '  signing_key_param: /test/secrets/mail-signing-key', '  temp_dir: /tmp/mail-alias', ''].join('\n'),
       );
       const silent = createLogger({ stream: new Writable({ write: (_chunk, _encoding, done) => done() }) });
       const commands = (env: Record<string, string | undefined>) => defaultCommands(env, undefined, silent);
