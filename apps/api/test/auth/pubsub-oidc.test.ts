@@ -15,6 +15,7 @@ import { parseConfig } from '../../src/common/config/config.loader';
 import { HttpExceptionFilter } from '../../src/common/errors/http-exception.filter';
 import { createLogger } from '../../src/common/logging/logger';
 import { testAddress } from '../support/accounts';
+import { BASE_CONFIG, BASE_CONFIG_VALUES, withoutConfigLine } from '../support/base-config';
 
 const AUDIENCE = 'https://api.example.invalid/internal/gmail/push';
 const SERVICE_ACCOUNT = testAddress('pubsub-push');
@@ -214,7 +215,11 @@ describe('guard token OIDC của Gmail push (DSN-1/RZ-06, DSN-1/API-81)', () => 
   });
 
   it('DSN-1/RZ-06 khóa cấu hình gmail_push.oidc_audience và oidc_service_account đọc được, bắt buộc (thiếu thì lỗi nêu tên khóa, DSN-1/IC-07), và khóa lạ vẫn bị từ chối', () => {
-    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n';
+    const base = [
+      'gmail_push:',
+      `oidc_audience: ${BASE_CONFIG_VALUES.pushAudience}`,
+      `oidc_service_account: ${BASE_CONFIG_VALUES.pushServiceAccount}`,
+    ].reduce(withoutConfigLine, BASE_CONFIG);
     expect(() => parseConfig(base)).toThrow(/gmail_push\.oidc_audience/);
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_service_account: ${SERVICE_ACCOUNT}\n`)).toThrow(/gmail_push\.oidc_audience/);
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n`)).toThrow(/gmail_push\.oidc_service_account/);

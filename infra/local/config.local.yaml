@@ -9,6 +9,12 @@ http:
   body_limit_bytes: 1048576
 company:
   timezone: Asia/Ho_Chi_Minh
+  # SPEC-2/R-02: domain của địa chỉ tạo mới; cùng domain với tài khoản trong seed-data.json.
+  allowed_domains: [example.test]
+google:
+  # SPEC-2/R-15: giá trị giả cho môi trường local, không có Google thật phía sau.
+  directory_admin: directory-admin@example.test
+  probe_mailboxes: [probe@example.test]
 gmail_push:
   oidc_audience: http://localhost:4310/internal/gmail/push
   oidc_service_account: pubsub-push@example.test

@@ -12,6 +12,11 @@ web:
   origin: https://app.example.test
 http:
   body_limit_bytes: 1048576
+company:
+  allowed_domains: [example.invalid]
+google:
+  directory_admin: directory-admin@example.invalid
+  probe_mailboxes: [probe@example.invalid]
 `;
 const MAIL = `
 mail:

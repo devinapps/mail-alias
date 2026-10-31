@@ -10,6 +10,7 @@ import type { AppConfig } from '../../src/common/config/config.schema';
 import { createLogger } from '../../src/common/logging/logger';
 import { createPipelineAlertCommand, PIPELINE_ALERT_STAGES } from '../../src/ops-cli/pipeline-alert.command';
 import { defaultCommands, runOpsCli, type CliIo } from '../../src/ops-cli/main';
+import { BASE_CONFIG, BASE_CONFIG_VALUES, withoutConfigLine } from '../support/base-config';
 
 // Địa chỉ dưới đây chỉ là giá trị thử (ghép lúc chạy); test không gọi SES thật.
 const address = (local: string): string => [local, 'example.test'].join('@');
@@ -288,22 +289,7 @@ describe('ops-cli pipeline-alert: defaultCommands (đường chạy thật, khô
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  const validYaml = [
-    'ops:',
-    `  mailbox: ${OPS}`,
-    'release:',
-    '  lock_stale_after: 15m',
-    'web:',
-    '  origin: https://app.example.test',
-    'http:',
-    '  body_limit_bytes: 1048576',
-    'gmail_push:',
-    '  oidc_audience: https://app.example.test/internal/gmail/push',
-    '  oidc_service_account: push@example.test',
-    'mail:',
-    '  signing_key_param: /test/secrets/mail-signing-key',
-    '  temp_dir: /tmp/mail-alias',
-  ].join('\n');
+  const validYaml = BASE_CONFIG.replace(BASE_CONFIG_VALUES.opsMailbox, OPS);
 
   async function run(argv: string[], env: Record<string, string | undefined>, settings?: { region: string; fromAddress: string }) {
     const cap = capture();
@@ -333,7 +319,7 @@ describe('ops-cli pipeline-alert: defaultCommands (đường chạy thật, khô
 
   it('SPEC-4/AC-05: tệp cấu hình sai thì thoát 1 và log config_invalid, không lộ giá trị cấu hình', async () => {
     const file = join(dir, 'invalid.yaml');
-    writeFileSync(file, ['ops:', `  mailbox: ${OPS}`, 'web:', '  origin: https://gia-tri-bi-mat.example.test/duong-dan', 'http:', '  body_limit_bytes: 1'].join('\n'));
+    writeFileSync(file, withoutConfigLine(validYaml.replace(BASE_CONFIG_VALUES.webOrigin, 'https://gia-tri-bi-mat.example.test/duong-dan'), 'lock_stale_after: 15m'));
 
     const r = await run(ARGS, { CONFIG_FILE: file }, { region: REGION, fromAddress: FROM });
 

@@ -14,6 +14,7 @@ import {
   type ScopeGate,
 } from '../../src/jobs/commands/live-check';
 import type { ReleaseStore, ReleaseVersion } from '../../src/ops-cli/release/release.repository';
+import { BASE_CONFIG, BASE_CONFIG_VALUES } from '../support/base-config';
 
 const RELEASE_ID = '00000000-0000-4000-8000-00000000000a';
 const MISSING_RELEASE_ID = '00000000-0000-4000-8000-0000000000ff';
@@ -623,15 +624,9 @@ describe('lệnh worker live-check', () => {
       writeFileSync(file, text);
       return file;
     };
-    // Cấu hình hợp lệ, web.origin trỏ máy chủ giả; địa chỉ ops.mailbox ghép lúc chạy (lint cấm literal địa chỉ email).
+    // Cấu hình hợp lệ, web.origin trỏ máy chủ giả.
     const validConfig = (): string =>
-      [
-        `ops:\n  mailbox: ${['ops', 'example.test'].join('@')}`,
-        'release:\n  lock_stale_after: 15m',
-        `web:\n  origin: ${api.origin}`,
-        'http:\n  body_limit_bytes: 1048576',
-        'gmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias',
-      ].join('\n');
+      BASE_CONFIG.replace(BASE_CONFIG_VALUES.webOrigin, api.origin);
 
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), 'live-check-'));

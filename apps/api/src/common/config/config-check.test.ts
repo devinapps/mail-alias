@@ -21,6 +21,11 @@ gmail_push:
 mail:
   signing_key_param: /test/secrets/mail-signing-key
   temp_dir: /tmp/mail-alias
+company:
+  allowed_domains: [example.invalid]
+google:
+  directory_admin: directory-admin@example.invalid
+  probe_mailboxes: [probe@example.invalid]
 `;
 
 const withoutLine = (text: string, line: string) =>
@@ -95,10 +100,16 @@ describe('DSN-1/RZ-80 config-check nêu tên khóa, không bao giờ in giá tr�
         'Thiếu khóa cấu hình bắt buộc: mail.signing_key_param\n' +
         'Thiếu khóa cấu hình bắt buộc: mail.temp_dir\n' +
         'Thiếu khóa cấu hình bắt buộc: http.body_limit_bytes\n' +
+        'Thiếu khóa cấu hình bắt buộc: company.allowed_domains\n' +
+        'Thiếu khóa cấu hình bắt buộc: google.directory_admin\n' +
+        'Thiếu khóa cấu hình bắt buộc: google.probe_mailboxes\n' +
         'Tên gọi của cài đặt:\n' +
         '  ops.mailbox: địa chỉ hộp thư vận hành\n' +
         '  release.lock_stale_after: thời hạn để khóa phát hành bị coi là quá hạn\n' +
-        '  http.body_limit_bytes: giới hạn dung lượng body của request',
+        '  http.body_limit_bytes: giới hạn dung lượng body của request\n' +
+        '  company.allowed_domains: domain được phép của địa chỉ\n' +
+        '  google.directory_admin: quản trị viên directory của Google Workspace\n' +
+        '  google.probe_mailboxes: hộp thư kiểm tra của Google Workspace',
     ]);
   });
 

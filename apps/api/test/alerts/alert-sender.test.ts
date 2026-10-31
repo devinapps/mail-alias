@@ -19,6 +19,7 @@ import { AlertsModule } from '../../src/alerts/alerts.module';
 import { ConfigModule } from '../../src/common/config/config.module';
 import type { AppConfig } from '../../src/common/config/config.schema';
 import { createLogger } from '../../src/common/logging/logger';
+import { BASE_CONFIG, BASE_CONFIG_VALUES } from '../support/base-config';
 
 // Địa chỉ dưới đây chỉ là giá trị thử trong test; địa chỉ gửi thật do owner chốt (PLAN-1, điểm còn mở).
 const OPS = 'ops@example.test';
@@ -323,7 +324,7 @@ describe('DSN-1/CMP-10 AlertsModule', () => {
     const file = join(dir, 'staging.yaml');
     writeFileSync(
       file,
-      `ops:\n  mailbox: ${OPS}\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n`,
+      BASE_CONFIG.replace(BASE_CONFIG_VALUES.opsMailbox, OPS),
     );
     vi.stubEnv('CONFIG_FILE', file);
   });
