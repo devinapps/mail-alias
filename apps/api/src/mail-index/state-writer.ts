@@ -30,11 +30,17 @@ export interface InitialState {
 }
 
 // SPEC-3/R-01, DSN-1/RZ-45: alias nào có thư này và trạng thái đầu của nó (SPEC-3/R-06, DSN-1/RZ-50).
-// `owned` là các alias có dòng message_ownership cho thư. Thuần: không đọc DB hay Gmail.
-export function initialStates(message: IndexedMessage, aliases: readonly AliasRef[], owned: ReadonlySet<string>): InitialState[] {
+// `owned` là các alias có dòng message_ownership cho thư. `spamAtArrival` là có SPAM lúc thư tới (nhãn trong record messagesAdded),
+// không nêu thì dùng nhãn hiện tại của thư. Hàm thuần, không đọc DB hay Gmail.
+export function initialStates(
+  message: IndexedMessage,
+  aliases: readonly AliasRef[],
+  owned: ReadonlySet<string>,
+  spamAtArrival: boolean = message.labels.includes('SPAM'),
+): InitialState[] {
   const states: InitialState[] = [];
   const hasSent = message.labels.includes('SENT');
-  const hasSpam = message.labels.includes('SPAM');
+  const hasSpam = spamAtArrival;
   for (const alias of aliases) {
     const target = normalizeAddress(alias.address);
     if (target === '') continue;

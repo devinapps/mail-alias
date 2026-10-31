@@ -39,6 +39,8 @@ export class HistoryProcessor {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     const ids = new Set<string>();
     const spammed = new Set<string>();
+    // SPEC-3/R-06: nhãn lúc thư tới (record messagesAdded) quyết định spam; nhãn hiện tại của Gmail có thể đã bị Google gắn SPAM sau đó.
+    const arrivalSpam = new Map<string, boolean>();
     let historyId = startHistoryId;
     let pageToken: string | undefined;
     do {
@@ -48,7 +50,10 @@ export class HistoryProcessor {
         ...(pageToken === undefined ? {} : { pageToken }),
       });
       for (const record of page.history ?? []) {
-        for (const added of record.messagesAdded ?? []) ids.add(added.message.id);
+        for (const added of record.messagesAdded ?? []) {
+          ids.add(added.message.id);
+          if (added.message.labelIds !== undefined && !arrivalSpam.has(added.message.id)) arrivalSpam.set(added.message.id, added.message.labelIds.includes('SPAM'));
+        }
         for (const change of record.labelsAdded ?? []) if (change.labelIds.includes('SPAM')) spammed.add(change.message.id);
       }
       historyId = page.historyId;
@@ -57,8 +62,9 @@ export class HistoryProcessor {
     // DSN-1/RZ-50: thư đã có trạng thái TRƯỚC lần xử lý này (đọc trước khi ghi trạng thái đầu) mà mang SPAM thì gỡ, kể cả khi nó cũng nằm trong `ids`
     // (hai tiến trình đọc chung một mốc, chạy lại sau lỗi, thư tới trong lúc dựng lại). Thư mới lập chỉ mục trong lần này lấy trạng thái đầu theo label lúc đó.
     const prior = await this.statesOf(hub, [...spammed].filter((id) => ids.has(id)));
-    const indexed = await this.indexMessages(hub, [...ids]);
-    await this.removeLateSpam(hub, [...spammed].filter((id) => !ids.has(id) || prior.has(id)));
+    const indexed = await this.indexMessages(hub, [...ids], arrivalSpam);
+    // Thư mới tới không SPAM rồi Google gắn SPAM trước khi history được xử lý: vào Inbox theo nhãn lúc tới, SPAM phải gỡ như thư đã có trạng thái.
+    await this.removeLateSpam(hub, [...spammed].filter((id) => !ids.has(id) || prior.has(id) || arrivalSpam.get(id) === false));
     return { historyId, indexed };
   }
 
@@ -87,7 +93,8 @@ export class HistoryProcessor {
   }
 
   // Lập chỉ mục theo id thư (đồng bộ toàn hub dùng lại). Thư đã bị xóa khỏi Gmail (404) bị bỏ qua; số thư đã lập chỉ mục được trả về.
-  async indexMessages(hub: HubRef, ids: readonly string[]): Promise<number> {
+  // `arrivalSpam`: thư nào có SPAM lúc tới (nếu biết); thư không có trong map lấy trạng thái spam theo nhãn hiện tại.
+  async indexMessages(hub: HubRef, ids: readonly string[], arrivalSpam: ReadonlyMap<string, boolean> = new Map()): Promise<number> {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     let indexed = 0;
     for (let start = 0; start < ids.length; start += BATCH_SIZE) {
@@ -97,20 +104,20 @@ export class HistoryProcessor {
         if ('message' in item) messages.push(toIndexed(item.message));
         else if (!(item.error instanceof GmailApiError && item.error.status === 404)) throw item.error;
       }
-      await this.store(hub, messages);
+      await this.store(hub, messages, arrivalSpam);
       indexed += messages.length;
     }
     return indexed;
   }
 
-  private async store(hub: HubRef, messages: readonly IndexedMessage[]): Promise<void> {
+  private async store(hub: HubRef, messages: readonly IndexedMessage[], arrivalSpam: ReadonlyMap<string, boolean>): Promise<void> {
     if (messages.length === 0) return;
     await withTransaction(this.pool, async (tx) => {
       const aliases = await this.repository.aliasesOfHub(tx, hub.id);
       const owners = await this.repository.ownersOf(tx, hub.id, messages.map((message) => message.id));
       for (const message of messages) {
         await this.repository.upsertMessage(tx, hub.id, message);
-        await this.states.writeInitial(tx, message.id, initialStates(message, aliases, owners.get(message.id) ?? new Set()));
+        await this.states.writeInitial(tx, message.id, initialStates(message, aliases, owners.get(message.id) ?? new Set(), arrivalSpam.get(message.id)));
       }
     });
   }
