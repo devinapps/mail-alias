@@ -10,11 +10,14 @@ import type { FailureStep } from './fake-gmail';
 //    ra với lời gọi ĐỌC sau `propagationMs` của đồng hồ giả lập, còn lời gọi GHI kiểm trùng theo trạng thái đã tính mọi lần ghi
 //    (insert trùng vẫn 409 dù đọc chưa thấy). Đây là cách giả lập "đọc lại tới khi có hiệu lực" của SPEC-2/R-06.
 //  - settings của group: PUT trộn các trường gửi lên vào settings hiện có (Google thật thay cả bản ghi, bản giả đủ cho test của hai bên).
-//  - chưa có insert/delete của users.aliases và create/delete của send-as: client chưa có (cần scope mới, xem báo cáo TK-06); thêm cùng client.
+//  - users.update chỉ hiểu primaryEmail: địa chỉ cũ thành alias của user (như Google), địa chỉ mới trùng địa chỉ có chủ thì 409.
 //  - thiếu Authorization thì 401; `me` của Gmail đi theo token gán cho hộp thư, không có thì dùng hộp thư duy nhất.
 
 export type FakeGoogleOperation =
   | 'users.get'
+  | 'users.update'
+  | 'users.aliases.insert'
+  | 'users.aliases.delete'
   | 'users.aliases.list'
   | 'groups.get'
   | 'groups.insert'
@@ -27,6 +30,8 @@ export type FakeGoogleOperation =
   | 'groupssettings.update'
   | 'sendAs.list'
   | 'sendAs.get'
+  | 'sendAs.create'
+  | 'sendAs.delete'
   | 'unknown';
 
 export interface FakeGoogleCall {
@@ -87,7 +92,8 @@ interface Entry<T> {
 
 interface UserRecord {
   id: string;
-  primaryEmail: string;
+  // Địa chỉ chính theo thời điểm hiện ra với lời gọi đọc (users.update đổi địa chỉ chính chậm như mọi lần ghi khác).
+  primaries: { at: number; email: string }[];
   isAdmin: boolean;
   isMailboxSetup: boolean;
   suspended: boolean;
@@ -139,6 +145,9 @@ function errorReply(status: number, overrides: { reason?: string; message?: stri
 }
 
 const lower = (value: string): string => value.toLowerCase();
+// Mốc "mọi lần ghi đã hiện ra": lời gọi ghi và hàm seed xét trạng thái này.
+const LATEST = Number.MAX_SAFE_INTEGER;
+const primaryAt = (user: UserRecord, now: number): string => [...user.primaries].reverse().find((entry) => entry.at <= now)!.email;
 const visibleTo = (entry: Entry<unknown>, now: number): boolean => entry.visibleAt <= now && (entry.removedAt === undefined || entry.removedAt > now);
 
 // Phân trang theo vị trí: pageToken là vị trí bắt đầu của trang kế.
@@ -156,7 +165,10 @@ interface Route {
 
 const ROUTES: { method: string; pattern: RegExp; operation: FakeGoogleOperation }[] = [
   { method: 'GET', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.get' },
+  { method: 'PUT', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.update' },
   { method: 'GET', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases$/, operation: 'users.aliases.list' },
+  { method: 'POST', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases$/, operation: 'users.aliases.insert' },
+  { method: 'DELETE', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases\/([^/]+)$/, operation: 'users.aliases.delete' },
   { method: 'GET', pattern: /^admin\/directory\/v1\/groups$/, operation: 'groups.list' },
   { method: 'POST', pattern: /^admin\/directory\/v1\/groups$/, operation: 'groups.insert' },
   { method: 'GET', pattern: /^admin\/directory\/v1\/groups\/([^/]+)$/, operation: 'groups.get' },
@@ -167,7 +179,9 @@ const ROUTES: { method: string; pattern: RegExp; operation: FakeGoogleOperation 
   { method: 'GET', pattern: /^groups\/v1\/groups\/([^/]+)$/, operation: 'groupssettings.get' },
   { method: 'PUT', pattern: /^groups\/v1\/groups\/([^/]+)$/, operation: 'groupssettings.update' },
   { method: 'GET', pattern: /^gmail\/v1\/users\/([^/]+)\/settings\/sendAs$/, operation: 'sendAs.list' },
+  { method: 'POST', pattern: /^gmail\/v1\/users\/([^/]+)\/settings\/sendAs$/, operation: 'sendAs.create' },
   { method: 'GET', pattern: /^gmail\/v1\/users\/([^/]+)\/settings\/sendAs\/([^/]+)$/, operation: 'sendAs.get' },
+  { method: 'DELETE', pattern: /^gmail\/v1\/users\/([^/]+)\/settings\/sendAs\/([^/]+)$/, operation: 'sendAs.delete' },
 ];
 
 function classify(method: string, pathname: string): Route {
@@ -240,9 +254,10 @@ export class FakeGoogle {
   // ------------------------------------------------------------ dữ liệu gieo (hiện ngay, không qua độ trễ lan truyền)
 
   addUser(primaryEmail: string, input: FakeUserInput = {}): void {
-    this.users.set(lower(primaryEmail), {
-      id: input.id ?? this.nextId('u'),
-      primaryEmail,
+    const id = input.id ?? this.nextId('u');
+    this.users.set(id, {
+      id,
+      primaries: [{ at: 0, email: primaryEmail }],
       isAdmin: input.isAdmin ?? false,
       isMailboxSetup: input.isMailboxSetup ?? true,
       suspended: input.suspended ?? false,
@@ -251,7 +266,7 @@ export class FakeGoogle {
   }
 
   addUserAlias(primaryEmail: string, alias: string): void {
-    const user = this.users.get(lower(primaryEmail));
+    const user = this.findUser(primaryEmail, LATEST);
     if (!user) throw new Error('FakeGoogle không có user này');
     user.aliases.push({ value: alias, visibleAt: 0 });
   }
@@ -335,12 +350,42 @@ export class FakeGoogle {
     switch (route.operation) {
       case 'users.get': {
         const user = this.findUser(key, now);
-        return user ? { status: 200, body: this.userResource(user) } : errorReply(404, { message: 'Resource Not Found: userKey' });
+        return user ? { status: 200, body: this.userResource(user, now) } : errorReply(404, { message: 'Resource Not Found: userKey' });
+      }
+      case 'users.update': {
+        const user = this.findUser(key, LATEST);
+        if (!user) return errorReply(404, { message: 'Resource Not Found: userKey' });
+        const email = typeof body?.primaryEmail === 'string' ? body.primaryEmail : undefined;
+        if (email === undefined || email === '') return errorReply(400, { message: 'Missing required field: primaryEmail' });
+        if (lower(email) !== lower(primaryAt(user, LATEST)) && this.addressTaken(email)) return errorReply(409);
+        // Địa chỉ cũ thành alias của user, như Google; địa chỉ mới nếu đang là alias của chính user thì thôi làm alias.
+        const previous = primaryAt(user, LATEST);
+        for (const entry of user.aliases) if (lower(entry.value) === lower(email) && entry.removedAt === undefined) entry.removedAt = effective;
+        user.aliases.push({ value: previous, visibleAt: effective });
+        user.primaries.push({ at: effective, email });
+        return { status: 200, body: { ...this.userResource(user, LATEST) } };
+      }
+      case 'users.aliases.insert': {
+        const user = this.findUser(key, LATEST);
+        if (!user) return errorReply(404, { message: 'Resource Not Found: userKey' });
+        const alias = typeof body?.alias === 'string' ? body.alias : undefined;
+        if (alias === undefined || alias === '') return errorReply(400, { message: 'Missing required field: alias' });
+        if (this.addressTaken(alias)) return errorReply(409);
+        user.aliases.push({ value: alias, visibleAt: effective });
+        return { status: 200, body: { kind: 'admin#directory#alias', alias, primaryEmail: primaryAt(user, LATEST) } };
+      }
+      case 'users.aliases.delete': {
+        const user = this.findUser(key, LATEST);
+        if (!user) return errorReply(404, { message: 'Resource Not Found: userKey' });
+        const entry = user.aliases.find((candidate) => candidate.removedAt === undefined && lower(candidate.value) === lower(second));
+        if (!entry) return errorReply(404, { message: 'Resource Not Found: alias' });
+        entry.removedAt = effective;
+        return { status: 204, body: undefined };
       }
       case 'users.aliases.list': {
         const user = this.findUser(key, now);
         if (!user) return errorReply(404, { message: 'Resource Not Found: userKey' });
-        const aliases = user.aliases.filter((entry) => visibleTo(entry, now)).map((entry) => ({ alias: entry.value, primaryEmail: user.primaryEmail }));
+        const aliases = user.aliases.filter((entry) => visibleTo(entry, now)).map((entry) => ({ alias: entry.value, primaryEmail: primaryAt(user, now) }));
         return { status: 200, body: { kind: 'admin#directory#aliases', ...(aliases.length > 0 ? { aliases } : {}) } };
       }
       case 'groups.list': {
@@ -414,6 +459,30 @@ export class FakeGoogle {
         group.settings.push({ at: effective, values: { ...this.settingsAt(group, Number.MAX_SAFE_INTEGER), ...values } });
         return { status: 200, body: { kind: 'groupsSettings#groups', email: group.email, ...this.settingsAt(group, Number.MAX_SAFE_INTEGER) } };
       }
+      case 'sendAs.create': {
+        const mailbox = this.resolveMailbox(key, authorization);
+        if (!mailbox) return key === 'me' ? errorReply(400, { message: 'Không xác định được hộp thư cho me' }) : errorReply(404);
+        const email = typeof body?.sendAsEmail === 'string' ? body.sendAsEmail : undefined;
+        if (email === undefined || email === '') return errorReply(400, { message: 'Missing required field: sendAsEmail' });
+        const existing = mailbox.sendAs.get(lower(email));
+        if (lower(email) === lower(mailbox.address) || (existing && existing.removedAt === undefined)) return errorReply(409, { message: 'Requested entity already exists.' });
+        const value: FakeSendAsEntry = {
+          sendAsEmail: email,
+          ...(typeof body?.displayName === 'string' ? { displayName: body.displayName } : {}),
+          verificationStatus: 'accepted',
+        };
+        mailbox.sendAs.set(lower(email), { value, visibleAt: effective });
+        return { status: 200, body: value };
+      }
+      case 'sendAs.delete': {
+        const mailbox = this.resolveMailbox(key, authorization);
+        if (!mailbox) return key === 'me' ? errorReply(400, { message: 'Không xác định được hộp thư cho me' }) : errorReply(404);
+        if (lower(second) === lower(mailbox.address)) return errorReply(400, { message: 'Cannot delete the primary sendAs.' });
+        const entry = mailbox.sendAs.get(lower(second));
+        if (!entry || entry.removedAt !== undefined) return errorReply(404, { message: 'Requested entity was not found.' });
+        entry.removedAt = effective;
+        return { status: 204, body: undefined };
+      }
       case 'sendAs.list':
       case 'sendAs.get': {
         const mailbox = this.resolveMailbox(key, authorization);
@@ -429,11 +498,16 @@ export class FakeGoogle {
     }
   }
 
+  // Địa chỉ đã là email chính hay alias của một user nào (theo trạng thái đã tính mọi lần ghi).
+  private addressTaken(address: string): boolean {
+    return this.findUser(address, LATEST) !== undefined;
+  }
+
   // userKey là email chính, alias (đang hiện) hoặc id.
   private findUser(key: string, now: number): UserRecord | undefined {
     const wanted = lower(key);
     return [...this.users.values()].find(
-      (user) => lower(user.primaryEmail) === wanted || user.id === key || user.aliases.some((entry) => visibleTo(entry, now) && lower(entry.value) === wanted),
+      (user) => lower(primaryAt(user, now)) === wanted || user.id === key || user.aliases.some((entry) => visibleTo(entry, now) && lower(entry.value) === wanted),
     );
   }
 
@@ -461,8 +535,8 @@ export class FakeGoogle {
     return [...this.mailboxes.values()].find((mailbox) => mailbox.token === token) ?? (this.mailboxes.size === 1 ? [...this.mailboxes.values()][0] : undefined);
   }
 
-  private userResource(user: UserRecord) {
-    return { kind: 'admin#directory#user', id: user.id, primaryEmail: user.primaryEmail, isAdmin: user.isAdmin, isMailboxSetup: user.isMailboxSetup, suspended: user.suspended };
+  private userResource(user: UserRecord, now: number) {
+    return { kind: 'admin#directory#user', id: user.id, primaryEmail: primaryAt(user, now), isAdmin: user.isAdmin, isMailboxSetup: user.isMailboxSetup, suspended: user.suspended };
   }
 
   private groupResource(group: GroupRecord) {

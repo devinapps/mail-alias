@@ -367,6 +367,175 @@ describe('client Directory, Groups Settings và send-as (PLAN-3/TK-06)', () => {
       await expect(directory.getGroup(FLOW, GROUP)).rejects.toBeInstanceOf(GoogleNotFoundError);
     });
   });
+
+  describe('ghi alias, đổi địa chỉ chính và send-as (DSN-1/RZ-30, RZ-39, scope gmail.settings.sharing và admin.directory.user)', () => {
+    const NEW_PRIMARY = testAddress('moi');
+
+    it('mỗi hàm ghi mới gọi dưới địa chỉ ngoài danh sách bị ImpersonationDeniedError, 0 lời gọi tới máy chủ giả', async () => {
+      const logger = createLogger();
+      const gate = new ImpersonationGate({ logger, hubAddresses: () => [HUB], directoryAdmin: ADMIN, probeMailboxes: [], linkedMailboxes: [] });
+      const tokenFetch: typeof fetch = async (input) =>
+        String(input).endsWith(':signJwt') ? Response.json({ signedJwt: 'jwt' }) : Response.json({ access_token: 'chain-token', expires_in: 3600 });
+      const auth = new GoogleAuthService(gate, new TokenProvider({ serviceAccount: SERVICE_ACCOUNT, federatedToken: async () => 'federated', logger, fetch: tokenFetch }));
+      const rogue = makeDirectory(auth, OUTSIDE);
+      const send = new GmailSendAsClient(auth, { baseUrl: fake.baseUrl });
+      const outsideRef = { flow: FLOW, mailbox: OUTSIDE } as const;
+
+      const results = await Promise.allSettled([
+        rogue.insertUserAlias(FLOW, HUB, ALIAS),
+        rogue.deleteUserAlias(FLOW, HUB, ALIAS),
+        rogue.updateUserPrimaryEmail(FLOW, HUB, NEW_PRIMARY),
+        send.createSendAs(outsideRef, { sendAsEmail: ALIAS }),
+        send.deleteSendAs(outsideRef, ALIAS),
+      ]);
+      for (const result of results) {
+        expect(result.status).toBe('rejected');
+        expect((result as PromiseRejectedResult).reason).toBeInstanceOf(ImpersonationDeniedError);
+      }
+      expect(fake.callCount()).toBe(0);
+    });
+
+    it('insertUserAlias, deleteUserAlias, updateUserPrimaryEmail xin token scope admin.directory.user; createSendAs và deleteSendAs xin scope gmail.settings.sharing, mỗi lời gọi một token mới', async () => {
+      expect(GOOGLE_SCOPES.directory_user).toBe('https://www.googleapis.com/auth/admin.directory.user');
+      expect(GOOGLE_SCOPES.gmail_settings_sharing).toBe('https://www.googleapis.com/auth/gmail.settings.sharing');
+      fake.addUser(HUB);
+      fake.addMailbox(HUB, { token: 'rotating-token-4' });
+
+      await directory.insertUserAlias(FLOW, HUB, ALIAS);
+      await directory.deleteUserAlias(FLOW, HUB, ALIAS);
+      await directory.updateUserPrimaryEmail(FLOW, HUB, NEW_PRIMARY);
+      expect(tokens.requests).toEqual(
+        Array.from({ length: 3 }, () => ({ flow: FLOW, mailbox: ADMIN, scope: 'https://www.googleapis.com/auth/admin.directory.user' })),
+      );
+
+      tokens.requests.length = 0;
+      await sendAs.createSendAs(HUB_REF, { sendAsEmail: ALIAS });
+      await sendAs.deleteSendAs(HUB_REF, ALIAS);
+      expect(tokens.requests).toEqual(
+        Array.from({ length: 2 }, () => ({ flow: FLOW, mailbox: HUB, scope: 'https://www.googleapis.com/auth/gmail.settings.sharing' })),
+      );
+      expect(fake.calls.map((call) => call.authorization)).toEqual([1, 2, 3, 4, 5].map((n) => `Bearer rotating-token-${n}`));
+    });
+
+    it('users.aliases.insert thêm alias, hiện ra khi liệt kê; 409 khi địa chỉ đã có chủ, 404 khi user không có', async () => {
+      fake.addUser(HUB);
+      fake.addUser(OTHER_HUB);
+
+      await expect(directory.insertUserAlias(FLOW, HUB, ALIAS)).resolves.toMatchObject({ alias: ALIAS, primaryEmail: HUB });
+      expect(fake.calls[0]).toMatchObject({ method: 'POST', path: `${PREFIX}/users/${encodeURIComponent(HUB)}/aliases`, body: { alias: ALIAS } });
+      await expect(directory.listUserAliases(FLOW, HUB)).resolves.toEqual([{ alias: ALIAS, primaryEmail: HUB }]);
+
+      await expect(directory.insertUserAlias(FLOW, OTHER_HUB, ALIAS)).rejects.toBeInstanceOf(GoogleConflictError);
+      await expect(directory.insertUserAlias(FLOW, HUB, OTHER_HUB)).rejects.toBeInstanceOf(GoogleConflictError);
+      await expect(directory.insertUserAlias(FLOW, OUTSIDE, testAddress('x1'))).rejects.toBeInstanceOf(GoogleNotFoundError);
+    });
+
+    it('users.aliases.delete gỡ alias; 404 khi địa chỉ không phải alias của user; khóa mã hóa, khóa rỗng bị từ chối trước khi gọi', async () => {
+      fake.addUser(HUB);
+      fake.addUserAlias(HUB, ALIAS);
+
+      await expect(directory.deleteUserAlias(FLOW, HUB, ALIAS)).resolves.toBeUndefined();
+      expect(fake.calls[0]).toMatchObject({ method: 'DELETE', path: `${PREFIX}/users/${encodeURIComponent(HUB)}/aliases/${encodeURIComponent(ALIAS)}` });
+      await expect(directory.listUserAliases(FLOW, HUB)).resolves.toEqual([]);
+      await expect(directory.deleteUserAlias(FLOW, HUB, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      await expect(directory.deleteUserAlias(FLOW, OUTSIDE, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+
+      fake.calls.length = 0;
+      tokens.requests.length = 0;
+      await expect(directory.deleteUserAlias(FLOW, HUB, '')).rejects.toBeInstanceOf(RangeError);
+      await expect(directory.insertUserAlias(FLOW, HUB, ' ')).rejects.toBeInstanceOf(RangeError);
+      await expect(directory.updateUserPrimaryEmail(FLOW, HUB, '')).rejects.toBeInstanceOf(RangeError);
+      expect(fake.callCount()).toBe(0);
+      expect(tokens.requests).toEqual([]);
+    });
+
+    it('users.update đổi primaryEmail bằng PUT, địa chỉ cũ thành alias; 409 khi địa chỉ mới đã có chủ, 404 khi user không có', async () => {
+      fake.addUser(HUB);
+      fake.addUser(OTHER_HUB);
+
+      await expect(directory.updateUserPrimaryEmail(FLOW, HUB, NEW_PRIMARY)).resolves.toMatchObject({ primaryEmail: NEW_PRIMARY });
+      expect(fake.calls[0]).toMatchObject({ method: 'PUT', path: `${PREFIX}/users/${encodeURIComponent(HUB)}`, body: { primaryEmail: NEW_PRIMARY } });
+      await expect(directory.getUser(FLOW, NEW_PRIMARY)).resolves.toMatchObject({ primaryEmail: NEW_PRIMARY });
+      await expect(directory.listUserAliases(FLOW, NEW_PRIMARY)).resolves.toEqual([{ alias: HUB, primaryEmail: NEW_PRIMARY }]);
+
+      await expect(directory.updateUserPrimaryEmail(FLOW, NEW_PRIMARY, OTHER_HUB)).rejects.toBeInstanceOf(GoogleConflictError);
+      await expect(directory.updateUserPrimaryEmail(FLOW, OUTSIDE, testAddress('x2'))).rejects.toBeInstanceOf(GoogleNotFoundError);
+    });
+
+    it('ghi alias và đổi địa chỉ chính chỉ hiện ra với lời gọi đọc sau propagationMs của đồng hồ giả lập', async () => {
+      fake.addUser(HUB);
+      fake.propagationMs = 60_000;
+
+      await directory.updateUserPrimaryEmail(FLOW, HUB, NEW_PRIMARY);
+      await expect(directory.getUser(FLOW, NEW_PRIMARY)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      await expect(directory.getUser(FLOW, HUB)).resolves.toMatchObject({ primaryEmail: HUB });
+      clock.advance(60_000);
+      await expect(directory.getUser(FLOW, NEW_PRIMARY)).resolves.toMatchObject({ primaryEmail: NEW_PRIMARY });
+
+      await directory.insertUserAlias(FLOW, NEW_PRIMARY, ALIAS);
+      await expect(directory.getUser(FLOW, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      clock.advance(60_000);
+      await expect(directory.getUser(FLOW, ALIAS)).resolves.toMatchObject({ primaryEmail: NEW_PRIMARY });
+
+      await directory.deleteUserAlias(FLOW, NEW_PRIMARY, ALIAS);
+      await expect(directory.getUser(FLOW, ALIAS)).resolves.toMatchObject({ primaryEmail: NEW_PRIMARY });
+      clock.advance(60_000);
+      await expect(directory.getUser(FLOW, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+    });
+
+    it('createSendAs tạo send-as qua users/me, đọc lại được; 409 khi đã có; deleteSendAs xóa, 404 khi không còn', async () => {
+      fake.addMailbox(HUB, { token: 'rotating-token-1' });
+
+      await expect(sendAs.createSendAs(HUB_REF, { sendAsEmail: ALIAS, displayName: 'Alias A' })).resolves.toMatchObject({ sendAsEmail: ALIAS, displayName: 'Alias A' });
+      expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/gmail/v1/users/me/settings/sendAs', body: { sendAsEmail: ALIAS, displayName: 'Alias A' } });
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).resolves.toMatchObject({ sendAsEmail: ALIAS });
+      await expect(sendAs.createSendAs(HUB_REF, { sendAsEmail: ALIAS })).rejects.toBeInstanceOf(GoogleConflictError);
+
+      await expect(sendAs.deleteSendAs(HUB_REF, ALIAS)).resolves.toBeUndefined();
+      expect(fake.calls[3]).toMatchObject({ method: 'DELETE', path: `/gmail/v1/users/me/settings/sendAs/${encodeURIComponent(ALIAS)}` });
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      await expect(sendAs.deleteSendAs(HUB_REF, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+
+      fake.calls.length = 0;
+      await expect(sendAs.createSendAs(HUB_REF, { sendAsEmail: ' ' })).rejects.toBeInstanceOf(RangeError);
+      await expect(sendAs.deleteSendAs(HUB_REF, '')).rejects.toBeInstanceOf(RangeError);
+      expect(fake.callCount()).toBe(0);
+    });
+
+    it('send-as tạo và xóa chỉ hiện ra với lời gọi đọc sau propagationMs', async () => {
+      fake.addMailbox(HUB, { token: 'rotating-token-1' });
+      fake.propagationMs = 90_000;
+
+      await sendAs.createSendAs(HUB_REF, { sendAsEmail: ALIAS });
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      clock.advance(90_000);
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).resolves.toMatchObject({ sendAsEmail: ALIAS });
+
+      await sendAs.deleteSendAs(HUB_REF, ALIAS);
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).resolves.toMatchObject({ sendAsEmail: ALIAS });
+      clock.advance(90_000);
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+    });
+
+    it('lỗi gài vào từng thao tác ghi mới thành lỗi có tên, và không để lại thay đổi', async () => {
+      fake.addUser(HUB);
+      fake.addMailbox(HUB, { token: 'rotating-token-1' });
+      const cases: [Parameters<typeof fake.failNext>[0], () => Promise<unknown>][] = [
+        ['users.aliases.insert', () => directory.insertUserAlias(FLOW, HUB, ALIAS)],
+        ['users.aliases.delete', () => directory.deleteUserAlias(FLOW, HUB, ALIAS)],
+        ['users.update', () => directory.updateUserPrimaryEmail(FLOW, HUB, NEW_PRIMARY)],
+        ['sendAs.create', () => sendAs.createSendAs(HUB_REF, { sendAsEmail: ALIAS })],
+        ['sendAs.delete', () => sendAs.deleteSendAs(HUB_REF, ALIAS)],
+      ];
+      for (const [operation, run] of cases) {
+        fake.failNext(operation, { status: 503 });
+        await expect(run()).rejects.toBeInstanceOf(GoogleUnavailableError);
+        expect(fake.callCount(operation)).toBe(1);
+      }
+      await expect(directory.listUserAliases(FLOW, HUB)).resolves.toEqual([]);
+      await expect(sendAs.getSendAs(HUB_REF, ALIAS)).rejects.toBeInstanceOf(GoogleNotFoundError);
+    });
+  });
 });
 
 describe('GoogleModule cung cấp client Directory và send-as (PLAN-3/TK-06)', () => {
