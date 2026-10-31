@@ -279,12 +279,29 @@ describe('migration 0040 bảng bổ trợ thư (DSN-1/RSK-02, DSN-1/RZ-54)', ()
       ]);
     });
 
-    it('RZ-54: khóa chính là draft_id, mỗi bản soạn đúng một dòng (23505, mail_send_ledger_pkey)', async () => {
-      expect(await primaryKey('mail_send_ledger')).toEqual(['draft_id']);
-      const [first, second] = [await insertAccount(), await insertAccount()];
-      await insertLedger(first);
-      const failure = await failureOf(insertLedger(second));
+    it('RZ-54: khóa chính là (alias_id, draft_id), cùng alias cùng bản soạn chỉ một dòng (23505, mail_send_ledger_pkey)', async () => {
+      expect(await primaryKey('mail_send_ledger')).toEqual(['alias_id', 'draft_id']);
+      const alias = await insertAccount();
+      await insertLedger(alias);
+      const failure = await failureOf(insertLedger(alias, { rfc822_message_id: '<other@example.invalid>' }));
       expect(failure).toMatchObject({ code: '23505', constraint: 'mail_send_ledger_pkey' });
+    });
+
+    it('RZ-54: hai alias khác nhau cùng draft_id đều chèn được, dòng không đụng nhau', async () => {
+      const [first, second] = [await insertAccount(), await insertAccount()];
+      await insertLedger(first, { rfc822_message_id: '<first@example.invalid>' });
+      await insertLedger(second, { rfc822_message_id: '<second@example.invalid>', state: 'sent', gmail_message_id: 'gmail-0002' });
+      const rows = (
+        await query('SELECT alias_id, draft_id, rfc822_message_id, state::text AS state, gmail_message_id FROM mail_send_ledger ORDER BY rfc822_message_id')
+      ).rows;
+      expect(rows).toEqual([
+        { alias_id: first, draft_id: 'draft-0001', rfc822_message_id: '<first@example.invalid>', state: 'sending', gmail_message_id: null },
+        { alias_id: second, draft_id: 'draft-0001', rfc822_message_id: '<second@example.invalid>', state: 'sent', gmail_message_id: 'gmail-0002' },
+      ]);
+      await query("UPDATE mail_send_ledger SET state = 'sent', gmail_message_id = 'gmail-0001' WHERE alias_id = $1 AND draft_id = 'draft-0001'", [first]);
+      expect(
+        (await query("SELECT gmail_message_id FROM mail_send_ledger WHERE alias_id = $1 AND draft_id = 'draft-0001'", [second])).rows,
+      ).toEqual([{ gmail_message_id: 'gmail-0002' }]);
     });
 
     it('RZ-54: alias_id trỏ tới account, ON DELETE CASCADE', async () => {
@@ -366,8 +383,8 @@ describe('migration 0040 bảng bổ trợ thư (DSN-1/RSK-02, DSN-1/RZ-54)', ()
       ).toEqual([{ recent: true }]);
     });
 
-    it('RZ-54: chỉ một chỉ mục ngoài khóa chính, trên alias_id (khóa ngoại; xóa tài khoản không phải quét cả bảng)', async () => {
-      expect(await secondaryIndexes('mail_send_ledger')).toEqual([{ columns: ['alias_id'], unique: false }]);
+    it('RZ-54: không chỉ mục nào ngoài khóa chính; khóa chính (alias_id, draft_id) dẫn đầu bằng alias_id nên đã phục vụ khóa ngoại', async () => {
+      expect(await secondaryIndexes('mail_send_ledger')).toEqual([]);
     });
   });
 });
