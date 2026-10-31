@@ -90,7 +90,7 @@ export class SyncService {
 
   // DSN-1/RSK-02: lập chỉ mục lại mọi thư của hub (kể cả Spam và Trash) rồi đặt mốc. Mốc lấy TRƯỚC khi liệt kê: thư tới trong lúc
   // liệt kê nằm sau mốc nên lần sau history vẫn thấy chúng. Chỉ upsert chỉ mục và ghi trạng thái đầu cho thư chưa có trạng thái:
-  // alias_message_state không bao giờ bị xóa hay ghi đè (trạng thái đọc được giữ, DSN-1/RZ-50).
+  // alias_message_state không bao giờ bị xóa hay ghi đè (trạng thái đọc được giữ, DSN-1/RZ-50). Thư đã có trạng thái mà nay mang SPAM thì gỡ SPAM (SPEC-3/R-06).
   private async rebuild(hub: HubRef): Promise<void> {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     const { historyId } = await this.profile.getProfile(ref);
@@ -101,7 +101,7 @@ export class SyncService {
         maxResults: LIST_PAGE_SIZE,
         ...(pageToken === undefined ? {} : { pageToken }),
       });
-      await this.processor.indexMessages(
+      await this.processor.reindexMessages(
         hub,
         page.messages.map((message) => message.id),
       );

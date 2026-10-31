@@ -121,6 +121,22 @@ describe('SPAM đến sau khi thư đã có trạng thái (PLAN-4/TK-07)', () =>
     expect(fake.callCount('messages.modify')).toBe(0);
   });
 
+  it('SPEC-3/AC-122: thư đã có trạng thái nằm lại trong cùng cửa sổ history (hai tiến trình đọc chung một mốc) vẫn được gỡ SPAM, view không đổi', async () => {
+    // Tiến trình 1 đã xử lý m1 và lưu mốc; tiến trình 2 (job ở worker) còn đọc mốc cũ nên thấy m1 ở cả messageAdded và labelAdded.
+    const staleCursor = cursor;
+    const m1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    await run();
+    hub.mailbox.changeLabels(m1.id, ['SPAM'], []);
+    const before = await statesOf();
+    fake.calls.length = 0;
+
+    await processor.processHistory({ id: hub.hubId, address: hub.address }, staleCursor);
+
+    expect(hub.mailbox.message(m1.id)!.labelIds).not.toContain('SPAM');
+    expect(await statesOf()).toEqual(before);
+    expect(before.find((row) => row.alias_id === a.id)).toMatchObject({ view: 'active' });
+  });
+
   it('SPEC-3/AC-104: thư mới tới hội thoại alias đã xóa vào Inbox chưa đọc, thư cũ giữ Trash', async () => {
     // SPEC-3/R-17: hội thoại H của A đã ở Trash.
     const old1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], threadId: 'thread-h', internalDate: 1_790_000_001_000 });
@@ -170,13 +186,47 @@ describe('SPAM đến sau khi thư đã có trạng thái (PLAN-4/TK-07)', () =>
     expect(await statesOf()).toEqual(before);
   });
 
-  it('DSN-1/RZ-50: thư tới rồi mang SPAM trong cùng lần history được lập chỉ mục theo label lúc đó, không gỡ', async () => {
+  it('SPEC-3/R-06: thư không SPAM lúc tới rồi Google gắn SPAM trước khi history được xử lý vào Inbox, nhãn SPAM bị gỡ', async () => {
+    // Push trễ hoặc nhiều push gộp: nhãn hiện tại có SPAM nhưng record messagesAdded cho nhãn lúc tới (không SPAM).
+    const m = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    hub.mailbox.changeLabels(m.id, ['SPAM'], []);
+    fake.calls.length = 0;
+
+    await run();
+
+    // SPEC-3/R-06: spam chỉ xác định lúc thư tới; Google gắn SPAM sau đó thì app gỡ nhãn và view là active.
+    expect(await statesOf()).toMatchObject([{ view: 'active', read: false, sent_by_alias: false }]);
+    expect(fake.callCount('messages.modify')).toBe(1);
+    expect(hub.mailbox.message(m.id)!.labelIds).not.toContain('SPAM');
+    expect(await indexedLabels(m.id)).not.toContain('SPAM');
+  });
+
+  it('SPEC-3/R-06: thư có SPAM lúc tới (record messagesAdded mang SPAM) vào Spam và giữ nhãn SPAM', async () => {
+    const m = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], labelIds: ['SPAM', 'UNREAD'] });
+    fake.calls.length = 0;
+
+    await run();
+
+    expect(await statesOf()).toMatchObject([{ view: 'spam' }]);
+    expect(fake.callCount('messages.modify')).toBe(0);
+    expect(hub.mailbox.message(m.id)!.labelIds).toContain('SPAM');
+  });
+
+  it('SPEC-3/R-06: record messagesAdded không mang labelIds thì rơi về nhãn hiện tại của Gmail', async () => {
+    class NoArrivalLabels extends GmailMailClient {
+      override async listHistory(...args: Parameters<GmailMailClient['listHistory']>) {
+        const page = await super.listHistory(...args);
+        for (const record of page.history ?? []) for (const added of record.messagesAdded ?? []) delete added.message.labelIds;
+        return page;
+      }
+    }
+    processor = new HistoryProcessor(pool, new NoArrivalLabels({ getAccessToken: async () => 'token-test' }, { baseUrl: fake.baseUrl }), new MailIndexRepository(), new StateWriter());
     const m = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
     hub.mailbox.changeLabels(m.id, ['SPAM'], []);
 
     await run();
 
-    // Chưa có trạng thái từ trước lần này nên là trạng thái đầu: spam (SPEC-3/R-06).
+    // Không biết nhãn lúc tới: trạng thái đầu theo nhãn hiện tại, không gỡ SPAM.
     expect(await statesOf()).toMatchObject([{ view: 'spam' }]);
     expect(hub.mailbox.message(m.id)!.labelIds).toContain('SPAM');
   });

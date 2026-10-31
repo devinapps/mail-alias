@@ -222,6 +222,30 @@ describe('đồng bộ bù và Gmail push (PLAN-4/TK-08)', () => {
     expect(await sync.syncHub(ref())).toBe('incremental');
   });
 
+  it('DSN-1/RSK-02: resync sau khi thư đã có trạng thái bị gắn SPAM thì gỡ SPAM, trạng thái đọc giữ nguyên', async () => {
+    const seen = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    await sync.syncHub(ref());
+    await pool.query('UPDATE alias_message_state SET read = true WHERE alias_id = $1 AND gmail_message_id = $2', [a.id, seen.id]);
+    const before = await statesOf(a.id);
+    hub.mailbox.changeLabels(seen.id, ['SPAM'], []);
+    hub.mailbox.truncateHistory();
+
+    expect(await sync.syncHub(ref())).toBe('resync');
+
+    expect(hub.mailbox.message(seen.id)!.labelIds).not.toContain('SPAM');
+    expect(await statesOf(a.id)).toEqual(before);
+    expect(before[0]).toMatchObject({ read: true, view: 'active' });
+  });
+
+  it('DSN-1/RSK-02: dựng chỉ mục lần đầu không gỡ SPAM của thư chưa có trạng thái', async () => {
+    const spam = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], labelIds: ['SPAM', 'UNREAD'] });
+
+    expect(await sync.syncHub(ref())).toBe('initial');
+
+    expect(hub.mailbox.message(spam.id)!.labelIds).toContain('SPAM');
+    expect(await statesOf(a.id)).toMatchObject([{ view: 'spam' }]);
+  });
+
   describe('users.watch', () => {
     const watcher = (topicName: string | null = TOPIC, now: Date = NOW) =>
       new WatchService(pool, profile, topicName === null ? {} : { topicName }, { now: () => now });
@@ -330,6 +354,18 @@ describe('đồng bộ bù và Gmail push (PLAN-4/TK-08)', () => {
       expect(await cursorOf(second)).toBeDefined();
       expect(await cursorOf(off)).toBeUndefined();
       expect(profile.watch).toHaveBeenCalledTimes(2);
+    });
+
+    it('DSN-1/RSK-02: sync lỗi vẫn gia hạn watch của hub đó, job vẫn báo lỗi', async () => {
+      await sync.syncHub(ref());
+      deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+      fake.failNext('history.list', { status: 503 });
+      expect((await cursorOf())!.watch_expires_at).toBeNull();
+
+      await expect(job().run(context)).rejects.toThrow('1 hub lỗi');
+
+      expect(profile.watch).toHaveBeenCalledTimes(1);
+      expect((await cursorOf())!.watch_expires_at).not.toBeNull();
     });
 
     it('DSN-1/RSK-02: một hub lỗi không chặn hub khác, job báo lỗi sau khi đã thử hết', async () => {

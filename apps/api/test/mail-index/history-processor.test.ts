@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PG_POOL } from '../../src/db/db.module';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
+import { ThreadListRepository } from '../../src/mail/thread-list.repository';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { HistoryProcessor } from '../../src/mail-index/history-processor';
 import { MailIndexRepository } from '../../src/mail-index/mail-index.repository';
@@ -146,6 +147,19 @@ describe('chỉ mục từ history Gmail (PLAN-4/TK-06)', () => {
       { id: m2.id, thread_id: m2.threadId, internal_date: '1790000002000', to_addresses: [OUTSIDE], labels: ['SENT'], from_address: a.address },
       { id: m3.id, thread_id: m3.threadId, internal_date: '1790000003000', to_addresses: [a.address], labels: ['SPAM', 'UNREAD'], from_address: null },
     ]);
+  });
+
+  it('SPEC-3/R-06: alias gửi thư cho chính nó thì thư chỉ ở Sent, đã đọc, không vào Inbox (quyết định của owner: một dòng một cờ mỗi thư và alias)', async () => {
+    const self = deliverMail(hub.mailbox, { from: a.address, to: [a.address], labelIds: ['SENT'] });
+
+    await run();
+
+    const rows = await statesOf(a.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ gmail_message_id: self.id, sent_by_alias: true, read: true, view: 'active' });
+    const repository = new ThreadListRepository(pool);
+    expect((await repository.page(a.id, 'inbox')).threads).toEqual([]);
+    expect((await repository.page(a.id, 'sent')).threads.map((thread) => thread.messageIds)).toEqual([[self.id]]);
   });
 
   it('SPEC-3/R-02: so khớp từng địa chỉ đã tách, không phân biệt hoa thường, không so chuỗi con', async () => {
