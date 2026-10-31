@@ -1,4 +1,4 @@
-import { extractAddresses, sameAddress } from './address';
+import { extractAddresses, normalizeAddress, sameAddress } from './address';
 
 export interface MessageHeader {
   name: string;
@@ -17,6 +17,7 @@ export function ownerAddresses(headers: readonly MessageHeader[]): string[] {
 // SPEC-3/R-02: so bằng bằng nhau sau trim và lower trên từng địa chỉ đã tách, không tìm chuỗi con trên header thô.
 // Địa chỉ alias rỗng hoặc chỉ có ký tự trắng không thuộc thư nào (SPEC-3/R-03).
 export function messageBelongsToAlias(headers: readonly MessageHeader[], alias: string): boolean {
-  if (alias.trim() === '') return false;
-  return ownerAddresses(headers).some((address) => sameAddress(address, alias));
+  const target = normalizeAddress(alias);
+  if (target === '') return false;
+  return ownerAddresses(headers).some((address) => sameAddress(address, target));
 }

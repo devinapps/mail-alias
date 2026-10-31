@@ -16,17 +16,24 @@ export function normalizeAddress(address: string): string {
   return address.trim().toLowerCase();
 }
 
+// Đối số là địa chỉ đã qua normalizeAddress hoặc parseAddressList. Không trim lại: khoảng trắng đầu hay cuối trong
+// quoted local-part là một phần của địa chỉ, trim sẽ biến địa chỉ khác thành alias (SPEC-3/R-02).
 export function sameAddress(left: string, right: string): boolean {
-  return normalizeAddress(left) === normalizeAddress(right);
+  return left.toLowerCase() === right.toLowerCase();
 }
+
+const isControl = (code: number): boolean => code <= 0x1f || code === 0x7f;
+const isFoldingSpace = (ch: string): boolean => ch === '\t' || ch === '\r' || ch === '\n';
 
 // Đọc chuỗi trong ngoặc kép hoặc ngoặc vuông từ vị trí start (ký tự mở); trả về nội dung đã bỏ quoted-pair và vị trí sau ký tự đóng.
 function readDelimited(input: string, start: number, close: string): { text: string; next: number } | null {
   let text = '';
   for (let i = start + 1; i < input.length; i += 1) {
     const ch = input.charAt(i);
+    if (isControl(ch.charCodeAt(0))) return null;
     if (ch === '\\' && i + 1 < input.length) {
       i += 1;
+      if (isControl(input.charCodeAt(i))) return null;
       text += input.charAt(i);
     } else if (ch === close) {
       return { text, next: i + 1 };
@@ -42,8 +49,10 @@ function skipComment(input: string, start: number): number | null {
   let depth = 0;
   for (let i = start; i < input.length; i += 1) {
     const ch = input.charAt(i);
+    if (isControl(ch.charCodeAt(0))) return null;
     if (ch === '\\') {
       i += 1;
+      if (isControl(input.charCodeAt(i))) return null;
     } else if (ch === '(') {
       depth += 1;
     } else if (ch === ')') {
@@ -56,10 +65,13 @@ function skipComment(input: string, start: number): number | null {
 
 // Chuỗi không đóng ngoặc kép, ngoặc vuông hay comment là header hỏng: không địa chỉ nào được tin.
 function tokenize(input: string): Token[] | null {
-  // Ký tự điều khiển (U+0000 đến U+001F, U+007F) cũng làm header hỏng: NUL làm Postgres từ chối ghi chỉ mục.
+  // Ký tự điều khiển làm header hỏng (NUL làm Postgres từ chối ghi chỉ mục); ngoại lệ duy nhất là khoảng trắng hợp lệ
+  // ngoài địa chỉ: HTAB và gấp dòng CRLF theo sau bởi khoảng trắng (chuỗi ngoặc kép, comment, domain-literal tự kiểm lại).
   for (let c = 0; c < input.length; c += 1) {
-    const code = input.charCodeAt(c);
-    if (code <= 0x1f || code === 0x7f) return null;
+    const ch = input.charAt(c);
+    if (isControl(ch.charCodeAt(0)) && !isFoldingSpace(ch)) return null;
+    if (ch === '\r' && input.charAt(c + 1) !== '\n') return null;
+    if (ch === '\n' && (input.charAt(c - 1) !== '\r' || (input.charAt(c + 1) !== ' ' && input.charAt(c + 1) !== '\t'))) return null;
   }
   const tokens: Token[] = [];
   let i = 0;
@@ -123,7 +135,7 @@ export function parseAddressList(headerValue: string): string[] {
   if (tokens === null) return [];
   const found: string[] = [];
   const add = (address: string | null) => {
-    if (address !== null) found.push(normalizeAddress(address));
+    if (address !== null) found.push(address.toLowerCase());
   };
 
   let pending: Token[] = [];
