@@ -8,11 +8,11 @@ import { AccountRepository } from '../../src/accounts/account.repository';
 import { AppError } from '../../src/common/errors/error-codes';
 import type { Session } from '../../src/common/guards/session.guard';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
-import { GmailMailClient } from '../../src/google/gmail-mail.client';
+import { GmailApiError, GmailMailClient } from '../../src/google/gmail-mail.client';
 import type { MailView } from '../../src/mail/mail-view';
 import { ThreadListRepository } from '../../src/mail/thread-list.repository';
 import { IndexedThreadListSource, ThreadListService } from '../../src/mail/thread-list.service';
-import { ThreadMetadataService } from '../../src/mail/thread-metadata.service';
+import { logger, ThreadMetadataService } from '../../src/mail/thread-metadata.service';
 import { displayName, type ThreadRow } from '../../src/mail/thread-row';
 import { testAddress } from '../support/accounts';
 import { FakeGmail } from '../support/fake-gmail';
@@ -253,23 +253,76 @@ describe('dòng danh sách hội thoại: người gửi, tiêu đề, snippet, 
     expect(fake.callCount()).toBe(0);
   });
 
-  it('SPEC-3/R-09: lệnh batch lỗi cả lệnh hay lỗi một thư thì danh sách trả 503 (Try again), không trả danh sách rỗng', async () => {
-    await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
-
-    fake.failNext('batch', { status: 500, reason: 'backendError' });
-    const failed = await list(a).catch((error: unknown) => error);
-    expect(failed).toBeInstanceOf(AppError);
-    expect((failed as AppError).getStatus()).toBe(503);
-    expect((failed as AppError).code).toBe('SERVICE_UNAVAILABLE');
-
-    // Thư có trong chỉ mục nhưng Gmail không còn: lỗi của riêng thư đó cũng không biến thành dòng rỗng.
-    await pool.query('INSERT INTO message_index (hub_id, id, thread_id, internal_date) VALUES ($1, $2, $3, $4)', [hub.hubId, 'ghost', 'ghost-thread', NOW]);
+  // Thư có trong chỉ mục (và dòng trạng thái của alias) nhưng Gmail không còn: thư mồ côi.
+  const orphan = async (id: string, thread: string, internalDate: number, owner: { id: string } = a): Promise<void> => {
+    await pool.query('INSERT INTO message_index (hub_id, id, thread_id, internal_date) VALUES ($1, $2, $3, $4)', [hub.hubId, id, thread, internalDate]);
     await pool.query(
-      `INSERT INTO alias_message_state (alias_id, gmail_message_id, read, sent_by_alias, view, entered_view_at) VALUES ($1, 'ghost', true, false, 'active', now())`,
-      [a.id],
+      `INSERT INTO alias_message_state (alias_id, gmail_message_id, read, sent_by_alias, view, entered_view_at) VALUES ($1, $2, true, false, 'active', to_timestamp($3 / 1000.0))`,
+      [owner.id, id, internalDate],
     );
-    const ghost = await list(a).catch((error: unknown) => error);
-    expect((ghost as AppError).getStatus()).toBe(503);
+  };
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): thư mồ côi 404 trong batch bị bỏ qua, các thư khác vẫn hiện; không tính vào số thư, người gửi, tiêu đề, snippet', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    await mail({ thread: 'th', id: 'm-old', from: person('X'), subject: 'Cu', internalDate: NOW - 3 * MINUTE, owners: [{ alias: a }] });
+    // Thư mới nhất của hội thoại là thư mồ côi: tiêu đề và snippet lấy từ thư còn lại mới nhất.
+    await orphan('m-ghost', 'th', NOW - MINUTE);
+    await mail({ thread: 'other', from: person('Y'), internalDate: NOW - 2 * MINUTE, owners: [{ alias: a }] });
+
+    const { threads } = await list(a);
+    expect(threads.map((row) => row.threadId)).toEqual(['th', 'other']);
+    const row = threads[0]!;
+    expect(row).toMatchObject({ subject: 'Cu', snippet: 'Noi dung m-old', messageCount: 1, moreSenders: 0, internalDate: NOW - MINUTE });
+    expect(row.senders.map((sender) => sender.name)).toEqual(['X']);
+    expect(fake.callCount('batch')).toBe(1);
+    // Một dòng cảnh báo cho mỗi thư mồ côi, chỉ mang id thư.
+    expect(warn.mock.calls.filter(([object]) => (object as { messageId?: string }).messageId === 'm-ghost')).toHaveLength(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('@');
+  });
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): hội thoại mà mọi thư của alias đều mồ côi bị ẩn khỏi trang, nextCursor vẫn theo trang chỉ mục', async () => {
+    for (let i = 0; i < 21; i += 1) {
+      const thread = `t${String(i).padStart(2, '0')}`;
+      if (i === 5) await orphan(`ghost${i}`, thread, NOW - (i + 1) * MINUTE);
+      else await mail({ thread, from: person('X'), internalDate: NOW - (i + 1) * MINUTE, owners: [{ alias: a }] });
+    }
+    const first = await list(a);
+    // Trang chỉ mục có đủ 20 hội thoại, một bị ẩn nên còn 19 dòng; Load more tiếp ngay sau hội thoại cuối của trang chỉ mục.
+    expect(first.threads.map((row) => row.threadId)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `t${String(i).padStart(2, '0')}`).filter((thread) => thread !== 't05'),
+    );
+    expect(first.nextCursor).not.toBeNull();
+    const second = await list(a, 'inbox', first.nextCursor!);
+    expect(second.threads.map((row) => row.threadId)).toEqual(['t20']);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it('SPEC-3/R-09 phụ: lệnh batch lỗi cả lệnh (429, 5xx) vẫn trả 503 (Try again), không trả danh sách rỗng', async () => {
+    await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
+    for (const status of [429, 500]) {
+      fake.failNext('batch', { status, reason: status === 429 ? 'rateLimitExceeded' : 'backendError' });
+      const failed = await list(a).catch((error: unknown) => error);
+      expect(failed, String(status)).toBeInstanceOf(AppError);
+      expect((failed as AppError).getStatus(), String(status)).toBe(503);
+      expect((failed as AppError).code, String(status)).toBe('SERVICE_UNAVAILABLE');
+    }
+    // Đối chứng: hết lỗi thì dòng hiện bình thường.
+    expect((await list(a)).threads).toHaveLength(1);
+  });
+
+  it('SPEC-3/R-09 phụ: lỗi của riêng một thư khác 404 (ví dụ 403) vẫn làm cả trang 503', async () => {
+    await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
+    const failing = {
+      batchGetMetadata: async (_ref: unknown, ids: readonly string[]) => ids.map((id) => ({ id, error: new GmailApiError(403, 'forbidden') })),
+    } as unknown as GmailMailClient;
+    const guarded = new ThreadListService(
+      new AccountRepository(pool),
+      new IndexedThreadListSource(new ThreadListRepository(pool)),
+      new ThreadMetadataService(pool, failing),
+    );
+    const error = await guarded.list(session(a.id), 'inbox').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).getStatus()).toBe(503);
   });
 
   it('SPEC-3/R-09: chưa có client Gmail thì danh sách có hội thoại trả 503 (Try again), không gọi Gmail; chỉ mục rỗng vẫn trả trang rỗng', async () => {

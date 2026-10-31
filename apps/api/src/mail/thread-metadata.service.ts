@@ -10,7 +10,8 @@ import type { MailView } from './mail-view';
 import type { ThreadIndexRow } from './thread-list.repository';
 import { buildThreadRow, METADATA_HEADERS, type SentReply, type ThreadRow } from './thread-row';
 
-const logger = createLogger().child({ component: 'mail' });
+// Xuất để test bắt dòng cảnh báo thư mồ côi.
+export const logger = createLogger().child({ component: 'mail' });
 
 export interface IndexedRows {
   threads: ThreadIndexRow[];
@@ -42,10 +43,15 @@ export class ThreadMetadataService {
     if (!this.client) throw unavailable();
 
     const hub = await this.hubAddress(aliasId);
-    const fetched = await this.fetchMetadata(hub, [...new Set(rows.flatMap((row) => row.messageIds))]);
+    const { fetched, orphans } = await this.fetchMetadata(hub, [...new Set(rows.flatMap((row) => row.messageIds))]);
     const replies = view === 'inbox' ? await this.sentReplies(aliasId, [...new Set(rows.map((row) => row.threadId))]) : new Map<string, SentReply[]>();
-    const build = (row: ThreadIndexRow): ThreadRow => buildThreadRow(row, fetched, replies.get(row.threadId) ?? [], alias);
-    return { threads: page.threads.map(build), ...(page.newSince ? { newSince: page.newSince.map(build) } : {}) };
+    // Hội thoại mà mọi thư của alias đều mồ côi bị ẩn. nextCursor do chỉ mục quyết định nên trang ít hơn 20 dòng vẫn không lặp, không sót.
+    const build = (list: ThreadIndexRow[]): ThreadRow[] =>
+      list.flatMap((row) => {
+        const live = row.messageIds.filter((id) => !orphans.has(id));
+        return live.length === 0 ? [] : [buildThreadRow({ ...row, messageIds: live }, fetched, replies.get(row.threadId) ?? [], alias)];
+      });
+    return { threads: build(page.threads), ...(page.newSince ? { newSince: build(page.newSince) } : {}) };
   }
 
   // Hộp thư hub của alias; alias không thuộc hub nào thì không có thư để liệt kê.
@@ -58,18 +64,23 @@ export class ThreadMetadataService {
     return rows[0].address;
   }
 
-  private async fetchMetadata(hub: string, ids: string[]): Promise<Map<string, GmailMessage>> {
+  // Thư mồ côi (chỉ mục còn, Gmail trả 404 cho riêng thư đó) bị bỏ qua và ghi một cảnh báo mỗi thư, chỉ mang id thư; mọi lỗi khác của
+  // từng thư và lỗi cả lệnh batch là 503 (SPEC-3/R-09).
+  private async fetchMetadata(hub: string, ids: string[]): Promise<{ fetched: Map<string, GmailMessage>; orphans: Set<string> }> {
     const fetched = new Map<string, GmailMessage>();
+    const orphans = new Set<string>();
     try {
       for (const item of await this.client!.batchGetMetadata({ flow: GOOGLE_FLOW.hub, mailbox: hub }, ids, METADATA_HEADERS)) {
-        if ('error' in item) throw item.error;
-        fetched.set(item.id, item.message);
+        if (!('error' in item)) fetched.set(item.id, item.message);
+        else if (item.error.status === 404) orphans.add(item.id);
+        else throw item.error;
       }
     } catch (error) {
       logger.warn({ err: error }, 'Lệnh batch metadata của danh sách hội thoại thất bại');
       throw unavailable();
     }
-    return fetched;
+    for (const id of orphans) logger.warn({ messageId: id }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
+    return { fetched, orphans };
   }
 
   // SPEC-3/AC-92: thư alias đã gửi (cờ sent_by_alias, From là alias theo RZ-45) nằm ở Sent nhưng vẫn góp tên "tôi" vào dòng Inbox
