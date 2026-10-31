@@ -121,6 +121,22 @@ describe('SPAM đến sau khi thư đã có trạng thái (PLAN-4/TK-07)', () =>
     expect(fake.callCount('messages.modify')).toBe(0);
   });
 
+  it('SPEC-3/AC-122: thư đã có trạng thái nằm lại trong cùng cửa sổ history (hai tiến trình đọc chung một mốc) vẫn được gỡ SPAM, view không đổi', async () => {
+    // Tiến trình 1 đã xử lý m1 và lưu mốc; tiến trình 2 (job ở worker) còn đọc mốc cũ nên thấy m1 ở cả messageAdded và labelAdded.
+    const staleCursor = cursor;
+    const m1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    await run();
+    hub.mailbox.changeLabels(m1.id, ['SPAM'], []);
+    const before = await statesOf();
+    fake.calls.length = 0;
+
+    await processor.processHistory({ id: hub.hubId, address: hub.address }, staleCursor);
+
+    expect(hub.mailbox.message(m1.id)!.labelIds).not.toContain('SPAM');
+    expect(await statesOf()).toEqual(before);
+    expect(before.find((row) => row.alias_id === a.id)).toMatchObject({ view: 'active' });
+  });
+
   it('SPEC-3/AC-104: thư mới tới hội thoại alias đã xóa vào Inbox chưa đọc, thư cũ giữ Trash', async () => {
     // SPEC-3/R-17: hội thoại H của A đã ở Trash.
     const old1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], threadId: 'thread-h', internalDate: 1_790_000_001_000 });

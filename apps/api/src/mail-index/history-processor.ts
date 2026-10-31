@@ -54,9 +54,11 @@ export class HistoryProcessor {
       historyId = page.historyId;
       pageToken = page.nextPageToken;
     } while (pageToken !== undefined);
+    // DSN-1/RZ-50: thư đã có trạng thái TRƯỚC lần xử lý này (đọc trước khi ghi trạng thái đầu) mà mang SPAM thì gỡ, kể cả khi nó cũng nằm trong `ids`
+    // (hai tiến trình đọc chung một mốc, chạy lại sau lỗi, thư tới trong lúc dựng lại). Thư mới lập chỉ mục trong lần này lấy trạng thái đầu theo label lúc đó.
+    const prior = await this.statesOf(hub, [...spammed].filter((id) => ids.has(id)));
     const indexed = await this.indexMessages(hub, [...ids]);
-    // Thư vừa được lập chỉ mục trong lần này lấy trạng thái đầu theo label lúc đó, nên không phải "SPAM đến muộn".
-    await this.removeLateSpam(hub, [...spammed].filter((id) => !ids.has(id)));
+    await this.removeLateSpam(hub, [...spammed].filter((id) => !ids.has(id) || prior.has(id)));
     return { historyId, indexed };
   }
 
@@ -64,7 +66,7 @@ export class HistoryProcessor {
   // Trạng thái của mọi alias giữ nguyên, view không đổi. Thư chưa có trạng thái (không thuộc alias nào) giữ nguyên label.
   private async removeLateSpam(hub: HubRef, candidates: readonly string[]): Promise<void> {
     if (candidates.length === 0) return;
-    const withState = await withTransaction(this.pool, (tx) => this.states.messagesWithState(tx, hub.id, candidates));
+    const withState = await this.statesOf(hub, candidates);
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     const removed: string[] = [];
     for (const id of candidates.filter((candidate) => withState.has(candidate))) {
@@ -78,6 +80,10 @@ export class HistoryProcessor {
     }
     // Làm mới label trong chỉ mục; dòng trạng thái đã có không bị ghi đè khi ghi trạng thái đầu.
     await this.indexMessages(hub, removed);
+  }
+
+  private statesOf(hub: HubRef, ids: readonly string[]): Promise<Set<string>> {
+    return withTransaction(this.pool, (tx) => this.states.messagesWithState(tx, hub.id, ids));
   }
 
   // Lập chỉ mục theo id thư (đồng bộ toàn hub dùng lại). Thư đã bị xóa khỏi Gmail (404) bị bỏ qua; số thư đã lập chỉ mục được trả về.
