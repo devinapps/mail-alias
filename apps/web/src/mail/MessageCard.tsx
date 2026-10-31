@@ -1,4 +1,5 @@
 import { type Card, conversationStrings, formatSize } from './conversation-state';
+import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
 
 interface MessageCardProps {
@@ -10,7 +11,7 @@ interface MessageCardProps {
 }
 
 // SPEC-3/R-09: thẻ thu gọn có người gửi, thời gian, snippet; thẻ mở rộng thêm From, To, Cc, ngày, nội dung và đính kèm; thư alias gửi gắn "Sent".
-// Nội dung là chuỗi văn bản thuần: React tự thoát ký tự, không dựng HTML từ thư (HTML đã làm sạch là việc của TK-20).
+// Nội dung do MessageBody hiện (TK-20): văn bản thuần chỉ là chuỗi (React tự thoát ký tự, không dựng HTML), HTML đã làm sạch qua DOMPurify lần hai.
 export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: MessageCardProps) {
   const attachments = card.attachments ?? [];
   return (
@@ -55,9 +56,7 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
           )}
           {card.body === 'ready' && (
             <>
-              <div data-testid="content" style={{ whiteSpace: 'pre-wrap' }}>
-                {card.content}
-              </div>
+              <MessageBody content={card.content ?? ''} contentType={card.contentType} />
               {attachments.length > 0 && (
                 // SPEC-3/R-20: mỗi đính kèm hiện tên, kích thước và kiểu (tải về thuộc TK-43).
                 <ul aria-label={conversationStrings.attachments}>
