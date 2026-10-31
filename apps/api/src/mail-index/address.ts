@@ -56,6 +56,11 @@ function skipComment(input: string, start: number): number | null {
 
 // Chuỗi không đóng ngoặc kép, ngoặc vuông hay comment là header hỏng: không địa chỉ nào được tin.
 function tokenize(input: string): Token[] | null {
+  // Ký tự điều khiển (U+0000 đến U+001F, U+007F) cũng làm header hỏng: NUL làm Postgres từ chối ghi chỉ mục.
+  for (let c = 0; c < input.length; c += 1) {
+    const code = input.charCodeAt(c);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
   const tokens: Token[] = [];
   let i = 0;
   while (i < input.length) {
