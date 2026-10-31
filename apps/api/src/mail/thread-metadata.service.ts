@@ -23,6 +23,8 @@ export interface EnrichedRows {
   newSince?: ThreadRow[];
 }
 
+const MAX_LOGGED_ORPHAN_IDS = 5;
+
 // SPEC-3/R-09, DSN-1/API-60: lỗi Google (hay chưa có client Google) là lỗi tạm thời 503, không bao giờ biến thành danh sách rỗng.
 const unavailable = (): AppError => new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
 
@@ -64,7 +66,7 @@ export class ThreadMetadataService {
     return rows[0].address;
   }
 
-  // Thư mồ côi (chỉ mục còn, Gmail trả 404 cho riêng thư đó) bị bỏ qua và ghi một cảnh báo mỗi thư, chỉ mang id thư; mọi lỗi khác của
+  // Thư mồ côi (chỉ mục còn, Gmail trả 404 cho riêng thư đó) bị bỏ qua và ghi một cảnh báo tổng mỗi trang, chỉ mang số lượng và id thư; mọi lỗi khác của
   // từng thư và lỗi cả lệnh batch là 503 (SPEC-3/R-09).
   private async fetchMetadata(hub: string, ids: string[]): Promise<{ fetched: Map<string, GmailMessage>; orphans: Set<string> }> {
     const fetched = new Map<string, GmailMessage>();
@@ -79,7 +81,8 @@ export class ThreadMetadataService {
       logger.warn({ err: error }, 'Lệnh batch metadata của danh sách hội thoại thất bại');
       throw unavailable();
     }
-    for (const id of orphans) logger.warn({ messageId: id }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
+    // Một dòng tổng mỗi trang (không phải mỗi thư mỗi lần tải): số lượng và tối đa 5 id đầu.
+    if (orphans.size > 0) logger.warn({ orphanCount: orphans.size, messageIds: [...orphans].slice(0, MAX_LOGGED_ORPHAN_IDS) }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
     return { fetched, orphans };
   }
 
