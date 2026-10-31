@@ -22,7 +22,7 @@ async function outcomeFor(response: Response): Promise<Outcome | 'confirm'> {
   if (response.status === 409 && body.code === 'CONFIRMATION_REQUIRED') return 'confirm';
   if (response.status === 409 && body.code === 'LAST_ADMIN') return { kind: 'text', text: errors.lastAdmin };
   if (response.status === 409 && body.code === 'ADMIN_ONLY_LOGIN') return { kind: 'text', text: errors.adminOnlyLogin };
-  if (response.status === 403) return { kind: 'text', text: errors.self };
+  if (response.status === 403) return { kind: 'text', text: errors.forbidden };
   if (response.status === 404) return { kind: 'text', text: errors.notFound };
   return { kind: 'text', text: errors.unexpected };
 }

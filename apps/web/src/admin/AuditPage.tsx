@@ -32,6 +32,7 @@ export function AuditPage() {
   const [more, setMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [invalidRange, setInvalidRange] = useState(false);
   const [pending, setPending] = useState(false);
 
   const load = async (filter: Filter, offset: number) => {
@@ -39,10 +40,18 @@ export function AuditPage() {
     for (const key of ['account', 'from', 'to'] as const) if (filter[key].trim() !== '') query.set(key, filter[key].trim());
     setPending(true);
     setFailed(false);
+    setInvalidRange(false);
+    // Bộ lọc mới: bỏ bản ghi của bộ lọc cũ ngay, để lỗi hay lúc chờ không hiện dữ liệu của alias khác.
+    if (offset === 0) {
+      setEntries([]);
+      setMore(false);
+      setLoaded(false);
+    }
     try {
       const response = await apiFetch(`/api/admin/audit?${query}`);
       if (!response.ok) {
-        if (response.status !== 401) setFailed(true);
+        if (response.status === 400) setInvalidRange(true);
+        else if (response.status !== 401) setFailed(true);
         return;
       }
       const page = (await response.json()) as Entry[];
@@ -62,6 +71,11 @@ export function AuditPage() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    // Máy chủ từ chối from > to bằng 400; báo ngay và không gửi.
+    if (form.from !== '' && form.to !== '' && form.from > form.to) {
+      setInvalidRange(true);
+      return;
+    }
     // Lọc lại với cùng giá trị vẫn tải lại.
     if (form.account === applied.account && form.from === applied.from && form.to === applied.to) void load(form, 0);
     else setApplied(form);
@@ -88,7 +102,8 @@ export function AuditPage() {
         </button>
       </form>
       {failed && <p role="alert">{text.failed}</p>}
-      {failed && !loaded && (
+      {invalidRange && <p role="alert">{text.invalidRange}</p>}
+      {failed && (
         <button type="button" disabled={pending} onClick={() => void load(applied, 0)}>
           {text.retry}
         </button>

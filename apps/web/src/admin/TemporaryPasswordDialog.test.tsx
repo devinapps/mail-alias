@@ -52,7 +52,7 @@ describe('hộp thoại đặt mật khẩu tạm', () => {
   it('SPEC-1/R-14 đích là chính mình (403) và đích không còn (404) hiện câu riêng, không hiện luật mật khẩu', async () => {
     fetchMock.mockResolvedValueOnce(json({ code: 'FORBIDDEN' }, 403));
     await submit('Temp#12345');
-    expect((await screen.findByRole('alert')).textContent).toContain(text.errors.self);
+    expect((await screen.findByRole('alert')).textContent).toContain(text.errors.forbidden);
 
     fetchMock.mockResolvedValueOnce(json({ code: 'NOT_FOUND' }, 404));
     fireEvent.click(screen.getByRole('button', { name: text.submit }));
@@ -67,5 +67,13 @@ describe('hộp thoại đặt mật khẩu tạm', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(text.errors.unexpected);
     fireEvent.click(screen.getByRole('button', { name: text.close }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('SPEC-1/AC-58 máy chủ từ chối theo chính sách nhưng trả mã luật web chưa biết: vẫn nói là chưa đạt chính sách, không nói lỗi chung', async () => {
+    fetchMock.mockResolvedValue(json({ code: 'PASSWORD_POLICY', details: { violations: ['rule_from_the_future'] } }, 400));
+
+    await submit('temp1234');
+
+    expect((await screen.findByRole('alert')).textContent).toContain(text.errors.policyGeneric);
   });
 });

@@ -12,7 +12,7 @@ const admin = { address: 'qt@example.test', displayName: 'Quan Tri', role: 'admi
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
 const text = strings.admin.audit;
 // 23:30 ngày 26/10/2026 giờ Việt Nam = 16:30 UTC cùng ngày.
-const aEntry = { actor: 'qt@example.test', target: 'a@example.test', at: '2026-10-26T16:30:00.000Z', sourceIp: '203.0.113.7', action: 'password_reset', result: 'ok' };
+const aEntry = { actor: 'qt@example.test', target: 'a@example.test', at: '2026-10-26T16:30:00.000Z', sourceIp: '203.0.113.7', action: 'password_reset', result: 'success' };
 
 describe('nhật ký audit', () => {
   const fetchMock = vi.fn<typeof fetch>();
@@ -53,7 +53,7 @@ describe('nhật ký audit', () => {
     await waitFor(() => expect(requested().at(-1)).toBe('/api/admin/audit?limit=50&offset=0&account=a%40example.test&from=2026-10-26&to=2026-10-26'));
     const table = screen.getByRole('table', { name: text.title });
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
-    expect(rows).toEqual([['23:30 26/10/2026', 'qt@example.test', 'a@example.test', text.actions.password_reset, text.results.ok, '203.0.113.7']]);
+    expect(rows).toEqual([['23:30 26/10/2026', 'qt@example.test', 'a@example.test', text.actions.password_reset, text.results.success, '203.0.113.7']]);
   });
 
   it('SPEC-1/AC-40 nhật ký chỉ đọc: bảng không có nút hay ô nhập, và trang không gửi PUT, PATCH, DELETE hay POST nào', async () => {
@@ -112,5 +112,46 @@ describe('nhật ký audit', () => {
 
     expect(screen.queryByRole('heading', { name: text.title })).toBeNull();
     expect(requested()).toEqual([]);
+  });
+
+  it('SPEC-1/R-19 đổi bộ lọc mà tải lỗi: bản ghi của bộ lọc cũ biến mất, có thông báo và nút thử lại', async () => {
+    open();
+    await screen.findByRole('table', { name: text.title });
+
+    reply = () => new Response(null, { status: 500 });
+    fireEvent.change(screen.getByLabelText(text.account), { target: { value: 'b@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('button', { name: text.retry })).not.toBeNull();
+  });
+
+  it('SPEC-1/R-19 ngày bắt đầu sau ngày kết thúc: báo khoảng ngày không hợp lệ và không gửi request lọc', async () => {
+    open();
+    await screen.findByRole('table', { name: text.title });
+    const before = requested().length;
+
+    fireEvent.change(screen.getByLabelText(text.from), { target: { value: '2026-10-27' } });
+    fireEvent.change(screen.getByLabelText(text.to), { target: { value: '2026-10-26' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(text.invalidRange);
+    expect(requested()).toHaveLength(before);
+  });
+
+  it('SPEC-1/R-19 nhãn khớp giá trị máy chủ ghi: đăng nhập thành công, đăng xuất, khóa đăng nhập hiện chữ tiếng Việt', async () => {
+    reply = () =>
+      json([
+        { ...aEntry, action: 'login', result: 'success' },
+        { ...aEntry, action: 'logout', result: 'success' },
+        { ...aEntry, action: 'login_locked', result: 'locked' },
+      ]);
+    open();
+
+    const table = await screen.findByRole('table', { name: text.title });
+
+    expect(table.textContent).not.toContain(text.otherAction);
+    expect(table.textContent).not.toContain(text.otherResult);
   });
 });

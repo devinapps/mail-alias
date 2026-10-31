@@ -18,11 +18,11 @@ async function outcomeFor(response: Response): Promise<Outcome> {
   const { errors } = strings.admin.temporaryPassword;
   if (response.ok) return { kind: 'done' };
   const body = (await response.json().catch(() => ({}))) as { code?: string; details?: { violations?: string[] } };
-  if (response.status === 403) return { kind: 'text', text: errors.self };
+  if (response.status === 403) return { kind: 'text', text: errors.forbidden };
   if (response.status === 404) return { kind: 'text', text: errors.notFound };
   if (body.code === 'PASSWORD_POLICY') {
     const rules = (body.details?.violations ?? []).filter(isRule);
-    if (rules.length > 0) return { kind: 'rules', rules };
+    return rules.length > 0 ? { kind: 'rules', rules } : { kind: 'text', text: errors.policyGeneric };
   }
   return { kind: 'text', text: errors.unexpected };
 }

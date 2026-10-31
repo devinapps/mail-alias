@@ -88,7 +88,7 @@ describe('hộp thoại cấp và thu hồi vai trò admin', () => {
     const cases: [number, string, string][] = [
       [409, 'LAST_ADMIN', text.errors.lastAdmin],
       [409, 'ADMIN_ONLY_LOGIN', text.errors.adminOnlyLogin],
-      [403, 'FORBIDDEN', text.errors.self],
+      [403, 'FORBIDDEN', text.errors.forbidden],
       [404, 'NOT_FOUND', text.errors.notFound],
     ];
     for (const [status, code, sentence] of cases) {
