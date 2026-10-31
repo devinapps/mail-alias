@@ -53,6 +53,18 @@ export const strings = {
       unexpected: 'Không đổi được mật khẩu. Hãy thử lại.',
     },
   },
+  resetNotices: {
+    label: 'Thông báo đặt lại mật khẩu',
+  },
+  securityHistory: {
+    title: 'Lịch sử bảo mật',
+    link: 'Lịch sử bảo mật',
+    empty: 'Chưa có hoạt động nào.',
+    failed: 'Không tải được lịch sử bảo mật. Hãy thử lại.',
+    more: 'Xem thêm',
+    columns: { kind: 'Loại', actor: 'Người thực hiện', at: 'Thời điểm', sourceIp: 'Địa chỉ nguồn' },
+    kinds: { login: 'Đăng nhập', password_reset: 'Đặt lại mật khẩu' },
+  },
   inbox: {
     title: 'Hộp thư',
   },

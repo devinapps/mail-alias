@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { strings } from '../i18n/vi';
+import { ResetNotices } from './ResetNotices';
 import { logout, restoreSession, type Role, type Session, sessionStore } from './session-store';
 
 // SPEC-1/R-14: tài khoản phải đổi mật khẩu vào màn hình đổi mật khẩu trước mọi việc khác.
@@ -65,8 +66,10 @@ export function RequireSession({ role }: { role?: Role }) {
     <>
       <header>
         <span>{state.session.displayName}</span>
+        <Link to="/security-history">{strings.securityHistory.link}</Link>
         <LogoutButton />
       </header>
+      <ResetNotices notices={state.session.resetNotices} />
       <Outlet />
     </>
   );

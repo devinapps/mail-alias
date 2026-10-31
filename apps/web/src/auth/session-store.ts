@@ -2,11 +2,19 @@ import { apiFetch, onUnauthorized } from '../api/client';
 
 export type Role = 'alias' | 'admin';
 
+// DSN-1/API-03: câu đã dựng sẵn bằng tiếng Việt theo múi giờ công ty.
+export interface ResetNotice {
+  adminAddress: string;
+  at: string;
+  text: string;
+}
+
 export interface Session {
   address: string;
   displayName: string;
   role: Role;
   mustChangePassword: boolean;
+  resetNotices: readonly ResetNotice[];
 }
 
 // `unknown`: chưa hỏi máy chủ (vừa tải trang); `anonymous`: máy chủ xác nhận không có phiên (401); `unavailable`: hỏi mà không có câu trả lời
@@ -67,8 +75,8 @@ export function restoreSession(): Promise<void> {
         if (sessionStore.get().kind === 'unknown') sessionStore.markUnavailable();
         return;
       }
-      const { address, displayName, role, mustChangePassword } = (await response.json()) as Session;
-      if (sessionStore.get().kind === 'unknown') sessionStore.set({ address, displayName, role, mustChangePassword });
+      const { address, displayName, role, mustChangePassword, resetNotices } = (await response.json()) as Session;
+      if (sessionStore.get().kind === 'unknown') sessionStore.set({ address, displayName, role, mustChangePassword, resetNotices });
     } catch {
       if (sessionStore.get().kind === 'unknown') sessionStore.markUnavailable();
     } finally {

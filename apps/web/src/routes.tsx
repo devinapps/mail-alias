@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
 import { HomeRedirect, RedirectIfSignedIn, RequireSession } from './auth/RequireSession';
+import { SecurityHistoryPage } from './auth/SecurityHistoryPage';
 import { strings } from './i18n/vi';
 
 // Chỗ giữ chỗ: Inbox thật do PLAN của mail.
@@ -17,7 +18,13 @@ export const routes: RouteObject[] = [
       </RedirectIfSignedIn>
     ),
   },
-  { element: <RequireSession />, children: [{ path: '/change-password', element: <ChangePasswordPage /> }] },
+  {
+    element: <RequireSession />,
+    children: [
+      { path: '/change-password', element: <ChangePasswordPage /> },
+      { path: '/security-history', element: <SecurityHistoryPage /> },
+    ],
+  },
   { element: <RequireSession role="alias" />, children: [{ path: '/inbox', element: <InboxPage /> }] },
   { element: <RequireSession role="admin" />, children: [{ path: '/admin', element: <AdminPage /> }] },
   { path: '*', element: <HomeRedirect /> },

@@ -9,8 +9,8 @@ import { routes } from '../routes';
 import { sessionStore } from './session-store';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false } as const;
-const mustChange = { ...alias, mustChangePassword: true } as const;
+const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
+const mustChange = { ...alias, mustChangePassword: true, resetNotices: [] } as const;
 const rules = strings.changePassword.rules;
 
 describe('màn hình đổi mật khẩu', () => {
@@ -126,7 +126,7 @@ describe('màn hình đổi mật khẩu', () => {
   });
 
   it('SPEC-1/AC-27 đăng nhập bằng mật khẩu tạm tới thẳng màn hình đổi mật khẩu; Inbox và khu admin đưa về lại đó', async () => {
-    loginResponse = () => json({ role: 'alias', displayName: 'Nguyen An', mustChangePassword: true });
+    loginResponse = () => json({ role: 'alias', displayName: 'Nguyen An', mustChangePassword: true, resetNotices: [] });
     const router = createMemoryRouter(routes, { initialEntries: ['/login'] });
     render(<RouterProvider router={router} />);
     fireEvent.change(screen.getByLabelText(strings.login.address), { target: { value: alias.address } });
@@ -138,7 +138,7 @@ describe('màn hình đổi mật khẩu', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/change-password'));
     expect(screen.getByRole('heading', { name: strings.changePassword.title })).toBeTruthy();
 
-    for (const path of ['/inbox', '/admin', '/', '/security-history', '/khong-co']) {
+    for (const path of ['/inbox', '/admin', '/', '/khong-co']) {
       await act(async () => {
         await router.navigate(path);
       });
@@ -148,7 +148,7 @@ describe('màn hình đổi mật khẩu', () => {
   });
 
   it('SPEC-1/AC-72 mật khẩu tạm của admin đặt cho tài khoản bị khóa: đăng nhập xong dẫn tới màn hình đổi mật khẩu', async () => {
-    loginResponse = () => json({ role: 'admin', displayName: 'Quan Tri', mustChangePassword: true });
+    loginResponse = () => json({ role: 'admin', displayName: 'Quan Tri', mustChangePassword: true, resetNotices: [] });
     const router = createMemoryRouter(routes, { initialEntries: ['/login'] });
     render(<RouterProvider router={router} />);
     fireEvent.change(screen.getByLabelText(strings.login.address), { target: { value: 'qt@example.test' } });

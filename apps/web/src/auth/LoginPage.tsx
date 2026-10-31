@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { useSupportContactEmail } from '../config/runtime-config';
 import { strings } from '../i18n/vi';
-import { type Role, sessionStore } from './session-store';
+import { type ResetNotice, type Role, sessionStore } from './session-store';
 
 interface ErrorBody {
   code?: string;
@@ -14,6 +14,7 @@ interface LoginResult {
   role: Role;
   displayName: string;
   mustChangePassword: boolean;
+  resetNotices: readonly ResetNotice[];
 }
 
 // DSN-1/API-01: dựng câu tiếng Việt từ mã lỗi của máy chủ (máy chủ trả mã, client viết chữ: SPEC-1/R-10).
@@ -55,9 +56,9 @@ export function LoginPage() {
         body: JSON.stringify({ address, password }),
       });
       if (response.ok) {
-        const { role, displayName, mustChangePassword } = (await response.json()) as LoginResult;
+        const { role, displayName, mustChangePassword, resetNotices } = (await response.json()) as LoginResult;
         // Máy chủ chuẩn hóa địa chỉ bằng trim và chữ thường (DSN-1/RZ-01); kho lưu đúng dạng đó. Route guard đưa tới Inbox, khu admin hay màn hình đổi mật khẩu.
-        sessionStore.set({ address: address.trim().toLowerCase(), displayName, role, mustChangePassword });
+        sessionStore.set({ address: address.trim().toLowerCase(), displayName, role, mustChangePassword, resetNotices });
         return;
       }
       setPassword('');
