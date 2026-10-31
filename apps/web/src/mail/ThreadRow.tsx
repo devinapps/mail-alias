@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+import { conversationPath } from './conversation-state';
 import { formatMailTime } from './time-format';
 import { threadListStrings, type ThreadRowData } from './thread-list-state';
 import type { MailView } from './view-route';
@@ -28,7 +30,13 @@ export function ThreadRow({ row, view, now, timeZone }: ThreadRowProps) {
       <span data-testid="senders" style={showUnread ? { fontWeight: 'bold' } : undefined}>
         {participants(row, view)}
       </span>{' '}
-      <span data-testid="subject">{row.subject}</span> <span data-testid="snippet">{row.snippet}</span>{' '}
+      {/* SPEC-3/R-09: mở hội thoại; view đang xem đi kèm trong state để Mark unread quay về đúng danh sách. */}
+      <span data-testid="subject">
+        <Link to={conversationPath(row.threadId)} state={{ view }}>
+          {row.subject}
+        </Link>
+      </span>{' '}
+      <span data-testid="snippet">{row.snippet}</span>{' '}
       <span data-testid="message-count">{row.messageCount}</span>{' '}
       {/* SPEC-3/R-07, DSN-1/RZ-51: thời gian đã qua và ngày theo múi giờ công ty (TK-17), tính từ thời điểm hub nhận. */}
       <time data-testid="time" dateTime={row.internalDate}>
