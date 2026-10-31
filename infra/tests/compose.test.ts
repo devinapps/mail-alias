@@ -14,6 +14,8 @@ const DOCKER_TIMEOUT_MS = 60_000;
 
 // Giá trị giả hoàn toàn. Địa chỉ email ghép lúc chạy (lint cấm literal địa chỉ email, SPEC-4/AC-95).
 const FAKE_DB_URL = ['postgres', '://app:fake-password@db.invalid:5432/app'].join('');
+// Múi giờ web mặc định theo quyết định của owner (GMT+7), khớp DEFAULT_COMPANY_TIMEZONE của apps/web/src/mail/company-config.ts.
+const DEFAULT_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const SUPPORT_EMAIL = ['support', 'example.invalid'].join('@');
 const IMAGE = 'registry.invalid/mail-alias@sha256:' + 'a'.repeat(64);
 const ENV = {
@@ -394,7 +396,7 @@ describe('web-static-entrypoint.sh', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(join(target, 'index.html'), 'utf8')).toBe('<!doctype html><title>web</title>');
     expect(readFileSync(join(target, 'assets/app-1.js'), 'utf8')).toBe('console.log(1)');
-    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL, companyTimezone: DEFAULT_TIMEZONE });
   });
 
   it('DM-43: chạy lại cho kết quả y hệt, không để tệp tạm, và bỏ tệp của bản web cũ', () => {
@@ -406,7 +408,7 @@ describe('web-static-entrypoint.sh', () => {
     expect(first).toEqual(['assets/', 'assets/app-1.js', 'config.json', 'index.html']);
     expect(run().status).toBe(0);
     expect(listing(target)).toEqual(first);
-    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL, companyTimezone: DEFAULT_TIMEZONE });
   });
 
   it('DM-43: config.json của bản build (nếu có) không thay được config.json sinh từ cấu hình', () => {
@@ -529,15 +531,37 @@ describe('web-static-entrypoint.sh', () => {
     const email = ['first.last+tag_1', 'sub-domain.example.invalid'].join('@');
     const url = 'http://api-1.internal:3000';
     expect(run({ SUPPORT_CONTACT_EMAIL: email, API_URL: url }).status).toBe(0);
-    expect(config()).toEqual({ apiUrl: url, supportContactEmail: email });
+    expect(config()).toEqual({ apiUrl: url, supportContactEmail: email, companyTimezone: DEFAULT_TIMEZONE });
   });
 
-  it('DM-43: config.json luôn là JSON hợp lệ có đúng hai khóa apiUrl và supportContactEmail, apiUrl là origin trần', () => {
+  it('DM-43: config.json luôn là JSON hợp lệ có đúng ba khóa apiUrl, supportContactEmail và companyTimezone, apiUrl là origin trần', () => {
     expect(run({ API_URL: 'http://localhost:8080' }).status).toBe(0);
     const parsed = config();
-    expect(Object.keys(parsed).sort()).toEqual(['apiUrl', 'supportContactEmail']);
+    expect(Object.keys(parsed).sort()).toEqual(['apiUrl', 'companyTimezone', 'supportContactEmail']);
     expect(parsed.apiUrl).toBe('http://localhost:8080');
     expect(new URL(String(parsed.apiUrl)).origin).toBe(parsed.apiUrl);
+  });
+
+  it('SPEC-3/AC-64: config.json có companyTimezone, mặc định Asia/Ho_Chi_Minh khi COMPANY_TIMEZONE không đặt hoặc rỗng', () => {
+    expect(run().status).toBe(0);
+    expect(config().companyTimezone).toBe('Asia/Ho_Chi_Minh');
+    expect(run({ COMPANY_TIMEZONE: '' }).status).toBe(0);
+    expect(config().companyTimezone).toBe('Asia/Ho_Chi_Minh');
+  });
+
+  it('SPEC-3/AC-64: COMPANY_TIMEZONE hợp lệ được ghi nguyên văn vào companyTimezone', () => {
+    expect(run({ COMPANY_TIMEZONE: 'America/New_York' }).status).toBe(0);
+    expect(config().companyTimezone).toBe('America/New_York');
+  });
+
+  it('SPEC-3/AC-64: COMPANY_TIMEZONE không phải múi giờ IANA hợp lệ thì thoát khác 0, nêu tên biến và không đụng gì vào volume', () => {
+    for (const value of ['Khong/Co', 'GMT+7 ', '"x"', 'a\\b', '$(id)', 'Asia/Ho_Chi_Minh\n', '../..']) {
+      const result = run({ COMPANY_TIMEZONE: value });
+      expect(result.status, JSON.stringify(value)).not.toBe(0);
+      expect(result.stderr, JSON.stringify(value)).toContain('COMPANY_TIMEZONE');
+      expect(existsSync(join(target, 'config.json')), JSON.stringify(value)).toBe(false);
+      expect(listing(target), JSON.stringify(value)).toEqual([]);
+    }
   });
 
   it('DM-43: cp lỗi giữa chừng thì index.html, config.json và tệp cũ còn nguyên, không còn .config.json.*; chạy lại hai lần vẫn đúng', () => {
@@ -565,7 +589,7 @@ describe('web-static-entrypoint.sh', () => {
     expect(listing(target)).toEqual(first);
     expect(first).toEqual(['assets/', 'assets/app-1.js', 'config.json', 'index.html', 'khoa/', 'khoa/x']);
     expect(readFileSync(join(target, 'index.html'), 'utf8')).toBe('<!doctype html><title>web</title>');
-    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL, companyTimezone: DEFAULT_TIMEZONE });
   });
 
   // `mv` giả: chỉ cho qua bước đặt config.json lần đầu (nguồn tên *.first), từ chối bước thay config.json cuối cùng.
@@ -588,7 +612,7 @@ describe('web-static-entrypoint.sh', () => {
 
   it('DM-43: lần chạy đầu mà bước cuối lỗi thì config.json đã có từ trước khi bản web mới xuất hiện', () => {
     expect(run({ PATH: pathWithFailingFinalMv() }).status).not.toBe(0);
-    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL });
+    expect(config()).toEqual({ apiUrl: GOOD.API_URL, supportContactEmail: SUPPORT_EMAIL, companyTimezone: DEFAULT_TIMEZONE });
     expect(readdirSync(target).filter((name) => name.startsWith('.config.json'))).toEqual([]);
   });
 
