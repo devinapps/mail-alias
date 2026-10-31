@@ -65,7 +65,7 @@ describe('POST /api/mail/threads/{threadId}/read và /unread (PLAN-4/TK-15)', ()
     id: string;
     thread: string;
     internalDate: number;
-    owners: Array<{ who: { id: string }; read?: boolean; sent?: boolean; view?: 'active' | 'purged' }>;
+    owners: Array<{ who: { id: string }; read?: boolean; sent?: boolean; view?: 'active' | 'trash' | 'purged' }>;
   }
   // Thư có dòng chỉ mục và dòng trạng thái của từng alias sở hữu; `read` mặc định chưa đọc (alias nhận, SPEC-3/R-06).
   const mail = async (input: Mail): Promise<void> => {
@@ -73,8 +73,8 @@ describe('POST /api/mail/threads/{threadId}/read và /unread (PLAN-4/TK-15)', ()
     for (const { who, read = false, sent = false, view = 'active' } of input.owners) {
       await pool.query(
         `INSERT INTO alias_message_state (alias_id, gmail_message_id, read, sent_by_alias, view, view_before_trash, entered_view_at)
-         VALUES ($1, $2, $3, $4, $5, NULL, to_timestamp($6 / 1000.0))`,
-        [who.id, input.id, read, sent, view, input.internalDate],
+         VALUES ($1, $2, $3, $4, $5, $6, to_timestamp($7 / 1000.0))`,
+        [who.id, input.id, read, sent, view, view === 'trash' ? 'active' : null, input.internalDate],
       );
     }
   };
@@ -127,6 +127,26 @@ describe('POST /api/mail/threads/{threadId}/read và /unread (PLAN-4/TK-15)', ()
     expect(await listedUnread(a)).toEqual({ t1: false });
   });
 
+  it('SPEC-3/R-16 phụ (review): Mark unread không đặt thư alias đã gửi thành chưa đọc (thư gửi ở Trash không hiện chưa đọc); hội thoại chỉ có thư gửi vẫn 204, không 404; Mark read vẫn đặt mọi thư đã đọc', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 3 * MINUTE, owners: [{ who: a, read: true }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, owners: [{ who: a, read: true, sent: true }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a, read: true, sent: true, view: 'trash' }] });
+    await mail({ id: 'm4', thread: 't2', internalDate: NOW, owners: [{ who: a, read: true, sent: true }] });
+
+    expect((await mark(a.cookie, 't1', 'unread')).status).toBe(204);
+    expect(await reads(a)).toEqual({ m1: false, m2: true, m3: true, m4: true });
+    expect((await lists.page(a.id, 'trash')).threads.map((thread) => [thread.threadId, thread.unread])).toEqual([['t1', false]]);
+    expect((await lists.page(a.id, 'sent')).threads.map((thread) => thread.unread)).toEqual([false, false]);
+    expect((await lists.page(a.id, 'inbox')).threads.map((thread) => [thread.threadId, thread.unread])).toEqual([['t1', true]]);
+
+    // Hội thoại chỉ có thư gửi: vẫn tồn tại (204), thư gửi vẫn đã đọc.
+    expect((await mark(a.cookie, 't2', 'unread')).status).toBe(204);
+    expect((await reads(a)).m4).toBe(true);
+
+    expect((await mark(a.cookie, 't1', 'read')).status).toBe(204);
+    expect(await reads(a)).toEqual({ m1: true, m2: true, m3: true, m4: true });
+  });
+
   it('SPEC-3/R-06 đánh dấu của alias A không đổi trạng thái của alias B cùng hội thoại: B vẫn chưa đọc', async () => {
     await mail({ id: 'm1', thread: 't1', internalDate: NOW, owners: [{ who: a }, { who: b }] });
     expect((await mark(a.cookie, 't1', 'read')).status).toBe(204);
@@ -148,7 +168,8 @@ describe('POST /api/mail/threads/{threadId}/read và /unread (PLAN-4/TK-15)', ()
     expect(await reads(b)).toEqual({ m2: false });
 
     expect((await mark(a.cookie, 't1', 'unread')).status).toBe(204);
-    expect(await reads(a)).toEqual({ m1: false, m2: false, m3: false, m4: false });
+    // m2 là thư alias đã gửi: luôn đã đọc, Mark unread không đổi nó (SPEC-3/R-16 phụ, review).
+    expect(await reads(a)).toEqual({ m1: false, m2: true, m3: false, m4: false });
     // Gọi lại cùng thao tác không lỗi.
     expect((await mark(a.cookie, 't1', 'unread')).status).toBe(204);
   });
