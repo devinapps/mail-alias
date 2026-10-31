@@ -9,6 +9,7 @@ import { routes } from '../routes';
 import { fetchThreads, MailApiError } from './api';
 import { MailLayout } from './MailLayout';
 import { mailRoutes } from './mail-routes';
+import { threadListStrings } from './thread-list-state';
 import { mailStrings } from './view-route';
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
@@ -23,11 +24,24 @@ const open = (path: string) => {
   return router;
 };
 
+// API giả: danh sách theo view của API-60 và /config.json; mọi địa chỉ khác trả 404.
+const fakeApi = (input: Parameters<typeof fetch>[0]): Response => {
+  const url = new URL(String(input), 'http://web.test');
+  if (url.pathname === '/config.json') return respond(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+  if (url.pathname !== '/api/mail/threads') return respond(404);
+  const view = url.searchParams.get('view');
+  const thread = (threadId: string, subject: string) => ({
+    threadId, internalDate: new Date().toISOString(), subject, snippet: 'Đoạn trích', senders: [{ name: 'X', isSelf: false }], moreSenders: 0, messageCount: 1, unread: false,
+  });
+  return respond(200, { threads: [thread(`${view}-1`, `Thư của ${view}`)], nextCursor: null });
+};
+
 describe('khung màn hình mail', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
     fetchMock.mockReset();
+    fetchMock.mockImplementation(async (input) => fakeApi(input));
     vi.stubGlobal('fetch', fetchMock);
     sessionStore.reset();
     sessionStore.set(alias);
@@ -136,5 +150,31 @@ describe('khung màn hình mail', () => {
     });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox })).toBeTruthy();
+  });
+
+  it('SPEC-3/AC-36: alias mở /inbox qua [...mailRoutes, ...routes] thấy danh sách thư lấy từ API', async () => {
+    open('/inbox');
+    await screen.findByText('Thư của inbox');
+    expect(screen.getByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox })).toBeTruthy();
+    expect(screen.queryByText(threadListStrings.spamNotice)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith('/api/mail/threads?view=inbox', expect.anything());
+  });
+
+  it('SPEC-3/AC-36: alias mở /mail/spam thấy thông báo Spam tự xóa sau 30 ngày và thư của view Spam', async () => {
+    open('/mail/spam');
+    await screen.findByText('Thư của spam');
+    expect(screen.getByText(threadListStrings.spamNotice)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/mail/threads?view=spam', expect.anything());
+  });
+
+  it('SPEC-3/AC-36: chuyển view bằng điều hướng đổi danh sách và thông báo Spam', async () => {
+    open('/mail/spam');
+    await screen.findByText(threadListStrings.spamNotice);
+    await act(async () => {
+      screen.getByRole('link', { name: mailStrings.viewLabels.inbox }).click();
+    });
+    await screen.findByText('Thư của inbox');
+    expect(screen.queryByText('Thư của spam')).toBeNull();
+    expect(screen.queryByText(threadListStrings.spamNotice)).toBeNull();
   });
 });
