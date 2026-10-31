@@ -11,6 +11,7 @@ import type { GmailMailboxRef, GmailMessage, GmailPayload } from '../google/gmai
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { parseAddressList } from '../mail-index/address';
 import { requireAliasAddress } from './mail-alias';
+import { isAttachment, selectContent, type MessageContent } from './message-content';
 import { displayName } from './thread-row';
 
 const logger = createLogger().child({ component: 'mail' });
@@ -47,6 +48,8 @@ export interface ThreadMessage {
   date?: string;
   subject?: string;
   content?: string;
+  // 'html': `content` là HTML đã làm sạch ở server (SPEC-3/R-22); 'text': văn bản thuần (hay snippet), trình duyệt hiện dạng text (SPEC-3/R-21).
+  contentType?: MessageContent['contentType'];
   attachments?: AttachmentInfo[];
 }
 
@@ -58,6 +61,7 @@ export interface ThreadDetail {
 export interface MessageBody {
   id: string;
   content: string;
+  contentType: MessageContent['contentType'];
   attachments: AttachmentInfo[];
 }
 
@@ -78,9 +82,6 @@ const sender = (message: GmailMessage): SenderInfo => {
 
 const addressesOf = (message: GmailMessage, name: string): string[] => parseAddressList(headerValue(message, name));
 
-// Part là đính kèm khi có tên tệp hoặc attachmentId, ở mọi độ sâu của cấu trúc (SPEC-3/R-20).
-const isAttachment = (part: GmailPayload): boolean => (part.filename ?? '') !== '' || (part.body?.attachmentId ?? '') !== '';
-
 // SPEC-3/R-20: duyệt đệ quy mọi part; partId lấy từ Gmail, thiếu thì dùng đường dẫn chỉ số.
 export function listAttachments(payload: GmailPayload | undefined, path = ''): AttachmentInfo[] {
   if (!payload) return [];
@@ -89,22 +90,6 @@ export function listAttachments(payload: GmailPayload | undefined, path = ''): A
     : [];
   return [...own, ...(payload.parts ?? []).flatMap((part, index) => listAttachments(part, path === '' ? `${index}` : `${path}.${index}`))];
 }
-
-// SPEC-3/R-21 (bước đầu của TK-13): bản văn bản thuần đầu tiên không phải đính kèm có nội dung sau trim, không có thì snippet của Google.
-// Nhánh HTML đã làm sạch (SPEC-3/R-22, DSN-1/RZ-65, RZ-66) thuộc TK-14: không bao giờ trả mã HTML thô nên tới lúc đó thư chỉ có HTML hiện snippet.
-function textOf(part: GmailPayload): string | undefined {
-  if (isAttachment(part)) return undefined;
-  if ((part.mimeType ?? '').toLowerCase() === 'text/plain' && part.body?.data !== undefined) {
-    const text = Buffer.from(part.body.data, 'base64url').toString('utf8');
-    if (text.trim() !== '') return text;
-  }
-  for (const child of part.parts ?? []) {
-    const found = textOf(child);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-export const contentOf = (message: GmailMessage): string => (message.payload ? textOf(message.payload) : undefined) ?? message.snippet ?? '';
 
 // DSN-1/CMP-06, API-61, API-62. Quyền sở hữu của id đã được AliasIsolationGuard tra trước handler (DSN-1/RZ-48); dịch vụ vẫn chỉ đọc thư có
 // dòng trạng thái của chính alias nên không đường nào lộ thư của alias khác.
@@ -165,7 +150,7 @@ export class ThreadDetailService {
               cc: addressesOf(full, 'Cc'),
               date: headerValue(full, 'Date'),
               subject: headerValue(full, 'Subject'),
-              content: contentOf(full),
+              ...selectContent(full),
               attachments: listAttachments(full.payload),
             };
           }
@@ -195,7 +180,7 @@ export class ThreadDetailService {
     if (!this.client) throw unavailable();
     try {
       const full = await this.client.getMessageFull({ flow: GOOGLE_FLOW.hub, mailbox: rows[0].hub }, messageId);
-      return { id: messageId, content: contentOf(full), attachments: listAttachments(full.payload) };
+      return { id: messageId, ...selectContent(full), attachments: listAttachments(full.payload) };
     } catch (error) {
       logger.warn({ err: error }, 'Tải nội dung thư từ Google thất bại');
       throw unavailable();
