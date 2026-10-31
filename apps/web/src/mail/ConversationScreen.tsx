@@ -1,0 +1,129 @@
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { MailApiError } from './api';
+import { loadCompanyTimezone } from './company-config';
+import {
+  conversationReducer,
+  conversationStrings,
+  fetchMessageBody,
+  fetchThreadDetail,
+  initialConversationState,
+  markThreadRead,
+  markThreadUnread,
+  parseMessageBody,
+  parseThreadDetail,
+} from './conversation-state';
+import { MessageCard } from './MessageCard';
+import { viewPath, type MailView } from './view-route';
+
+interface ConversationScreenProps {
+  threadId: string;
+  // Id thư của link: thư đó mở rộng (SPEC-3/R-09).
+  focus?: string;
+  // View của danh sách đã mở hội thoại; Mark unread đưa về đó để thấy dấu chưa đọc (mặc định Inbox).
+  backView?: MailView;
+  // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
+  now?: () => Date;
+}
+
+const systemNow = () => new Date();
+
+// SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
+export function ConversationScreen({ threadId, focus, backView = 'inbox', now = systemNow }: ConversationScreenProps) {
+  const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
+  const [timeZone, setTimeZone] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const [unreadFailed, setUnreadFailed] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const navigate = useNavigate();
+  // Tăng mỗi khi đổi hội thoại hoặc tải lại, để kết quả của lần cũ đến muộn bị bỏ.
+  const generation = useRef(0);
+  // Lời gọi đánh dấu đã đọc đang chạy (không bao giờ từ chối): Mark unread chờ nó để thứ tự ghi không đảo.
+  const readCall = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    const mine = ++generation.current;
+    dispatch({ type: 'retry' });
+    setUnreadFailed(false);
+    Promise.all([fetchThreadDetail(threadId, focus).then(parseThreadDetail), loadCompanyTimezone()]).then(
+      ([detail, zone]) => {
+        if (generation.current !== mine) return;
+        setTimeZone(zone);
+        dispatch({ type: 'loaded', detail });
+        // SPEC-3/R-16: lỗi ghi bị bỏ qua, hội thoại vẫn hiện và lần mở sau gọi lại.
+        readCall.current = markThreadRead(threadId).catch(() => undefined);
+      },
+      (error: unknown) => {
+        if (generation.current !== mine) return;
+        // SPEC-3/R-04, DSN-1/RZ-53: mọi 404 là cùng một câu; 5xx, mạng hay phản hồi sai hình dạng là "Try again".
+        dispatch(error instanceof MailApiError && error.status === 404 ? { type: 'notFound' } : { type: 'failed' });
+      },
+    );
+    return () => {
+      generation.current++;
+    };
+  }, [threadId, focus, attempt]);
+
+  const loadBody = (id: string) => {
+    const mine = generation.current;
+    fetchMessageBody(id)
+      .then(parseMessageBody)
+      .then(
+        (body) => generation.current === mine && dispatch({ type: 'bodyLoaded', body }),
+        () => generation.current === mine && dispatch({ type: 'bodyFailed', id }),
+      );
+  };
+
+  const markUnread = () => {
+    setMarking(true);
+    setUnreadFailed(false);
+    readCall.current
+      .then(() => markThreadUnread(threadId))
+      .then(
+        () => navigate(viewPath(backView)),
+        () => {
+          setUnreadFailed(true);
+          setMarking(false);
+        },
+      );
+  };
+
+  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return <p>{conversationStrings.loading}</p>;
+  if (state.status === 'notFound') return <p role="alert">{conversationStrings.notAvailable}</p>;
+  if (state.status === 'error') {
+    return (
+      <div role="alert">
+        <p>{conversationStrings.loadError}</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          {conversationStrings.tryAgain}
+        </button>
+      </div>
+    );
+  }
+  const current = now();
+  return (
+    <section>
+      <h2>{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+      <button type="button" disabled={marking} onClick={markUnread}>
+        {conversationStrings.markUnread}
+      </button>
+      {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
+      {state.cards.map((card) => (
+        <MessageCard
+          key={card.id}
+          card={card}
+          now={current}
+          timeZone={timeZone ?? ''}
+          onToggle={() => {
+            dispatch({ type: 'toggle', id: card.id });
+            if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
+          }}
+          onRetryBody={() => {
+            dispatch({ type: 'bodyRetry', id: card.id });
+            loadBody(card.id);
+          }}
+        />
+      ))}
+    </section>
+  );
+}

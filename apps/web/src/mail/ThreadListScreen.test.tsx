@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCompanyTimezone } from './company-config';
 import { ThreadListScreen } from './ThreadListScreen';
@@ -38,7 +39,11 @@ describe('ThreadListScreen', () => {
       return handler(url);
     });
   const open = (view: Parameters<typeof ThreadListScreen>[0]['view'] = 'inbox') =>
-    render(<ThreadListScreen view={view} now={() => NOW} />);
+    render(
+      <MemoryRouter>
+        <ThreadListScreen view={view} now={() => NOW} />
+      </MemoryRouter>,
+    );
   const rowOf = (subject: string) => screen.getByText(subject).closest('li') as HTMLElement;
 
   beforeEach(() => {
@@ -158,7 +163,11 @@ describe('ThreadListScreen', () => {
       if (url.pathname === '/config.json') return json(200, { companyTimezone: 'America/New_York' });
       return json(200, { threads: [row('t1', { subject: 'Thư New York', internalDate: '2026-10-25T23:00:00Z' })], nextCursor: null });
     });
-    render(<ThreadListScreen view="inbox" now={() => new Date('2026-10-27T15:00:00Z')} />);
+    render(
+      <MemoryRouter>
+        <ThreadListScreen view="inbox" now={() => new Date('2026-10-27T15:00:00Z')} />
+      </MemoryRouter>,
+    );
     await screen.findByText('Thư New York');
     expect(within(rowOf('Thư New York')).getByTestId('time').textContent).toBe('25/10'); // 19:00 ngày 25/10 ở New York
   });
@@ -263,13 +272,29 @@ describe('ThreadListScreen', () => {
         ? new Promise<Response>((resolve) => (releaseInbox = resolve))
         : json(200, { threads: [row('s', { subject: 'Thư Sent' })], nextCursor: null }),
     );
-    const { rerender } = render(<ThreadListScreen view="inbox" now={() => NOW} />);
+    const { rerender } = render(
+      <MemoryRouter>
+        <ThreadListScreen view="inbox" now={() => NOW} />
+      </MemoryRouter>,
+    );
     await vi.waitFor(() => expect(threadCalls()).toHaveLength(1));
-    rerender(<ThreadListScreen view="sent" now={() => NOW} />);
+    rerender(
+      <MemoryRouter>
+        <ThreadListScreen view="sent" now={() => NOW} />
+      </MemoryRouter>,
+    );
     await screen.findByText('Thư Sent');
     releaseInbox(json(200, { threads: [row('i', { subject: 'Thư Inbox muộn' })], nextCursor: null }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText('Thư Inbox muộn')).toBeNull();
     expect(screen.getByText('Thư Sent')).toBeTruthy();
+  });
+
+  it('SPEC-3/AC-69: tiêu đề mỗi dòng là link sang hội thoại của chính hội thoại đó, id được mã hóa', async () => {
+    serve(() => json(200, { threads: [row('t1', { subject: 'Thư thứ nhất' }), row('@@', { subject: 'Thư id lạ' })], nextCursor: null }));
+    open('sent');
+    await screen.findByText('Thư thứ nhất');
+    expect(within(rowOf('Thư thứ nhất')).getByRole('link', { name: 'Thư thứ nhất' }).getAttribute('href')).toBe('/mail/thread/t1');
+    expect(within(rowOf('Thư id lạ')).getByRole('link', { name: 'Thư id lạ' }).getAttribute('href')).toBe('/mail/thread/%40%40');
   });
 });
