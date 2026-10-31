@@ -1,0 +1,100 @@
+// Trạng thái và kiểu dữ liệu của màn hình danh sách hội thoại (DSN-1/API-60, SPEC-3/R-07).
+// Chuỗi giao diện nằm ở đây vì apps/web/src/i18n/vi.ts nằm ngoài Files của TK-18; "Load more" và "Try again" là nguyên văn SPEC-3 chỉ định.
+export const threadListStrings = {
+  // SPEC-3/R-18, DSN-1/RZ-62: view Spam báo thư tự xóa sau 30 ngày.
+  spamNotice: 'Thư trong Spam sẽ tự động bị xóa sau 30 ngày.',
+  loading: 'Đang tải…',
+  // SPEC-3/R-09: lỗi Google tạm thời không được hiện thành danh sách rỗng.
+  loadError: 'Chưa tải được danh sách thư. Google đang tạm thời gặp lỗi.',
+  tryAgain: 'Try again',
+  loadMore: 'Load more',
+  empty: 'Không có hội thoại nào.',
+  unread: 'Chưa đọc',
+  to: 'To:',
+} as const;
+
+export interface ThreadRowData {
+  threadId: string;
+  internalDate: string;
+  subject: string;
+  snippet: string;
+  senders: { name: string; isSelf: boolean }[];
+  moreSenders: number;
+  messageCount: number;
+  unread: boolean;
+  recipients?: string[];
+  moreRecipients?: number;
+}
+
+export interface ThreadPage {
+  threads: ThreadRowData[];
+  nextCursor: string | null;
+  newSince?: ThreadRowData[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function isRow(value: unknown): value is ThreadRowData {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.threadId === 'string' &&
+    typeof value.internalDate === 'string' &&
+    typeof value.subject === 'string' &&
+    typeof value.snippet === 'string' &&
+    Array.isArray(value.senders) &&
+    value.senders.every((s) => isRecord(s) && typeof s.name === 'string') &&
+    typeof value.moreSenders === 'number' &&
+    typeof value.messageCount === 'number' &&
+    typeof value.unread === 'boolean' &&
+    (value.recipients === undefined || (Array.isArray(value.recipients) && value.recipients.every((r) => typeof r === 'string'))) &&
+    (value.moreRecipients === undefined || typeof value.moreRecipients === 'number')
+  );
+}
+
+// fetchThreads trả JSON nguyên vẹn (unknown); sai hình dạng thì ném để màn hình hiện lỗi chứ không hiện danh sách rỗng.
+export function parseThreadPage(body: unknown): ThreadPage {
+  if (!isRecord(body) || !Array.isArray(body.threads) || !body.threads.every(isRow)) throw new Error('Phản hồi danh sách thư sai hình dạng');
+  if (body.nextCursor !== null && typeof body.nextCursor !== 'string') throw new Error('Phản hồi danh sách thư sai nextCursor');
+  if (body.newSince !== undefined && !(Array.isArray(body.newSince) && body.newSince.every(isRow))) throw new Error('Phản hồi danh sách thư sai newSince');
+  return { threads: body.threads, nextCursor: body.nextCursor, ...(body.newSince !== undefined && { newSince: body.newSince }) };
+}
+
+export type ListState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; rows: ThreadRowData[]; nextCursor: string | null; loadingMore: boolean; loadMoreFailed: boolean };
+
+export type ListAction =
+  | { type: 'retry' }
+  | { type: 'loaded'; page: ThreadPage }
+  | { type: 'failed' }
+  | { type: 'loadMoreStarted' }
+  | { type: 'loadMoreDone'; page: ThreadPage }
+  | { type: 'loadMoreFailed' };
+
+export const initialListState: ListState = { status: 'loading' };
+
+// SPEC-3/R-07, DSN-1/RZ-51: newSince lên đầu; bản trùng theo threadId chỉ còn bản đầu tiên gặp (bản mới nhất của newSince thắng bản cũ).
+function mergePage(rows: ThreadRowData[], page: ThreadPage): ThreadRowData[] {
+  const seen = new Set<string>();
+  return [...(page.newSince ?? []), ...rows, ...page.threads].filter((row) => !seen.has(row.threadId) && seen.add(row.threadId));
+}
+
+export function listReducer(state: ListState, action: ListAction): ListState {
+  switch (action.type) {
+    case 'retry':
+      return initialListState;
+    case 'loaded':
+      return { status: 'ready', rows: action.page.threads, nextCursor: action.page.nextCursor, loadingMore: false, loadMoreFailed: false };
+    case 'failed':
+      return { status: 'error' };
+    case 'loadMoreStarted':
+      return state.status === 'ready' ? { ...state, loadingMore: true, loadMoreFailed: false } : state;
+    case 'loadMoreDone':
+      return state.status === 'ready'
+        ? { status: 'ready', rows: mergePage(state.rows, action.page), nextCursor: action.page.nextCursor, loadingMore: false, loadMoreFailed: false }
+        : state;
+    case 'loadMoreFailed':
+      return state.status === 'ready' ? { ...state, loadingMore: false, loadMoreFailed: true } : state;
+  }
+}
