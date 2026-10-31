@@ -16,6 +16,16 @@ describe('percentile', () => {
     expect(percentile(Array.from({ length: 100 }, (_, i) => 100 - i), 95)).toBe(95);
   });
 
+  it('SPEC-3/AC-118 (hành vi phụ): hạng nearest-rank chính xác với p tổng quát (p7 của n=100 và n=200 là hạng 7 và 14, không bị sai số dấu phẩy động)', () => {
+    expect(percentile(Array.from({ length: 100 }, (_, i) => i + 1), 7)).toBe(7);
+    expect(percentile(Array.from({ length: 200 }, (_, i) => i + 1), 7)).toBe(14);
+  });
+
+  it('SPEC-3/AC-118 (hành vi phụ): p ngoài (0, 100] hoặc không phải số thì ném MailPerfError thay vì trả undefined', () => {
+    for (const p of [0, -5, 100.5, 101, Number.NaN]) expect(() => percentile([1, 2, 3], p), String(p)).toThrow(MailPerfError);
+    expect(percentile([1, 2, 3], 100)).toBe(3);
+  });
+
   it('báo lỗi khi không có mẫu', () => {
     expect(() => percentile([], 95)).toThrow(MailPerfError);
   });

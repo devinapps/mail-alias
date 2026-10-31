@@ -11,11 +11,12 @@ export class MailPerfError extends Error {
   override readonly name = 'MailPerfError';
 }
 
-// Nearest-rank: mẫu thứ ceil(p/100 * n) sau khi sắp xếp tăng dần; trả một mẫu có thật, không nội suy.
+// Nearest-rank: mẫu thứ ceil(p * n / 100) sau khi sắp xếp tăng dần; trả một mẫu có thật, không nội suy. Nhân trước khi chia để không dính sai số dấu phẩy động của p / 100.
 export function percentile(samples: readonly number[], p: number): number {
+  if (!(p > 0 && p <= 100)) throw new MailPerfError(`Phân vị phải nằm trong (0, 100], nhận ${p}`);
   if (samples.length === 0) throw new MailPerfError('Không có mẫu nào để tính phân vị');
   const sorted = [...samples].sort((a, b) => a - b);
-  const rank = Math.max(1, Math.ceil((p / 100) * sorted.length));
+  const rank = Math.ceil((p * sorted.length) / 100);
   return sorted[rank - 1]!;
 }
 
