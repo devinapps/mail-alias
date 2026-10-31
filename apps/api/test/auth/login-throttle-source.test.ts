@@ -27,7 +27,7 @@ const STARTUP_TIMEOUT_MS = 240_000;
 const PASSWORD = 'Aa1!aaaa';
 const WRONG = 'Sai1!sai';
 const BASE_CONFIG =
-  'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
+  'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n';
 
 interface ThrottleOptions {
   officeSourceKeys: Set<string>;

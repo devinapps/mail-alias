@@ -9,3 +9,9 @@ http:
   body_limit_bytes: 1048576
 company:
   timezone: Asia/Ho_Chi_Minh
+gmail_push:
+  oidc_audience: http://localhost:4310/internal/gmail/push
+  oidc_service_account: pubsub-push@example.test
+mail:
+  signing_key_param: /local/secrets/mail-signing-key
+  temp_dir: /tmp/mail-alias-local

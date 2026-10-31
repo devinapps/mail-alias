@@ -15,6 +15,12 @@ web:
   origin: https://app.example.test
 http:
   body_limit_bytes: 1048576
+gmail_push:
+  oidc_audience: https://app.example.test/internal/gmail/push
+  oidc_service_account: push@example.test
+mail:
+  signing_key_param: /test/secrets/mail-signing-key
+  temp_dir: /tmp/mail-alias
 `;
 
 const withoutLine = (text: string, line: string) =>
@@ -84,6 +90,10 @@ describe('DSN-1/RZ-80 config-check nêu tên khóa, không bao giờ in giá tr�
       'config-check: tệp cấu hình không hợp lệ\n' +
         'Thiếu khóa cấu hình bắt buộc: ops.mailbox\n' +
         'Thiếu khóa cấu hình bắt buộc: release.lock_stale_after\n' +
+        'Thiếu khóa cấu hình bắt buộc: gmail_push.oidc_audience\n' +
+        'Thiếu khóa cấu hình bắt buộc: gmail_push.oidc_service_account\n' +
+        'Thiếu khóa cấu hình bắt buộc: mail.signing_key_param\n' +
+        'Thiếu khóa cấu hình bắt buộc: mail.temp_dir\n' +
         'Thiếu khóa cấu hình bắt buộc: http.body_limit_bytes\n' +
         'Tên gọi của cài đặt:\n' +
         '  ops.mailbox: địa chỉ hộp thư vận hành\n' +

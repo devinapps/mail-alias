@@ -213,9 +213,11 @@ describe('guard token OIDC của Gmail push (DSN-1/RZ-06, DSN-1/API-81)', () => 
     expect(handled).toEqual([]);
   });
 
-  it('DSN-1/RZ-06 khóa cấu hình gmail_push.oidc_audience và oidc_service_account đọc được, tùy chọn, và khóa lạ vẫn bị từ chối', () => {
-    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
-    expect(parseConfig(base).gmail_push).toEqual({});
+  it('DSN-1/RZ-06 khóa cấu hình gmail_push.oidc_audience và oidc_service_account đọc được, bắt buộc (thiếu thì lỗi nêu tên khóa, DSN-1/IC-07), và khóa lạ vẫn bị từ chối', () => {
+    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n';
+    expect(() => parseConfig(base)).toThrow(/gmail_push\.oidc_audience/);
+    expect(() => parseConfig(`${base}gmail_push:\n  oidc_service_account: ${SERVICE_ACCOUNT}\n`)).toThrow(/gmail_push\.oidc_audience/);
+    expect(() => parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n`)).toThrow(/gmail_push\.oidc_service_account/);
     const set = parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n  oidc_service_account: ${SERVICE_ACCOUNT}\n`);
     expect(set.gmail_push).toEqual({ oidc_audience: AUDIENCE, oidc_service_account: SERVICE_ACCOUNT });
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_audiance: ${AUDIENCE}\n`)).toThrow(/oidc_audiance/);

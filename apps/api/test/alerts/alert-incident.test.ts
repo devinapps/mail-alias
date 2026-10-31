@@ -126,7 +126,7 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
   });
 
   it('DSN-1/CMP-10 khóa alerts.from_address và alerts.ses_region đọc được, tùy chọn, và địa chỉ gửi phải là email', () => {
-    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\n';
+    const base = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\n';
     expect(parseConfig(base).alerts).toEqual({});
     expect(parseConfig(`${base}alerts:\n  from_address: alerts@example.test\n  ses_region: ap-southeast-1\n`).alerts).toEqual({ from_address: 'alerts@example.test', ses_region: 'ap-southeast-1' });
     expect(() => parseConfig(`${base}alerts:\n  from_address: khong-phai-email\n`)).toThrow(/from_address/);
