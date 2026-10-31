@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from './app.module';
 import { CookieSessionReader } from './auth/session-reader';
@@ -60,6 +61,17 @@ describe('khởi động api', () => {
     expect(context.get(SESSION_TTL_SECONDS, { strict: false })).toBe(24 * 3600);
     expect(context.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toContain('session-cleanup');
     await context.close();
+  });
+
+  it('PLAN-4/TK-10: route GET /api/mail/threads có trong AppModule: không phiên thì 401, không phải 404', async () => {
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
+    await app.listen(0, '127.0.0.1');
+    try {
+      const response = await fetch(`${await app.getUrl()}/api/mail/threads?view=inbox`);
+      expect(response.status).toBe(401);
+    } finally {
+      await app.close();
+    }
   });
 
   it('decorator metadata chạy qua SWC: provider được tiêm theo kiểu của tham số constructor', async () => {
