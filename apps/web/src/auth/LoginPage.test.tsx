@@ -1,8 +1,9 @@
+import { act } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetRuntimeConfig } from '../config/runtime-config';
+import { loadRuntimeConfig, resetRuntimeConfig } from '../config/runtime-config';
 import { strings } from '../i18n/vi';
 import { routes } from '../routes';
 import { sessionStore } from './session-store';
@@ -58,6 +59,7 @@ describe('trang đăng nhập', () => {
     const { init, body } = loginBody();
     expect(init?.method).toBe('POST');
     expect(body).toEqual({ address: ' First.Last@example.test ', password: 'Aa1!aaaa' });
+    expect(sessionStore.get()).toMatchObject({ kind: 'active', session: { address: 'first.last@example.test' } });
   });
 
   it('SPEC-1/AC-02 admin đăng nhập đúng mật khẩu: vào khu admin, không vào Inbox', async () => {
@@ -135,6 +137,8 @@ describe('trang đăng nhập', () => {
     open();
     await screen.findByLabelText(strings.login.address);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/config.json', expect.anything()));
+    await loadRuntimeConfig(); // cùng lời hứa của trang: đã xử lý xong config.json trước khi kiểm
+    await act(async () => undefined);
     expect(screen.queryByRole('link')).toBeNull();
     expect(document.body.textContent).toContain(strings.login.forgot.text);
     expect(document.querySelectorAll('input[type="email"], input[type="text"]')).toHaveLength(1); // chỉ ô địa chỉ đăng nhập
