@@ -24,8 +24,8 @@ export interface ThreadIndexPage {
   nextCursor: string | null;
 }
 
-// DSN-1/DM-28: view active tách Inbox và Sent bằng cờ sent_by_alias của alias; ba view còn lại là giá trị enum tương ứng.
-const VIEW_FILTER: Record<MailView, string> = {
+// DSN-1/DM-28 (dùng chung với chi tiết hội thoại để số thư ở danh sách và số thẻ khi mở luôn khớp): view active tách Inbox và Sent bằng cờ sent_by_alias của alias; ba view còn lại là giá trị enum tương ứng.
+export const VIEW_FILTER: Record<MailView, string> = {
   inbox: "s.view = 'active' AND NOT s.sent_by_alias",
   sent: "s.view = 'active' AND s.sent_by_alias",
   spam: "s.view = 'spam'",

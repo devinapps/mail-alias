@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
-import { GmailMailClient } from '../../src/google/gmail-mail.client';
-import { ThreadDetailService } from '../../src/mail/thread-detail.service';
+import { GmailApiError, GmailMailClient } from '../../src/google/gmail-mail.client';
+import { ThreadListRepository } from '../../src/mail/thread-list.repository';
+import { logger, ThreadDetailService } from '../../src/mail/thread-detail.service';
 import { seedAccount, testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
@@ -113,12 +114,16 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     subject?: string;
     body?: string;
     raw?: string;
+    // Thư có trong chỉ mục nhưng Gmail không còn (mồ côi): không đưa vào hộp thư giả nên Gmail trả 404.
+    ghost?: boolean;
     owners: Array<{ who: { id: string }; view?: 'active' | 'spam' | 'trash' | 'imported' | 'purged'; sent?: boolean }>;
   }
   // Thư có thật trong hộp thư hub giả cùng dòng chỉ mục và dòng trạng thái của từng alias sở hữu.
   const mail = async (input: Mail): Promise<void> => {
     const from = input.from ?? person('Nguoi Gui');
-    if (input.raw === undefined) {
+    if (input.ghost) {
+      // Không có gì để giao.
+    } else if (input.raw === undefined) {
       deliverMail(hub.mailbox, {
         id: input.id,
         threadId: input.thread,
@@ -143,8 +148,8 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
   };
 
   const get = (cookie: string, path: string) => fetch(`${harness.baseUrl}/api/mail${path}`, { headers: { cookie } });
-  const detail = async (cookie: string, threadId: string, focus?: string): Promise<Detail> => {
-    const response = await get(cookie, `/threads/${threadId}${focus === undefined ? '' : `?focus=${encodeURIComponent(focus)}`}`);
+  const detail = async (cookie: string, threadId: string, focus?: string, view = 'inbox'): Promise<Detail> => {
+    const response = await get(cookie, `/threads/${threadId}?view=${view}${focus === undefined ? '' : `&focus=${encodeURIComponent(focus)}`}`);
     expect(response.status).toBe(200);
     return (await response.json()) as Detail;
   };
@@ -159,7 +164,7 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     await mail({ id: 'm1', thread: 't1', internalDate: NOW, subject: 'Bi mat cua B', body: 'Noi dung rieng cua B', owners: [{ who: b }] });
 
     const shapes = [];
-    for (const path of ['/threads/t1', '/threads/999999', '/threads/@@', '/messages/m1/body', '/messages/999999/body', '/messages/@@/body']) {
+    for (const path of ['/threads/t1?view=inbox', '/threads/999999?view=inbox', '/threads/@@?view=inbox', '/messages/m1/body', '/messages/999999/body', '/messages/@@/body']) {
       const response = await get(a.cookie, path);
       const text = await response.clone().text();
       expect(text, path).not.toContain('Bi mat cua B');
@@ -176,9 +181,9 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
 
   it('SPEC-3/R-04 id có byte NUL, quá dài, hay dấu chấm, gạch chéo cũng 404 cùng nội dung, không bao giờ 500', async () => {
     await mail({ id: 'm1', thread: 't1', internalDate: NOW, owners: [{ who: a }] });
-    const missing = await errorShape(await get(a.cookie, '/threads/999999'));
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
     for (const id of ['%00', 'a%00b', 'x'.repeat(300), '..', '%2e%2e', 'm1%20', '%20m1', 'T1', 'abc%2Fdef']) {
-      for (const path of [`/threads/${id}`, `/messages/${id}/body`]) expect(await errorShape(await get(a.cookie, path)), path).toEqual(missing);
+      for (const path of [`/threads/${id}?view=inbox`, `/messages/${id}/body`]) expect(await errorShape(await get(a.cookie, path)), path).toEqual(missing);
     }
   });
 
@@ -204,16 +209,15 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, from: { name: 'Toi', address: a.address }, to: [x.address], body: 'Thu hai', owners: [{ who: a, sent: true }] });
     await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, from: x, to: [hub.address], cc: [cc], subject: 'Chu de chung', body: 'Thu ba noi dung day du', owners: [{ who: a }] });
 
+    // Chủ dự án quyết: chi tiết chỉ dựng từ thư của view đang mở nên thư alias đã gửi (m2) chỉ hiện ở Sent, không xen vào Inbox.
     const { messages } = await detail(a.cookie, 't1');
     expect(messages.map((message) => [message.id, message.sent, message.expanded])).toEqual([
       ['m1', false, false],
-      ['m2', true, false],
       ['m3', false, true],
     ]);
     expect(messages[0]).toMatchObject({ internalDate: NOW - 3 * MINUTE, sender: { name: 'Xuan X', address: x.address }, snippet: 'Thu mot' });
     expect(messages[0]!.content).toBeUndefined();
-    expect(messages[1]!.sender).toMatchObject({ address: a.address });
-    expect(messages[2]).toMatchObject({
+    expect(messages[1]).toMatchObject({
       sender: { name: 'Xuan X', address: x.address },
       to: [hub.address],
       cc: [cc],
@@ -223,6 +227,11 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     });
     // Một messages.get format=full cho thư mở rộng, một lệnh batch metadata cho các thư thu gọn (DSN-1/RZ-74).
     expect([fake.callCount('messages.get'), fake.callCount('batch')]).toEqual([1, 1]);
+
+    // Thư alias gửi mang cờ sent ở view Sent.
+    const sent = (await detail(a.cookie, 't1', undefined, 'sent')).messages;
+    expect(sent.map((message) => [message.id, message.sent, message.expanded])).toEqual([['m2', true, true]]);
+    expect(sent[0]!.sender).toMatchObject({ address: a.address });
   });
 
   it('SPEC-3/R-09 focus là id của thư m1: thư m1 mở rộng, các thư khác thu gọn; focus của thư B, thư ở hội thoại khác hay id sai định dạng đều 404', async () => {
@@ -237,11 +246,11 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
       ['m2', false],
     ]);
     expect(focused.messages[0]!.content).toBe('Thu mot');
-    const missing = await errorShape(await get(a.cookie, '/threads/999999'));
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
     for (const focus of ['m4', 'm5', '999999', '@@', '']) {
-      expect(await errorShape(await get(a.cookie, `/threads/t1?focus=${encodeURIComponent(focus)}`)), focus).toEqual(missing);
+      expect(await errorShape(await get(a.cookie, `/threads/t1?view=inbox&focus=${encodeURIComponent(focus)}`)), focus).toEqual(missing);
     }
-    expect(await errorShape(await get(a.cookie, '/threads/t1?focus=m1&focus=m2'))).toEqual(missing);
+    expect(await errorShape(await get(a.cookie, '/threads/t1?view=inbox&focus=m1&focus=m2'))).toEqual(missing);
   });
 
   const multipart = (from: Sender) =>
@@ -301,33 +310,152 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
   it('SPEC-3/R-09 Google lỗi hay chưa có client Gmail thì 503 kiểu "Try again", không bao giờ hội thoại rỗng; id không thuộc alias vẫn 404 trước đó', async () => {
     await mail({ id: 'm1', thread: 't1', internalDate: NOW, owners: [{ who: a }] });
     fake.failNext('messages.get', { status: 500 });
-    for (const path of ['/threads/t1', '/messages/m1/body']) {
+    for (const path of ['/threads/t1?view=inbox', '/messages/m1/body']) {
       const response = await get(a.cookie, path);
       expect(response.status, path).toBe(503);
       expect(((await response.json()) as { code: string }).code).toBe('SERVICE_UNAVAILABLE');
       fake.failNext('messages.get', { status: 500 });
     }
     setClient(undefined);
-    for (const path of ['/threads/t1', '/messages/m1/body']) expect((await get(a.cookie, path)).status, path).toBe(503);
-    expect((await get(a.cookie, '/threads/999999')).status).toBe(404);
+    for (const path of ['/threads/t1?view=inbox', '/messages/m1/body']) expect((await get(a.cookie, path)).status, path).toBe(503);
+    expect((await get(a.cookie, '/threads/999999?view=inbox')).status).toBe(404);
   });
 
   it('SPEC-3/R-04 thư đã purged, thư của alias ở Trash và Spam: purged là 404, hai view còn lại vẫn mở được', async () => {
     await mail({ id: 'm1', thread: 't1', internalDate: NOW - 2 * MINUTE, owners: [{ who: a, view: 'purged' }] });
     await mail({ id: 'm2', thread: 't2', internalDate: NOW - MINUTE, owners: [{ who: a, view: 'trash' }] });
     await mail({ id: 'm3', thread: 't3', internalDate: NOW, owners: [{ who: a, view: 'spam' }] });
-    expect((await get(a.cookie, '/threads/t1')).status).toBe(404);
+    expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(404);
     expect((await get(a.cookie, '/messages/m1/body')).status).toBe(404);
-    expect((await get(a.cookie, '/threads/t2')).status).toBe(200);
+    expect((await get(a.cookie, '/threads/t2?view=trash')).status).toBe(200);
     expect((await get(a.cookie, '/messages/m3/body')).status).toBe(200);
   });
 
   it('SPEC-3/R-04 không phiên thì 401; phiên admin (không hộp thư) nhận 404 cùng thân với id không tồn tại, không lộ hội thoại', async () => {
     await mail({ id: 'm1', thread: 't1', internalDate: NOW, owners: [{ who: a }] });
-    expect((await fetch(`${harness.baseUrl}/api/mail/threads/t1`)).status).toBe(401);
+    expect((await fetch(`${harness.baseUrl}/api/mail/threads/t1?view=inbox`)).status).toBe(401);
     const { account } = await seedAccount(pool, { role: 'admin', hubId: null, password: PASSWORD });
     const admin = await login({ account });
-    const missing = await errorShape(await get(a.cookie, '/threads/999999'));
-    for (const path of ['/threads/t1', '/messages/m1/body']) expect(await errorShape(await get(admin.cookie, path)), path).toEqual(missing);
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
+    for (const path of ['/threads/t1?view=inbox', '/messages/m1/body']) expect(await errorShape(await get(admin.cookie, path)), path).toEqual(missing);
+  });
+
+  // Mỗi view có thư riêng của hội thoại t1: Inbox, Sent, Trash, Spam, Imported và một thư purged (không bao giờ hiện).
+  const seedAllViews = async (): Promise<void> => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 6 * MINUTE, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 5 * MINUTE, owners: [{ who: a, view: 'trash' }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - 4 * MINUTE, owners: [{ who: a, view: 'spam' }] });
+    await mail({ id: 'm4', thread: 't1', internalDate: NOW - 3 * MINUTE, owners: [{ who: a, view: 'imported' }] });
+    await mail({ id: 'm5', thread: 't1', internalDate: NOW - 2 * MINUTE, from: { name: 'Toi', address: a.address }, owners: [{ who: a, sent: true }] });
+    await mail({ id: 'm6', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a, view: 'purged' }] });
+  };
+
+  it('SPEC-3/R-05 phụ (chủ dự án quyết): hội thoại có thư ở Inbox, Sent, Trash, Spam, Imported và purged: mỗi view mở chỉ thấy thư của view đó (purged không bao giờ), số thẻ khớp số thư của dòng danh sách', async () => {
+    await seedAllViews();
+    const repository = new ThreadListRepository(pool);
+    const expected = { inbox: ['m1'], sent: ['m5'], trash: ['m2'], spam: ['m3'], imported: ['m4'] } as const;
+    for (const [view, ids] of Object.entries(expected)) {
+      const { messages } = await detail(a.cookie, 't1', undefined, view);
+      expect(messages.map((message) => message.id), view).toEqual(ids);
+      expect(messages.filter((message) => message.expanded), view).toHaveLength(1);
+      const row = (await repository.page(a.id, view as keyof typeof expected)).threads.find((thread) => thread.threadId === 't1');
+      expect(messages.length, view).toBe(row?.messageIds.length);
+    }
+  });
+
+  it('SPEC-3/R-05 phụ (chủ dự án quyết): thư đã xóa (Trash) không hiện lại ở Inbox khi hội thoại có thư trả lời mới', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 2 * MINUTE, body: 'Da xoa', owners: [{ who: a, view: 'trash' }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - MINUTE, body: 'Tra loi moi', owners: [{ who: a }] });
+    const inbox = await detail(a.cookie, 't1');
+    expect(inbox.messages.map((message) => message.id)).toEqual(['m2']);
+    expect(JSON.stringify(inbox)).not.toContain('Da xoa');
+    expect((await detail(a.cookie, 't1', undefined, 'trash')).messages.map((message) => message.id)).toEqual(['m1']);
+  });
+
+  it('SPEC-3/R-03 phụ (chủ dự án quyết): view thiếu, sai, lặp hay truy vấn thừa đều 400 cùng thân với view sai của danh sách; hội thoại không thuộc alias vẫn 404 trước đó', async () => {
+    await seedAllViews();
+    const listShape = await errorShape(await get(a.cookie, '/threads?view=DRAFT'));
+    expect(listShape.status).toBe(400);
+    for (const query of ['', '?view=', '?view=INBOX', '?view=purged', '?view=STARRED', '?view=inbox&view=trash', '?focus=m1', '?view=inbox&x=1']) {
+      expect(await errorShape(await get(a.cookie, `/threads/t1${query}`)), query).toEqual(listShape);
+    }
+    // Thứ tự kiểm tra: guard (404) rồi DTO (400): id lạ không bao giờ lộ bằng sự khác biệt 400 và 404.
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
+    expect(await errorShape(await get(a.cookie, '/threads/999999'))).toEqual(missing);
+  });
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): focus phải thuộc tập thư của view đang mở; thư ở view khác, hội thoại chỉ có thư ở view khác đều 404 cùng thân với id không tồn tại', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 2 * MINUTE, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a, view: 'trash' }] });
+    await mail({ id: 'm3', thread: 't2', internalDate: NOW, owners: [{ who: a, view: 'spam' }] });
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
+    expect(await errorShape(await get(a.cookie, '/threads/t1?view=inbox&focus=m2')), 'focus ở Trash khi mở Inbox').toEqual(missing);
+    expect(await errorShape(await get(a.cookie, '/threads/t2?view=inbox')), 'hội thoại chỉ có thư Spam khi mở Inbox').toEqual(missing);
+    expect(await errorShape(await get(a.cookie, '/threads/t2?view=trash&focus=m3'))).toEqual(missing);
+    const trash = await detail(a.cookie, 't1', 'm2', 'trash');
+    expect(trash.messages.map((message) => [message.id, message.expanded])).toEqual([['m2', true]]);
+  });
+
+  const orphanWarnings = (warn: { mock: { calls: unknown[][] } }) => warn.mock.calls.filter(([object]) => 'orphanCount' in (object as object));
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): thư thu gọn mồ côi (Gmail 404) bị bỏ khỏi hội thoại, các thư khác vẫn mở; cảnh báo chỉ mang id thư, không địa chỉ', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 3 * MINUTE, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, ghost: true, owners: [{ who: a }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a }] });
+    const { messages } = await detail(a.cookie, 't1');
+    expect(messages.map((message) => [message.id, message.expanded])).toEqual([
+      ['m1', false],
+      ['m3', true],
+    ]);
+    expect(orphanWarnings(warn)).toHaveLength(1);
+    expect(orphanWarnings(warn)[0]![0]).toEqual({ orphanCount: 1, messageIds: ['m2'] });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('@');
+    warn.mockRestore();
+  });
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): thư mở rộng mồ côi (mới nhất hay focus) thì mở rộng chuyển sang thư còn sống mới nhất', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 3 * MINUTE, body: 'Thu mot', owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - 2 * MINUTE, body: 'Thu hai', owners: [{ who: a }] });
+    await mail({ id: 'm3', thread: 't1', internalDate: NOW - MINUTE, ghost: true, owners: [{ who: a }] });
+    const latest = await detail(a.cookie, 't1');
+    expect(latest.messages.map((message) => [message.id, message.expanded])).toEqual([
+      ['m1', false],
+      ['m2', true],
+    ]);
+    expect(latest.messages[1]).toMatchObject({ content: 'Thu hai', subject: 'Tieu de m2' });
+    expect(latest.messages[0]!.content).toBeUndefined();
+
+    // focus vào thư mồ côi: cũng chuyển sang thư còn sống mới nhất.
+    const focused = await detail(a.cookie, 't1', 'm3');
+    expect(focused.messages.map((message) => [message.id, message.expanded])).toEqual([
+      ['m1', false],
+      ['m2', true],
+    ]);
+  });
+
+  it('SPEC-3/R-09 phụ (chủ dự án quyết): mọi thư của hội thoại đều mồ côi thì ẩn như danh sách: 404 cùng thân với id không tồn tại, không 503', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - MINUTE, ghost: true, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW, ghost: true, owners: [{ who: a }] });
+    const missing = await errorShape(await get(a.cookie, '/threads/999999?view=inbox'));
+    expect(await errorShape(await get(a.cookie, '/threads/t1?view=inbox'))).toEqual(missing);
+    expect(await errorShape(await get(a.cookie, '/threads/t1?view=inbox&focus=m1'))).toEqual(missing);
+  });
+
+  it('SPEC-3/R-09 phụ: lỗi khác 404 của một thư thu gọn, lỗi cả lệnh batch hay lỗi thư mở rộng vẫn là 503, không bỏ thư im lặng', async () => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW - 2 * MINUTE, owners: [{ who: a }] });
+    await mail({ id: 'm2', thread: 't1', internalDate: NOW - MINUTE, owners: [{ who: a }] });
+    const forbidden = {
+      getMessageFull: (ref: Parameters<GmailMailClient['getMessageFull']>[0], id: string) => client.getMessageFull(ref, id),
+      batchGetMetadata: async (_ref: unknown, ids: readonly string[]) => ids.map((id) => ({ id, error: new GmailApiError(403, 'forbidden') })),
+    } as unknown as GmailMailClient;
+    setClient(forbidden);
+    expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(503);
+    setClient(client);
+    fake.failNext('batch', { status: 500 });
+    expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(503);
+    fake.failNext('messages.get', { status: 403 });
+    expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(503);
+    expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(200);
   });
 });

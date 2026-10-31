@@ -6,15 +6,18 @@ import { aliasObjectNotFound } from '../common/guards/alias-isolation.guard';
 import type { Session } from '../common/guards/session.guard';
 import { createLogger } from '../common/logging/logger';
 import { PG_POOL } from '../db/db.module';
-import { GmailMailClient } from '../google/gmail-mail.client';
+import { GmailApiError, GmailMailClient } from '../google/gmail-mail.client';
 import type { GmailMailboxRef, GmailMessage, GmailPayload } from '../google/gmail-mail.types';
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { parseAddressList } from '../mail-index/address';
 import { requireAliasAddress } from './mail-alias';
+import type { MailView } from './mail-view';
 import { isAttachment, selectContent, type MessageContent } from './message-content';
+import { VIEW_FILTER } from './thread-list.repository';
 import { displayName } from './thread-row';
 
-const logger = createLogger().child({ component: 'mail' });
+// Xuất để test bắt dòng cảnh báo thư mồ côi.
+export const logger = createLogger().child({ component: 'mail' });
 
 // SPEC-3/R-09, DSN-1/API-61, API-62: lỗi Google (hay chưa có client Google) là lỗi tạm thời 503, không bao giờ biến thành hội thoại rỗng.
 const unavailable = (): AppError => new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
@@ -65,6 +68,19 @@ export interface MessageBody {
   attachments: AttachmentInfo[];
 }
 
+// Số id thư mồ côi tối đa ghi vào dòng cảnh báo tổng.
+const MAX_LOGGED_ORPHAN_IDS = 5;
+
+const isNotFound = (error: unknown): boolean => error instanceof GmailApiError && error.status === 404;
+
+interface LoadedThread {
+  // Id thư mở rộng và nội dung đầy đủ của nó.
+  open: string;
+  full: GmailMessage;
+  summary: Map<string, GmailMessage>;
+  orphans: Set<string>;
+}
+
 interface StateRow {
   id: string;
   internal_date: string;
@@ -102,8 +118,9 @@ export class ThreadDetailService {
     @Optional() private readonly client?: GmailMailClient,
   ) {}
 
-  // Thư của alias trong hội thoại từ cũ tới mới; thư `focus` hoặc mới nhất mở rộng (SPEC-3/R-09).
-  async thread(session: Session, threadId: string, focus?: string): Promise<ThreadDetail> {
+  // Thư của alias trong hội thoại ở view đang mở, từ cũ tới mới; thư `focus` hoặc mới nhất mở rộng (SPEC-3/R-09). Chỉ dựng từ thư của view (cùng bộ lọc
+  // VIEW_FILTER với danh sách; purged không thuộc view nào) nên số thẻ luôn khớp số thư của dòng danh sách và thư đã xóa không hiện lại ở Inbox.
+  async thread(session: Session, threadId: string, view: MailView, focus?: string): Promise<ThreadDetail> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi truy vấn và lời gọi Google.
     requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
     const { rows } = await this.pool.query<StateRow>(
@@ -112,35 +129,37 @@ export class ThreadDetailService {
          JOIN account a ON a.id = s.alias_id
          JOIN hub h ON h.id = a.hub_id
          JOIN message_index m ON m.hub_id = a.hub_id AND m.id = s.gmail_message_id
-        WHERE s.alias_id = $1 AND m.thread_id = $2 AND s.view <> 'purged'
+        WHERE s.alias_id = $1 AND m.thread_id = $2 AND ${VIEW_FILTER[view]}
         ORDER BY m.internal_date, m.id`,
       [session.accountId, threadId],
     );
-    // Không còn thư nào của alias (tồn tại ở guard nhưng mất ngay sau đó) hoặc focus không phải thư của alias trong hội thoại này: cùng 404 (SPEC-3/R-04).
+    // Không còn thư nào của alias ở view này (hội thoại chỉ có thư ở view khác, hay mất ngay sau guard) hoặc focus không phải thư của view trong hội thoại
+    // này: cùng 404 (SPEC-3/R-04).
     const first = rows[0];
     if (!first) throw aliasObjectNotFound();
-    const open = focus === undefined ? rows[rows.length - 1]! : rows.find((row) => row.id === focus);
-    if (!open) throw aliasObjectNotFound();
+    if (focus !== undefined && !rows.some((row) => row.id === focus)) throw aliasObjectNotFound();
     if (!this.client) throw unavailable();
 
     const ref: GmailMailboxRef = { flow: GOOGLE_FLOW.hub, mailbox: first.hub };
-    const collapsed = rows.filter((row) => row.id !== open.id);
+    let loaded: LoadedThread | null;
     try {
-      // DSN-1/RZ-74: một messages.get format=full cho thư mở rộng và một lệnh batch metadata cho các thư thu gọn, chạy song song.
-      const [full, summaries] = await Promise.all([
-        this.client.getMessageFull(ref, open.id),
-        collapsed.length === 0 ? [] : this.client.batchGetMetadata(ref, collapsed.map((row) => row.id), ['From', 'Date']),
-      ]);
-      const summary = new Map<string, GmailMessage>();
-      for (const item of summaries) {
-        if ('error' in item) throw item.error;
-        summary.set(item.id, item.message);
-      }
-      return {
-        threadId,
-        messages: rows.map((row): ThreadMessage => {
+      loaded = await this.load(ref, rows, focus);
+    } catch (error) {
+      logger.warn({ err: error }, 'Tải hội thoại từ Google thất bại');
+      throw unavailable();
+    }
+    // Mọi thư đều mồ côi (Gmail không còn): ẩn như danh sách (SPEC-3/R-09 phụ, chủ dự án quyết), cùng 404 với id không tồn tại.
+    if (!loaded) throw aliasObjectNotFound();
+    const { open, full, summary, orphans } = loaded;
+    // Một dòng tổng, chỉ mang số lượng và id thư (không địa chỉ).
+    if (orphans.size > 0) logger.warn({ orphanCount: orphans.size, messageIds: [...orphans].slice(0, MAX_LOGGED_ORPHAN_IDS) }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
+    return {
+      threadId,
+      messages: rows
+        .filter((row) => !orphans.has(row.id))
+        .map((row): ThreadMessage => {
           const base = { id: row.id, sent: row.sent_by_alias, internalDate: Number(row.internal_date) };
-          if (row.id === open.id) {
+          if (row.id === open) {
             return {
               ...base,
               expanded: true,
@@ -158,11 +177,42 @@ export class ThreadDetailService {
           if (!message) throw new Error('Lệnh batch metadata thiếu thư');
           return { ...base, expanded: false, sender: sender(message), snippet: message.snippet ?? '' };
         }),
-      };
-    } catch (error) {
-      logger.warn({ err: error }, 'Tải hội thoại từ Google thất bại');
-      throw unavailable();
+    };
+  }
+
+  // DSN-1/RZ-74: một messages.get format=full cho thư mở rộng và một lệnh batch metadata cho các thư thu gọn, chạy song song. Thư mồ côi (chỉ mục còn,
+  // Gmail 404 cho riêng thư đó) bị bỏ; thư mở rộng mồ côi thì mở rộng chuyển sang thư còn sống mới nhất. Lỗi khác 404 của từng thư và lỗi cả batch
+  // ném ra (503 ở người gọi). Trả null khi mọi thư đều mồ côi.
+  private async load(ref: GmailMailboxRef, rows: StateRow[], focus?: string): Promise<LoadedThread | null> {
+    const wanted = focus === undefined ? rows[rows.length - 1]! : rows.find((row) => row.id === focus)!;
+    const collapsed = rows.filter((row) => row.id !== wanted.id);
+    const [fullOrMissing, summaries] = await Promise.all([
+      this.client!.getMessageFull(ref, wanted.id).catch((error: unknown) => {
+        if (isNotFound(error)) return null;
+        throw error;
+      }),
+      collapsed.length === 0 ? [] : this.client!.batchGetMetadata(ref, collapsed.map((row) => row.id), ['From', 'Date']),
+    ]);
+    const orphans = new Set<string>();
+    const summary = new Map<string, GmailMessage>();
+    for (const item of summaries) {
+      if (!('error' in item)) summary.set(item.id, item.message);
+      else if (isNotFound(item.error)) orphans.add(item.id);
+      else throw item.error;
     }
+    if (fullOrMissing) return { open: wanted.id, full: fullOrMissing, summary, orphans };
+    orphans.add(wanted.id);
+    // Thư mở rộng mồ côi: thử lần lượt thư còn sống mới nhất (đã có ở batch), thư nào cũng 404 thì thư đó mồ côi nốt.
+    for (const row of [...collapsed].reverse()) {
+      if (orphans.has(row.id)) continue;
+      try {
+        return { open: row.id, full: await this.client!.getMessageFull(ref, row.id), summary, orphans };
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+        orphans.add(row.id);
+      }
+    }
+    return null;
   }
 
   // DSN-1/API-62: nội dung một thư thu gọn khi bấm mở.
