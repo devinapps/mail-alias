@@ -61,6 +61,19 @@ export function initialStates(message: IndexedMessage, aliases: readonly AliasRe
 // DSN-1/RZ-50: ghi trạng thái đầu. Dòng đã có thì giữ nguyên (không đổi đọc hay view của thư đã có trạng thái).
 @Injectable()
 export class StateWriter {
+  // DSN-1/RZ-50: id thư (trong số `messageIds`) đã có trạng thái của ít nhất một alias của hub, mọi view kể cả purged.
+  // Chỉ đọc: SPAM đến muộn không bao giờ đổi một dòng trạng thái nào.
+  async messagesWithState(tx: Tx, hubId: string, messageIds: readonly string[]): Promise<Set<string>> {
+    if (messageIds.length === 0) return new Set();
+    const { rows } = await tx.query<{ gmail_message_id: string }>(
+      `SELECT DISTINCT s.gmail_message_id
+         FROM alias_message_state s JOIN account a ON a.id = s.alias_id
+        WHERE a.hub_id = $1 AND s.gmail_message_id = ANY($2::text[])`,
+      [hubId, messageIds],
+    );
+    return new Set(rows.map((row) => row.gmail_message_id));
+  }
+
   async writeInitial(tx: Tx, messageId: string, states: readonly InitialState[]): Promise<void> {
     if (states.length === 0) return;
     await tx.query(
