@@ -12,6 +12,11 @@
 #                          ở đây không được lỏng hơn schema của web.origin (config.schema.ts)
 #   SUPPORT_CONTACT_EMAIL  địa chỉ liên hệ hỗ trợ
 #
+# Biến tùy chọn:
+#   COMPANY_TIMEZONE       múi giờ IANA của công ty, thành khóa companyTimezone của config.json (web tính "N phút
+#                          trước" và ngày theo múi giờ này, SPEC-3/R-07, DSN-1/RZ-51); không đặt hoặc rỗng thì
+#                          Asia/Ho_Chi_Minh (GMT+7, quyết định của owner)
+#
 # Giá trị đi vào JSON chỉ qua danh sách ký tự cho phép, nên không có dấu nháy, gạch chéo ngược, ký tự
 # điều khiển hay ký hiệu của shell nào lọt tới tệp. Không có `eval`; thông báo lỗi chỉ nêu tên biến, không
 # nêu giá trị.
@@ -44,6 +49,15 @@ esac
 export API_URL
 node -e 'const v = process.env.API_URL; try { const u = new URL(v); process.exit((u.protocol === "http:" || u.protocol === "https:") && u.origin === v ? 0 : 1); } catch { process.exit(1); }' ||
   fail 'API_URL phải là origin trần chuẩn hóa dạng http(s)://host[:cổng] (khớp new URL(v).origin), không cổng mặc định, không đường dẫn'
+
+# Múi giờ: lớp đầu chỉ cho ký tự của tên IANA; lớp sau là nguồn quyết định: `Intl` của Node phải nhận ra tên đó.
+COMPANY_TIMEZONE=${COMPANY_TIMEZONE:-Asia/Ho_Chi_Minh}
+case $COMPANY_TIMEZONE in
+  *[!A-Za-z0-9_/+-]*) fail 'COMPANY_TIMEZONE có ký tự không được phép' ;;
+esac
+export COMPANY_TIMEZONE
+node -e 'try { new Intl.DateTimeFormat("en-GB", { timeZone: process.env.COMPANY_TIMEZONE }); } catch { process.exit(1); }' ||
+  fail 'COMPANY_TIMEZONE không phải múi giờ IANA hợp lệ'
 
 # Email: đúng một @, phần trước và phần sau không rỗng; tên miền chỉ chữ, số, dấu chấm, gạch ngang, có dấu chấm ở giữa.
 case $SUPPORT_CONTACT_EMAIL in
@@ -89,7 +103,7 @@ target_real=$(cd "$WEB_TARGET_DIR" && pwd -P)
 #   5. mv config.json mới đè lên cũ (nguyên tử trong cùng thư mục).
 config_tmp=$(mktemp "$target_real/.config.json.XXXXXX")
 trap 'rm -f "$config_tmp" "$config_tmp.first"' EXIT
-printf '{"apiUrl":"%s","supportContactEmail":"%s"}\n' "$API_URL" "$SUPPORT_CONTACT_EMAIL" >"$config_tmp"
+printf '{"apiUrl":"%s","supportContactEmail":"%s","companyTimezone":"%s"}\n' "$API_URL" "$SUPPORT_CONTACT_EMAIL" "$COMPANY_TIMEZONE" >"$config_tmp"
 chmod 644 "$config_tmp"
 if [ ! -e "$target_real/config.json" ]; then
   cp "$config_tmp" "$config_tmp.first"
