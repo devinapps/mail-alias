@@ -14,7 +14,8 @@ function ViewScreen() {
   return (
     <>
       <h2>{mailStrings.viewLabels[parsed]}</h2>
-      <ThreadListScreen view={parsed} />
+      {/* key: mỗi view có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ. */}
+      <ThreadListScreen key={parsed} view={parsed} />
     </>
   );
 }

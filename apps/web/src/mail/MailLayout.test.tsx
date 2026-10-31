@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
@@ -11,6 +12,18 @@ import { MailLayout } from './MailLayout';
 import { mailRoutes } from './mail-routes';
 import { threadListStrings } from './thread-list-state';
 import { mailStrings } from './view-route';
+
+// Ghi lại mọi lần ThreadRow được dựng (view đang hiện, thread của dòng) để thấy cả khung hình trung gian khi đổi view; vẫn dựng ThreadRow thật.
+const rowRenders = vi.hoisted(() => [] as Array<{ view: string; threadId: string }>);
+vi.mock('./ThreadRow', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ThreadRow')>();
+  return {
+    ThreadRow: (props: Parameters<typeof actual.ThreadRow>[0]) => {
+      rowRenders.push({ view: props.view, threadId: props.row.threadId });
+      return createElement(actual.ThreadRow, props);
+    },
+  };
+});
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
 
@@ -40,6 +53,7 @@ describe('khung màn hình mail', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    rowRenders.length = 0;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input) => fakeApi(input));
     vi.stubGlobal('fetch', fetchMock);
@@ -176,5 +190,23 @@ describe('khung màn hình mail', () => {
     await screen.findByText('Thư của inbox');
     expect(screen.queryByText('Thư của spam')).toBeNull();
     expect(screen.queryByText(threadListStrings.spamNotice)).toBeNull();
+  });
+
+  it('SPEC-3/AC-36 (hành vi phụ, SPEC-3/R-08): đổi view không có khung hình nào hiện dòng của view cũ dưới view mới (Inbox sang Sent, Inbox sang Spam)', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư của inbox');
+    rowRenders.length = 0;
+    await act(async () => {
+      await router.navigate('/mail/sent');
+    });
+    await screen.findByText('Thư của sent');
+    expect(rowRenders.filter((r) => r.view === 'sent' && r.threadId !== 'sent-1')).toEqual([]);
+    expect(screen.queryByText('Thư của inbox')).toBeNull();
+
+    await act(async () => {
+      await router.navigate('/mail/spam');
+    });
+    await screen.findByText('Thư của spam');
+    expect(rowRenders.filter((r) => r.view === 'spam' && r.threadId !== 'spam-1')).toEqual([]);
   });
 });
