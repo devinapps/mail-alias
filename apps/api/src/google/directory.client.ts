@@ -78,7 +78,7 @@ function pathKey(value: string): string {
 
 // DSN-1/CMP-05, DSN-1/IC-03: client Directory API và Groups Settings API. Mọi lời gọi mạo danh quản trị viên directory của cấu hình, qua
 // GoogleAuthService (cổng mạo danh chạy ở MỖI lần xin token); client không giữ token, không cache, không log. Scope theo thao tác:
-// users.get và users.aliases dùng directory_user_readonly, groups và members dùng directory_group, settings dùng groups_settings.
+// users.get và đọc users.aliases dùng directory_user_readonly, ghi alias và đổi primaryEmail dùng directory_user, groups và members dùng directory_group, settings dùng groups_settings.
 // Client không phân loại lỗi hub (DSN-1/RZ-87) và không tự đọc lại (đọc lại có hạn 10 phút là việc của DSN-1/RZ-27).
 @Injectable()
 export class DirectoryClient {
@@ -118,6 +118,22 @@ export class DirectoryClient {
     return body.aliases ?? [];
   }
 
+  // Ghi user dùng scope directory_user (owner xác nhận 2026-10-31).
+  async insertUserAlias(flow: GoogleFlow, userKey: string, alias: string): Promise<DirectoryUserAlias> {
+    pathKey(alias);
+    return this.send(flow, GOOGLE_SCOPES.directory_user, 'POST', `users/${pathKey(userKey)}/aliases`, { alias });
+  }
+
+  async deleteUserAlias(flow: GoogleFlow, userKey: string, alias: string): Promise<void> {
+    await this.remove(flow, GOOGLE_SCOPES.directory_user, `users/${pathKey(userKey)}/aliases/${pathKey(alias)}`);
+  }
+
+  // users.update đổi primaryEmail (SPEC-2/R-18, DSN-1/RZ-39); Google giữ địa chỉ cũ làm alias của user, người gọi tự đọc lại và gỡ.
+  async updateUserPrimaryEmail(flow: GoogleFlow, userKey: string, primaryEmail: string): Promise<DirectoryUser> {
+    pathKey(primaryEmail);
+    return this.send(flow, GOOGLE_SCOPES.directory_user, 'PUT', `users/${pathKey(userKey)}`, { primaryEmail });
+  }
+
   // ---- groups
 
   async getGroup(flow: GoogleFlow, groupKey: string): Promise<DirectoryGroup> {
@@ -129,7 +145,7 @@ export class DirectoryClient {
   }
 
   async deleteGroup(flow: GoogleFlow, groupKey: string): Promise<void> {
-    await this.remove(flow, `groups/${pathKey(groupKey)}`);
+    await this.remove(flow, GOOGLE_SCOPES.directory_group, `groups/${pathKey(groupKey)}`);
   }
 
   // Đọc đủ mọi trang. Cần `userKey` hoặc `domain`.
@@ -150,7 +166,7 @@ export class DirectoryClient {
   }
 
   async deleteMember(flow: GoogleFlow, groupKey: string, memberKey: string): Promise<void> {
-    await this.remove(flow, `groups/${pathKey(groupKey)}/members/${pathKey(memberKey)}`);
+    await this.remove(flow, GOOGLE_SCOPES.directory_group, `groups/${pathKey(groupKey)}/members/${pathKey(memberKey)}`);
   }
 
   // ---- Groups Settings (apps.groups.settings); alt=json vì mặc định API này trả Atom.
@@ -179,10 +195,10 @@ export class DirectoryClient {
     return this.call(flow, scope, this.url(path), { method, body });
   }
 
-  private async remove(flow: GoogleFlow, path: string): Promise<void> {
+  private async remove(flow: GoogleFlow, scope: GoogleScope, path: string): Promise<void> {
     await callGoogleJson(
       this.transport,
-      { access: { flow, mailbox: this.directoryAdmin, scope: GOOGLE_SCOPES.directory_group }, url: this.url(path), method: 'DELETE' },
+      { access: { flow, mailbox: this.directoryAdmin, scope }, url: this.url(path), method: 'DELETE' },
       { allowEmpty: true },
     );
   }
