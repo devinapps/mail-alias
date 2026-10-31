@@ -32,6 +32,9 @@ export const strings = {
     submit: 'Đổi mật khẩu',
     submitting: 'Đang đổi…',
     rulesLabel: 'Yêu cầu của mật khẩu mới',
+    // Dấu hiện trước mỗi luật khi gõ: đã đạt hay chưa đạt.
+    met: '✓',
+    unmet: '✗',
     // Mỗi luật của DSN-1/RZ-04, viết như một yêu cầu: dùng cho cả danh sách khi gõ lẫn danh sách máy chủ trả về.
     rules: {
       too_short: 'Có ít nhất 8 ký tự',

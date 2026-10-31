@@ -30,7 +30,10 @@ function createSessionStore() {
       passwordUpdated = false;
       update({ kind: 'active', session });
     },
-    clear: () => update({ kind: 'anonymous' }),
+    clear: () => {
+      passwordUpdated = false;
+      update({ kind: 'anonymous' });
+    },
     // SPEC-1/R-10: đổi mật khẩu xong, máy chủ đã thu hồi mọi phiên; trang đăng nhập hiện câu "Mật khẩu đã được cập nhật" tới lần đăng nhập kế.
     endAfterPasswordChange: () => {
       passwordUpdated = true;

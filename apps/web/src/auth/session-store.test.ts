@@ -131,4 +131,15 @@ describe('kho phiên phía trình duyệt', () => {
     await later;
     expect(sessionStore.get()).toEqual({ kind: 'anonymous' });
   });
+
+  it('SPEC-1/R-10 câu "mật khẩu đã cập nhật" chỉ còn tới khi có đăng nhập mới hay một lần xóa phiên khác (401)', () => {
+    sessionStore.endAfterPasswordChange();
+    expect(sessionStore.passwordUpdated()).toBe(true);
+    sessionStore.clear();
+    expect(sessionStore.passwordUpdated()).toBe(false);
+
+    sessionStore.endAfterPasswordChange();
+    sessionStore.set(alias);
+    expect(sessionStore.passwordUpdated()).toBe(false);
+  });
 });

@@ -85,6 +85,9 @@ describe('màn hình đổi mật khẩu', () => {
     expect(state(rules.missing_special)).toBe('false');
     expect(state(rules.missing_lowercase)).toBe('true');
     expect(state(rules.missing_digit)).toBe('true');
+    // Trạng thái phải nhìn thấy được, không chỉ nằm trong thuộc tính.
+    expect(screen.getByText(rules.too_short).closest('li')?.textContent).toContain(strings.changePassword.unmet);
+    expect(screen.getByText(rules.missing_lowercase).closest('li')?.textContent).toContain(strings.changePassword.met);
     expect(posted('/api/auth/password')).toHaveLength(0);
   });
 
@@ -135,7 +138,7 @@ describe('màn hình đổi mật khẩu', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/change-password'));
     expect(screen.getByRole('heading', { name: strings.changePassword.title })).toBeTruthy();
 
-    for (const path of ['/inbox', '/admin', '/']) {
+    for (const path of ['/inbox', '/admin', '/', '/security-history', '/khong-co']) {
       await act(async () => {
         await router.navigate(path);
       });

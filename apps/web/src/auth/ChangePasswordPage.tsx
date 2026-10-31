@@ -9,7 +9,7 @@ interface ErrorBody {
   details?: { violations?: string[] };
 }
 
-type Failure = { kind: 'text'; text: string } | { kind: 'rules'; rules: PasswordRule[] };
+type Failure = { kind: 'text'; text: string; field?: 'current' | 'confirm' } | { kind: 'rules'; rules: PasswordRule[] };
 
 const isRule = (value: string): value is PasswordRule => (PASSWORD_RULES as readonly string[]).includes(value);
 
@@ -19,7 +19,7 @@ async function failureFor(response: Response): Promise<Failure> {
   const body = (await response.json().catch(() => ({}))) as ErrorBody;
   switch (body.code) {
     case 'CURRENT_PASSWORD_INCORRECT':
-      return { kind: 'text', text: errors.currentIncorrect };
+      return { kind: 'text', text: errors.currentIncorrect, field: 'current' };
     case 'PASSWORD_UNCHANGED':
       return { kind: 'text', text: errors.unchanged };
     case 'PASSWORD_POLICY': {
@@ -43,7 +43,7 @@ export function ChangePasswordPage() {
     event.preventDefault();
     // SPEC-1/R-11: xác nhận khác mật khẩu mới thì báo lỗi và không gửi request nào.
     if (confirm !== next) {
-      setFailure({ kind: 'text', text: strings.changePassword.errors.mismatch });
+      setFailure({ kind: 'text', text: strings.changePassword.errors.mismatch, field: 'confirm' });
       return;
     }
     setFailure(undefined);
@@ -73,22 +73,23 @@ export function ChangePasswordPage() {
       <form onSubmit={onSubmit}>
         <label>
           {strings.changePassword.current}
-          <input type="password" name="currentPassword" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+          <input type="password" name="currentPassword" autoComplete="current-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'current' ? true : undefined} value={current} onChange={(event) => setCurrent(event.target.value)} />
         </label>
         <label>
           {strings.changePassword.next}
-          <input type="password" name="newPassword" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} />
+          <input type="password" name="newPassword" autoComplete="new-password" required aria-describedby="password-rules" value={next} onChange={(event) => setNext(event.target.value)} />
         </label>
-        <ul aria-label={strings.changePassword.rulesLabel}>
+        <ul id="password-rules" aria-label={strings.changePassword.rulesLabel}>
           {PASSWORD_RULES.map((rule) => (
             <li key={rule} data-met={!violated.includes(rule)}>
+              <span>{violated.includes(rule) ? strings.changePassword.unmet : strings.changePassword.met} </span>
               {strings.changePassword.rules[rule]}
             </li>
           ))}
         </ul>
         <label>
           {strings.changePassword.confirm}
-          <input type="password" name="confirmPassword" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+          <input type="password" name="confirmPassword" autoComplete="new-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'confirm' ? true : undefined} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
         </label>
         {failure?.kind === 'text' && <p role="alert">{failure.text}</p>}
         {failure?.kind === 'rules' && (
