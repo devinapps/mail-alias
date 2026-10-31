@@ -19,8 +19,9 @@ CREATE TABLE mail_sync_cursor (
 CREATE TYPE mail_send_state AS ENUM ('sending', 'sent');
 
 -- DSN-1/RZ-54: sổ gửi theo bản soạn (idempotencyKey). DM-31 nói bản soạn không có bảng riêng nên sổ này là chỗ khóa dòng.
--- draft_id là định danh bản soạn do máy khách đặt, kiểu text. rfc822_message_id là header Message-ID đã gán cho lần gửi,
--- để trước khi gửi lại tìm trong Sent của hub (RZ-54).
+-- draft_id là định danh bản soạn do máy khách đặt, kiểu text, nên chỉ duy nhất trong một alias: khóa chính là
+-- (alias_id, draft_id) để alias B dùng trùng idempotencyKey của alias A không đụng dòng của A.
+-- rfc822_message_id là header Message-ID đã gán cho lần gửi, để trước khi gửi lại tìm trong Sent của hub (RZ-54).
 -- state không có DEFAULT: ứng dụng đặt tường minh khi khóa dòng.
 CREATE TABLE mail_send_ledger (
   draft_id text NOT NULL,
@@ -30,12 +31,10 @@ CREATE TABLE mail_send_ledger (
   -- NULL khi còn sending; có khi đã sent để trả lại kết quả cũ.
   gmail_message_id text NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT mail_send_ledger_pkey PRIMARY KEY (draft_id),
+  -- Khóa chính dẫn đầu bằng alias_id nên cũng là chỉ mục phục vụ khóa ngoại alias_id, không cần chỉ mục riêng.
+  CONSTRAINT mail_send_ledger_pkey PRIMARY KEY (alias_id, draft_id),
   -- CASCADE: xóa cứng tài khoản xóa sổ gửi của nó (RZ-29).
   CONSTRAINT mail_send_ledger_alias_id_fkey FOREIGN KEY (alias_id) REFERENCES account (id) ON DELETE CASCADE,
   -- gmail_message_id không NULL khi và chỉ khi state = sent.
   CONSTRAINT mail_send_ledger_gmail_message_id_state_check CHECK ((state = 'sent') = (gmail_message_id IS NOT NULL))
 );
-
--- Chỉ mục cho khóa ngoại alias_id: xóa tài khoản không phải quét cả bảng.
-CREATE INDEX mail_send_ledger_alias_id_idx ON mail_send_ledger (alias_id);
