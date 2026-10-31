@@ -1,18 +1,56 @@
-import { type DynamicModule, Module, type Type } from '@nestjs/common';
+import { type DynamicModule, Module, type OnModuleInit, Optional, type Type } from '@nestjs/common';
+import { PubsubOidcGuard } from '../auth/pubsub-oidc.guard';
+import { ConfigModule } from '../common/config/config.module';
+import { JobRegistry } from '../jobs/job-registry';
+import { JobsModule } from '../jobs/jobs.module';
+import { GmailPushController } from './gmail-push.controller';
 import { HistoryProcessor } from './history-processor';
 import { MailIndexRepository } from './mail-index.repository';
+import { MailSyncJob } from './mail-sync.job';
+import { pushAuthProviders } from './push-auth';
 import { StateWriter } from './state-writer';
+import { SyncService } from './sync.service';
+import { GMAIL_WATCH_API, GMAIL_WATCH_OPTIONS, type GmailWatchOptions, HttpGmailWatchApi, MAIL_INDEX_CLOCK, WatchService } from './watch.service';
 
-// DSN-1/CMP-07. Pool lấy từ DbModule (toàn cục, DSN-1/CMP-15). GmailMailClient đến từ module Google của ứng dụng
+export type MailSyncOptions = GmailWatchOptions;
+
+// DSN-1/CMP-07. Pool lấy từ DbModule (toàn cục, DSN-1/CMP-15). GmailMailClient và GoogleAuthService đến từ module Google của ứng dụng
 // (GoogleModule.register cần cấu hình môi trường nên module này nhận nó làm tham số).
+// Có tham số `sync` thì module còn mang route Gmail push, đồng bộ bù, users.watch và job `mail-sync` (cần ConfigModule và JobsModule).
+// Không có thì chỉ có bộ lập chỉ mục từ history (PLAN-4/TK-06, TK-07).
 @Module({})
-export class MailIndexModule {
-  static register(google: Type<unknown> | DynamicModule): DynamicModule {
+export class MailIndexModule implements OnModuleInit {
+  // JobRegistry và job chỉ có khi module dựng với `sync`. Ở tiến trình api registry không bao giờ start nên đăng ký vô hại.
+  constructor(
+    @Optional() private readonly registry?: JobRegistry,
+    @Optional() private readonly job?: MailSyncJob,
+  ) {}
+
+  static register(google: Type<unknown> | DynamicModule, sync?: MailSyncOptions): DynamicModule {
+    const base = [MailIndexRepository, StateWriter, HistoryProcessor];
+    if (sync === undefined) {
+      return { module: MailIndexModule, imports: [google], providers: base, exports: [HistoryProcessor, MailIndexRepository, StateWriter] };
+    }
     return {
       module: MailIndexModule,
-      imports: [google],
-      providers: [MailIndexRepository, StateWriter, HistoryProcessor],
-      exports: [HistoryProcessor, MailIndexRepository, StateWriter],
+      imports: [google, ConfigModule, JobsModule],
+      controllers: [GmailPushController],
+      providers: [
+        ...base,
+        SyncService,
+        WatchService,
+        MailSyncJob,
+        PubsubOidcGuard,
+        ...pushAuthProviders,
+        { provide: GMAIL_WATCH_API, useClass: HttpGmailWatchApi },
+        { provide: GMAIL_WATCH_OPTIONS, useValue: { ...(sync.topicName === undefined ? {} : { topicName: sync.topicName }) } },
+        { provide: MAIL_INDEX_CLOCK, useValue: { now: () => new Date() } },
+      ],
+      exports: [HistoryProcessor, MailIndexRepository, StateWriter, SyncService],
     };
+  }
+
+  onModuleInit(): void {
+    if (this.registry !== undefined && this.job !== undefined) this.registry.register(this.job);
   }
 }
