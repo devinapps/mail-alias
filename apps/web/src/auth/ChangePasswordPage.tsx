@@ -1,0 +1,110 @@
+import { type FormEvent, useState } from 'react';
+import { apiFetch } from '../api/client';
+import { strings } from '../i18n/vi';
+import { PASSWORD_RULES, type PasswordRule, validatePasswordRules } from './password-rules';
+import { sessionStore } from './session-store';
+
+interface ErrorBody {
+  code?: string;
+  details?: { violations?: string[] };
+}
+
+type Failure = { kind: 'text'; text: string } | { kind: 'rules'; rules: PasswordRule[] };
+
+const isRule = (value: string): value is PasswordRule => (PASSWORD_RULES as readonly string[]).includes(value);
+
+// DSN-1/API-04: máy chủ trả mã, client viết chữ. 401 không xử lý ở đây: apiFetch đã xóa phiên và route guard đưa về đăng nhập.
+async function failureFor(response: Response): Promise<Failure> {
+  const { errors } = strings.changePassword;
+  const body = (await response.json().catch(() => ({}))) as ErrorBody;
+  switch (body.code) {
+    case 'CURRENT_PASSWORD_INCORRECT':
+      return { kind: 'text', text: errors.currentIncorrect };
+    case 'PASSWORD_UNCHANGED':
+      return { kind: 'text', text: errors.unchanged };
+    case 'PASSWORD_POLICY': {
+      const rules = (body.details?.violations ?? []).filter(isRule);
+      if (rules.length > 0) return { kind: 'rules', rules };
+      break;
+    }
+  }
+  return { kind: 'text', text: errors.unexpected };
+}
+
+export function ChangePasswordPage() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [failure, setFailure] = useState<Failure>();
+  const [pending, setPending] = useState(false);
+  const violated = validatePasswordRules(next);
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    // SPEC-1/R-11: xác nhận khác mật khẩu mới thì báo lỗi và không gửi request nào.
+    if (confirm !== next) {
+      setFailure({ kind: 'text', text: strings.changePassword.errors.mismatch });
+      return;
+    }
+    setFailure(undefined);
+    setPending(true);
+    try {
+      const response = await apiFetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      if (response.ok) {
+        // Máy chủ đã xóa mọi phiên của tài khoản (SPEC-1/R-10); route guard đưa về đăng nhập, nơi hiện câu "Mật khẩu đã được cập nhật".
+        sessionStore.endAfterPasswordChange();
+        return;
+      }
+      if (response.status !== 401) setFailure(await failureFor(response));
+    } catch {
+      setFailure({ kind: 'text', text: strings.changePassword.errors.unexpected });
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <main>
+      <h1>{strings.changePassword.title}</h1>
+      <form onSubmit={onSubmit}>
+        <label>
+          {strings.changePassword.current}
+          <input type="password" name="currentPassword" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+        </label>
+        <label>
+          {strings.changePassword.next}
+          <input type="password" name="newPassword" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} />
+        </label>
+        <ul aria-label={strings.changePassword.rulesLabel}>
+          {PASSWORD_RULES.map((rule) => (
+            <li key={rule} data-met={!violated.includes(rule)}>
+              {strings.changePassword.rules[rule]}
+            </li>
+          ))}
+        </ul>
+        <label>
+          {strings.changePassword.confirm}
+          <input type="password" name="confirmPassword" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+        </label>
+        {failure?.kind === 'text' && <p role="alert">{failure.text}</p>}
+        {failure?.kind === 'rules' && (
+          <div role="alert">
+            <p>{strings.changePassword.errors.policy}</p>
+            <ul>
+              {failure.rules.map((rule) => (
+                <li key={rule}>{strings.changePassword.rules[rule]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <button type="submit" disabled={pending}>
+          {pending ? strings.changePassword.submitting : strings.changePassword.submit}
+        </button>
+      </form>
+    </main>
+  );
+}

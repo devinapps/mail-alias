@@ -7,6 +7,8 @@ export const strings = {
   },
   login: {
     title: 'Đăng nhập',
+    // "Password updated" (SPEC-1/R-10): hiện sau khi đổi mật khẩu, vì mọi phiên đã bị thu hồi.
+    passwordUpdated: 'Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới.',
     address: 'Địa chỉ email',
     password: 'Mật khẩu',
     submit: 'Đăng nhập',
@@ -24,6 +26,29 @@ export const strings = {
   },
   changePassword: {
     title: 'Đổi mật khẩu',
+    current: 'Mật khẩu hiện tại',
+    next: 'Mật khẩu mới',
+    confirm: 'Nhập lại mật khẩu mới',
+    submit: 'Đổi mật khẩu',
+    submitting: 'Đang đổi…',
+    rulesLabel: 'Yêu cầu của mật khẩu mới',
+    // Mỗi luật của DSN-1/RZ-04, viết như một yêu cầu: dùng cho cả danh sách khi gõ lẫn danh sách máy chủ trả về.
+    rules: {
+      too_short: 'Có ít nhất 8 ký tự',
+      too_long: 'Có nhiều nhất 128 ký tự',
+      missing_lowercase: 'Có chữ thường',
+      missing_uppercase: 'Có chữ hoa',
+      missing_digit: 'Có chữ số',
+      missing_special: 'Có ký tự đặc biệt',
+      control_character: 'Không chứa ký tự điều khiển',
+    },
+    errors: {
+      mismatch: 'Mật khẩu nhập lại không khớp với mật khẩu mới.',
+      currentIncorrect: 'Mật khẩu hiện tại không đúng.',
+      unchanged: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+      policy: 'Mật khẩu mới chưa đạt các yêu cầu sau:',
+      unexpected: 'Không đổi được mật khẩu. Hãy thử lại.',
+    },
   },
   inbox: {
     title: 'Hộp thư',

@@ -42,6 +42,7 @@ export function LoginPage() {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const supportEmail = useSupportContactEmail();
+  const passwordUpdated = sessionStore.passwordUpdated();
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,6 +73,7 @@ export function LoginPage() {
   return (
     <main>
       <h1>{strings.login.title}</h1>
+      {passwordUpdated && <p role="status">{strings.login.passwordUpdated}</p>}
       <form onSubmit={onSubmit}>
         <label>
           {strings.login.address}

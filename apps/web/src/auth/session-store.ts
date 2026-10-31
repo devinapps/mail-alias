@@ -18,6 +18,7 @@ type Listener = () => void;
 // DSN-1/RZ-09: dữ liệu phiên chỉ nằm trong bộ nhớ của trang (không localStorage hay sessionStorage), nên xóa khỏi đây là xóa hết.
 function createSessionStore() {
   let state: SessionState = { kind: 'unknown' };
+  let passwordUpdated = false;
   const listeners = new Set<Listener>();
   const update = (next: SessionState) => {
     state = next;
@@ -25,8 +26,17 @@ function createSessionStore() {
   };
   return {
     get: () => state,
-    set: (session: Session) => update({ kind: 'active', session }),
+    set: (session: Session) => {
+      passwordUpdated = false;
+      update({ kind: 'active', session });
+    },
     clear: () => update({ kind: 'anonymous' }),
+    // SPEC-1/R-10: đổi mật khẩu xong, máy chủ đã thu hồi mọi phiên; trang đăng nhập hiện câu "Mật khẩu đã được cập nhật" tới lần đăng nhập kế.
+    endAfterPasswordChange: () => {
+      passwordUpdated = true;
+      update({ kind: 'anonymous' });
+    },
+    passwordUpdated: () => passwordUpdated,
     markUnavailable: () => update({ kind: 'unavailable' }),
     reset: () => update({ kind: 'unknown' }),
     subscribe: (listener: Listener) => {

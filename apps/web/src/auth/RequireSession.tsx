@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { strings } from '../i18n/vi';
 import { logout, restoreSession, type Role, type Session, sessionStore } from './session-store';
 
@@ -49,12 +49,17 @@ function LogoutButton() {
 }
 
 // SPEC-1/R-16: alias vào trang của admin và ngược lại bị đưa về trang của chính vai trò mình. Máy chủ vẫn là nơi quyết định quyền (RolesGuard).
+// SPEC-1/R-14: khi bắt buộc đổi mật khẩu chỉ còn đổi mật khẩu, đăng xuất và lịch sử bảo mật.
+const MUST_CHANGE_PATHS = ['/change-password', '/security-history'];
+
 export function RequireSession({ role }: { role?: Role }) {
   const state = useSessionState();
+  const { pathname } = useLocation();
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;
   if (state.kind === 'unavailable') return <SessionUnavailable />;
   if (state.kind === 'anonymous') return <Navigate to="/login" replace />;
+  if (state.session.mustChangePassword && !MUST_CHANGE_PATHS.includes(pathname)) return <Navigate to="/change-password" replace />;
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
     <>
