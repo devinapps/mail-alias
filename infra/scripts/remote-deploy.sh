@@ -18,10 +18,12 @@
 #      gói (chmod -R u=rwX,go=rX) để container `node` đọc được cấu hình ở bước 3
 #   2. đăng nhập ECR bằng role của EC2 (cấu hình đăng nhập chỉ nằm trong thư mục tạm, xóa khi thoát, kể cả khi bị
 #      SIGTERM) và `docker pull` theo digest
-#   3. trong chính image mới: config-check tệp cấu hình của bản, đọc web.origin và http.body_limit_bytes bằng
-#      loadConfig (schema zod, không đọc YAML bằng sed): API_URL = web.origin của chính tệp cấu hình, SITE_ADDRESS là
-#      host của nó, MAX_BODY_BYTES là http.body_limit_bytes; chạy thử web-static-entrypoint.sh trên tmpfs để mọi lỗi
-#      đầu vào (API_URL, SUPPORT_CONTACT_EMAIL) lộ ra trước khi đổi gì
+#   3. trong chính image mới: config-check tệp cấu hình của bản, đọc web.origin, http.body_limit_bytes và
+#      company.timezone bằng loadConfig (schema zod, không đọc YAML bằng sed): API_URL = web.origin của chính tệp cấu
+#      hình, SITE_ADDRESS là host của nó, MAX_BODY_BYTES là http.body_limit_bytes, COMPANY_TIMEZONE là company.timezone
+#      (SPEC-3/R-07, DSN-1/RZ-51: web và API cùng một múi giờ; không có dòng này thì rỗng và entrypoint dùng
+#      Asia/Ho_Chi_Minh); chạy thử web-static-entrypoint.sh trên tmpfs để mọi lỗi đầu vào (API_URL,
+#      SUPPORT_CONTACT_EMAIL, COMPANY_TIMEZONE) lộ ra trước khi đổi gì
 #   4. lấy bí mật từ SSM SecureString `/<env>/secrets/database-url` (xem dưới)
 #   5. nếu --migrate=yes: áp migration bằng migrate-cli của image mới TRƯỚC khi chuyển container. Đây là bước ĐẦU TIÊN
 #      đổi trạng thái chung: nó đổi schema DB trước khi đổi container, được phép vì migration chỉ expand-contract nên bản
@@ -172,19 +174,23 @@ do_deploy() {
   docker_run --network none -v "$config_file:/etc/mail-alias/config.yaml:ro" --entrypoint node "$image" \
     dist/common/config/config-check.js /etc/mail-alias/config.yaml >/dev/null || fail 'config-check lỗi trên tệp cấu hình của bản'
   # SPEC-4/R-04: giá trị đọc bằng loadConfig (schema zod), rồi kiểm lại dạng chuỗi ở đây (fail-closed).
-  read_js='const c=require("./dist/common/config/config.loader").loadConfig("/etc/mail-alias/config.yaml");process.stdout.write(c.web.origin+"\n"+c.http.body_limit_bytes+"\n")'
+  read_js='const c=require("./dist/common/config/config.loader").loadConfig("/etc/mail-alias/config.yaml");process.stdout.write(c.web.origin+"\n"+c.http.body_limit_bytes+"\n"+c.company.timezone+"\n")'
   settings=$(docker_run --network none -v "$config_file:/etc/mail-alias/config.yaml:ro" --entrypoint node "$image" -e "$read_js") ||
-    fail 'không đọc được web.origin và http.body_limit_bytes từ tệp cấu hình'
-  [ "$(printf '%s\n' "$settings" | wc -l)" -eq 2 ] || fail 'đầu ra đọc cấu hình không đúng hai dòng'
+    fail 'không đọc được web.origin, http.body_limit_bytes và company.timezone từ tệp cấu hình'
+  lines=$(printf '%s\n' "$settings" | wc -l)
+  { [ "$lines" -eq 2 ] || [ "$lines" -eq 3 ]; } || fail 'đầu ra đọc cấu hình không đúng hai hoặc ba dòng'
   api_url=$(printf '%s\n' "$settings" | sed -n 1p)
   max_body=$(printf '%s\n' "$settings" | sed -n 2p)
   matches "$api_url" '^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' || fail 'web.origin phải là https://<host> viết thường, không cổng, không đường dẫn'
   case $api_url in *..*) fail 'web.origin có nhãn rỗng' ;; esac
   matches "$max_body" '^[1-9][0-9]{0,15}$' || fail 'http.body_limit_bytes không hợp lệ'
+  # Dòng thứ ba có thể vắng: COMPANY_TIMEZONE rỗng. Dạng chuỗi kiểm ở đây; entrypoint kiểm tiếp là múi giờ IANA có thật.
+  company_timezone=$(printf '%s\n' "$settings" | sed -n 3p)
+  [ -z "$company_timezone" ] || matches "$company_timezone" '^[A-Za-z0-9_/+-]{1,64}$' || fail 'company.timezone không hợp lệ'
   site_address=${api_url#https://}
   docker_run --network none --tmpfs /srv/web:rw,mode=1777 -e WEB_SOURCE_DIR=/opt/web -e WEB_TARGET_DIR=/srv/web \
-    -e "API_URL=$api_url" -e "SUPPORT_CONTACT_EMAIL=$support" --entrypoint /usr/local/bin/web-static-entrypoint.sh "$image" >/dev/null ||
-    fail 'web-static từ chối API_URL hoặc SUPPORT_CONTACT_EMAIL'
+    -e "API_URL=$api_url" -e "SUPPORT_CONTACT_EMAIL=$support" -e "COMPANY_TIMEZONE=$company_timezone" --entrypoint /usr/local/bin/web-static-entrypoint.sh "$image" >/dev/null ||
+    fail 'web-static từ chối API_URL, SUPPORT_CONTACT_EMAIL hoặc COMPANY_TIMEZONE'
 
   # 4. Bí mật.
   fetch_database_url "$env" "$image"
@@ -207,7 +213,7 @@ do_deploy() {
   # 7. Chuyển container, rồi reload Caddy (up không tạo lại Caddy khi định nghĩa không đổi).
   compose_env() {
     export APP_IMAGE=$image CONFIG_HOST_PATH=$ROOT/infra/config/$env.yaml AWSLOGS_REGION=$aws_region AWSLOGS_GROUP=$log_group
-    export SITE_ADDRESS=$site_address MAX_BODY_BYTES=$max_body API_URL=$api_url SUPPORT_CONTACT_EMAIL=$support DATABASE_URL
+    export SITE_ADDRESS=$site_address MAX_BODY_BYTES=$max_body API_URL=$api_url SUPPORT_CONTACT_EMAIL=$support COMPANY_TIMEZONE=$company_timezone DATABASE_URL
   }
   if ! (
     compose_env
