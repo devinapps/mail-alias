@@ -630,6 +630,7 @@ describe('lệnh worker live-check', () => {
         'release:\n  lock_stale_after: 15m',
         `web:\n  origin: ${api.origin}`,
         'http:\n  body_limit_bytes: 1048576',
+        'gmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias',
       ].join('\n');
 
     beforeEach(() => {
