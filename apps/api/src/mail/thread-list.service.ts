@@ -6,6 +6,7 @@ import { requireAliasAddress } from './mail-alias';
 import type { MailView } from './mail-view';
 import { type ThreadIndexRow, ThreadListRepository } from './thread-list.repository';
 import { ThreadMetadataService } from './thread-metadata.service';
+import { rowForView, type ThreadRow } from './thread-row';
 
 // Truy vấn danh sách dựng ở server (SPEC-3/R-03): alias lấy từ phiên và view đã qua enum, không có gì khác từ trình duyệt ngoài cursor mờ.
 export interface ThreadListQuery {
@@ -104,6 +105,8 @@ export class ThreadListService {
     if (!this.metadata) return page;
     // Hợp đồng của ThreadListSource: dòng chỉ mục.
     const rows = await this.metadata.enrich(session.accountId, alias, view, { threads: page.threads as ThreadIndexRow[], ...(page.newSince ? { newSince: page.newSince as ThreadIndexRow[] } : {}) });
-    return { ...rows, nextCursor: page.nextCursor };
+    // SPEC-3/R-08: hình dạng dòng theo view (Sent hiện "To:", không dấu chưa đọc).
+    const shape = (row: ThreadRow): ThreadRow => rowForView(row, view);
+    return { threads: rows.threads.map(shape), ...(rows.newSince ? { newSince: rows.newSince.map(shape) } : {}), nextCursor: page.nextCursor };
   }
 }
