@@ -60,7 +60,7 @@ describe('hộp thoại cấp và thu hồi vai trò admin', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('SPEC-1/AC-37 cấp cho alias không dùng hộp thư không cần bước xác nhận: một lần bấm gửi thẳng', async () => {
+  it('SPEC-1/R-17 cấp cho alias không dùng hộp thư không cần bước xác nhận: một lần bấm gửi thẳng', async () => {
     fetchMock.mockResolvedValue(json({ changed: true }, 200));
     open({ action: 'grant', inUse: false });
 
