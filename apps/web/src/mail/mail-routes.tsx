@@ -14,7 +14,8 @@ function ViewScreen() {
   return (
     <>
       <h2>{mailStrings.viewLabels[parsed]}</h2>
-      <ThreadListScreen view={parsed} />
+      {/* key: mỗi view có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ. */}
+      <ThreadListScreen key={parsed} view={parsed} />
     </>
   );
 }
@@ -25,8 +26,10 @@ function ConversationRoute() {
   const [search] = useSearchParams();
   const { state } = useLocation() as { state: { view?: unknown } | null };
   const focus = search.get('focus') ?? undefined;
+  // View của danh sách đã mở hội thoại: state của link, không có thì ?view= trong URL (tải lại trang chỉ còn URL), không có nữa hay view lạ thì Inbox.
+  const view = parseView(typeof state?.view === 'string' ? state.view : (search.get('view') ?? undefined));
   // key: mỗi hội thoại hay link thư mới có trạng thái riêng.
-  return <ConversationScreen key={`${threadId}?${focus ?? ''}`} threadId={threadId} focus={focus} backView={parseView(typeof state?.view === 'string' ? state.view : undefined)} />;
+  return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} />;
 }
 
 // App.tsx đặt các route này trước `routes` để `/inbox` dùng khung mail thay cho chỗ giữ chỗ trong routes.tsx (react-router lấy route khớp đầu tiên khi cùng điểm).

@@ -34,6 +34,16 @@ describe('conversation-state', () => {
     expect(detail.messages[0]?.content).toBeUndefined();
   });
 
+  it('SPEC-3/AC-19 (hành vi phụ): internalDate ngoài phạm vi ngày giờ (1e20, -1e20) bị từ chối, 0 và ngày hợp lệ được nhận', () => {
+    for (const bad of [1e20, -1e20]) expect(() => parseThreadDetail({ threadId: 'T1', messages: [{ ...collapsed('m1'), internalDate: bad }] }), String(bad)).toThrow();
+    expect(parseThreadDetail({ threadId: 'T1', messages: [{ ...collapsed('m1'), internalDate: 0 }] }).messages).toHaveLength(1);
+  });
+
+  it('SPEC-3/AC-69 (hành vi phụ): conversationPath mang view và focus trong query; không view thì giữ dạng cũ', () => {
+    expect(conversationPath('T1', undefined, 'sent')).toBe('/mail/thread/T1?view=sent');
+    expect(conversationPath('T1', 'm1', 'spam')).toBe('/mail/thread/T1?view=spam&focus=m1');
+  });
+
   it('SPEC-3/AC-19: phản hồi sai hình dạng bị từ chối để màn hình hiện "Try again" thay vì hội thoại rỗng', () => {
     expect(() => parseThreadDetail({ threadId: 'T1', messages: [] })).toThrow();
     expect(() => parseThreadDetail({ threadId: 'T1' })).toThrow();

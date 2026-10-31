@@ -20,8 +20,8 @@ interface ConversationScreenProps {
   threadId: string;
   // Id thư của link: thư đó mở rộng (SPEC-3/R-09).
   focus?: string;
-  // View của danh sách đã mở hội thoại; Mark unread đưa về đó để thấy dấu chưa đọc (mặc định Inbox).
-  backView?: MailView;
+  // View của danh sách đã mở hội thoại: gửi kèm API-61 (hội thoại chỉ dựng từ thư của view này) và Mark unread đưa về đó để thấy dấu chưa đọc (mặc định Inbox).
+  view?: MailView;
   // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
   now?: () => Date;
 }
@@ -29,7 +29,7 @@ interface ConversationScreenProps {
 const systemNow = () => new Date();
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
-export function ConversationScreen({ threadId, focus, backView = 'inbox', now = systemNow }: ConversationScreenProps) {
+export function ConversationScreen({ threadId, focus, view = 'inbox', now = systemNow }: ConversationScreenProps) {
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
   const [timeZone, setTimeZone] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -45,7 +45,7 @@ export function ConversationScreen({ threadId, focus, backView = 'inbox', now = 
     const mine = ++generation.current;
     dispatch({ type: 'retry' });
     setUnreadFailed(false);
-    Promise.all([fetchThreadDetail(threadId, focus).then(parseThreadDetail), loadCompanyTimezone()]).then(
+    Promise.all([fetchThreadDetail(threadId, view, focus).then(parseThreadDetail), loadCompanyTimezone()]).then(
       ([detail, zone]) => {
         if (generation.current !== mine) return;
         setTimeZone(zone);
@@ -62,7 +62,7 @@ export function ConversationScreen({ threadId, focus, backView = 'inbox', now = 
     return () => {
       generation.current++;
     };
-  }, [threadId, focus, attempt]);
+  }, [threadId, view, focus, attempt]);
 
   const loadBody = (id: string) => {
     const mine = generation.current;
@@ -75,13 +75,18 @@ export function ConversationScreen({ threadId, focus, backView = 'inbox', now = 
   };
 
   const markUnread = () => {
+    const mine = generation.current;
     setMarking(true);
     setUnreadFailed(false);
     readCall.current
       .then(() => markThreadUnread(threadId))
       .then(
-        () => navigate(viewPath(backView)),
         () => {
+          // Người dùng đã rời hội thoại (cleanup tăng generation): không kéo họ về danh sách.
+          if (generation.current === mine) navigate(viewPath(view));
+        },
+        () => {
+          if (generation.current !== mine) return;
           setUnreadFailed(true);
           setMarking(false);
         },

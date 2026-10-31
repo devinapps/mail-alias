@@ -9,6 +9,7 @@ import { resetCompanyTimezone } from './company-config';
 import { conversationPath, conversationStrings } from './conversation-state';
 import { mailRoutes } from './mail-routes';
 import { threadListStrings } from './thread-list-state';
+import { mailViews } from './view-route';
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
 
@@ -85,6 +86,8 @@ describe('màn hình hội thoại', () => {
         server.unread = true;
         return new Response(null, { status: 204 });
       }
+      // API-61 mới: `view` bắt buộc và đúng một trong năm view, thiếu hay sai thì 400.
+      if (!(mailViews as readonly (string | null)[]).includes(url.searchParams.get('view'))) return json(400, { error: 'bad view' });
       const focus = url.searchParams.get('focus');
       if (focus !== null && !stored.some((m) => m.id === focus)) return json(404, { error: 'not found' });
       return server.threadStatus === 200 ? json(200, detailFor(focus)) : json(server.threadStatus);
@@ -121,7 +124,7 @@ describe('màn hình hội thoại', () => {
     open(conversationPath(THREAD));
     const [first, second, third] = await cards();
     expect(await screen.findAllByRole('article')).toHaveLength(3);
-    expect(callsOf('GET /api/mail/threads/T1')[0]).toBe('GET /api/mail/threads/T1');
+    expect(callsOf('GET /api/mail/threads/T1')[0]).toBe('GET /api/mail/threads/T1?view=inbox');
 
     // Thứ tự thẻ theo thư cũ tới mới.
     expect([first, second, third].map((card) => within(card as HTMLElement).getByTestId('sender').textContent)).toEqual(['X', 'Tôi', 'X']);
@@ -219,7 +222,7 @@ describe('màn hình hội thoại', () => {
   it('SPEC-3/AC-69: link của thư 1 mở hội thoại với thư 1 mở rộng; "999999" và "@@" hiện đúng cùng câu "This message is not available."', async () => {
     open(conversationPath(THREAD, 'm1'));
     const [first, second, third] = await cards();
-    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?focus=m1']);
+    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=inbox&focus=m1']);
     const expandedOf = (card?: HTMLElement) => within(card as HTMLElement).getByTestId('toggle').getAttribute('aria-expanded');
     expect([first, second, third].map(expandedOf)).toEqual(['true', 'false', 'false']);
     expect(within(first as HTMLElement).getByText('Nội dung thư 1')).toBeTruthy();
@@ -234,7 +237,7 @@ describe('màn hình hội thoại', () => {
     }
     expect(notAvailable).toEqual(Array(4).fill('This message is not available.'));
     // Id thô "@@" tới server ở dạng đã mã hóa.
-    expect(callsOf('GET /api/mail/threads/%40%40')).toEqual(['GET /api/mail/threads/%40%40']);
+    expect(callsOf('GET /api/mail/threads/%40%40')).toEqual(['GET /api/mail/threads/%40%40?view=inbox']);
   });
 
   it('SPEC-3/AC-30: mở hội thoại gọi đánh dấu đã đọc sau khi tải xong; danh sách mất dấu chưa đọc; Mark unread trả dấu về và còn sau khi tải lại trang', async () => {
@@ -247,7 +250,7 @@ describe('màn hình hội thoại', () => {
     await waitFor(() => expect(server.unread).toBe(false));
     // API-61 xong rồi mới gọi API-63, đúng một lần.
     const trail = server.calls.filter((call) => call.includes('/api/mail/threads/'));
-    expect(trail).toEqual(['GET /api/mail/threads/T1', 'POST /api/mail/threads/T1/read']);
+    expect(trail).toEqual(['GET /api/mail/threads/T1?view=inbox', 'POST /api/mail/threads/T1/read']);
 
     // Dấu chưa đọc mất ở danh sách.
     await act(async () => {
@@ -450,5 +453,84 @@ describe('màn hình hội thoại', () => {
     const third = (await cards())[2] as HTMLElement;
     expect(within(third).getByTestId('content').textContent).toBe(hostile);
     expect(third.querySelector('img, b')).toBeNull();
+  });
+
+  it('SPEC-3/AC-18 (hành vi phụ, API-61): request chi tiết hội thoại luôn mang view; mở từ danh sách Spam gửi view=spam, link có view trong URL và tải lại trang giữ view', async () => {
+    const router = open('/mail/spam');
+    const link = await screen.findByRole('link', { name: 'Báo giá tháng 10' });
+    await act(async () => link.click());
+    await cards();
+    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=spam']);
+    expect(router.state.location.pathname).toBe(conversationPath(THREAD));
+    expect(new URLSearchParams(router.state.location.search).get('view')).toBe('spam');
+
+    // Tải lại trang: router mới chỉ có URL, không có state của link.
+    const reloaded = router.state.location.pathname + router.state.location.search;
+    cleanup();
+    server.calls.length = 0;
+    const second = open(reloaded);
+    await cards();
+    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=spam']);
+    await act(async () => {
+      screen.getByRole('button', { name: conversationStrings.markUnread }).click();
+    });
+    await waitFor(() => expect(second.state.location.pathname).toBe('/mail/spam'));
+  });
+
+  it('SPEC-3/AC-69 (hành vi phụ, API-61): link có view và focus gửi cả hai; view lạ hay thiếu trong URL dùng inbox', async () => {
+    open(`${conversationPath(THREAD, 'm1')}&view=trash`);
+    await cards();
+    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=trash&focus=m1']);
+    cleanup();
+    server.calls.length = 0;
+
+    for (const search of ['?view=bogus', '?view=INBOX', '?view=', '']) {
+      open(`/mail/thread/T1${search}`);
+      await cards();
+      expect(callsOf('GET /api/mail/threads/T1'), search).toEqual(['GET /api/mail/threads/T1?view=inbox']);
+      cleanup();
+      server.calls.length = 0;
+    }
+  });
+
+  it('SPEC-3/AC-30 (hành vi phụ): người dùng rời hội thoại trước khi Mark unread xong thì không bị kéo về danh sách', async () => {
+    let releaseUnread: () => void = () => {};
+    let unreadRequested = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/api/mail/threads/T1/unread') {
+        unreadRequested = true;
+        await new Promise<void>((resolve) => (releaseUnread = resolve));
+      }
+      return fakeApi(input, init);
+    });
+    const router = open(conversationPath(THREAD));
+    await cards();
+    await waitFor(() => expect(callsOf('POST /api/mail/threads/T1/read')).toHaveLength(1));
+    await act(async () => {
+      screen.getByRole('button', { name: conversationStrings.markUnread }).click();
+    });
+    await waitFor(() => expect(unreadRequested).toBe(true));
+    await act(async () => {
+      screen.getByRole('link', { name: 'Sent' }).click();
+    });
+    await screen.findByRole('heading', { level: 2, name: 'Sent' });
+    await act(async () => releaseUnread());
+    await waitFor(() => expect(server.unread).toBe(true));
+    expect(router.state.location.pathname).toBe('/mail/sent');
+  });
+
+  it('SPEC-3/AC-19 (hành vi phụ): thư có internalDate ngoài phạm vi ngày giờ (1e20) hiện "Try again", ứng dụng không bị trắng', async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/api/mail/threads/T1' && (init?.method ?? 'GET') === 'GET') {
+        const detail = detailFor(null);
+        return json(200, { ...detail, messages: detail.messages.map((m, index) => (index === 0 ? { ...m, internalDate: 1e20 } : m)) });
+      }
+      return fakeApi(input, init);
+    });
+    open(conversationPath(THREAD));
+    await screen.findByRole('button', { name: conversationStrings.tryAgain });
+    expect(screen.queryByRole('article')).toBeNull();
   });
 });

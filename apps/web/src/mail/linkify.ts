@@ -6,7 +6,10 @@ export interface LinkifyPart {
 // SPEC-3/R-23: địa chỉ http và https trong văn bản thuần thành link. Ứng viên là chuỗi bắt đầu bằng http:// hay https:// tới khoảng trắng hoặc < >.
 const CANDIDATE = /https?:\/\/[^\s<>]+/gi;
 // Dấu câu và dấu nháy ở cuối không thuộc link.
-const TRAILING = new Set(['.', ',', ';', ':', '!', '?', "'", '"', '`', '*']);
+const TRAILING = new Set([
+  '.', ',', ';', ':', '!', '?', "'", '"', '`', '*',
+  '\u201d', '\u2019', '\u201c', '\u2018', '\u2026', '\u3002', '\u3001', '\uff0c', '\uff1b', '\uff1a', '\uff01', '\uff1f', '\u300d', '\u300f',
+]);
 const PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
 const count = (text: string, char: string): number => text.split(char).length - 1;

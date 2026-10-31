@@ -37,6 +37,25 @@ describe('linkify', () => {
     }
   });
 
+  it('SPEC-3/AC-49: ngoặc kép cong, dấu ba chấm và dấu câu CJK ở cuối ra ngoài link, kể cả lặp lại; ngoặc kép mở đứng trước không thuộc link', () => {
+    const cases: Array<[string, string]> = [
+      ['\u201chttps://x.com/a\u201d', 'https://x.com/a'],
+      ['\u2018https://x.com/a\u2019', 'https://x.com/a'],
+      ['https://x.com/a\u2026', 'https://x.com/a'],
+      ['https://x.com/a\u3002', 'https://x.com/a'],
+      ['https://x.com/a\uff0c', 'https://x.com/a'],
+      ['https://x.com/a\u3001\uff1b\uff1a\uff01\uff1f', 'https://x.com/a'],
+      ['\u300chttps://x.com/a\u300d', 'https://x.com/a'],
+      ['\u300ehttps://x.com/a\u300f', 'https://x.com/a'],
+      ['https://x.com/a\u201d\u201d\u2026\u2026.', 'https://x.com/a'],
+      ['See \u201chttps://x.com/a\u201d\u2026 ok', 'https://x.com/a'],
+    ];
+    for (const [text, href] of cases) {
+      expect(links(text), text).toEqual([{ text: href, href }]);
+      expect(joined(text), text).toBe(text);
+    }
+  });
+
   it('SPEC-3/AC-49: nhiều link trong một đoạn và xuống dòng được giữ nguyên', () => {
     const text = 'a https://x.com/1,\nb http://y.org/2) c';
     expect(links(text).map((part) => part.href)).toEqual(['https://x.com/1', 'http://y.org/2']);
