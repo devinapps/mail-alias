@@ -13,6 +13,10 @@ import {
   createAlertTestCommand,
   type AlertSenderSettings,
 } from './alert-test.command';
+import { DynamoAccountSource } from './legacy/dynamodb-account-source';
+import { createDynamoScanner } from './legacy/dynamodb-scanner';
+import { createHashFormatReportCommand } from './legacy/hash-format-report';
+import type { LegacyAccountSource } from './legacy/legacy-account-source';
 import { createMigrateAccountsCommand } from './migrate-accounts.command';
 import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
@@ -67,6 +71,19 @@ function loadConfigOrThrow(file: string) {
   }
 }
 
+// DSN-1/DEC-17: DynamoDB của app cũ, chỉ đọc. LEGACY_AWS_REGION bắt buộc (thiếu thì lệnh thoát 1, fail-closed); thông tin xác thực theo
+// chuỗi mặc định của AWS SDK (quyền đọc do owner cấp). LEGACY_DYNAMODB_ENDPOINT chỉ để trỏ vào DynamoDB Local khi thử.
+export function legacyAccountSource(env: Record<string, string | undefined>): LegacyAccountSource {
+  return {
+    list: () => {
+      if (!env.LEGACY_AWS_REGION) throw new Error('LEGACY_AWS_REGION missing');
+      const credentials = env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY } : undefined;
+      const scanner = createDynamoScanner({ region: env.LEGACY_AWS_REGION, endpoint: env.LEGACY_DYNAMODB_ENDPOINT || undefined, credentials });
+      return new DynamoAccountSource(scanner, env.LEGACY_ALIASES_TABLE || 'alias-mail-aliases').list();
+    },
+  };
+}
+
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
 // cho hai giá trị này chưa được owner chốt (PLAN-1), nên chưa có nguồn thật; thiếu thì lệnh thoát 1 (fail-closed).
 export function defaultCommands(
@@ -102,14 +119,12 @@ export function defaultCommands(
         return loadConfig(env.CONFIG_FILE).release.lock_stale_after;
       },
     }),
-    // SPEC-1/R-20, DSN-1/RZ-20: nguồn thật (DynamoDB của app cũ) là PLAN-2/TK-26, cần quyền đọc do owner cấp; chưa có thì lệnh thoát 1 (fail-closed).
+    // SPEC-1/ASM-01: thống kê định dạng băm thật trước khi chuyển.
+    createHashFormatReportCommand({ source: legacyAccountSource(env) }),
+    // SPEC-1/R-20, DSN-1/RZ-20: nguồn là DynamoDB của app cũ (PLAN-2/TK-26); thiếu LEGACY_AWS_REGION thì lệnh thoát 1 (fail-closed).
     createMigrateAccountsCommand({
       logger,
-      source: {
-        list: async () => {
-          throw new Error('chưa có bộ đọc tài khoản của app cũ (PLAN-2/TK-26)');
-        },
-      },
+      source: legacyAccountSource(env),
       open: () => {
         const pool = createPoolFromEnv(env, { logger });
         return { pool, close: () => pool.end() };
