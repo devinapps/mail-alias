@@ -1,0 +1,11 @@
+# Cấu hình môi trường local (DSN-1/DM-37). Chỉ các khóa bắt buộc; còn lại dùng mặc định của schema.
+ops:
+  mailbox: ops@example.test
+release:
+  lock_stale_after: 30m
+web:
+  origin: http://localhost:5173
+http:
+  body_limit_bytes: 1048576
+company:
+  timezone: Asia/Ho_Chi_Minh

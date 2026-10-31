@@ -1,0 +1,30 @@
+# Môi trường chạy trên máy dev: PostgreSQL và DynamoDB Local (giả lập bảng aliases của app cũ). Không dùng cho staging hay production.
+# Cổng chỉ mở trên 127.0.0.1. Cách dùng: README ở infra/local/README.md.
+name: mailalias-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mailalias
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: mailalias
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-roles.sql:/docker-entrypoint-initdb.d/init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mailalias"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory"]
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  pgdata:

@@ -9,7 +9,12 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test:unit": "vitest run && vitest run --root tools/eslint-rules",
     "test:e2e": "playwright test",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "local:up": "docker compose -f infra/local/docker-compose.yml up -d --wait",
+    "local:down": "docker compose -f infra/local/docker-compose.yml down",
+    "local:setup": "pnpm --filter ./apps/api build && DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias node apps/api/dist/db/migrate-cli.js && DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias node infra/local/seed.mjs",
+    "local:api": "CONFIG_FILE=infra/local/config.local.yaml DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias PORT=4310 node apps/api/dist/main.js",
+    "local:web": "pnpm --filter ./apps/web dev"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
