@@ -31,4 +31,15 @@ describe('so khớp sở hữu theo header (SPEC-3/R-02, SPEC-3/R-01)', () => {
     expect(messageBelongsToAlias([header('To', 'a@x')], '')).toBe(false);
     expect(messageBelongsToAlias([header('To', 'a@x')], '   ')).toBe(false);
   });
+
+  it('SPEC-3/AC-04 khoảng trắng trong quoted local-part là một phần của địa chỉ, không bao giờ bị trim thành alias khác', () => {
+    const quoted = (local: string) => [header('To', `"${local}"@x`)];
+    expect(messageBelongsToAlias(quoted(' a'), 'a@x')).toBe(false);
+    expect(messageBelongsToAlias(quoted('a '), 'a@x')).toBe(false);
+    expect(messageBelongsToAlias(quoted('a'), 'a@x')).toBe(true);
+    // Hai trường hợp có khoảng trắng giữ nguyên khoảng trắng, nhất quán với nhau.
+    expect(ownerAddresses(quoted(' a'))).toEqual([' a@x']);
+    expect(ownerAddresses(quoted('a '))).toEqual(['a @x']);
+    expect(messageBelongsToAlias(quoted(' a'), ' a@x')).toBe(false);
+  });
 });
