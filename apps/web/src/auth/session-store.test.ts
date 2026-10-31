@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '../api/client';
 import { logout, restoreSession, sessionStore } from './session-store';
 
+const admin = { address: 'qt@example.test', displayName: 'Quan Tri', role: 'admin' } as const;
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias' } as const;
 
 const respond = (status: number, body?: unknown) =>
@@ -99,14 +100,35 @@ describe('kho phiên phía trình duyệt', () => {
     await restoreSession();
     expect(sessionStore.get()).toEqual({ kind: 'active', session: alias });
 
-    sessionStore.reset();
     fetchMock.mockResolvedValueOnce(respond(401));
     await restoreSession();
     expect(sessionStore.get()).toEqual({ kind: 'anonymous' });
+  });
 
-    sessionStore.reset();
+  it('khôi phục phiên gặp 5xx hay mất kết nối: chưa biết có phiên hay không nên không coi là chưa đăng nhập', async () => {
+    fetchMock.mockResolvedValueOnce(respond(503));
+    await restoreSession();
+    expect(sessionStore.get()).toEqual({ kind: 'unavailable' });
+
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await restoreSession();
+    expect(sessionStore.get()).toEqual({ kind: 'unavailable' });
+  });
+
+  it('khôi phục phiên trả lời muộn không ghi đè phiên mới (đăng nhập) hay trạng thái chưa đăng nhập (401, đăng xuất) đặt trong lúc chờ', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (answer = resolve)));
+    const pending = restoreSession();
+    sessionStore.set(admin);
+    answer(respond(200, { ...alias, mustChangePassword: false, resetNotices: [] }));
+    await pending;
+    expect(sessionStore.get()).toEqual({ kind: 'active', session: admin });
+
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (answer = resolve)));
+    const later = restoreSession();
+    sessionStore.clear();
+    answer(respond(200, { ...alias, mustChangePassword: false, resetNotices: [] }));
+    await later;
     expect(sessionStore.get()).toEqual({ kind: 'anonymous' });
   });
 });

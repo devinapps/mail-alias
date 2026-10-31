@@ -8,8 +8,9 @@ export interface Session {
   role: Role;
 }
 
-// `unknown`: chưa hỏi máy chủ (vừa tải trang); `anonymous`: máy chủ xác nhận không có phiên.
-export type SessionState = { kind: 'unknown' } | { kind: 'anonymous' } | { kind: 'active'; session: Session };
+// `unknown`: chưa hỏi máy chủ (vừa tải trang); `anonymous`: máy chủ xác nhận không có phiên (401); `unavailable`: hỏi mà không có câu trả lời
+// dùng được (mất kết nối, 5xx), chưa biết có phiên hay không nên không đẩy người dùng ra đăng nhập.
+export type SessionState = { kind: 'unknown' } | { kind: 'anonymous' } | { kind: 'unavailable' } | { kind: 'active'; session: Session };
 
 type Listener = () => void;
 
@@ -25,6 +26,7 @@ function createSessionStore() {
     get: () => state,
     set: (session: Session) => update({ kind: 'active', session }),
     clear: () => update({ kind: 'anonymous' }),
+    markUnavailable: () => update({ kind: 'unavailable' }),
     reset: () => update({ kind: 'unknown' }),
     subscribe: (listener: Listener) => {
       listeners.add(listener);
@@ -40,16 +42,21 @@ onUnauthorized(() => sessionStore.clear());
 
 let restoring: Promise<void> | undefined;
 
-// Sau khi tải lại trang bộ nhớ trống: hỏi máy chủ phiên hiện tại (DSN-1/API-03). Lỗi mạng coi như chưa đăng nhập.
+// Sau khi tải lại trang bộ nhớ trống: hỏi máy chủ phiên hiện tại (DSN-1/API-03). Chỉ 401 nghĩa là chưa đăng nhập (apiFetch đã xóa kho); lỗi khác
+// là `unavailable`. Kết quả đến muộn không ghi đè trạng thái mà request khác (đăng nhập, 401) đã đặt trong lúc chờ.
 export function restoreSession(): Promise<void> {
   restoring ??= (async () => {
+    sessionStore.reset();
     try {
       const response = await apiFetch('/api/auth/session');
-      if (!response.ok) return sessionStore.clear();
+      if (!response.ok) {
+        if (sessionStore.get().kind === 'unknown') sessionStore.markUnavailable();
+        return;
+      }
       const { address, displayName, role } = (await response.json()) as Session;
-      sessionStore.set({ address, displayName, role });
+      if (sessionStore.get().kind === 'unknown') sessionStore.set({ address, displayName, role });
     } catch {
-      sessionStore.clear();
+      if (sessionStore.get().kind === 'unknown') sessionStore.markUnavailable();
     } finally {
       restoring = undefined;
     }

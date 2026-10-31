@@ -1,7 +1,10 @@
 // DSN-1/RZ-10: mọi chuỗi giao diện nằm trong tệp này (tiếng Việt). Màn hình mới thêm khóa vào đây, không viết chữ trực tiếp trong component.
 export const strings = {
-  appName: 'Mail Alias',
   loadingSession: 'Đang tải…',
+  sessionUnavailable: {
+    message: 'Chưa kiểm tra được phiên đăng nhập.',
+    retry: 'Thử lại',
+  },
   login: {
     title: 'Đăng nhập',
   },

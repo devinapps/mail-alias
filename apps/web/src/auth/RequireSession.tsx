@@ -5,18 +5,41 @@ import { logout, restoreSession, type Role, sessionStore } from './session-store
 
 export const homePath = (role: Role): string => (role === 'admin' ? '/admin' : '/inbox');
 
-const useSessionState = () => useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+// Trạng thái phiên; chưa biết (vừa tải trang) thì hỏi máy chủ.
+function useSessionState() {
+  const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+  useEffect(() => {
+    if (state.kind === 'unknown') void restoreSession();
+  }, [state.kind]);
+  return state;
+}
+
+// Máy chủ không trả lời dùng được (mất kết nối, 5xx): không đẩy người dùng ra đăng nhập vì chưa biết họ còn phiên hay không.
+function SessionUnavailable() {
+  return (
+    <div role="alert">
+      <p>{strings.sessionUnavailable.message}</p>
+      <button type="button" onClick={() => void restoreSession()}>
+        {strings.sessionUnavailable.retry}
+      </button>
+    </div>
+  );
+}
 
 function LogoutButton() {
   const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
   const onClick = () => {
     setFailed(false);
+    setPending(true);
     // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập.
-    logout().catch(() => setFailed(true));
+    logout()
+      .catch(() => setFailed(true))
+      .finally(() => setPending(false));
   };
   return (
     <>
-      <button type="button" onClick={onClick}>
+      <button type="button" onClick={onClick} disabled={pending}>
         {strings.logout.button}
       </button>
       {failed && <p role="alert">{strings.logout.failed}</p>}
@@ -27,11 +50,9 @@ function LogoutButton() {
 // SPEC-1/R-16: alias vào trang của admin và ngược lại bị đưa về trang của chính vai trò mình. Máy chủ vẫn là nơi quyết định quyền (RolesGuard).
 export function RequireSession({ role }: { role: Role }) {
   const state = useSessionState();
-  useEffect(() => {
-    if (state.kind === 'unknown') void restoreSession();
-  }, [state.kind]);
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;
+  if (state.kind === 'unavailable') return <SessionUnavailable />;
   if (state.kind === 'anonymous') return <Navigate to="/login" replace />;
   if (state.session.role !== role) return <Navigate to={homePath(state.session.role)} replace />;
   return (
@@ -48,16 +69,14 @@ export function RequireSession({ role }: { role: Role }) {
 // Gốc `/`: tới trang của vai trò, hoặc về đăng nhập.
 export function HomeRedirect() {
   const state = useSessionState();
-  useEffect(() => {
-    if (state.kind === 'unknown') void restoreSession();
-  }, [state.kind]);
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;
+  if (state.kind === 'unavailable') return <SessionUnavailable />;
   return <Navigate to={state.kind === 'active' ? homePath(state.session.role) : '/login'} replace />;
 }
 
 // Trang công khai (đăng nhập): đã có phiên thì không hiện lại, đưa tới trang của vai trò.
 export function RedirectIfSignedIn({ children }: { children: React.ReactNode }) {
-  const state = useSessionState();
+  const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
   return state.kind === 'active' ? <Navigate to={homePath(state.session.role)} replace /> : children;
 }

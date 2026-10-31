@@ -43,6 +43,17 @@ describe('route guard theo phiên và vai trò', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.anything());
   });
 
+  it('máy chủ lỗi 503 khi khôi phục phiên: ở lại trang, hiện câu tiếng Việt và nút thử lại; thử lại được 200 thì vào trang', async () => {
+    fetchMock.mockResolvedValueOnce(respond(503));
+    const router = open('/inbox');
+    await screen.findByText(strings.sessionUnavailable.message);
+    expect(router.state.location.pathname).toBe('/inbox');
+
+    fetchMock.mockResolvedValueOnce(respond(200, { ...alias, mustChangePassword: false, resetNotices: [] }));
+    fireEvent.click(screen.getByRole('button', { name: strings.sessionUnavailable.retry }));
+    await screen.findByRole('heading', { name: strings.inbox.title });
+  });
+
   it('alias vào gốc thì tới /inbox; admin vào gốc thì tới /admin', async () => {
     sessionStore.set(alias);
     const aliasRouter = open('/');
