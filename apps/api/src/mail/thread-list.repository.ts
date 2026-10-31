@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { PG_POOL } from '../db/db.module';
+import { ID_FORMAT } from './mail-ownership.lookup';
 import type { MailView } from './mail-view';
 
 // SPEC-3/R-07: mỗi trang 20 hội thoại.
@@ -23,8 +24,8 @@ export interface ThreadIndexPage {
   nextCursor: string | null;
 }
 
-// DSN-1/DM-28: view active tách Inbox và Sent bằng cờ sent_by_alias của alias; ba view còn lại là giá trị enum tương ứng.
-const VIEW_FILTER: Record<MailView, string> = {
+// DSN-1/DM-28 (dùng chung với chi tiết hội thoại để số thư ở danh sách và số thẻ khi mở luôn khớp): view active tách Inbox và Sent bằng cờ sent_by_alias của alias; ba view còn lại là giá trị enum tương ứng.
+export const VIEW_FILTER: Record<MailView, string> = {
   inbox: "s.view = 'active' AND NOT s.sent_by_alias",
   sent: "s.view = 'active' AND s.sent_by_alias",
   spam: "s.view = 'spam'",
@@ -44,6 +45,10 @@ function encodeCursor({ internalDate, threadId }: Keyset): string {
 
 const badCursor = (): AppError => new AppError(ErrorCode.BAD_REQUEST, 400);
 
+// Id hội thoại Gmail dài 16 ký tự hex; 128 là trần rộng. `t` do trình duyệt sửa được nên chỉ nhận dạng id (ID_FORMAT, không có byte NUL mà Postgres từ chối
+// bằng lỗi 22021, thành 500 thay vì 400) và có giới hạn độ dài.
+const MAX_THREAD_ID_LENGTH = 128;
+
 function decodeCursor(cursor: string): Keyset {
   let value: unknown;
   try {
@@ -52,7 +57,7 @@ function decodeCursor(cursor: string): Keyset {
     throw badCursor();
   }
   const { d, t } = (typeof value === 'object' && value !== null ? value : {}) as { d?: unknown; t?: unknown };
-  if (typeof d !== 'number' || !Number.isSafeInteger(d) || typeof t !== 'string' || t === '') throw badCursor();
+  if (typeof d !== 'number' || !Number.isSafeInteger(d) || typeof t !== 'string' || t.length > MAX_THREAD_ID_LENGTH || !ID_FORMAT.test(t)) throw badCursor();
   return { internalDate: d, threadId: t };
 }
 

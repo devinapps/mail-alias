@@ -8,7 +8,7 @@ export const MAIL_OBJECT = { thread: 'mail.thread', message: 'mail.message' } as
 
 // Id thư và hội thoại Gmail là chuỗi hex; chỉ nhận ký tự chữ, số, gạch dưới và gạch nối. Id khác dạng là sai định dạng và không chạm DB.
 // Byte NUL (từ đường dẫn mã hóa phần trăm) cũng không bao giờ tới Postgres vì Postgres từ chối nó bằng lỗi, thành 500 thay vì 404 (DSN-1/RZ-48).
-const ID_FORMAT = /^[A-Za-z0-9_-]+$/;
+export const ID_FORMAT = /^[A-Za-z0-9_-]+$/;
 
 // SPEC-3/R-04, DSN-1/RZ-48: tra sở hữu theo cặp alias và id trong bảng alias_message_state, nên chỉ thư có dòng trạng thái của chính alias mới thuộc alias.
 // Thư của alias cùng hub, thư đã purged và id lạ đều trả false như nhau.

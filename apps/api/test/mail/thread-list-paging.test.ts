@@ -227,4 +227,30 @@ describe('danh sách hội thoại phân trang keyset (PLAN-4/TK-10)', () => {
       expect((error as AppError).getStatus(), cursor).toBe(400);
     }
   });
+
+  it('SPEC-3/R-07 phụ (review): con trỏ có thread id chứa byte NUL, quá dài, ký tự lạ hay phần `c` không phải base64url đều 400, không bao giờ 500 từ PostgreSQL', async () => {
+    await seed({ thread: 't1', date: BASE_DATE, owners: [{ alias: a }] });
+    const inner = (t: string): string => Buffer.from(JSON.stringify({ d: BASE_DATE, t })).toString('base64url');
+    const outer = (c: string): string => Buffer.from(JSON.stringify({ c, l: BASE_DATE })).toString('base64url');
+    // Đối chứng: cursor đúng dạng được nhận.
+    expect(await fetchPage(a, 'inbox', outer(inner('t1')))).toMatchObject({ threads: [], nextCursor: null });
+
+    const cursors = [
+      outer(inner('a\u0000b')),
+      outer(inner('x'.repeat(300))),
+      outer(inner('a b')),
+      outer(inner('a/b')),
+      outer(inner('<script>')),
+      outer(inner('thư')),
+      outer('abc+/='),
+      outer(`${inner('t1')}!`),
+      outer(' '),
+      outer('A'.repeat(5000)),
+    ];
+    for (const cursor of cursors) {
+      const error = await fetchPage(a, 'inbox', cursor).catch((e: unknown) => e);
+      expect(error, cursor.slice(0, 40)).toBeInstanceOf(AppError);
+      expect((error as AppError).getStatus(), cursor.slice(0, 40)).toBe(400);
+    }
+  });
 });

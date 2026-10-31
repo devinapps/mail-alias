@@ -32,6 +32,8 @@ export class ReadStateService {
     return this.write(session, threadId, false);
   }
 
+  // Thư alias đã gửi (sent_by_alias) luôn đã đọc: Mark unread không đặt nó chưa đọc (nếu không, thư gửi hiện chưa đọc ở Trash vì dấu theo view là bool_or(NOT read)).
+  // Viết bằng `read = $3 OR sent_by_alias` thay vì lọc bỏ dòng gửi để rowCount vẫn đếm cả hội thoại chỉ có thư gửi (không bị nhận nhầm là 404).
   // Trạng thái chỉ ở alias_message_state của chính alias; không đọc hay sửa label UNREAD của Gmail (SPEC-3/R-06, R-16).
   private async write(session: Session, threadId: string, read: boolean): Promise<void> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi truy vấn.
@@ -40,7 +42,7 @@ export class ReadStateService {
     try {
       ({ rowCount } = await this.pool.query(
         `UPDATE alias_message_state s
-            SET read = $3
+            SET read = $3 OR s.sent_by_alias
            FROM account a
            JOIN message_index m ON m.hub_id = a.hub_id
           WHERE s.alias_id = $1 AND a.id = s.alias_id AND m.id = s.gmail_message_id AND m.thread_id = $2 AND s.view <> 'purged'`,

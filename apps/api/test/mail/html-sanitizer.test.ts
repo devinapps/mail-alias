@@ -174,6 +174,23 @@ describe('làm sạch HTML ở server (PLAN-4/TK-14)', () => {
     for (const [input, expected] of cases) expect(sanitizeHtml(input), input).toBe(expected);
   });
 
+  it('SPEC-3/AC-49 phụ (review): thẻ b hay strong có font-weight không đậm (Google Docs bọc cả nội dung dán) bị bỏ thẻ mở và thẻ đóng, giữ nội dung; không style thì giữ nguyên', () => {
+    for (const style of ['font-weight:normal', 'font-weight: normal !important', 'font-weight:400', 'font-weight:500', 'font-weight:599', 'font-weight:lighter', 'FONT-WEIGHT : Normal']) {
+      expect(sanitizeHtml(`<b style="${style}" id="docs-internal-guid-1"><p>Noi dung</p><div>Hai</div></b>`), style).toBe('<p>Noi dung</p><div>Hai</div>');
+      expect(sanitizeHtml(`<strong style="${style}">a</strong>`), style).toBe('a');
+    }
+    // Chỉ bỏ khung bọc, định dạng khác của cùng phần tử vẫn thành thẻ; thẻ b lồng bên trong có đậm thật vẫn giữ.
+    expect(sanitizeHtml('<b style="font-weight:normal;font-style:italic">a</b>')).toBe('<em>a</em>');
+    expect(sanitizeHtml('<b style="font-weight:normal">x <b>y</b> z</b>')).toBe('x <b>y</b> z');
+    expect(sanitizeHtml('<b style="font-weight:normal">a<p>b')).toBe('a<p>b</p>');
+    // Đối chứng: không style, style khác hay đậm thật vẫn đậm.
+    expect(sanitizeHtml('<b>a</b>')).toBe('<b>a</b>');
+    expect(sanitizeHtml('<b style="color:red">a</b>')).toBe('<b>a</b>');
+    expect(sanitizeHtml('<strong>a</strong>')).toBe('<strong>a</strong>');
+    expect(sanitizeHtml('<b style="font-weight:600">a</b>')).toContain('<strong>a</strong>');
+    expect(sanitizeHtml('<b style="font-weight:bold">a</b>')).toContain('<strong>a</strong>');
+  });
+
   it('SPEC-3/AC-49 đóng thẻ đúng khi phần tử có style chứa phần tử lồng và khi thiếu thẻ đóng', () => {
     expect(sanitizeHtml('<div style="font-weight:700">a <span style="font-style:italic">b</span> c</div>d')).toBe(
       '<div><strong>a <em>b</em> c</strong></div>d',

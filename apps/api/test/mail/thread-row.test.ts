@@ -11,7 +11,7 @@ import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { GmailApiError, GmailMailClient } from '../../src/google/gmail-mail.client';
 import type { MailView } from '../../src/mail/mail-view';
 import { ThreadListRepository } from '../../src/mail/thread-list.repository';
-import { IndexedThreadListSource, ThreadListService } from '../../src/mail/thread-list.service';
+import { IndexedThreadListSource, MAX_NEW_SINCE, ThreadListService } from '../../src/mail/thread-list.service';
 import { logger, ThreadMetadataService } from '../../src/mail/thread-metadata.service';
 import { displayName, type ThreadRow } from '../../src/mail/thread-row';
 import { testAddress } from '../support/accounts';
@@ -248,6 +248,47 @@ describe('dòng danh sách hội thoại: người gửi, tiêu đề, snippet, 
     expect(second.nextCursor).toBeNull();
   });
 
+  // Cursor đúng như server cấp nhưng `l` bị trình duyệt sửa.
+  const withListedAt = (cursor: string, l: number): string => {
+    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { c: string; l: number };
+    return Buffer.from(JSON.stringify({ ...value, l })).toString('base64url');
+  };
+  const HOUR = 60 * MINUTE;
+
+  it('SPEC-3/R-07 phụ (review): cursor có l là 0 hay số âm không quét toàn view: newSince chỉ gồm hội thoại trong 24 giờ gần nhất, không kéo thư cũ từ Gmail', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    // 5 hội thoại trong 24 giờ, 50 hội thoại cũ hơn 24 giờ (view có 55 hội thoại, trang đầu 20).
+    for (let i = 0; i < 5; i += 1) await mail({ thread: `new${i}`, from: person('X'), internalDate: NOW - (i + 1) * MINUTE, owners: [{ alias: a }] });
+    for (let i = 0; i < 50; i += 1) await mail({ thread: `old${String(i).padStart(2, '0')}`, from: person('X'), internalDate: NOW - 25 * HOUR - i * MINUTE, owners: [{ alias: a }] });
+    const first = await list(a);
+    expect(first.nextCursor).not.toBeNull();
+
+    for (const l of [0, -1, -NOW, Number.MIN_SAFE_INTEGER]) {
+      fake.calls.length = 0;
+      const page = await list(a, 'inbox', withListedAt(first.nextCursor!, l));
+      expect(page.newSince?.map((row) => row.threadId), String(l)).toEqual(['new0', 'new1', 'new2', 'new3', 'new4']);
+      // Chỉ metadata của hội thoại trong cửa sổ và trang Load more, không phải của cả view.
+      const fetched = fake.callCount('batch');
+      expect(fetched, String(l)).toBe(1);
+    }
+  });
+
+  it('SPEC-3/R-07 phụ (review): newSince không vượt trần MAX_NEW_SINCE (100 hội thoại, mới nhất trước) dù có nhiều hội thoại mới hơn hay cursor có l trong tương lai thì rỗng', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    expect(MAX_NEW_SINCE).toBe(100);
+    for (let i = 0; i < 130; i += 1) {
+      await mail({ thread: `t${String(i).padStart(3, '0')}`, from: person('X'), internalDate: NOW - (i + 1) * MINUTE, owners: [{ alias: a }] });
+    }
+    const first = await list(a);
+    const capped = await list(a, 'inbox', withListedAt(first.nextCursor!, NOW - 23 * HOUR));
+    expect(capped.newSince).toHaveLength(MAX_NEW_SINCE);
+    expect(capped.newSince?.map((row) => row.threadId)).toEqual(Array.from({ length: MAX_NEW_SINCE }, (_, i) => `t${String(i).padStart(3, '0')}`));
+
+    // l tương lai bị kẹp về hiện tại: không có thư nào mới hơn.
+    const future = await list(a, 'inbox', withListedAt(first.nextCursor!, NOW + 365 * 24 * HOUR));
+    expect(future.newSince).toEqual([]);
+  });
+
   it('SPEC-3/R-07: trang đầu không có hội thoại thì không gọi Gmail', async () => {
     expect(await list(a)).toEqual({ threads: [], nextCursor: null });
     expect(fake.callCount()).toBe(0);
@@ -275,8 +316,26 @@ describe('dòng danh sách hội thoại: người gửi, tiêu đề, snippet, 
     expect(row).toMatchObject({ subject: 'Cu', snippet: 'Noi dung m-old', messageCount: 1, moreSenders: 0, internalDate: NOW - MINUTE });
     expect(row.senders.map((sender) => sender.name)).toEqual(['X']);
     expect(fake.callCount('batch')).toBe(1);
-    // Một dòng cảnh báo cho mỗi thư mồ côi, chỉ mang id thư.
-    expect(warn.mock.calls.filter(([object]) => (object as { messageId?: string }).messageId === 'm-ghost')).toHaveLength(1);
+    // Một dòng cảnh báo tổng cho cả trang, mang số lượng và id thư, không địa chỉ.
+    const orphanWarnings = warn.mock.calls.filter(([object]) => 'orphanCount' in (object as object));
+    expect(orphanWarnings).toHaveLength(1);
+    expect(orphanWarnings[0]![0]).toEqual({ orphanCount: 1, messageIds: ['m-ghost'] });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('@');
+  });
+
+  it('SPEC-3/R-09 phụ (review): 8 thư mồ côi trên một trang ghi MỘT dòng cảnh báo với tổng số 8 và tối đa 5 id đầu; không thư mồ côi thì không cảnh báo', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    await mail({ thread: 'ok', from: person('X'), internalDate: NOW, owners: [{ alias: a }] });
+    expect((await list(a)).threads).toHaveLength(1);
+    expect(warn.mock.calls.filter(([object]) => 'orphanCount' in (object as object))).toHaveLength(0);
+
+    for (let i = 0; i < 8; i += 1) await orphan(`ghost${i}`, `th${i}`, NOW - (i + 1) * MINUTE);
+    await list(a);
+    const orphanWarnings = warn.mock.calls.filter(([object]) => 'orphanCount' in (object as object));
+    expect(orphanWarnings).toHaveLength(1);
+    const logged = orphanWarnings[0]![0] as { orphanCount: number; messageIds: string[] };
+    expect(logged.orphanCount).toBe(8);
+    expect(logged.messageIds).toHaveLength(5);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('@');
   });
 
