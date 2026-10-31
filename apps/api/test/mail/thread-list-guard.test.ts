@@ -3,8 +3,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GOOGLE_FLOW } from '../../src/google/google-flow';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
-import { MailModule } from '../../src/mail/mail.module';
-import { THREAD_LIST_SOURCE, type ThreadListQuery, type ThreadPage } from '../../src/mail/thread-list.service';
+import { IndexedThreadListSource, type ThreadListQuery, type ThreadPage } from '../../src/mail/thread-list.service';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
 import { seedMailAlias, seedMailHub, type MailHubFixture } from '../support/mail-fixtures';
@@ -34,7 +33,8 @@ describe('GET /api/mail/threads: alias từ phiên, view theo enum, địa chỉ
         return { threads: [], nextCursor: null };
       },
     };
-    harness = await startHarness([MailModule.register({ providers: [{ provide: THREAD_LIST_SOURCE, useValue: source }] })]);
+    harness = await startHarness();
+    vi.spyOn(harness.app.get(IndexedThreadListSource), 'page').mockImplementation((query) => source.page(query));
     pool = harness.pool;
     hub = await seedMailHub(pool, fake);
   }, 240_000);
