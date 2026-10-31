@@ -32,7 +32,7 @@ export function ThreadRow({ row, view, now, timeZone }: ThreadRowProps) {
       </span>{' '}
       {/* SPEC-3/R-09: mở hội thoại; view đang xem đi kèm trong state để Mark unread quay về đúng danh sách. */}
       <span data-testid="subject">
-        <Link to={conversationPath(row.threadId)} state={{ view }}>
+        <Link to={conversationPath(row.threadId, undefined, view)} state={{ view }}>
           {row.subject}
         </Link>
       </span>{' '}

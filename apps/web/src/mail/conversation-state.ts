@@ -1,5 +1,6 @@
 import { mailFetch } from './api';
 import type { ContentType } from './MessageBody';
+import type { MailView } from './view-route';
 
 // Trạng thái, kiểu dữ liệu và lời gọi API của màn hình hội thoại (DSN-1/API-61..64, SPEC-3/R-09, R-16).
 // Chuỗi giao diện và các lời gọi API nằm ở đây vì apps/web/src/i18n/vi.ts và api.ts nằm ngoài Files của TK-19;
@@ -75,7 +76,9 @@ function isMessage(value: unknown): value is MessageData {
     typeof value.id === 'string' &&
     typeof value.sent === 'boolean' &&
     typeof value.expanded === 'boolean' &&
+    // Số ngoài phạm vi ngày giờ (ví dụ 1e20) làm toISOString ném lúc dựng thẻ; bị từ chối ở đây để màn hình hiện "Try again".
     typeof value.internalDate === 'number' &&
+    Number.isFinite(new Date(value.internalDate).getTime()) &&
     isRecord(value.sender) &&
     typeof value.sender.name === 'string' &&
     typeof value.sender.address === 'string' &&
@@ -104,9 +107,14 @@ export function parseMessageBody(body: unknown): MessageBodyData {
   return { id: body.id, content: body.content, ...(body.contentType !== undefined && { contentType: toContentType(body.contentType) }), attachments: body.attachments };
 }
 
-// Địa chỉ hội thoại: /mail/thread/:threadId, thêm ?focus=<id thư> để mở rộng chính thư đó (SPEC-3/R-09). Id đi qua URL ở dạng mã hóa.
-export const conversationPath = (threadId: string, focus?: string): string =>
-  `/mail/thread/${encodeURIComponent(threadId)}${focus === undefined ? '' : `?focus=${encodeURIComponent(focus)}`}`;
+// Địa chỉ hội thoại: /mail/thread/:threadId, thêm ?focus=<id thư> để mở rộng chính thư đó (SPEC-3/R-09) và view=<view> của danh sách đã mở nó (tải lại trang giữ đúng view). Id đi qua URL ở dạng mã hóa.
+export function conversationPath(threadId: string, focus?: string, view?: MailView): string {
+  const query = new URLSearchParams();
+  if (view !== undefined) query.set('view', view);
+  if (focus !== undefined) query.set('focus', focus);
+  const text = query.toString();
+  return `/mail/thread/${encodeURIComponent(threadId)}${text === '' ? '' : `?${text}`}`;
+}
 
 // SPEC-3/R-20: kích thước đính kèm, một chữ số thập phân bỏ ".0", dấu phẩy thập phân của tiếng Việt.
 export function formatSize(bytes: number): string {
@@ -204,10 +212,11 @@ export function conversationReducer(state: ConversationState, action: Conversati
   }
 }
 
-// DSN-1/API-61. 404 (mọi lý do, SPEC-3/R-04) và 5xx là MailApiError do mailFetch ném; màn hình phân loại theo mã.
-export async function fetchThreadDetail(threadId: string, focus?: string): Promise<unknown> {
-  const query = focus === undefined ? '' : `?focus=${encodeURIComponent(focus)}`;
-  return (await mailFetch(`/api/mail/threads/${encodeURIComponent(threadId)}${query}`)).json();
+// DSN-1/API-61. `view` bắt buộc (hội thoại chỉ dựng từ thư của view đang mở; thiếu hay sai thì server trả 400). 404 (mọi lý do, SPEC-3/R-04) và 5xx là MailApiError do mailFetch ném; màn hình phân loại theo mã.
+export async function fetchThreadDetail(threadId: string, view: MailView, focus?: string): Promise<unknown> {
+  const query = new URLSearchParams({ view });
+  if (focus !== undefined) query.set('focus', focus);
+  return (await mailFetch(`/api/mail/threads/${encodeURIComponent(threadId)}?${query}`)).json();
 }
 
 // DSN-1/API-62: nội dung và đính kèm của một thư thu gọn khi bấm mở.

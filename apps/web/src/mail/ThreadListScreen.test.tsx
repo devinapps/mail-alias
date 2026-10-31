@@ -290,11 +290,11 @@ describe('ThreadListScreen', () => {
     expect(screen.getByText('Thư Sent')).toBeTruthy();
   });
 
-  it('SPEC-3/AC-69: tiêu đề mỗi dòng là link sang hội thoại của chính hội thoại đó, id được mã hóa', async () => {
+  it('SPEC-3/AC-69: tiêu đề mỗi dòng là link sang hội thoại của chính hội thoại đó, id được mã hóa, view của danh sách nằm trong URL', async () => {
     serve(() => json(200, { threads: [row('t1', { subject: 'Thư thứ nhất' }), row('@@', { subject: 'Thư id lạ' })], nextCursor: null }));
     open('sent');
     await screen.findByText('Thư thứ nhất');
-    expect(within(rowOf('Thư thứ nhất')).getByRole('link', { name: 'Thư thứ nhất' }).getAttribute('href')).toBe('/mail/thread/t1');
-    expect(within(rowOf('Thư id lạ')).getByRole('link', { name: 'Thư id lạ' }).getAttribute('href')).toBe('/mail/thread/%40%40');
+    expect(within(rowOf('Thư thứ nhất')).getByRole('link', { name: 'Thư thứ nhất' }).getAttribute('href')).toBe('/mail/thread/t1?view=sent');
+    expect(within(rowOf('Thư id lạ')).getByRole('link', { name: 'Thư id lạ' }).getAttribute('href')).toBe('/mail/thread/%40%40?view=sent');
   });
 });
