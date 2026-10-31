@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { createLogger } from '../common/logging/logger';
 import { GoogleAuthService } from './google-auth.service';
+import { GmailMailClient } from './gmail-mail.client';
 import { ImpersonationGate, type ImpersonationGateOptions } from './impersonation-gate';
 import { TokenProvider } from './token-provider';
 
@@ -38,9 +39,11 @@ export class GoogleModule {
         { provide: ImpersonationGate, useValue: gate },
         { provide: TokenProvider, useValue: tokens },
         GoogleAuthService,
+        // PLAN-4/TK-02: client Gmail cho mail; GMAIL_MAIL_CLIENT_OPTIONS là @Optional nên dùng mặc định.
+        GmailMailClient,
       ],
       // PLAN-3 cần ImpersonationGate để cấp hub ứng viên và hộp thư chuyển đổi.
-      exports: [GoogleAuthService, ImpersonationGate],
+      exports: [GoogleAuthService, ImpersonationGate, GmailMailClient],
     };
   }
 }

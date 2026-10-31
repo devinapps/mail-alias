@@ -1,6 +1,8 @@
+import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/common/logging/logger';
 import { GoogleAuthService, type GoogleAccessRequest } from '../../src/google/google-auth.service';
+import { GoogleModule } from '../../src/google/google.module';
 import { GOOGLE_FLOW } from '../../src/google/google-flow';
 import { GmailApiError, GmailMailClient } from '../../src/google/gmail-mail.client';
 import { ImpersonationDeniedError, ImpersonationGate } from '../../src/google/impersonation-gate';
@@ -317,5 +319,33 @@ describe('client Gmail cho mail (PLAN-4/TK-02)', () => {
     fake.calls.length = 0;
     await expect(chained.listMessages({ flow: GOOGLE_FLOW.hub, mailbox: OUTSIDE }, {})).rejects.toBeInstanceOf(ImpersonationDeniedError);
     expect(fake.callCount()).toBe(0);
+  });
+});
+
+describe('GoogleModule cung cấp client Gmail cho mail (PLAN-4/TK-02)', () => {
+  it('resolve được GmailMailClient từ GoogleModule, cùng một instance mỗi lần, dùng GoogleAuthService của module', async () => {
+    const app = await NestFactory.createApplicationContext(
+      GoogleModule.register({
+        serviceAccount: SERVICE_ACCOUNT,
+        federatedToken: async () => 'federated',
+        hubAddresses: () => [HUB],
+        directoryAdmin: testAddress('dir-admin'),
+        probeMailboxes: [],
+        linkedMailboxes: [],
+      }),
+      { logger: false },
+    );
+    try {
+      const first = app.get(GmailMailClient);
+      expect(first).toBeInstanceOf(GmailMailClient);
+      expect(app.get(GmailMailClient)).toBe(first);
+      // Đi qua cổng mạo danh của module: hộp thư ngoài danh sách bị từ chối trước mọi cuộc gọi mạng.
+      await expect(first.listMessages({ flow: GOOGLE_FLOW.hub, mailbox: OUTSIDE }, {})).rejects.toBeInstanceOf(ImpersonationDeniedError);
+      // Provider hiện có vẫn còn.
+      expect(app.get(GoogleAuthService)).toBeInstanceOf(GoogleAuthService);
+      expect(app.get(ImpersonationGate)).toBeInstanceOf(ImpersonationGate);
+    } finally {
+      await app.close();
+    }
   });
 });
