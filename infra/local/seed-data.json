@@ -1,0 +1,16 @@
+{
+  "hub": "hub-local@hub.example.test",
+  "accounts": [
+    { "address": "an@example.test", "displayName": "Nguyen An", "role": "alias", "password": "Cu#12345", "hub": true },
+    { "address": "qt@example.test", "displayName": "Quan Tri", "role": "admin", "password": "Admin#12345", "hub": false },
+    { "address": "tam@example.test", "displayName": "Tran Tam", "role": "alias", "password": "Tam#12345", "hub": true, "mustChangePassword": true }
+  ],
+  "legacy": {
+    "password": "Old1234!",
+    "items": [
+      { "alias_email": "cu1@example.test", "display_name": "Nguoi Cu Mot", "hub_account": "hub-local@hub.example.test" },
+      { "alias_email": "cu2@example.test", "display_name": "Nguoi Cu Hai", "hub_account": "hub-local@hub.example.test" },
+      { "alias_email": "qtcu@example.test", "display_name": "Quan Tri Cu", "is_admin": true }
+    ]
+  }
+}

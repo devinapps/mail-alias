@@ -3,6 +3,7 @@
 // Làm hai việc, chạy lại nhiều lần không lỗi: (1) hub và ba tài khoản thử trong PostgreSQL, băm bằng PasswordHasher của api;
 // (2) bảng `alias-mail-aliases` của app cũ trong DynamoDB Local, để thử `ops-cli hash-format-report` và `migrate-accounts`.
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const require = createRequire(resolve(import.meta.dirname, '../../apps/api/package.json'));
@@ -17,12 +18,7 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('Thiếu DATABASE_URL');
 const dynamoEndpoint = process.env.LEGACY_DYNAMODB_ENDPOINT ?? 'http://127.0.0.1:8000';
 
-const HUB = 'hub-local@hub.example.test';
-const ACCOUNTS = [
-  { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', password: 'Cu#12345', hub: true },
-  { address: 'qt@example.test', displayName: 'Quan Tri', role: 'admin', password: 'Admin#12345', hub: false },
-  { address: 'tam@example.test', displayName: 'Tran Tam', role: 'alias', password: 'Tam#12345', hub: true, mustChangePassword: true },
-];
+const { hub: HUB, accounts: ACCOUNTS, legacy: LEGACY } = JSON.parse(readFileSync(resolve(import.meta.dirname, 'seed-data.json'), 'utf8'));
 
 async function seedPostgres() {
   const pool = new Pool({ connectionString: databaseUrl });
@@ -61,12 +57,8 @@ async function seedLegacyDynamo() {
     if (!(error instanceof ResourceInUseException)) throw error;
   }
   const doc = DynamoDBDocumentClient.from(raw);
-  const hash = bcrypt.hashSync('Old1234!', 10);
-  const legacy = [
-    { alias_email: 'cu1@example.test', display_name: 'Nguoi Cu Mot', password_hash: hash, hub_account: HUB },
-    { alias_email: 'cu2@example.test', display_name: 'Nguoi Cu Hai', password_hash: hash, hub_account: HUB },
-    { alias_email: 'qtcu@example.test', display_name: 'Quan Tri Cu', password_hash: hash, is_admin: true },
-  ];
+  const hash = bcrypt.hashSync(LEGACY.password, 10);
+  const legacy = LEGACY.items.map((item) => ({ ...item, password_hash: hash }));
   for (const item of legacy) await doc.send(new PutCommand({ TableName: 'alias-mail-aliases', Item: item }));
   console.log(`DynamoDB Local: bảng alias-mail-aliases với ${legacy.length} bản ghi theo hình dạng app cũ`);
 }
