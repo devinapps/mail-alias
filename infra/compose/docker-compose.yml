@@ -18,6 +18,11 @@
 #   API_URL                địa chỉ API của chính môi trường, ghi vào config.json (khóa apiUrl): origin trần của
 #                          web (web.origin trong tệp cấu hình), vì Caddy phục vụ web và proxy /api cùng origin
 #   SUPPORT_CONTACT_EMAIL  địa chỉ liên hệ hỗ trợ, ghi vào config.json (DSN-1/RZ-13)
+# Biến tùy chọn (không có thì Compose vẫn chạy):
+#   COMPANY_TIMEZONE       múi giờ IANA của công ty, ghi vào config.json (khóa companyTimezone) cho web tính thời gian
+#                          đã qua và ngày. Api đọc company.timezone từ tệp cấu hình còn web-static không mount tệp đó,
+#                          nên script triển khai phải đặt biến này bằng đúng company.timezone của tệp cấu hình; để trống
+#                          thì web dùng Asia/Ho_Chi_Minh (GMT+7), cũng là mặc định của company.timezone
 # RELEASE_VERSION không phải biến của Compose: nó được nạp vào image lúc build (DSN-1/DM-36).
 # Đường dẫn bind mount tính từ thư mục chứa tệp này: giữ nguyên cấu trúc infra/ khi chép lên EC2.
 
@@ -89,6 +94,8 @@ services:
       WEB_TARGET_DIR: /srv/web
       API_URL: ${API_URL:?API_URL là địa chỉ API của chính môi trường (origin trần của web)}
       SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:?SUPPORT_CONTACT_EMAIL là địa chỉ liên hệ hỗ trợ}
+      # Tùy chọn (SPEC-3/R-07, DSN-1/RZ-51): rỗng thì entrypoint dùng Asia/Ho_Chi_Minh.
+      COMPANY_TIMEZONE: ${COMPANY_TIMEZONE:-}
     volumes:
       - web:/srv/web
     cap_drop: [ALL]

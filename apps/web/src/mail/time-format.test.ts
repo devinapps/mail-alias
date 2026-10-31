@@ -50,6 +50,16 @@ describe('formatMailTime', () => {
   });
 });
 
+describe('formatMailTime với iso không hợp lệ', () => {
+  it('SPEC-3/AC-93 phụ: iso không hợp lệ trả chuỗi rỗng, không ném (hành vi phụ ngoài AC, không làm hỏng cả danh sách)', () => {
+    const now = vn('2026-10-27T10:00:00');
+    for (const iso of ['', 'không phải ngày', '2026-13-45T99:99:99Z']) {
+      expect(() => formatMailTime(iso, now, COMPANY_TZ), JSON.stringify(iso)).not.toThrow();
+      expect(formatMailTime(iso, now, COMPANY_TZ), JSON.stringify(iso)).toBe('');
+    }
+  });
+});
+
 describe('loadCompanyTimezone', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

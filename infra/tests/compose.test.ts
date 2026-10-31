@@ -542,6 +542,22 @@ describe('web-static-entrypoint.sh', () => {
     expect(new URL(String(parsed.apiUrl)).origin).toBe(parsed.apiUrl);
   });
 
+  it('SPEC-3/AC-64, DSN-1/RZ-51: Compose truyền COMPANY_TIMEZONE cho web-static, và giá trị đó đi tới companyTimezone của config.json', () => {
+    const web = render({ ...ENV, COMPANY_TIMEZONE: 'America/New_York' }).services['web-static'];
+    expect(web?.environment?.COMPANY_TIMEZONE).toBe('America/New_York');
+    expect(run({ COMPANY_TIMEZONE: web?.environment?.COMPANY_TIMEZONE }).status).toBe(0);
+    expect(config().companyTimezone).toBe('America/New_York');
+  }, DOCKER_TIMEOUT_MS);
+
+  it('SPEC-3/AC-64, DSN-1/RZ-51: không đặt COMPANY_TIMEZONE thì Compose vẫn chạy (không bắt buộc), truyền giá trị rỗng và config.json giữ Asia/Ho_Chi_Minh', () => {
+    const result = compose(ENV);
+    expect(result.status, result.stderr).toBe(0);
+    const web = (JSON.parse(result.stdout) as Rendered).services['web-static'];
+    expect(web?.environment?.COMPANY_TIMEZONE).toBe('');
+    expect(run({ COMPANY_TIMEZONE: web?.environment?.COMPANY_TIMEZONE }).status).toBe(0);
+    expect(config().companyTimezone).toBe('Asia/Ho_Chi_Minh');
+  }, DOCKER_TIMEOUT_MS);
+
   it('SPEC-3/AC-64: config.json có companyTimezone, mặc định Asia/Ho_Chi_Minh khi COMPANY_TIMEZONE không đặt hoặc rỗng', () => {
     expect(run().status).toBe(0);
     expect(config().companyTimezone).toBe('Asia/Ho_Chi_Minh');
