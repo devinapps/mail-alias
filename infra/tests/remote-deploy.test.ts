@@ -110,14 +110,14 @@ case "$1" in
   compose)
     case " $* " in
       *' up '*)
-        for n in APP_IMAGE DATABASE_URL CONFIG_HOST_PATH AWSLOGS_REGION AWSLOGS_GROUP SITE_ADDRESS MAX_BODY_BYTES API_URL SUPPORT_CONTACT_EMAIL; do
+        for n in APP_IMAGE DATABASE_URL CONFIG_HOST_PATH AWSLOGS_REGION AWSLOGS_GROUP SITE_ADDRESS MAX_BODY_BYTES API_URL SUPPORT_CONTACT_EMAIL COMPANY_TIMEZONE; do
           printf '%s=%s\\n' "$n" "$(printenv "$n" || true)"
         done >"$SANDBOX/up-env.txt"
         cat "$CONFIG_HOST_PATH" >"$SANDBOX/config-at-up.txt" 2>/dev/null || true
         ls -A "$(dirname "$CONFIG_HOST_PATH")/../compose" >"$SANDBOX/compose-dir-at-up.txt" 2>/dev/null || true
         [ -n "\${FAKE_UP_FAIL:-}" ] && exit 1 ;;
       *' exec '*)
-        for n in APP_IMAGE DATABASE_URL CONFIG_HOST_PATH AWSLOGS_REGION AWSLOGS_GROUP SITE_ADDRESS MAX_BODY_BYTES API_URL SUPPORT_CONTACT_EMAIL; do
+        for n in APP_IMAGE DATABASE_URL CONFIG_HOST_PATH AWSLOGS_REGION AWSLOGS_GROUP SITE_ADDRESS MAX_BODY_BYTES API_URL SUPPORT_CONTACT_EMAIL COMPANY_TIMEZONE; do
           printf '%s=%s\\n' "$n" "$(printenv "$n" || true)"
         done >"$SANDBOX/exec-env.txt"
         [ -n "\${FAKE_RELOAD_FAIL:-}" ] && { echo 'caddy: loi cu phap' >&2; exit 1; } ;;
@@ -148,7 +148,9 @@ case "$1" in
       *config.loader*)
         [ -n "\${FAKE_CONFIG_READ_FAIL:-}" ] && exit 1
         if [ -n "\${FAKE_CONFIG_READ_OUT:-}" ]; then printf '%s' "$FAKE_CONFIG_READ_OUT"; exit 0; fi
-        printf '%s\\n' "$(sed -n 's/^  origin: //p' "$mount")" "$(sed -n 's/^  body_limit_bytes: //p' "$mount")" ;;
+        # Dòng thứ ba (company.timezone) chỉ in khi tệp có khóa; loader thật luôn in (mặc định Asia/Ho_Chi_Minh).
+        printf '%s\\n' "$(sed -n 's/^  origin: //p' "$mount")" "$(sed -n 's/^  body_limit_bytes: //p' "$mount")"
+        sed -n 's/^  timezone: //p' "$mount" ;;
       *migrate-cli.js*)
         printenv DATABASE_URL >"$SANDBOX/migrate-env.txt" 2>/dev/null || true
         [ -n "\${FAKE_MIGRATE_FAIL:-}" ] && exit 1
@@ -363,7 +365,25 @@ describe('remote-deploy deploy', () => {
       MAX_BODY_BYTES: '1048576',
       API_URL: 'https://app.example.invalid',
       SUPPORT_CONTACT_EMAIL: SUPPORT,
+      COMPANY_TIMEZONE: '',
     });
+  });
+
+  it('SPEC-3/AC-64, DSN-1/RZ-51: company.timezone khác mặc định trong tệp cấu hình thì bước kiểm web-static, up và exec của Compose đều nhận COMPANY_TIMEZONE đúng giá trị', () => {
+    write(join(sb.bundle, 'infra/config/staging.yaml'), `${BUNDLE_FILES['infra/config/staging.yaml']}company:\n  timezone: America/New_York\n`);
+    expect(deploy().status).toBe(0);
+    expect(read(join(sb.dir, 'up-env.txt'))).toContain('COMPANY_TIMEZONE=America/New_York\n');
+    expect(read(join(sb.dir, 'exec-env.txt'))).toContain('COMPANY_TIMEZONE=America/New_York\n');
+    const check = dockerCalls().find((c) => c.join(' ').includes('web-static-entrypoint.sh'));
+    expect(check).toContain('COMPANY_TIMEZONE=America/New_York');
+  });
+
+  it('SPEC-3/AC-64, DSN-1/RZ-51: tệp cấu hình không có company.timezone thì COMPANY_TIMEZONE rỗng ở bước kiểm web-static, up và exec (entrypoint dùng Asia/Ho_Chi_Minh)', () => {
+    expect(deploy().status).toBe(0);
+    expect(read(join(sb.dir, 'up-env.txt'))).toContain('COMPANY_TIMEZONE=\n');
+    expect(read(join(sb.dir, 'exec-env.txt'))).toContain('COMPANY_TIMEZONE=\n');
+    const check = dockerCalls().find((c) => c.join(' ').includes('web-static-entrypoint.sh'));
+    expect(check).toContain('COMPANY_TIMEZONE=');
   });
 
   it('DSN-1/RZ-80: đổi web.origin trong tệp của bản thì API_URL và SITE_ADDRESS đổi theo, không có nguồn thứ hai', () => {
@@ -472,7 +492,8 @@ describe('remote-deploy deploy', () => {
     ['thiếu dòng giới hạn body', 'https://app.example.invalid\n'],
     ['giới hạn body không phải số', 'https://app.example.invalid\nabc\n'],
     ['giới hạn body bằng 0', 'https://app.example.invalid\n0\n'],
-    ['thừa dòng', 'https://app.example.invalid\n1048576\nextra\n'],
+    ['thừa dòng', 'https://app.example.invalid\n1048576\nAsia/Tokyo\nextra\n'],
+    ['múi giờ có ký tự lạ', 'https://app.example.invalid\n1048576\nAsia/Tokyo;id\n'],
   ])('DSN-1/RZ-80: %s thì bị từ chối trước khi đổi gì (kiểm lại giá trị đọc được từ cấu hình)', (_name, out) => {
     seedRunning();
     const result = deploy({ FAKE_CONFIG_READ_OUT: out });
