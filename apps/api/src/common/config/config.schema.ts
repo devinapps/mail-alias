@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { secretParameterName } from './secrets';
 
 // Thông báo schema và refine không bao giờ được chứa giá trị nhận được: config-check in issue.message ra pipeline.
 // Khoảng thời gian trong tệp YAML viết kèm đơn vị ("15m", "24h"); sau khi đọc là số giây.
@@ -60,9 +61,12 @@ export const configSchema = z
     // DSN-1/CMP-10, DEC-13: địa chỉ gửi đã xác minh và region của SES cho cảnh báo vận hành. Tùy chọn vì owner cấp sau; thiếu một trong hai thì
     // không gửi được thư cảnh báo (sự cố vẫn được ghi, log báo chưa cấu hình).
     alerts: section({ from_address: z.email().optional(), ses_region: z.string().min(1).optional() }),
-    // DSN-1/RZ-06, API-81: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Tùy chọn vì owner cấp sau;
-    // thiếu một trong hai thì PubsubOidcGuard từ chối mọi token.
-    gmail_push: section({ oidc_audience: z.string().min(1).optional(), oidc_service_account: z.email().optional() }),
+    // DSN-1/RZ-06, API-81, IC-07: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Bắt buộc: thiếu
+    // một trong hai thì khởi động thất bại và nêu tên khóa (không để PubsubOidcGuard âm thầm từ chối mọi token).
+    gmail_push: section({ oidc_audience: z.string().min(1), oidc_service_account: z.email() }),
+    // DSN-1/IC-07, RZ-64: khóa mail. signing_key_param là tên tham số SSM của khóa ký HMAC dùng chung cho link tải và Undo token
+    // (giá trị bí mật không bao giờ nằm trong tệp, SPEC-4/R-05); temp_dir là thư mục đĩa tạm của bản tạm tệp đính kèm.
+    mail: section({ signing_key_param: secretParameterName, temp_dir: z.string().min(1) }),
     // DSN-1/RZ-93: giới hạn body của request qua backend (trả 413 khi vượt); bắt buộc, không nguồn nào cho mặc định.
     http: section({ body_limit_bytes: bytes }),
     // DSN-1/DM-38..DM-41
