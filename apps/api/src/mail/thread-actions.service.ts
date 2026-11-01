@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository } from '../accounts/account.repository';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
@@ -7,10 +7,12 @@ import type { Session } from '../common/guards/session.guard';
 import { createLogger } from '../common/logging/logger';
 import { PG_POOL } from '../db/db.module';
 import { selectForUpdate, withTransaction, type Tx } from '../db/transaction';
+import { GmailMailClient } from '../google/gmail-mail.client';
 import { requireAliasAddress } from './mail-alias';
 import type { MailView } from './mail-view';
 import { VIEW_FILTER } from './thread-list.repository';
 import { applyTransitions } from './thread-state.machine';
+import { lockThread, syncTrashLabels, type MovedMessage } from './trash-labels';
 import { signUndoToken, verifyUndoToken } from './undo-token';
 
 const logger = createLogger().child({ component: 'mail' });
@@ -24,13 +26,14 @@ const conflict = (): AppError => new AppError(ErrorCode.CONFLICT, 409);
 const unavailable = (): AppError => new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
 
 // DSN-1/CMP-06, API-65, API-66, API-67, RZ-61. Quyền sở hữu hội thoại đã được AliasIsolationGuard tra trước handler (DSN-1/RZ-48); mọi câu SQL vẫn khóa
-// theo alias của phiên nên không đường nào đổi thư của alias khác (SPEC-3/R-17). Label Gmail SPAM/TRASH chưa đụng ở đây (PLAN-4/TK-26).
+// theo alias của phiên nên không đường nào đổi thư của alias khác (SPEC-3/R-17). Label Gmail SPAM/TRASH đổi trong cùng giao dịch qua client Gmail (PLAN-4/TK-26, SPEC-3/R-17); chưa có client (chưa nối Google vào ứng dụng) thì bỏ qua bước label.
 @Injectable()
 export class ThreadActionsService {
   constructor(
     private readonly accounts: AccountRepository,
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(UNDO_SIGNING_KEY) private readonly signingKey: string,
+    @Optional() private readonly client?: GmailMailClient,
   ) {}
 
   // SPEC-3/R-17: xóa chỉ áp thư của alias ở view hiện tại (Inbox: thư nhận; Sent: thư gửi; Spam: thư spam) trong một giao dịch, cả hội thoại cùng lúc (SPEC-3/AC-87, AC-131).
@@ -40,9 +43,13 @@ export class ThreadActionsService {
     if (view === 'trash' || view === 'imported') throw conflict();
     const now = new Date();
     await this.run(async (tx) => {
+      await lockThread(tx, session.accountId, threadId);
       const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER[view]);
-      const moved = (await applyTransitions(tx, session.accountId, ids, 'delete', now)).filter((applied) => applied.result.kind === 'moved');
+      const moved = (await applyTransitions(tx, session.accountId, ids, 'delete', now)).flatMap(
+        (applied): MovedMessage[] => (applied.result.kind === 'moved' ? [{ messageId: applied.messageId, fromSpam: applied.result.to.viewBeforeTrash === 'spam' }] : []),
+      );
       if (moved.length === 0) throw conflict();
+      await this.syncLabels(tx, session.accountId, 'delete', moved);
     });
     return { undoToken: signUndoToken(this.signingKey, { aliasId: session.accountId, threadId, at: now.getTime() }) };
   }
@@ -51,9 +58,10 @@ export class ThreadActionsService {
   async restore(session: Session, threadId: string): Promise<void> {
     await this.requireAlias(session);
     await this.run(async (tx) => {
+      await lockThread(tx, session.accountId, threadId);
       const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER.trash);
       if (ids.length === 0) throw conflict();
-      await applyTransitions(tx, session.accountId, ids, 'restore', new Date());
+      await this.restoreIds(tx, session.accountId, ids);
     });
   }
 
@@ -66,10 +74,24 @@ export class ThreadActionsService {
     if (verdict.kind === 'expired') throw gone();
     const { threadId, at } = verdict.payload;
     await this.run(async (tx) => {
+      await lockThread(tx, session.accountId, threadId);
       const ids = await this.lockedIds(tx, session.accountId, threadId, `${VIEW_FILTER.trash} AND s.entered_view_at = $3`, [new Date(at)]);
       if (ids.length === 0) throw aliasObjectNotFound();
-      await applyTransitions(tx, session.accountId, ids, 'restore', new Date());
+      await this.restoreIds(tx, session.accountId, ids);
     });
+  }
+
+  // Restore và Undo: đưa thư về view gốc rồi gỡ TRASH chung (SPEC-3/R-17).
+  private async restoreIds(tx: Tx, aliasId: string, ids: string[]): Promise<void> {
+    const moved = (await applyTransitions(tx, aliasId, ids, 'restore', new Date())).flatMap(
+      (applied): MovedMessage[] => (applied.result.kind === 'moved' ? [{ messageId: applied.messageId, fromSpam: false }] : []),
+    );
+    await this.syncLabels(tx, aliasId, 'restore', moved);
+  }
+
+  // Lỗi Gmail ném ra: giao dịch rollback và dịch vụ trả 503, trạng thái trong app không đổi.
+  private async syncLabels(tx: Tx, aliasId: string, event: 'delete' | 'restore', moved: MovedMessage[]): Promise<void> {
+    if (this.client) await syncTrashLabels(tx, this.client, aliasId, event, moved);
   }
 
   private async requireAlias(session: Session): Promise<void> {
