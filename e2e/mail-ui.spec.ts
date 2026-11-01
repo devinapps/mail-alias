@@ -143,3 +143,41 @@ test.describe('danh sách thư', () => {
     await page.screenshot({ path: shot('SPEC-5-AC-10') });
   });
 });
+
+// PLAN-6/TK-05: dòng thư cắt một dòng, ba tên người gửi rồi "+N" (SPEC-5/R-03).
+test.describe('dòng thư', () => {
+  test('SPEC-5/AC-11 tiêu đề 200 ký tự và snippet 300 ký tự mỗi cái đúng một dòng và bị cắt; AC-17 3 người không có +N, 4 người hiện +1', async ({ page }) => {
+    await mockApi(page, {
+      threads: () => ({
+        threads: [
+          thread(1, {
+            subject: 'T'.repeat(200),
+            snippet: 'S'.repeat(300),
+            senders: [{ name: 'An', isSelf: false }, { name: 'Bình', isSelf: false }, { name: 'Chi', isSelf: false }],
+            moreSenders: 2,
+          }),
+          thread(2, { senders: [{ name: 'An', isSelf: false }, { name: 'Bình', isSelf: false }, { name: 'Chi', isSelf: false }], moreSenders: 0 }),
+          thread(3, { senders: [{ name: 'An', isSelf: false }, { name: 'Bình', isSelf: false }, { name: 'Chi', isSelf: false }], moreSenders: 1 }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    await page.goto('/inbox');
+    const rows = page.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
+    for (const testId of ['subject', 'snippet']) {
+      const cell = rows.nth(0).getByTestId(testId);
+      const { height, lineHeight, clipped } = await cell.evaluate((element) => ({
+        height: element.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+        clipped: element.scrollWidth > element.clientWidth,
+      }));
+      expect(height, `${testId} một dòng`).toBeLessThanOrEqual(lineHeight + 1);
+      expect(clipped, `${testId} bị cắt`).toBe(true);
+    }
+    await expect(rows.nth(0).getByTestId('senders')).toHaveText('An, Bình, Chi +2');
+    await expect(rows.nth(1).getByTestId('senders')).toHaveText('An, Bình, Chi');
+    await expect(rows.nth(2).getByTestId('senders')).toHaveText('An, Bình, Chi +1');
+    await page.screenshot({ path: shot('SPEC-5-AC-11') });
+  });
+});

@@ -1,0 +1,90 @@
+/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 768px một hàng lưới; dưới 768px ba hàng xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt. */
+.thread-row {
+  display: grid;
+  grid-template-columns: 12px 180px minmax(0, 1.2fr) minmax(0, 2fr) 28px 96px auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-row-dot {
+  color: var(--accent);
+  font-size: var(--font-size-small);
+}
+
+.thread-row-senders,
+.thread-row-subject,
+.thread-row-snippet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.thread-row-snippet,
+.thread-row-count,
+.thread-row-time {
+  color: var(--muted);
+}
+
+.thread-row-count {
+  text-align: center;
+}
+
+.thread-row-time {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.thread-row[data-unread='true'] .thread-row-senders,
+.thread-row[data-unread='true'] .thread-row-subject {
+  font-weight: 700;
+}
+
+.thread-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.thread-row-action {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-small);
+}
+
+@media (max-width: 767px) {
+  .thread-row {
+    grid-template-columns: 12px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'dot senders count time'
+      '. subject subject subject'
+      '. snippet snippet snippet'
+      '. actions actions actions';
+    gap: var(--space-1) var(--space-2);
+  }
+  .thread-row-dot {
+    grid-area: dot;
+  }
+  .thread-row-senders {
+    grid-area: senders;
+  }
+  .thread-row-subject {
+    grid-area: subject;
+  }
+  .thread-row-snippet {
+    grid-area: snippet;
+  }
+  .thread-row-count {
+    grid-area: count;
+  }
+  .thread-row-time {
+    grid-area: time;
+  }
+  .thread-row-actions {
+    grid-area: actions;
+    margin-top: var(--space-2);
+  }
+}
