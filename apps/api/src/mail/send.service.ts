@@ -12,6 +12,7 @@ import { normalizeAddress, sameAddress } from '../mail-index/address';
 import { validateOutgoingHeaders } from './header-validator';
 import { requireAliasAddress } from './mail-alias';
 import { buildMimeMessage } from './mime-builder';
+import { MessageOwnershipRepository } from './message-ownership.repository';
 import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
 
@@ -35,7 +36,7 @@ export class SendService {
     const alias = requireAliasAddress(account?.address);
     // SPEC-3/R-24, DSN-1/RZ-68: kiểm header trước mọi bước gửi.
     validateOutgoingHeaders({ to: input.to, cc: input.cc ?? [], bcc: input.bcc ?? [], subject: input.subject });
-    const { rows } = await this.pool.query<{ hub: string }>('SELECT h.address AS hub FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1', [session.accountId]);
+    const { rows } = await this.pool.query<{ hub_id: string; hub: string }>('SELECT h.id AS hub_id, h.address AS hub FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1', [session.accountId]);
     const hub = rows[0]?.hub;
     const client = this.client;
     if (!hub || !client) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
@@ -66,6 +67,8 @@ export class SendService {
           // buildMimeMessage không phát Message-ID: thêm đầu thư để dò được trong Sent.
           messageId = (await client.sendMessage(ref, `Message-ID: ${row.rfc822MessageId}\r\n${raw}`)).id;
         }
+        // SPEC-3/R-12, DSN-1/RZ-56: cùng giao dịch với markSent, ghi sở hữu cho alias cùng hub trong To, Cc, Bcc.
+        await MessageOwnershipRepository.recordSameHubSend(db, rows[0]!.hub_id, messageId, [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])]);
         await SendLedgerRepository.markSent(db, session.accountId, input.idempotencyKey, messageId);
         return { messageId };
       } catch (error) {
