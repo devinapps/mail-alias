@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditJobsModule } from './audit/audit.module';
+import { AlertSenderModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { GoogleModule } from './google/google.module';
 import { DailyJobsModule } from './jobs/daily-jobs.module';
@@ -13,5 +14,5 @@ import { MailIndexModule } from './mail-index/mail-index.module';
 // (đối soát, health check, hub) nhận client Google qua DI.
 const google = { ...GoogleModule.registerFromConfig(), global: true };
 
-@Module({ imports: [JobsModule, AuthModule, AuditJobsModule, google, MailIndexModule.register(google, { topicFromConfig: true }), DailyJobsModule] })
+@Module({ imports: [AlertSenderModule.fromConfigFile(), JobsModule, AuthModule, AuditJobsModule, google, MailIndexModule.register(google, { topicFromConfig: true }), DailyJobsModule] })
 export class WorkerModule {}

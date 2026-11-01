@@ -9,6 +9,8 @@ import { Pool } from 'pg';
 import { AnnouncementsSendingModule } from '../../src/accounts/announcements/announcements.controller';
 import { createAppModule } from '../../src/app.module';
 import { DirectoryClient } from '../../src/google/directory.client';
+import { GoogleAuthService } from '../../src/google/google-auth.service';
+import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { getSession } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
@@ -38,12 +40,19 @@ export interface Harness {
 // PLAN-3/TK-53: khi test tự cấp Google giả (extras xuất DirectoryClient) thì module Google thật bị thay bằng module rỗng, một cách xác định; không để hai module
 // global cùng cấp một token rồi trông vào thứ tự resolve của Nest. Test cần đường Google thật (GOOGLE_RUNTIME_OVERRIDES) không xuất DirectoryClient nên giữ bản thật.
 class NoGoogleModule {}
-const providesDirectoryClient = (module: unknown): boolean => ((Reflect.getMetadata('exports', module as object) ?? []) as unknown[]).includes(DirectoryClient);
+const exportsToken = (token: unknown) => (module: unknown): boolean => ((Reflect.getMetadata('exports', module as object) ?? []) as unknown[]).includes(token);
+const providesDirectoryClient = exportsToken(DirectoryClient);
+const providesGmailClient = exportsToken(GmailMailClient);
+const providesGoogleAuth = exportsToken(GoogleAuthService);
 
 export async function startHarness(extraModules: unknown[] = []): Promise<Harness> {
   // Test tự đăng ký AnnouncementsSendingModule (người gửi giả) thì không nhân đôi controller của AppModule.
   const ownsAnnouncements = extraModules.some((module) => (module as { module?: unknown }).module === AnnouncementsSendingModule);
-  const appModule = createAppModule(extraModules.some(providesDirectoryClient) ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements });
+  const replaceGoogle = extraModules.some(providesDirectoryClient);
+  // Thông báo (cần GmailMailClient và GoogleAuthService) và chỉ mục mail (cần GmailMailClient) chỉ ở lại khi Google đã thay mà test vẫn cấp đủ client của chúng.
+  const hasGmail = !replaceGoogle || extraModules.some(providesGmailClient);
+  const hasAuth = !replaceGoogle || extraModules.some(providesGoogleAuth);
+  const appModule = createAppModule(replaceGoogle ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements && hasGmail && hasAuth, mailIndex: hasGmail });
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
   const database: TestDatabase = await createTestDatabase();
   const pool = new Pool({ connectionString: database.connectionUri });
