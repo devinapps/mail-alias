@@ -27,7 +27,7 @@ describe('POST /api/mail/send, kiểm đầu vào (PLAN-4/TK-32)', () => {
     await fake.start();
     harness = await startHarness();
     pool = harness.pool;
-    for (const file of ['0006_import_staged.sql', '0007_mail.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    for (const file of ['0006_import_staged.sql', '0007_mail.sql', '0040_mail_support.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
     const client = new GmailMailClient({ getAccessToken: async () => 'test-token' }, { baseUrl: fake.baseUrl });
     (harness.app.get(SendService) as unknown as { client: GmailMailClient }).client = client;
   }, 240_000);
