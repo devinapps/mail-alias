@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { AuditAction } from '../audit/audit-action.decorator';
 import { AppError } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
@@ -39,6 +39,32 @@ export class HubsController {
   async add(@Body() body: { address?: unknown }): Promise<{ hub: HubRow }> {
     if (typeof body?.address !== 'string' || body.address.trim() === '') throw new AppError('INVALID_HUB_INPUT', 400);
     return { hub: await this.admin.add(body.address) };
+  }
+
+  // DSN-1/API-41, SPEC-2/R-13, X-16: tắt hub, từ chối khi hub còn alias hoặc đã tắt.
+  @Post(':id/disable')
+  @HttpCode(200)
+  @AuditAction('hub_disable')
+  disable(@Param('id') id: string): Promise<{ state: 'disabled' }> {
+    return this.admin.disable(id);
+  }
+
+  // DSN-1/API-42, SPEC-2/R-13, X-15: bật lại khi còn mạo danh được hộp thư, ngược lại 422 kèm lời giải thích.
+  @Post(':id/enable')
+  @HttpCode(200)
+  @AuditAction('hub_enable')
+  enable(@Param('id') id: string): Promise<{ state: 'enabled' }> {
+    return this.admin.enable(id);
+  }
+
+  // DSN-1/API-43, SPEC-2/R-13, R-12: sức chứa 1..30; accepting_new là hub enabled, không retiring và tải (Google + chỗ giữ) nhỏ hơn sức chứa mới.
+  @Patch(':id/capacity')
+  @AuditAction('hub_capacity')
+  async setCapacity(@Param('id') id: string, @Body() body: { capacity?: unknown }): Promise<{ capacity: number; accepting_new: boolean }> {
+    const hub = await this.admin.setCapacity(id, body?.capacity);
+    const google = await this.loads.read(hub.address);
+    const load = google.count + (await this.hubs.countHeldSlots(hub.id, google.addresses));
+    return { capacity: hub.capacity, accepting_new: hub.state === 'enabled' && !hub.retiring && load < hub.capacity };
   }
 
   // DSN-1/API-38, SPEC-2/R-12, R-13: tải Google đọc ngay lúc gọi và `stored_load` chỉ hiển thị, hai số riêng nhau.
