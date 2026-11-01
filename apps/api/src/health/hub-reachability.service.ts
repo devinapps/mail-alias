@@ -4,6 +4,9 @@ import { AlertIncidentService } from '../alerts/alert-incident.service';
 import { SESSION_CLOCK, type SessionClock } from '../auth/session.service';
 import { PG_POOL } from '../db/db.module';
 import { withTransaction } from '../db/transaction';
+import { GOOGLE_SCOPES, type GoogleScope } from '../google/scopes';
+import type { DelegationCheckResult } from './delegation-check.service';
+import type { ExplanationKind } from './google-error-explainer';
 import { HubReachabilityRepository } from './hub-reachability.repository';
 
 export interface CheckInput {
@@ -19,6 +22,10 @@ export interface CheckInput {
 }
 
 export type CheckOutcome = { kind: 'missing' } | { kind: 'applied'; marked: boolean; cleared: boolean };
+
+// Lỗi của cả hộp thư (không riêng một scope): không mạo danh được hub. `user_missing_or_suspended` còn nghĩa hub không tồn tại trên Google.
+const IMPERSONATION_FAILURES: ReadonlySet<ExplanationKind> = new Set(['missing_token_creator', 'delegation_unauthorized', 'user_missing_or_suspended']);
+const GMAIL_SCOPES: ReadonlySet<GoogleScope> = new Set([GOOGLE_SCOPES.gmail_modify, GOOGLE_SCOPES.gmail_settings_sharing, GOOGLE_SCOPES.gmail_send]);
 
 // Số lượt liên tiếp lỗi Gmail thì hub mang dấu (SPEC-1/T-07).
 const GMAIL_FAILS_TO_MARK = 2;
@@ -58,5 +65,33 @@ export class HubReachabilityService {
       if (outcome.cleared) this.alerts.resolveHubUnreachable(input.hubId);
     }
     return outcome;
+  }
+
+  // SPEC-2/R-16, DSN-1/RZ-37: hàm dùng chung cho health check chạy tay và tự động. Mỗi hub trong kết quả là một lượt kiểm: mạo danh lỗi hay hub không
+  // tồn tại thì đặt dấu ngay, lỗi Gmail đếm theo chuỗi 2 lượt, lỗi Calendar hay Drive không ảnh hưởng (SPEC-2/AC-146); đạt thì gỡ dấu (SPEC-2/AC-136).
+  // Kết quả không thuộc hub nào (quản trị viên directory) bị bỏ qua.
+  async applyDelegationResults(source: CheckInput['source'], results: readonly DelegationCheckResult[]): Promise<CheckOutcome[]> {
+    const byHub = new Map<string, DelegationCheckResult[]>();
+    for (const result of results) {
+      if (result.hubId === undefined) continue;
+      byHub.set(result.hubId, [...(byHub.get(result.hubId) ?? []), result]);
+    }
+    const outcomes: CheckOutcome[] = [];
+    for (const [hubId, hubResults] of byHub) {
+      const failed = hubResults.filter((result) => !result.ok);
+      const failedIn = (scopes: (scope: GoogleScope) => boolean) => failed.some((result) => scopes(result.scope));
+      outcomes.push(
+        await this.applyCheck({
+          hubId,
+          source,
+          impersonation: !failed.some((result) => result.kind !== undefined && IMPERSONATION_FAILURES.has(result.kind)),
+          hubExists: !failed.some((result) => result.kind === 'user_missing_or_suspended'),
+          gmail: !failedIn((scope) => GMAIL_SCOPES.has(scope)),
+          calendar: !failedIn((scope) => scope === GOOGLE_SCOPES.calendar_readonly),
+          drive: !failedIn((scope) => scope === GOOGLE_SCOPES.drive_readonly),
+        }),
+      );
+    }
+    return outcomes;
   }
 }
