@@ -7,6 +7,22 @@ import type { DestinationStream, Logger } from 'pino';
 import { ConfigError, loadConfig } from '../common/config/config.loader';
 import { createLogger } from '../common/logging/logger';
 import { createPoolFromEnv } from '../db/pool';
+import { DirectoryClient } from '../google/directory.client';
+import { GmailMailClient } from '../google/gmail-mail.client';
+import { GoogleAuthService } from '../google/google-auth.service';
+import { googleOptionsFromConfig } from '../google/google-runtime';
+import { ImpersonationGate } from '../google/impersonation-gate';
+import { systemClock } from '../google/read-back';
+import { TokenProvider } from '../google/token-provider';
+import { AddressLock } from '../provisioning/address-lock';
+import { HubLoadReader } from '../provisioning/hub-load.reader';
+import { HubRepository } from '../provisioning/hub.repository';
+import { ReadyService } from '../provisioning/ready.service';
+import { ProvisioningStepRepository } from '../provisioning/provisioning-step.repository';
+import { SlotReservationService } from '../provisioning/slot-reservation.service';
+import { ProbeInboundStep } from '../provisioning/steps/probe-inbound.step';
+import { ProbeOutboundStep } from '../provisioning/steps/probe-outbound.step';
+import type { Pool } from 'pg';
 import {
   AlertTestSetupError,
   buildSesAlertSender,
@@ -19,6 +35,7 @@ import { createHashFormatReportCommand } from './legacy/hash-format-report';
 import type { LegacyAccountSource } from './legacy/legacy-account-source';
 import { createMigrateAccountsCommand } from './migrate-accounts.command';
 import { createMigrateCommand } from './migrate/migrate.command';
+import type { MigrateGoogle } from './migrate/migrate.service';
 import { DynamoOldAppReader, type OldAppReader } from './migrate/old-app.reader';
 import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
@@ -98,6 +115,33 @@ export function legacyOldAppReader(env: Record<string, string | undefined>): Old
   };
 }
 
+// PLAN-3/TK-53, DSN-1/DEC-11: Google cho `migrate --apply`, dựng từ cấu hình môi trường (CONFIG_FILE) và pool của lệnh, cùng cách của GoogleModule.registerFromConfig
+// (WIF của role IAM, hub đọc từ bảng hub). Không dùng NestJS: lệnh chỉ cần cổng giữ chỗ, khóa địa chỉ và kiểm ready.
+export function migrateGoogle(env: Record<string, string | undefined>, pool: Pool, logger: Logger): MigrateGoogle {
+  if (!env.CONFIG_FILE) throw new Error('CONFIG_FILE missing');
+  const config = loadConfig(env.CONFIG_FILE);
+  const options = googleOptionsFromConfig(config, pool);
+  const auth = new GoogleAuthService(
+    new ImpersonationGate({
+      logger,
+      hubAddresses: options.hubAddresses,
+      directoryAdmin: options.directoryAdmin,
+      probeMailboxes: options.probeMailboxes,
+      linkedMailboxes: options.linkedMailboxes,
+    }),
+    new TokenProvider({ serviceAccount: options.serviceAccount, federatedToken: options.federatedToken, logger }),
+  );
+  const directory = new DirectoryClient(auth, { directoryAdmin: options.directoryAdmin });
+  const mail = new GmailMailClient(auth);
+  const probeMailbox = config.google.probe_mailboxes[0]!;
+  return {
+    lock: new AddressLock(pool),
+    slots: new SlotReservationService(pool, new HubRepository(pool), new HubLoadReader(directory)),
+    ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+    clock: systemClock,
+  };
+}
+
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
 // cho hai giá trị này chưa được owner chốt (PLAN-1), nên chưa có nguồn thật; thiếu thì lệnh thoát 1 (fail-closed).
 export function defaultCommands(
@@ -112,6 +156,8 @@ export function defaultCommands(
     if (!settings) throw new AlertTestSetupError('sender_settings_missing');
     return buildSesAlertSender(config, settings, logger);
   };
+  // Pool do `open()` của lệnh migrate tạo; `google()` chạy sau `open()` nên dùng lại đúng pool đó.
+  let migratePool: Pool | undefined;
   return [
     createAlertTestCommand({ logger, createSender }),
     // DSN-1/API-98: job `alert` của workflow release gọi qua ssm-run.sh; dựng bộ gửi chỉ sau khi cú pháp hợp lệ.
@@ -144,18 +190,17 @@ export function defaultCommands(
         return { pool, close: () => pool.end() };
       },
     }),
-    // SPEC-2/R-22, DSN-1/RZ-43: hub và alias của app cũ. `--preview` chỉ cần DynamoDB và PostgreSQL; `--apply` còn cần DirectoryClient, ReadyService và
-    // SlotReservationService, mà ops-cli chưa dựng được cổng Google (nối ở PLAN-3/TK-53), nên `--apply` fail-closed (exit 1) cho tới khi nối.
+    // SPEC-2/R-22, DSN-1/RZ-43: hub và alias của app cũ. `--preview` chỉ cần DynamoDB và PostgreSQL; `--apply` còn dựng Google từ CONFIG_FILE
+    // (migrateGoogle); thiếu CONFIG_FILE hay khóa cấu hình thì ném và lệnh exit 1 (fail-closed).
     createMigrateCommand({
       logger,
       reader: legacyOldAppReader(env),
       open: () => {
-        const pool = createPoolFromEnv(env, { logger });
+        migratePool = createPoolFromEnv(env, { logger });
+        const pool = migratePool;
         return { pool, close: () => pool.end() };
       },
-      google: () => {
-        throw new Error('Google chưa được nối vào ops-cli');
-      },
+      google: () => migrateGoogle(env, migratePool!, logger),
     }),
   ];
 }

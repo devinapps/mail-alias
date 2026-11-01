@@ -46,7 +46,9 @@ export async function startHarness(extraModules: unknown[] = []): Promise<Harnes
   writeFileSync(join(dir, 'config.yaml'), CONFIG);
   process.env.CONFIG_FILE = join(dir, 'config.yaml');
   process.env.DATABASE_URL = database.connectionUri;
-  @Module({ imports: [AppModule, ProbeModule, ...(extraModules as never[])] })
+  // Module thêm của test đứng trước AppModule: module toàn cục được quét trước thắng khi hai bên cùng cấp một token (PLAN-3/TK-53: Google thật của AppModule
+  // là toàn cục, bản giả của test phải thắng).
+  @Module({ imports: [...(extraModules as never[]), AppModule, ProbeModule] })
   class RootModule {}
   const app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
   configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });

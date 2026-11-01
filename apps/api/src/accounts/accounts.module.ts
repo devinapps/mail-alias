@@ -13,7 +13,8 @@ import { GmailSendAsClient } from '../google/gmail.client';
 import { systemClock, type ReadBackClock } from '../google/read-back';
 import { AddressLock } from '../provisioning/address-lock';
 import { AliasProvisioningService } from '../provisioning/alias-provisioning.service';
-import { READ_BACK_CLOCK } from '../provisioning/cleanup/resource-remover';
+import { ResourceLister } from '../provisioning/cleanup/resource-lister';
+import { LINKED_ACCOUNT_DELETER, READ_BACK_CLOCK, ResourceRemover, type LinkedAccountDeleter } from '../provisioning/cleanup/resource-remover';
 import { DirectoryConflictChecker } from '../provisioning/directory-conflict.checker';
 import { HubLoadReader } from '../provisioning/hub-load.reader';
 import { HubRepository } from '../provisioning/hub.repository';
@@ -28,6 +29,7 @@ import { ProbeInboundStep } from '../provisioning/steps/probe-inbound.step';
 import { ProbeOutboundStep } from '../provisioning/steps/probe-outbound.step';
 import { SendAsStep } from '../provisioning/steps/send-as.step';
 import { WORKSPACE_PREPARER, type WorkspacePreparer } from '../provisioning/workspace-preparer.port';
+import { AccountDeleteService, STAGED_FILE_CLEANER, type StagedFileCleaner } from './account-delete.service';
 import { AccountStateService } from './account-state.service';
 import { AccountRepository } from './account.repository';
 import { AccountsController } from './accounts.controller';
@@ -44,6 +46,9 @@ import { PASSWORD_POLICY_PORT } from './ports';
 // GmailSendAsClient) và WorkspacePreparer. Thiếu bất kỳ cái nào thì factory trả undefined và route trả 501, không bao giờ bỏ qua một bước; hiện chưa có
 // WorkspacePreparer gọi Google thật (lịch, thư mục) nên production vẫn 501 tới khi có (TK-26, TK-53 nối module Google). Hộp thư kiểm tra (PROBE_MAILBOX)
 // là mục đầu của google.probe_mailboxes (SPEC-2/R-07).
+// Xóa alias và login (DSN-1/API-37, PLAN-3/TK-53): AccountDeleteService dựng bằng factory khi có DirectoryClient và GmailMailClient/GmailSendAsClient, thiếu thì route trả 501.
+// LINKED_ACCOUNT_DELETER là DirectoryClient.deleteUser; READ_BACK_CLOCK là đồng hồ hệ thống. STAGED_FILE_CLEANER (PLAN-4) chưa có hiện thực nên không được cấp:
+// service nhận nó @Optional, khóa ngoại của staged_file vẫn chặn xóa nếu còn dòng.
 // Kiểm đầu vào tạo tài khoản (DSN-1/RZ-23, DSN-1/API-31) dùng cổng chính sách mật khẩu là bản thật của PLAN-2. AuditModule cấp AuditService cho @AuditAction (DSN-1/RZ-44).
 @Module({
   imports: [DbModule, AuditModule],
@@ -57,6 +62,39 @@ import { PASSWORD_POLICY_PORT } from './ports';
     PasswordHasher,
     CreateAccountValidator,
     { provide: PASSWORD_POLICY_PORT, useValue: { validate: validatePasswordPolicy } },
+    { provide: READ_BACK_CLOCK, useValue: systemClock },
+    {
+      provide: LINKED_ACCOUNT_DELETER,
+      inject: [{ token: DirectoryClient, optional: true }],
+      useFactory: (directory?: DirectoryClient): LinkedAccountDeleter | undefined =>
+        directory === undefined ? undefined : { deleteUser: (flow, userKey) => directory.deleteUser(flow, userKey) },
+    },
+    {
+      provide: AccountDeleteService,
+      inject: [
+        PG_POOL,
+        SessionRepository,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: LINKED_ACCOUNT_DELETER, optional: true },
+        READ_BACK_CLOCK,
+        { token: STAGED_FILE_CLEANER, optional: true },
+      ],
+      useFactory: (
+        pool: Pool,
+        sessions: SessionRepository,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        linked?: LinkedAccountDeleter,
+        clock?: ReadBackClock,
+        staged?: StagedFileCleaner,
+      ): AccountDeleteService | undefined => {
+        if (directory === undefined || mail === undefined || sendAs === undefined || linked === undefined) return undefined;
+        return new AccountDeleteService(pool, new AddressLock(pool), sessions, new ResourceLister(directory, mail), new ResourceRemover(directory, sendAs, linked, clock), staged);
+      },
+    },
     {
       provide: AliasProvisioningService,
       inject: [

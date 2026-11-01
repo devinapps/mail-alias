@@ -1,17 +1,67 @@
 import { Module } from '@nestjs/common';
+import type { Pool } from 'pg';
 import { AuditModule } from '../audit/audit.module';
-import { DbModule } from '../db/db.module';
+import { CONFIG } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
+import { DbModule, PG_POOL } from '../db/db.module';
+import { DirectoryClient } from '../google/directory.client';
+import { GmailMailClient } from '../google/gmail-mail.client';
+import { GmailSendAsClient } from '../google/gmail.client';
+import { AddressLock } from './address-lock';
+import { DirectoryConflictChecker } from './directory-conflict.checker';
 import { HubAdminService } from './hub-admin.service';
 import { HubLoadReader } from './hub-load.reader';
 import { HubRepository } from './hub.repository';
 import { HubsController } from './hubs.controller';
+import { ProvisioningStepRepository } from './provisioning-step.repository';
+import { ReadyService } from './ready.service';
+import { SlotReservationService } from './slot-reservation.service';
+import { StepExecutor } from './step-executor';
+import { CalendarStep } from './steps/calendar.step';
+import { DriveFolderStep } from './steps/drive-folder.step';
+import { GroupStep } from './steps/group.step';
+import { PROBE_MAILBOX, ProbeInboundStep } from './steps/probe-inbound.step';
+import { ProbeOutboundStep } from './steps/probe-outbound.step';
+import { SendAsStep } from './steps/send-as.step';
+import { StepsController } from './steps.controller';
+import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer.port';
 
-// DSN-1/CMP-04: hub và cấp phát. DirectoryClient (GoogleModule, PLAN-3/TK-51) do module chủ cấp qua DI; module này không dựng client Google.
-// Chưa nối vào AppModule: nối khi TK-51 đưa Google vào ứng dụng đang chạy.
+// DSN-1/CMP-04: hub và cấp phát. Client Google (DirectoryClient, GmailMailClient, GmailSendAsClient) do module Google toàn cục của AppModule cấp qua DI
+// (PLAN-3/TK-51); module này không dựng client Google. Thiếu client thì provider dựng bằng factory là undefined và route cần nó trả 501.
+// PLAN-3/TK-53: cấp AddressLock, SlotReservationService, ProvisioningStepRepository, PROBE_MAILBOX (mục đầu của google.probe_mailboxes, SPEC-2/R-07),
+// ReadyService và StepExecutor. StepExecutor cần WORKSPACE_PREPARER cho calendar và drive_folder; chưa có bản gọi Google thật nên nó là undefined
+// (không bao giờ mặc định bản giả).
 @Module({
   imports: [DbModule, AuditModule],
-  controllers: [HubsController],
-  providers: [HubRepository, HubLoadReader, HubAdminService],
-  exports: [HubRepository, HubLoadReader],
+  controllers: [HubsController, StepsController],
+  providers: [
+    HubRepository,
+    HubLoadReader,
+    HubAdminService,
+    AddressLock,
+    SlotReservationService,
+    ProvisioningStepRepository,
+    { provide: PROBE_MAILBOX, inject: [CONFIG], useFactory: (config: AppConfig) => config.google.probe_mailboxes[0]! },
+    {
+      provide: ReadyService,
+      inject: [PG_POOL, ProvisioningStepRepository, PROBE_MAILBOX, { token: GmailMailClient, optional: true }],
+      useFactory: (pool: Pool, steps: ProvisioningStepRepository, probeMailbox: string, mail?: GmailMailClient): ReadyService | undefined =>
+        mail === undefined ? undefined : new ReadyService(pool, steps, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+    },
+    {
+      provide: StepExecutor,
+      inject: [
+        ProvisioningStepRepository,
+        { token: DirectoryClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: WORKSPACE_PREPARER, optional: true },
+      ],
+      useFactory: (steps: ProvisioningStepRepository, directory?: DirectoryClient, sendAs?: GmailSendAsClient, preparer?: WorkspacePreparer): StepExecutor | undefined =>
+        directory === undefined || sendAs === undefined || preparer === undefined
+          ? undefined
+          : new StepExecutor(steps, [new GroupStep(directory, new DirectoryConflictChecker(directory)), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
+    },
+  ],
+  exports: [HubRepository, HubLoadReader, AddressLock, SlotReservationService, ProvisioningStepRepository, ReadyService, StepExecutor, PROBE_MAILBOX],
 })
 export class ProvisioningModule {}

@@ -1,4 +1,4 @@
-import { type DynamicModule, Module } from '@nestjs/common';
+import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { AlertIncidentRepository } from './alert-incident.repository';
 import { AlertIncidentService } from './alert-incident.service';
 import type { Logger } from 'pino';
@@ -48,7 +48,9 @@ export class AlertsModule {
   }
 }
 
-// SPEC-1/R-08: sự cố cảnh báo theo hub và theo alias. AlertSender chưa được cấp ở đây (cần khóa cấu hình From và region); thiếu thì chỉ ghi sự cố.
+// SPEC-1/R-08: sự cố cảnh báo theo hub và theo alias. AlertSender chỉ dựng khi cấu hình có alerts.from_address và alerts.ses_region; thiếu thì chỉ ghi sự cố.
+// PLAN-3/TK-53: toàn cục và export AlertSender để đối soát, quét chỗ giữ, health check nhận nó qua @Optional mà không phải import từng module.
+@Global()
 @Module({
   providers: [
     AlertIncidentRepository,
@@ -65,6 +67,6 @@ export class AlertsModule {
           : undefined,
     },
   ],
-  exports: [AlertIncidentService],
+  exports: [AlertIncidentService, AlertSender],
 })
 export class AlertIncidentModule {}
