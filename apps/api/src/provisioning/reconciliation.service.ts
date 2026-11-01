@@ -1,9 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AlertSender } from '../alerts/alert-sender';
+import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { PG_POOL } from '../db/db.module';
 import { HubLoadReader } from './hub-load.reader';
 import { HubRepository } from './hub.repository';
+
+export const ALREADY_ACKNOWLEDGED = 'ALREADY_ACKNOWLEDGED';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ReconciliationTrigger = 'manual' | 'daily';
 export type ReconciliationKind = 'google_only' | 'app_only' | 'stored_load_mismatch';
@@ -114,5 +118,38 @@ export class ReconciliationService {
         items: rows.filter((row) => row.hub_id === hub.id).map(({ hub_id: _hubId, ...item }) => item),
       })),
     };
+  }
+
+  // DSN-1/API-59 (acknowledge), SPEC-2/R-14, DSN-1/RZ-35: mọi loại chênh lệch chỉ UPDATE hub.stored_load (về số địa chỉ Google đang chuyển về hub, đọc lúc xác nhận)
+  // và đánh dấu đã xem; không bao giờ ghi lên Google hay đổi account, kể cả địa chỉ còn trên hub cũ sau lần chuyển hub.
+  async acknowledge(itemId: string, accountId: string): Promise<{ stored_load: number }> {
+    if (!UUID.test(itemId)) throw new AppError(ErrorCode.NOT_FOUND, 404);
+    const found = await this.pool.query<{ address: string; acknowledged_at: Date | null }>(
+      'SELECT h.address, i.acknowledged_at FROM reconciliation_item i JOIN hub h ON h.id = i.hub_id WHERE i.id = $1',
+      [itemId],
+    );
+    const item = found.rows[0];
+    if (item === undefined) throw new AppError(ErrorCode.NOT_FOUND, 404);
+    if (item.acknowledged_at !== null) throw new AppError(ALREADY_ACKNOWLEDGED, 409);
+    // Đọc Google trước giao dịch: đọc lỗi thì không đổi gì.
+    const google = await this.loads.read(item.address);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Hai lần xác nhận cùng lúc: chỉ một lần giành được dòng.
+      const claimed = await client.query<{ hub_id: string }>(
+        'UPDATE reconciliation_item SET acknowledged_at = now(), acknowledged_by = $2 WHERE id = $1 AND acknowledged_at IS NULL RETURNING hub_id',
+        [itemId, accountId],
+      );
+      if (claimed.rows[0] === undefined) throw new AppError(ALREADY_ACKNOWLEDGED, 409);
+      await client.query('UPDATE hub SET stored_load = $2 WHERE id = $1', [claimed.rows[0].hub_id, google.count]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+    return { stored_load: google.count };
   }
 }
