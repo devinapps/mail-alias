@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "nest build",
+    "test:isolation": "vitest run test/isolation",
+    "build":"nest build",
     "start": "node dist/main.js"
   },
   "dependencies": {
