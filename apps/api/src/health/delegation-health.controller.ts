@@ -3,6 +3,7 @@ import { AuditAction } from '../audit/audit-action.decorator';
 import { AppError } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { DelegationCheckService } from './delegation-check.service';
+import { HubReachabilityService } from './hub-reachability.service';
 
 const NOT_IMPLEMENTED_CODE = 'NOT_IMPLEMENTED';
 
@@ -15,7 +16,10 @@ export interface DelegationHealthResponse {
 @Roles('admin')
 @Controller('api/admin/health')
 export class DelegationHealthController {
-  constructor(private readonly service: DelegationCheckService) {}
+  constructor(
+    private readonly service: DelegationCheckService,
+    private readonly reachability: HubReachabilityService,
+  ) {}
 
   @Post('delegation')
   @HttpCode(200)
@@ -24,6 +28,8 @@ export class DelegationHealthController {
     // Google chưa nối vào ứng dụng (PLAN-3/TK-51): không có gì để kiểm.
     if (!this.service.available) throw new AppError(NOT_IMPLEMENTED_CODE, 501);
     const { results } = await this.service.run();
+    // SPEC-2/R-16, DSN-1/RZ-37: cùng hàm với job 02:00, nguồn 'manual'; ghi hay gỡ dấu hub không truy cập được (SPEC-2/AC-136, AC-146).
+    await this.reachability.applyDelegationResults('manual', results);
     // Đúng bốn trường của API-58; hubId và kind chỉ dành cho người gọi trong tiến trình.
     return { results: results.map(({ subject, scope, ok, explanation }) => ({ subject, scope, ok, explanation })) };
   }

@@ -2,17 +2,15 @@ import 'reflect-metadata';
 import { Global, Module } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountDeleteService, STAGED_FILE_CLEANER, type StagedFileCleaner } from '../../src/accounts/account-delete.service';
-import { SessionRepository } from '../../src/auth/session.repository';
+import { STAGED_FILE_CLEANER, type StagedFileCleaner } from '../../src/accounts/account-delete.service';
 import { DbModule } from '../../src/db/db.module';
 import { DirectoryClient } from '../../src/google/directory.client';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { GmailSendAsClient } from '../../src/google/gmail.client';
-import type { GoogleAccessRequest } from '../../src/google/google-auth.service';
+import { GoogleAuthService, type GoogleAccessRequest } from '../../src/google/google-auth.service';
 import type { ReadBackClock } from '../../src/google/read-back';
 import { AddressLock } from '../../src/provisioning/address-lock';
-import { LINKED_ACCOUNT_DELETER, READ_BACK_CLOCK, ResourceRemover } from '../../src/provisioning/cleanup/resource-remover';
-import { ResourceLister } from '../../src/provisioning/cleanup/resource-lister';
+import { READ_BACK_CLOCK } from '../../src/provisioning/cleanup/resource-remover';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeClock, FakeGoogle } from '../support/fake-google';
@@ -20,7 +18,8 @@ import { FakeClock, FakeGoogle } from '../support/fake-google';
 vi.setConfig({ testTimeout: 120_000 });
 
 // PLAN-3/TK-19, DSN-1/API-37, DSN-1/RZ-29: xóa alias và login. PostgreSQL thật (createTestDatabase qua startHarness), Google giả qua HTTP thật.
-// AccountDeleteService được cấp qua một module toàn cục của test: AccountsModule chưa có Google (nối ở TK-15/TK-51) nên controller nhận nó như phụ thuộc tùy chọn.
+// PLAN-3/TK-53: AccountsModule dựng AccountDeleteService bằng factory; module toàn cục của test chỉ cấp Google giả, đồng hồ đọc lại và cổng dọn tệp tạm
+// (harness thay module Google thật khi test xuất DirectoryClient).
 const PASSWORD = 'Aa1!aaaa';
 const HUB_1 = testAddress('hub-1');
 const HUB_2 = testAddress('hub-2');
@@ -51,19 +50,14 @@ const stagedFiles: StagedFileCleaner = {
 @Module({
   imports: [DbModule],
   providers: [
-    AddressLock,
-    SessionRepository,
-    AccountDeleteService,
+    { provide: GoogleAuthService, useValue: tokens },
     { provide: DirectoryClient, useFactory: () => new DirectoryClient(tokens, { directoryAdmin: ADMIN, baseUrl: fake.baseUrl, groupsSettingsBaseUrl: fake.baseUrl }) },
     { provide: GmailMailClient, useFactory: () => new GmailMailClient(tokens, { baseUrl: fake.baseUrl }) },
     { provide: GmailSendAsClient, useFactory: () => new GmailSendAsClient(tokens, { baseUrl: fake.baseUrl }) },
-    { provide: LINKED_ACCOUNT_DELETER, useExisting: DirectoryClient },
     { provide: READ_BACK_CLOCK, useValue: timer },
-    ResourceLister,
-    ResourceRemover,
     { provide: STAGED_FILE_CLEANER, useValue: stagedFiles },
   ],
-  exports: [AccountDeleteService, AddressLock],
+  exports: [GoogleAuthService, DirectoryClient, GmailMailClient, GmailSendAsClient, READ_BACK_CLOCK, STAGED_FILE_CLEANER],
 })
 class DeleteTestModule {}
 

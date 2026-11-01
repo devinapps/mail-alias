@@ -12,8 +12,10 @@ import { GmailMailClient } from '../google/gmail-mail.client';
 import { GmailSendAsClient } from '../google/gmail.client';
 import { systemClock, type ReadBackClock } from '../google/read-back';
 import { AddressLock } from '../provisioning/address-lock';
+import { AliasResendService } from '../provisioning/alias-resend.service';
 import { AliasProvisioningService } from '../provisioning/alias-provisioning.service';
-import { READ_BACK_CLOCK } from '../provisioning/cleanup/resource-remover';
+import { ResourceLister } from '../provisioning/cleanup/resource-lister';
+import { LINKED_ACCOUNT_DELETER, READ_BACK_CLOCK, ResourceRemover, type LinkedAccountDeleter } from '../provisioning/cleanup/resource-remover';
 import { DirectoryConflictChecker } from '../provisioning/directory-conflict.checker';
 import { HubLoadReader } from '../provisioning/hub-load.reader';
 import { HubRepository } from '../provisioning/hub.repository';
@@ -28,6 +30,7 @@ import { ProbeInboundStep } from '../provisioning/steps/probe-inbound.step';
 import { ProbeOutboundStep } from '../provisioning/steps/probe-outbound.step';
 import { SendAsStep } from '../provisioning/steps/send-as.step';
 import { WORKSPACE_PREPARER, type WorkspacePreparer } from '../provisioning/workspace-preparer.port';
+import { AccountDeleteService, STAGED_FILE_CLEANER, type StagedFileCleaner } from './account-delete.service';
 import { AccountStateService } from './account-state.service';
 import { AccountRepository } from './account.repository';
 import { AccountsController } from './accounts.controller';
@@ -44,6 +47,9 @@ import { PASSWORD_POLICY_PORT } from './ports';
 // GmailSendAsClient) và WorkspacePreparer. Thiếu bất kỳ cái nào thì factory trả undefined và route trả 501, không bao giờ bỏ qua một bước; hiện chưa có
 // WorkspacePreparer gọi Google thật (lịch, thư mục) nên production vẫn 501 tới khi có (TK-26, TK-53 nối module Google). Hộp thư kiểm tra (PROBE_MAILBOX)
 // là mục đầu của google.probe_mailboxes (SPEC-2/R-07).
+// Xóa alias và login (DSN-1/API-37, PLAN-3/TK-53): AccountDeleteService dựng bằng factory khi có DirectoryClient và GmailMailClient/GmailSendAsClient, thiếu thì route trả 501.
+// LINKED_ACCOUNT_DELETER mặc định là DirectoryClient.deleteUser và READ_BACK_CLOCK mặc định là đồng hồ hệ thống (module khác cấp thì dùng cái đó). STAGED_FILE_CLEANER (PLAN-4) chưa có hiện thực nên không được cấp:
+// service nhận nó @Optional, khóa ngoại của staged_file vẫn chặn xóa nếu còn dòng.
 // Kiểm đầu vào tạo tài khoản (DSN-1/RZ-23, DSN-1/API-31) dùng cổng chính sách mật khẩu là bản thật của PLAN-2. AuditModule cấp AuditService cho @AuditAction (DSN-1/RZ-44).
 @Module({
   imports: [DbModule, AuditModule],
@@ -57,6 +63,34 @@ import { PASSWORD_POLICY_PORT } from './ports';
     PasswordHasher,
     CreateAccountValidator,
     { provide: PASSWORD_POLICY_PORT, useValue: { validate: validatePasswordPolicy } },
+    {
+      provide: AccountDeleteService,
+      inject: [
+        PG_POOL,
+        SessionRepository,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: LINKED_ACCOUNT_DELETER, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+        { token: STAGED_FILE_CLEANER, optional: true },
+      ],
+      useFactory: (
+        pool: Pool,
+        sessions: SessionRepository,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        linked?: LinkedAccountDeleter,
+        clock?: ReadBackClock,
+        staged?: StagedFileCleaner,
+      ): AccountDeleteService | undefined => {
+        if (directory === undefined || mail === undefined || sendAs === undefined) return undefined;
+        // LINKED_ACCOUNT_DELETER mặc định là DirectoryClient.deleteUser; READ_BACK_CLOCK mặc định là đồng hồ hệ thống (ResourceRemover).
+        const deleter = linked ?? { deleteUser: (flow, userKey) => directory.deleteUser(flow, userKey) };
+        return new AccountDeleteService(pool, new AddressLock(pool), sessions, new ResourceLister(directory, mail), new ResourceRemover(directory, sendAs, deleter, clock), staged);
+      },
+    },
     {
       provide: AliasProvisioningService,
       inject: [
@@ -91,6 +125,45 @@ import { PASSWORD_POLICY_PORT } from './ports';
           slots: new SlotReservationService(pool, hubs, new HubLoadReader(directory)),
           hubs,
           hasher,
+          stepRepository,
+          executor: new StepExecutor(stepRepository, [new GroupStep(directory, conflicts), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
+          ready: new ReadyService(pool, stepRepository, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+          clock: clock ?? systemClock,
+        });
+      },
+    },
+    // PLAN-3/TK-16, TK-53: gửi lại cấp phát (DSN-1/API-33), cùng điều kiện 501 với AliasProvisioningService (thiếu client Google hay WorkspacePreparer).
+    {
+      provide: AliasResendService,
+      inject: [
+        PG_POOL,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: WORKSPACE_PREPARER, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+        CONFIG,
+      ],
+      useFactory: (
+        pool: Pool,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        preparer?: WorkspacePreparer,
+        clock?: ReadBackClock,
+        config?: AppConfig,
+      ): AliasResendService | undefined => {
+        if (directory === undefined || mail === undefined || sendAs === undefined || preparer === undefined) return undefined;
+        const conflicts = new DirectoryConflictChecker(directory);
+        const stepRepository = new ProvisioningStepRepository(pool);
+        const hubs = new HubRepository(pool);
+        const probeMailbox = config!.google.probe_mailboxes[0]!;
+        return new AliasResendService({
+          pool,
+          addressLock: new AddressLock(pool),
+          conflicts,
+          slots: new SlotReservationService(pool, hubs, new HubLoadReader(directory)),
+          hubs,
           stepRepository,
           executor: new StepExecutor(stepRepository, [new GroupStep(directory, conflicts), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
           ready: new ReadyService(pool, stepRepository, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),

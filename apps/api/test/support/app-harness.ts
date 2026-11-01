@@ -6,7 +6,9 @@ import { Controller, Get, Module, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
-import { AppModule } from '../../src/app.module';
+import { AnnouncementsSendingModule } from '../../src/accounts/announcements/announcements.controller';
+import { createAppModule } from '../../src/app.module';
+import { DirectoryClient } from '../../src/google/directory.client';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { getSession } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
@@ -33,7 +35,15 @@ export interface Harness {
 }
 
 // AppModule thật + Postgres thật (migration 0001 tới 0004 và 0009) + route thử cần phiên (/probe/whoami), dựng như main.ts.
+// PLAN-3/TK-53: khi test tự cấp Google giả (extras xuất DirectoryClient) thì module Google thật bị thay bằng module rỗng, một cách xác định; không để hai module
+// global cùng cấp một token rồi trông vào thứ tự resolve của Nest. Test cần đường Google thật (GOOGLE_RUNTIME_OVERRIDES) không xuất DirectoryClient nên giữ bản thật.
+class NoGoogleModule {}
+const providesDirectoryClient = (module: unknown): boolean => ((Reflect.getMetadata('exports', module as object) ?? []) as unknown[]).includes(DirectoryClient);
+
 export async function startHarness(extraModules: unknown[] = []): Promise<Harness> {
+  // Test tự đăng ký AnnouncementsSendingModule (người gửi giả) thì không nhân đôi controller của AppModule.
+  const ownsAnnouncements = extraModules.some((module) => (module as { module?: unknown }).module === AnnouncementsSendingModule);
+  const appModule = createAppModule(extraModules.some(providesDirectoryClient) ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements });
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
   const database: TestDatabase = await createTestDatabase();
   const pool = new Pool({ connectionString: database.connectionUri });
@@ -46,7 +56,7 @@ export async function startHarness(extraModules: unknown[] = []): Promise<Harnes
   writeFileSync(join(dir, 'config.yaml'), CONFIG);
   process.env.CONFIG_FILE = join(dir, 'config.yaml');
   process.env.DATABASE_URL = database.connectionUri;
-  @Module({ imports: [AppModule, ProbeModule, ...(extraModules as never[])] })
+  @Module({ imports: [appModule, ProbeModule, ...(extraModules as never[])] })
   class RootModule {}
   const app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
   configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });

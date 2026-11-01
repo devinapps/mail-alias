@@ -92,6 +92,14 @@ describe('khởi động api', () => {
     await context.close();
   });
 
+  it('PLAN-3/TK-53: WorkerModule đăng ký đủ ba job slot-reservation-sweep, reconciliation, delegation-health', async () => {
+    const context = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
+    expect(context.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toEqual(
+      expect.arrayContaining(['slot-reservation-sweep', 'reconciliation', 'delegation-health']),
+    );
+    await context.close();
+  });
+
   it('decorator metadata chạy qua SWC: provider được tiêm theo kiểu của tham số constructor', async () => {
     const context = await NestFactory.createApplicationContext(ProbeModule, { logger: false });
     expect(context.get(Consumer).dependency).toBeInstanceOf(Dependency);
