@@ -1,5 +1,6 @@
 import { Link, type RouteObject } from 'react-router';
 import { AccountsPage } from './admin/accounts/AccountsPage';
+import { AdminLayout } from './admin/AdminLayout';
 import { AuditPage } from './admin/AuditPage';
 import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
@@ -10,11 +11,17 @@ import { strings } from './i18n/vi';
 // Chỗ giữ chỗ: Inbox thật do PLAN của mail.
 const InboxPage = () => <h1>{strings.inbox.title}</h1>;
 export const AdminPage = () => (
-  <>
+  <main className="admin-home">
     <h1>{strings.admin.title}</h1>
-    <Link to="/admin/audit">{strings.admin.auditLink}</Link>
-    <Link to="/admin/accounts">{strings.admin.accountsLink}</Link>
-  </>
+    <div className="admin-cards">
+      <Link className="admin-card" to="/admin/accounts">
+        {strings.admin.accountsLink}
+      </Link>
+      <Link className="admin-card" to="/admin/audit">
+        {strings.admin.auditLink}
+      </Link>
+    </div>
+  </main>
 );
 
 export const routes: RouteObject[] = [
@@ -34,10 +41,17 @@ export const routes: RouteObject[] = [
     ],
   },
   { element: <RequireSession role="alias" />, children: [{ path: '/inbox', element: <InboxPage /> }] },
-  { element: <RequireSession role="admin" />, children: [
-      { path: '/admin', element: <AdminPage /> },
-      { path: '/admin/audit', element: <AuditPage /> },
-      { path: '/admin/accounts', element: <AccountsPage /> },
+  {
+    element: <RequireSession role="admin" />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          { path: '/admin', element: <AdminPage /> },
+          { path: '/admin/audit', element: <AuditPage /> },
+          { path: '/admin/accounts', element: <AccountsPage /> },
+        ],
+      },
     ],
   },
   { path: '*', element: <HomeRedirect /> },
