@@ -8,6 +8,7 @@ import { CONFIG } from '../../src/common/config/config.module';
 import { createLogger } from '../../src/common/logging/logger';
 import { seedAccount, seedHub } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
+import { createPool } from '../../src/db/pool';
 import { createCleanupPool } from '../support/cleanup-pool';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -25,7 +26,7 @@ describe('job dọn audit đủ một năm (SPEC-1/R-19, DSN-1/RZ-19, SPEC-4/T-1
     pool = harness.pool;
     const cleanup = await createCleanupPool(pool);
     cleanupPool = cleanup.pool;
-    repository = new AuditCleanupRepository(cleanupPool);
+    repository = new AuditCleanupRepository(cleanupPool, pool);
   }, 240_000);
   afterAll(async () => {
     await cleanupPool?.end();
@@ -105,6 +106,92 @@ describe('job dọn audit đủ một năm (SPEC-1/R-19, DSN-1/RZ-19, SPEC-4/T-1
       expect(job.catchUp).toBe(true);
       await job.run({ job: job.name, scheduledFor: new Date(), logger: createLogger() });
       expect(await exists(label, '2025-10-27T03:00:00Z')).toBe(false);
+    });
+  });
+
+  describe('PLAN-5/TK-10 mốc một năm theo giờ công ty, announcement, role api', () => {
+    const at = (iso: string) => new Date(iso);
+    const runJob = async (now: Date) => {
+      const job = new AuditCleanupJob(repository, { now: () => now }, harness.app.get(CONFIG, { strict: false }));
+      await job.run({ job: job.name, scheduledFor: new Date(), logger: createLogger() });
+    };
+
+    it('SPEC-4/AC-69 bản ghi 10:00:00 ngày 27/10/2026: còn lúc 09:59:59 và mất lúc 10:00:00 ngày 27/10/2027', async () => {
+      const label = tag();
+      await insert(label, '2026-10-27T03:00:00Z');
+      await repository.deleteExpired(at('2027-10-27T02:59:59Z'), TZ);
+      expect(await exists(label, '2026-10-27T03:00:00Z')).toBe(true);
+      await repository.deleteExpired(at('2027-10-27T03:00:00Z'), TZ);
+      expect(await exists(label, '2026-10-27T03:00:00Z')).toBe(false);
+    });
+
+    it('SPEC-4/AC-86 bản ghi 10:00:00 ngày 29/02/2028: còn lúc 09:59:59 và mất lúc 10:00:00 ngày 28/02/2029', async () => {
+      const label = tag();
+      await insert(label, '2028-02-29T03:00:00Z');
+      await repository.deleteExpired(at('2029-02-28T02:59:59Z'), TZ);
+      expect(await exists(label, '2028-02-29T03:00:00Z')).toBe(true);
+      await repository.deleteExpired(at('2029-02-28T03:00:00Z'), TZ);
+      expect(await exists(label, '2028-02-29T03:00:00Z')).toBe(false);
+    });
+
+    it('SPEC-4/AC-54 bản ghi 10:00 ngày 01/03/2027 vẫn còn ở lượt 10:00 ngày 29/02/2028', async () => {
+      const label = tag();
+      await insert(label, '2027-03-01T03:00:00Z');
+      await repository.deleteExpired(at('2028-02-29T03:00:00Z'), TZ);
+      expect(await exists(label, '2027-03-01T03:00:00Z')).toBe(true);
+    });
+
+    it('SPEC-4/AC-104 bản ghi 10:00:00 ngày 27/10/2026 không còn lúc 10:00:01 ngày 28/10/2027 (qua job)', async () => {
+      const label = tag();
+      await insert(label, '2026-10-27T03:00:00Z');
+      const job = new AuditCleanupJob(repository, { now: () => at('2027-10-28T03:00:01Z') }, harness.app.get(CONFIG, { strict: false }));
+      await job.run({ job: job.name, scheduledFor: new Date(), logger: createLogger() });
+      expect(await exists(label, '2026-10-27T03:00:00Z')).toBe(false);
+    });
+
+    const insertAnnouncement = async (createdAt: string) => {
+      const hubId = await seedHub(pool);
+      const { account } = await seedAccount(pool, { hubId });
+      const id = (await pool.query("INSERT INTO announcement (subject, body, recipient_count, created_at) VALUES ('s', 'b', 1, $1) RETURNING id", [createdAt])).rows[0].id as string;
+      await pool.query("INSERT INTO announcement_failure (announcement_id, account_id, error_text) VALUES ($1, $2, 'loi')", [id, account.id]);
+      return id;
+    };
+    const announcementRows = async (id: string) => ({
+      announcement: (await pool.query('SELECT 1 FROM announcement WHERE id = $1', [id])).rowCount,
+      failure: (await pool.query('SELECT 1 FROM announcement_failure WHERE announcement_id = $1', [id])).rowCount,
+    });
+
+    it('DSN-1/DM-21 announcement quá một năm theo created_at bị xóa kèm announcement_failure; bản còn hạn giữ nguyên', async () => {
+      const old = await insertAnnouncement('2026-10-27T03:00:00Z');
+      const fresh = await insertAnnouncement('2026-10-28T03:00:00Z');
+      await runJob(at('2027-10-27T02:59:59Z'));
+      expect(await announcementRows(old)).toEqual({ announcement: 1, failure: 1 });
+      await runJob(at('2027-10-27T03:00:00Z'));
+      expect(await announcementRows(old)).toEqual({ announcement: 0, failure: 0 });
+      expect(await announcementRows(fresh)).toEqual({ announcement: 1, failure: 1 });
+    });
+
+    it('DSN-1/RZ-19 job không chạm security_history khi dọn audit và announcement', async () => {
+      const hubId = await seedHub(pool);
+      const { account } = await seedAccount(pool, { hubId });
+      await pool.query("INSERT INTO security_history (account_id, kind, actor, at, source_ip) VALUES ($1, 'login', $2, '2025-01-01T03:00:00Z', '203.0.113.9')", [account.id, account.address]);
+      await insertAnnouncement('2025-01-01T03:00:00Z');
+      await runJob(at('2027-01-01T03:00:00Z'));
+      expect((await pool.query('SELECT 1 FROM security_history WHERE account_id = $1', [account.id])).rowCount).toBe(1);
+    });
+
+    it('DSN-1/RZ-94 role api (mailalias_api) không xóa được audit_entry', async () => {
+      await pool.query("ALTER ROLE mailalias_api LOGIN PASSWORD 'api-test'");
+      const url = new URL(process.env.DATABASE_URL!);
+      url.username = 'mailalias_api';
+      url.password = 'api-test';
+      const apiPool = createPool(url.toString());
+      try {
+        await expect(apiPool.query('DELETE FROM audit_entry')).rejects.toThrow(/permission denied/);
+      } finally {
+        await apiPool.end();
+        await pool.query('ALTER ROLE mailalias_api NOLOGIN');
+      }
     });
   });
 });
