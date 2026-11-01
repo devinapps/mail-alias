@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
 import { ALIAS_OBJECT_LOOKUP } from '../common/guards/alias-isolation.guard';
@@ -6,6 +7,8 @@ import { ComposePrefillService } from './compose-prefill';
 import { MailOwnershipLookup } from './mail-ownership.lookup';
 import { ReadStateController } from './read-state.controller';
 import { ReadStateService } from './read-state.service';
+import { ThreadActionsController } from './thread-actions.controller';
+import { ThreadActionsService, UNDO_SIGNING_KEY } from './thread-actions.service';
 import { ThreadDetailController } from './thread-detail.controller';
 import { ThreadDetailService } from './thread-detail.service';
 import { ThreadListController } from './thread-list.controller';
@@ -26,8 +29,11 @@ export class MailModule {
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ComposeController],
-      providers: [ThreadListService, ThreadDetailService, ReadStateService, ComposePrefillService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
+      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController],
+      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService,
+        // Mặc định là khóa ngẫu nhiên của tiến trình (an toàn, Undo chỉ sống 10 giây); AppModule tiêm khóa SSM thật qua `providers` (ghi đè, đứng sau).
+        { provide: UNDO_SIGNING_KEY, useFactory: () => randomBytes(32).toString('hex') },
+        ComposePrefillService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
       exports: [ALIAS_OBJECT_LOOKUP],
     };
   }

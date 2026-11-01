@@ -1,0 +1,105 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { AccountRepository } from '../accounts/account.repository';
+import { AppError, ErrorCode } from '../common/errors/error-codes';
+import { aliasObjectNotFound } from '../common/guards/alias-isolation.guard';
+import type { Session } from '../common/guards/session.guard';
+import { createLogger } from '../common/logging/logger';
+import { PG_POOL } from '../db/db.module';
+import { selectForUpdate, withTransaction, type Tx } from '../db/transaction';
+import { requireAliasAddress } from './mail-alias';
+import type { MailView } from './mail-view';
+import { VIEW_FILTER } from './thread-list.repository';
+import { applyTransitions } from './thread-state.machine';
+import { signUndoToken, verifyUndoToken } from './undo-token';
+
+const logger = createLogger().child({ component: 'mail' });
+
+// Khóa ký HMAC của Undo token (DSN-1/RZ-61); giá trị là tham số SSM mail.signing_key_param, nối ở MailModule.register.
+export const UNDO_SIGNING_KEY = Symbol('UNDO_SIGNING_KEY');
+
+// Mã 410 không có trong ErrorCode chung nên dùng mã riêng; bộ lọc lỗi đưa `code` của AppError vào thân.
+const gone = (): AppError => new AppError('GONE', 410);
+const conflict = (): AppError => new AppError(ErrorCode.CONFLICT, 409);
+const unavailable = (): AppError => new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
+
+// DSN-1/CMP-06, API-65, API-66, API-67, RZ-61. Quyền sở hữu hội thoại đã được AliasIsolationGuard tra trước handler (DSN-1/RZ-48); mọi câu SQL vẫn khóa
+// theo alias của phiên nên không đường nào đổi thư của alias khác (SPEC-3/R-17). Label Gmail SPAM/TRASH chưa đụng ở đây (PLAN-4/TK-26).
+@Injectable()
+export class ThreadActionsService {
+  constructor(
+    private readonly accounts: AccountRepository,
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(UNDO_SIGNING_KEY) private readonly signingKey: string,
+  ) {}
+
+  // SPEC-3/R-17: xóa chỉ áp thư của alias ở view hiện tại (Inbox: thư nhận; Sent: thư gửi; Spam: thư spam) trong một giao dịch, cả hội thoại cùng lúc (SPEC-3/AC-87, AC-131).
+  // Trash và Imported không xóa được (SPEC-3/R-26): 409. Không có thư nào để xóa ở view đó cũng 409.
+  async trash(session: Session, threadId: string, view: MailView): Promise<{ undoToken: string }> {
+    await this.requireAlias(session);
+    if (view === 'trash' || view === 'imported') throw conflict();
+    const now = new Date();
+    await this.run(async (tx) => {
+      const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER[view]);
+      const moved = (await applyTransitions(tx, session.accountId, ids, 'delete', now)).filter((applied) => applied.result.kind === 'moved');
+      if (moved.length === 0) throw conflict();
+    });
+    return { undoToken: signUndoToken(this.signingKey, { aliasId: session.accountId, threadId, at: now.getTime() }) };
+  }
+
+  // SPEC-3/R-17, X-02, X-08: Restore đưa mọi thư của alias đang ở Trash trong hội thoại về view gốc; không có thư ở Trash: 409.
+  async restore(session: Session, threadId: string): Promise<void> {
+    await this.requireAlias(session);
+    await this.run(async (tx) => {
+      const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER.trash);
+      if (ids.length === 0) throw conflict();
+      await applyTransitions(tx, session.accountId, ids, 'restore', new Date());
+    });
+  }
+
+  // SPEC-3/R-17, DSN-1/API-67: token sai chữ ký hay của alias khác là 404 như id lạ; quá 10 giây (tính ở server) là 410.
+  // Chỉ đưa lại các thư vào Trash đúng lúc của token; đã Restore trước đó thì không còn thư nào: 404.
+  async undo(session: Session, token: string): Promise<void> {
+    await this.requireAlias(session);
+    const verdict = verifyUndoToken(this.signingKey, token, Date.now());
+    if (verdict.kind === 'invalid' || verdict.payload.aliasId !== session.accountId) throw aliasObjectNotFound();
+    if (verdict.kind === 'expired') throw gone();
+    const { threadId, at } = verdict.payload;
+    await this.run(async (tx) => {
+      const ids = await this.lockedIds(tx, session.accountId, threadId, `${VIEW_FILTER.trash} AND s.entered_view_at = $3`, [new Date(at)]);
+      if (ids.length === 0) throw aliasObjectNotFound();
+      await applyTransitions(tx, session.accountId, ids, 'restore', new Date());
+    });
+  }
+
+  private async requireAlias(session: Session): Promise<void> {
+    // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi truy vấn.
+    requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
+  }
+
+  // Lỗi DB là 503 và giao dịch rollback nên trạng thái không đổi; AppError nghiệp vụ đi qua nguyên vẹn.
+  private async run(work: (tx: Tx) => Promise<void>): Promise<void> {
+    try {
+      await withTransaction(this.pool, work);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      logger.warn({ err: error }, 'Đổi view của hội thoại thất bại');
+      throw unavailable();
+    }
+  }
+
+  // Khóa dòng trạng thái của alias cho các thư của hội thoại thỏa `filter` (alias là $1, hội thoại là $2, tham số thêm từ $3).
+  private async lockedIds(tx: Tx, aliasId: string, threadId: string, filter: string, extra: unknown[] = []): Promise<string[]> {
+    const { rows } = await selectForUpdate<{ id: string }>(
+      tx,
+      `SELECT s.gmail_message_id AS id
+         FROM alias_message_state s
+         JOIN account a ON a.id = s.alias_id
+         JOIN message_index m ON m.hub_id = a.hub_id AND m.id = s.gmail_message_id
+        WHERE s.alias_id = $1 AND m.thread_id = $2 AND ${filter}
+        ORDER BY s.gmail_message_id`,
+      [aliasId, threadId, ...extra],
+    );
+    return rows.map((row) => row.id);
+  }
+}
