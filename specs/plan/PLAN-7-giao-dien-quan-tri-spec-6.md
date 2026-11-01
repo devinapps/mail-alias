@@ -4,7 +4,7 @@ title: Giao diện quản trị (SPEC-6)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-6@0.1.0]
+parent: [SPEC-6@0.1.1]
 supersedes:
 approved_by:
 approved_at:
@@ -47,7 +47,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | RZ-01 | SPEC-6/R-01 | CMP-01 | AdminLayout dựng điều hướng hai liên kết bằng NavLink (aria-current) bọc quanh các trang con trong routes.tsx; AdminPage dựng hai thẻ lớn |
 | RZ-02 | SPEC-6/R-02 | CMP-02 | AccountsPage chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState, hoặc bảng |
 | RZ-03 | SPEC-6/R-03 | CMP-02 | CSS: từ 768px `<table>` giữ bố cục bảng; dưới 768px `tr` thành thẻ, `td` hiện nhãn từ `data-label`; huy hiệu bằng `data-state` và token màu |
-| RZ-04 | SPEC-6/R-04 | CMP-03 | Form, chi tiết và hộp thoại dùng Button; hộp thoại bọc trong lớp phủ cố định, nền #dc2626 cho nút xác nhận xóa; `max-width: calc(100vw - 32px)` |
+| RZ-04 | SPEC-6/R-04 | CMP-03 | Form dùng Button; hộp thoại xóa và popup chi tiết (SPEC-6 0.1.1) dùng chung lớp phủ cố định, nền #dc2626 cho nút xác nhận xóa; `max-width: calc(100vw - 32px)` |
 | RZ-05 | SPEC-6/R-05 | CMP-04 | AuditPage dùng cùng bốn nhánh như RZ-02; dưới 768px dòng thành thẻ |
 | RZ-06 | SPEC-6/R-06 | CMP-01, CMP-02, CMP-04 | `min-width: 0`, `overflow-wrap: anywhere`; e2e đo `scrollWidth` |
 | RZ-07 | SPEC-6/R-07 | CMP-02, CMP-03, CMP-04 | Không đổi chuỗi trong `i18n/vi.ts`; test hiện có tiếp tục xanh |
@@ -65,8 +65,9 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | --- | --- | --- | --- | --- | --- |
 | [x] | TK-01 | Khung quản trị: điều hướng hai liên kết, thẻ lớn ở trang chủ, API giả admin cho e2e | SPEC-6/AC-01, SPEC-6/AC-02, SPEC-6/AC-03, SPEC-6/AC-23 | apps/web/src/admin/AdminLayout.tsx, apps/web/src/admin/admin-layout.css, apps/web/src/admin/AdminLayout.test.tsx, apps/web/src/routes.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | |
 | [x] | TK-02 | Danh sách tài khoản: skeleton, rỗng, banner lỗi, bảng và thẻ, huy hiệu, phân trang, lỗi hàng, lọc | SPEC-6/AC-04, SPEC-6/AC-05, SPEC-6/AC-06, SPEC-6/AC-07, SPEC-6/AC-08, SPEC-6/AC-09, SPEC-6/AC-10, SPEC-6/AC-11, SPEC-6/AC-17, SPEC-6/AC-24 | apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/accounts.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-01 |
-| [x] | TK-03 | Form tạo alias, khung chi tiết và hộp thoại xóa | SPEC-6/AC-12, SPEC-6/AC-13, SPEC-6/AC-14, SPEC-6/AC-15, SPEC-6/AC-16 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/DeleteDialog.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-02 |
+| [x] | TK-03 | Form tạo alias, chi tiết (popup từ TK-05) và hộp thoại xóa | SPEC-6/AC-12, SPEC-6/AC-13, SPEC-6/AC-14, SPEC-6/AC-15 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/DeleteDialog.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-02 |
 | [x] | TK-04 | Trang Nhật ký audit: bộ lọc, skeleton, rỗng, banner lỗi, thẻ ở 375, Xem thêm, lọc lại | SPEC-6/AC-18, SPEC-6/AC-19, SPEC-6/AC-20, SPEC-6/AC-21, SPEC-6/AC-22, SPEC-6/AC-25 | apps/web/src/admin/AuditPage.tsx, apps/web/src/admin/AuditPage.test.tsx, apps/web/src/admin/audit.css, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-03 |
+| [x] | TK-05 | Chi tiết tài khoản dạng popup trên lớp phủ như hộp thoại xóa | SPEC-6/AC-16 | apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-04 |
 
 ## 8. Notes
 
@@ -79,3 +80,4 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 - TK-02: bảng giữ thẻ `<tr>` và `<td>` (CSS đổi thành thẻ ở dưới 768px bằng `data-label`) để test cũ dùng `closest('tr')` vẫn đúng; chữ của skeleton là `strings.loadingSession` ("Đang tải…").
 - TK-03: nút xác nhận xóa dùng lớp `dialog-confirm` (nền #dc2626) thay vì thêm biến thể danger vào Button của PLAN-6; lớp phủ nền `rgb(15 23 42 / 0.5)` là màu của chữ chính với độ mờ 50%.
 - TK-04: AuditPage giữ nguyên logic tải và lọc; chỉ thay nhánh hiển thị bằng Skeleton, ErrorBanner, EmptyState và thẻ dưới 768px bằng `data-label`.
+- TK-05: AccountDetail tự dựng lớp phủ và có role `dialog` thay cho `region`; test AC-16 cũ dùng `region` đã đổi sang `dialog`. PLAN trỏ tới SPEC-6@0.1.1 (popup theo SRC-31).
