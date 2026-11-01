@@ -67,7 +67,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | [x] | TK-02 | Danh sách tài khoản: skeleton, rỗng, banner lỗi, bảng và thẻ, huy hiệu, phân trang, lỗi hàng, lọc | SPEC-6/AC-04, SPEC-6/AC-05, SPEC-6/AC-06, SPEC-6/AC-07, SPEC-6/AC-08, SPEC-6/AC-09, SPEC-6/AC-10, SPEC-6/AC-11, SPEC-6/AC-17, SPEC-6/AC-24 | apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/accounts.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-01 |
 | [x] | TK-03 | Form tạo alias, chi tiết (popup từ TK-05) và hộp thoại xóa | SPEC-6/AC-12, SPEC-6/AC-13, SPEC-6/AC-14, SPEC-6/AC-15 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/DeleteDialog.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-02 |
 | [x] | TK-04 | Trang Nhật ký audit: bộ lọc, skeleton, rỗng, banner lỗi, thẻ ở 375, Xem thêm, lọc lại | SPEC-6/AC-18, SPEC-6/AC-19, SPEC-6/AC-20, SPEC-6/AC-21, SPEC-6/AC-22, SPEC-6/AC-25 | apps/web/src/admin/AuditPage.tsx, apps/web/src/admin/AuditPage.test.tsx, apps/web/src/admin/audit.css, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-03 |
-| [x] | TK-05 | Chi tiết tài khoản dạng popup trên lớp phủ như hộp thoại xóa | SPEC-6/AC-16 | apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-04 |
+| [x] | TK-05 | Chi tiết tài khoản dạng popup trên lớp phủ như hộp thoại xóa | SPEC-6/AC-16 | apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/ui/ui.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-04 |
 
 ## 8. Notes
 
@@ -81,3 +81,5 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 - TK-03: nút xác nhận xóa dùng lớp `dialog-confirm` (nền #dc2626) thay vì thêm biến thể danger vào Button của PLAN-6; lớp phủ nền `rgb(15 23 42 / 0.5)` là màu của chữ chính với độ mờ 50%.
 - TK-04: AuditPage giữ nguyên logic tải và lọc; chỉ thay nhánh hiển thị bằng Skeleton, ErrorBanner, EmptyState và thẻ dưới 768px bằng `data-label`.
 - TK-05: AccountDetail tự dựng lớp phủ và có role `dialog` thay cho `region`; test SPEC-6/AC-16 cũ dùng `region` đã đổi sang `dialog`. PLAN trỏ tới SPEC-6@0.1.1 (popup theo SRC-31).
+- Sau ui-review: `apps/web/src/ui/ui.css` (của PLAN-6) đổi kiểu nút khóa từ độ mờ 0.6 sang chữ #475569 trên nền #f1f5fd để chữ nút khóa vẫn đạt tương phản 4.5:1 (SPEC-6/N-02); lọc lại đúng giá trị đang dùng ở trang Tài khoản nay tải lại như trang Audit (SPEC-6/AC-24).
+
