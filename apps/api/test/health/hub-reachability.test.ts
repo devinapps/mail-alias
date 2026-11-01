@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AlertIncidentService } from '../../src/alerts/alert-incident.service';
 import { SESSION_CLOCK } from '../../src/auth/session.service';
 import { HubReachabilityModule } from '../../src/health/health.module';
+import type { DelegationCheckResult } from '../../src/health/delegation-check.service';
 import { type CheckInput, HubReachabilityService } from '../../src/health/hub-reachability.service';
+import { GOOGLE_SCOPES, type GoogleScope } from '../../src/google/scopes';
 import { seedAccount, seedHub } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 
@@ -217,5 +219,90 @@ describe('dấu hub không truy cập được (SPEC-1/T-07, SPEC-1/R-08, DSN-1/
   it('DSN-1/DM-15 hub không có trong kho: không ném lỗi, kết quả missing', async () => {
     const outcome = await service.applyCheck({ hubId: '00000000-0000-4000-8000-000000000000', source: 'auto', ...OK });
     expect(outcome).toEqual({ kind: 'missing' });
+  });
+});
+
+describe('dấu hub từ kết quả health check delegation (SPEC-2/R-16, DSN-1/RZ-37)', () => {
+  let harness: Harness;
+  let pool: Pool;
+  let service: HubReachabilityService;
+  let alerts: AlertIncidentService;
+  const send = vi.fn<(content: { subject: string; text: string }) => Promise<boolean>>();
+
+  beforeAll(async () => {
+    harness = await startHarness([HubReachabilityModule]);
+    pool = harness.pool;
+    service = harness.app.get(HubReachabilityService, { strict: false });
+    alerts = harness.app.get(AlertIncidentService, { strict: false });
+  }, 240_000);
+  afterAll(async () => harness?.close());
+  beforeEach(async () => {
+    await pool.query('DELETE FROM alert_incident');
+    send.mockReset().mockResolvedValue(true);
+    (alerts as unknown as { sender: unknown }).sender = { send };
+  });
+
+  const HUB_SCOPE_LIST: GoogleScope[] = [GOOGLE_SCOPES.gmail_modify, GOOGLE_SCOPES.gmail_settings_sharing, GOOGLE_SCOPES.gmail_send, GOOGLE_SCOPES.calendar_readonly, GOOGLE_SCOPES.drive_readonly];
+  // Kết quả của một lượt kiểm một hub: mọi scope đạt, trừ những scope nêu trong `failing` (kèm loại lỗi).
+  const results = (hubId: string, failing: Partial<Record<GoogleScope, NonNullable<DelegationCheckResult['kind']>>> = {}): DelegationCheckResult[] =>
+    HUB_SCOPE_LIST.map((scope) => {
+      const kind = failing[scope];
+      return { subject: `hub-${hubId}`, scope, hubId, ok: kind === undefined, explanation: kind === undefined ? null : 'lỗi', ...(kind === undefined ? {} : { kind }) };
+    });
+  const GMAIL_FAIL = { [GOOGLE_SCOPES.gmail_modify]: 'api_disabled' } as const;
+  const run = async (hubId: string, source: 'auto' | 'manual', failing: Parameters<typeof results>[1] = {}) => {
+    const outcome = await service.applyDelegationResults(source, results(hubId, failing));
+    await alerts.settled();
+    return outcome;
+  };
+  const marked = async (hubId: string) => (await pool.query<{ unreachable_since: Date | null }>('SELECT unreachable_since FROM hub WHERE id = $1', [hubId])).rows[0]!.unreachable_since;
+
+  it('SPEC-2/AC-136 hub-1 có dấu, chạy tay mạo danh và Gmail đạt, scope Drive lỗi: dấu được gỡ', async () => {
+    const hubId = await seedHub(pool, { unreachable_since: T('09:00:00') });
+    await run(hubId, 'manual', { [GOOGLE_SCOPES.drive_readonly]: 'missing_scope' });
+    expect(await marked(hubId)).toBeNull();
+  });
+
+  it('SPEC-2/AC-137 hub-1 chưa có dấu, mạo danh hub-1 thất bại (delegation bị thu hồi): đặt dấu ngay ở lượt chạy tay này, vận hành nhận cảnh báo', async () => {
+    const hubId = await seedHub(pool);
+    const failing = Object.fromEntries(HUB_SCOPE_LIST.map((scope) => [scope, 'delegation_unauthorized'])) as Parameters<typeof results>[1];
+    await run(hubId, 'manual', failing);
+    expect(await marked(hubId)).not.toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('SPEC-2/AC-146 hub-1 chưa có dấu, chạy tay chỉ scope Drive và Calendar lỗi: không đặt dấu', async () => {
+    const hubId = await seedHub(pool);
+    const outcome = await run(hubId, 'manual', { [GOOGLE_SCOPES.drive_readonly]: 'missing_scope', [GOOGLE_SCOPES.calendar_readonly]: 'api_disabled' });
+    expect(outcome).toEqual([{ kind: 'applied', marked: false, cleared: false }]);
+    expect(await marked(hubId)).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('SPEC-2/AC-147 lượt tự động 02:00 lỗi Gmail: chưa có dấu; chạy tay ngay sau đó lỗi Gmail: đặt dấu vì 2 lượt liên tiếp', async () => {
+    const hubId = await seedHub(pool);
+    await run(hubId, 'auto', GMAIL_FAIL);
+    expect(await marked(hubId)).toBeNull();
+    await run(hubId, 'manual', GMAIL_FAIL);
+    expect(await marked(hubId)).not.toBeNull();
+  });
+
+  it('SPEC-2/AC-148 chạy tay lỗi Gmail, lượt tự động đạt, lượt sau lỗi Gmail: không đặt dấu ở lượt nào', async () => {
+    const hubId = await seedHub(pool);
+    await run(hubId, 'manual', GMAIL_FAIL);
+    expect(await marked(hubId)).toBeNull();
+    await run(hubId, 'auto');
+    expect(await marked(hubId)).toBeNull();
+    await run(hubId, 'auto', GMAIL_FAIL);
+    expect(await marked(hubId)).toBeNull();
+  });
+
+  it('SPEC-2/AC-137 hub không tồn tại trên Google (user thiếu hoặc bị khóa): đặt dấu ngay; kết quả của subject không thuộc hub bị bỏ qua', async () => {
+    const hubId = await seedHub(pool);
+    const failing = Object.fromEntries(HUB_SCOPE_LIST.map((scope) => [scope, 'user_missing_or_suspended'])) as Parameters<typeof results>[1];
+    const environment: DelegationCheckResult = { subject: 'directory_admin', scope: GOOGLE_SCOPES.directory_user, ok: false, explanation: 'lỗi', kind: 'missing_scope' };
+    const outcome = await service.applyDelegationResults('auto', [...results(hubId, failing), environment]);
+    expect(outcome).toHaveLength(1);
+    expect(await marked(hubId)).not.toBeNull();
   });
 });
