@@ -1,0 +1,83 @@
+---
+id: PLAN-6
+title: Giao diện hộp thư mail (SPEC-5)
+version: 0.1.0
+status: draft
+owner: HoaNguyen
+parent: [SPEC-5@0.1.0]
+supersedes:
+approved_by:
+approved_at:
+approved_hash:
+---
+
+# PLAN-6: Giao diện hộp thư mail (SPEC-5)
+
+<!-- Skyline PLAN: how and in which order. A working document: never approved, edit it freely as the work evolves. The checker still requires an RZ row for every rule and a DM row for every data field of the SPEC (unless a DSN holds them), a task for every acceptance criterion, and the owner's words (SRC) behind every decision. -->
+
+## 1. Scope
+
+Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình hội thoại theo design system hướng A (SRC-25), chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API hay hành vi của SPEC-3 (SPEC-5/ASM-01).
+
+## 2. Components
+
+| Code | Component | Change | Path |
+| --- | --- | --- | --- |
+| CMP-01 | Token, font và nền | thêm | apps/web/src/styles/tokens.css, apps/web/src/styles/base.css |
+| CMP-02 | Thành phần dùng chung Button, Skeleton, EmptyState, ErrorBanner | thêm | apps/web/src/ui/ |
+| CMP-03 | Khung ứng dụng mail | sửa | apps/web/src/mail/MailLayout.tsx, apps/web/src/mail/mail-layout.css |
+| CMP-04 | Màn hình danh sách thư | sửa | apps/web/src/mail/ThreadListScreen.tsx, apps/web/src/mail/thread-list.css |
+| CMP-05 | Dòng thư | sửa | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/thread-row.css |
+| CMP-06 | Màn hình hội thoại | sửa | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css |
+| CMP-07 | Kiểm e2e giao diện theo hai bề rộng | thêm | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts |
+
+## 3. Data mapping
+
+| Code | Spec field | Storage | Notes |
+| --- | --- | --- | --- |
+| DM-01 | SPEC-5/DF-01 | CSS của dòng thư (`thread-row.css`): `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` cho tiêu đề và snippet | Không lưu dữ liệu; chỉ cách hiển thị |
+
+## 4. Interfaces
+
+| Code | Operation | Input | Output | Errors | Covers |
+| --- | --- | --- | --- | --- | --- |
+
+## 5. Rule realization
+
+| Code | Spec rule | Component | Enforcement |
+| --- | --- | --- | --- |
+| RZ-01 | SPEC-5/R-01 | CMP-03 | CSS media query tại 768px: từ 768px trở lên sidebar trái chứa năm view và ô tìm kiếm trên cùng; dưới 768px thanh dưới cố định chứa năm view và nút Soạn thư nổi |
+| RZ-02 | SPEC-5/R-02 | CMP-02, CMP-04 | ThreadListScreen chọn đúng một nhánh theo bảng quyết định của SPEC-5/R-02: Skeleton năm dòng, ErrorBanner với nút Thử lại, EmptyState theo view, hoặc danh sách; lỗi tải thêm giữ các dòng đã tải |
+| RZ-03 | SPEC-5/R-03 | CMP-05 | CSS cắt tiêu đề và snippet một dòng; ghép "+N" người gửi giữ nguyên logic hiện có |
+| RZ-04 | SPEC-5/R-04 | CMP-01 | Biến CSS trong tokens.css, chỉ `color-scheme: light`, font Plus Jakarta Sans qua `<link>` Google Fonts trong index.html với fallback system-ui, cỡ chữ thân 14px trở lên |
+| RZ-05 | SPEC-5/R-05 | CMP-01 | Test đơn vị tính tỷ lệ tương phản của mọi cặp chữ và nền trong tokens.css, fail khi dưới 4.5 |
+| RZ-06 | SPEC-5/R-06 | CMP-01, CMP-03 | `min-width: 0` cho vùng nội dung, `overflow-wrap: anywhere` cho chữ dài; e2e đo `scrollWidth` của trang |
+| RZ-07 | SPEC-5/R-07 | CMP-02, CMP-06 | ConversationScreen dùng Skeleton, ErrorBanner và token của CMP-01 |
+| RZ-08 | SPEC-5/R-08 | CMP-04 | Nút Load more đặt cuối danh sách, dùng Button của CMP-02 |
+
+## 6. Decisions
+
+| Code | Question | Options | Chosen | Source |
+| --- | --- | --- | --- | --- |
+| DEC-01 | Cách viết style cho web | CSS thuần với biến CSS; Tailwind CSS | CSS thuần với biến CSS, không thêm dependency | SRC-28#L16 |
+| DEC-02 | Chữ của câu giải thích khi danh sách rỗng | Owner cung cấp; Claude viết rồi owner xem lại | Claude viết, owner xem lại khi duyệt giao diện: Inbox "Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây."; Sent "Bạn chưa gửi thư nào."; Spam "Không có thư rác."; Trash "Thùng rác trống. Thư đã xóa được giữ 30 ngày."; Imported "Chưa có thư nào được nhập vào." | SRC-28#L18 |
+
+## 7. Tasks
+
+| Done | Code | Task | Covers | Files | Depends |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | TK-01 | Token hướng A, font Plus Jakarta Sans và nền CSS; test tương phản | SPEC-5/AC-13, SPEC-5/AC-14, SPEC-5/AC-18 | apps/web/index.html, apps/web/src/styles/tokens.css, apps/web/src/styles/base.css, apps/web/src/main.tsx, apps/web/src/styles/tokens.test.ts | |
+| [ ] | TK-02 | Thành phần dùng chung Button, Skeleton, EmptyState, ErrorBanner | PLAN-6/CMP-02 | apps/web/src/ui/Button.tsx, apps/web/src/ui/Skeleton.tsx, apps/web/src/ui/EmptyState.tsx, apps/web/src/ui/ErrorBanner.tsx, apps/web/src/ui/ui.css, apps/web/src/ui/ui.test.tsx | TK-01 |
+| [ ] | TK-03 | Khung ứng dụng: sidebar 1280, thanh dưới 375, ô tìm kiếm, nút Soạn thư; thông báo admin; e2e giả API và bề rộng 375 | SPEC-5/AC-01, SPEC-5/AC-02, SPEC-5/AC-03, SPEC-5/AC-19 | apps/web/src/mail/MailLayout.tsx, apps/web/src/mail/mail-layout.css, apps/web/src/mail/MailLayout.test.tsx, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, playwright.config.ts | TK-02 |
+| [ ] | TK-04 | Danh sách thư: skeleton, rỗng theo view, banner lỗi, Thử lại, lỗi tải thêm, Load more, đổi view | SPEC-5/AC-04, SPEC-5/AC-05, SPEC-5/AC-06, SPEC-5/AC-07, SPEC-5/AC-08, SPEC-5/AC-09, SPEC-5/AC-10, SPEC-5/AC-12 | apps/web/src/mail/ThreadListScreen.tsx, apps/web/src/mail/ThreadListScreen.test.tsx, apps/web/src/mail/thread-list-state.ts, apps/web/src/mail/thread-list-state.test.ts, apps/web/src/mail/thread-list.css, e2e/mail-ui.spec.ts | TK-03 |
+| [ ] | TK-05 | Dòng thư: cắt một dòng, ba tên người gửi rồi "+N", dấu chưa đọc theo token | SPEC-5/AC-11, SPEC-5/AC-17 | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/thread-row.css, e2e/mail-ui.spec.ts | TK-04 |
+| [ ] | TK-06 | Màn hình hội thoại: skeleton, banner lỗi, thư theo token | SPEC-5/AC-16 | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-05 |
+| [ ] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts | TK-06 |
+
+## 8. Notes
+
+- Repo chưa khai `lanes`, nên PLAN chạy một luồng; mọi task chạm `apps/web` và `e2e` (SPEC-5/ASM-01 kiểm bằng cột Files: không tệp nào của `apps/api`).
+- Các task TK-03 tới TK-07 cùng sửa `e2e/mail-ui.spec.ts`, nên chạy lần lượt, không chạy song song.
+- Không có CSP trong cấu hình hiện có (`infra`, `apps/api/src`, `apps/web/index.html`), nên font từ Google Fonts tải được; nếu sau này thêm CSP phải cho phép `fonts.googleapis.com` và `fonts.gstatic.com`.
+- Chuỗi hiện có "Đang tải…" và "Không có hội thoại nào." giữ làm chữ cho trình đọc màn hình của skeleton và cho view không có chữ riêng, để test cũ vẫn đúng.
+- Chữ trạng thái rỗng theo view ở DEC-02 là đề xuất của Claude, chờ owner xem khi duyệt giao diện.
