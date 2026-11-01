@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { type ApiFailure, type SelectableHubs, accountStrings, createAlias, listSelectableHubs } from '../api';
+import { type ApiFailure, type SelectableHubs, createAlias, listSelectableHubs } from '../api';
+import { strings } from '../../i18n/vi';
 
 interface Props {
   onCreated: () => void;
@@ -8,7 +9,7 @@ interface Props {
 
 // DSN-1/API-31: 400 INVALID_ACCOUNT_INPUT nêu lỗi từng trường bằng mã; máy chủ trả mã, web viết chữ.
 function errorLines(failure: ApiFailure): string[] {
-  const { errors, fields, passwordRule } = accountStrings.create;
+  const { errors, fields, passwordRule } = strings.admin.accounts.create;
   if (failure.status === 401) return [];
   if (failure.status === 400 && failure.code === 'INVALID_ACCOUNT_INPUT') {
     const byField = ((failure.details as { errors?: Record<string, string[]> } | undefined)?.errors ?? {}) as Record<string, string[]>;
@@ -29,7 +30,7 @@ function errorLines(failure: ApiFailure): string[] {
 
 // SPEC-2/R-11, AC-38: ô chọn chỉ liệt kê hub máy chủ trả (enabled, còn chỗ) kèm tải/sức chứa, mặc định hub ít tải nhất do máy chủ chọn.
 export function CreateAliasForm({ onCreated, onCancel }: Props) {
-  const text = accountStrings.create;
+  const text = strings.admin.accounts.create;
   const [hubs, setHubs] = useState<SelectableHubs>();
   const [hubsFailed, setHubsFailed] = useState(false);
   const [hubId, setHubId] = useState('');
@@ -57,7 +58,7 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
     setPending(true);
     try {
       const created = await createAlias({ address, display_name: displayName, hub_id: hubId, password });
-      setResult(text.result(accountStrings.states[created.state] ?? accountStrings.otherState));
+      setResult(text.result(strings.admin.accounts.states[created.state] ?? strings.admin.accounts.otherState));
       setPassword('');
       onCreated();
     } catch (failure) {

@@ -1,8 +1,9 @@
-import { type AccountItem, accountStrings } from '../api';
+import { type AccountItem } from '../api';
+import { strings } from '../../i18n/vi';
 
 // SPEC-2/R-17, DF-09: hộp thư liên kết của admin chỉ đến từ cấu hình môi trường nên màn hình này chỉ đọc và không có ô nhập nào.
 export function AccountDetail({ account, onClose }: { account: AccountItem; onClose?: () => void }) {
-  const text = accountStrings.detail;
+  const text = strings.admin.accounts.detail;
   return (
     <section aria-label={text.title}>
       <h2>{text.title}</h2>
@@ -12,7 +13,7 @@ export function AccountDetail({ account, onClose }: { account: AccountItem; onCl
         <dt>{text.displayName}</dt>
         <dd>{account.display_name}</dd>
         <dt>{text.role}</dt>
-        <dd>{accountStrings.roles[account.role] ?? account.role}</dd>
+        <dd>{strings.admin.accounts.roles[account.role] ?? account.role}</dd>
         {account.hub !== null && (
           <>
             <dt>{text.hub}</dt>
@@ -20,7 +21,7 @@ export function AccountDetail({ account, onClose }: { account: AccountItem; onCl
           </>
         )}
         <dt>{text.state}</dt>
-        <dd>{accountStrings.states[account.state] ?? accountStrings.otherState}</dd>
+        <dd>{strings.admin.accounts.states[account.state] ?? strings.admin.accounts.otherState}</dd>
       </dl>
       {onClose !== undefined && (
         <button type="button" onClick={onClose}>

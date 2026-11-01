@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accountStrings as text } from '../api';
+import { strings } from '../../i18n/vi';
 import { AccountDetail } from './AccountDetail';
+import { AdminPage } from '../../routes';
 import { AccountsPage } from './AccountsPage';
 
+const text = strings.admin.accounts;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const DUNG = { id: '6f1c2d3e-0000-4000-8000-0000000000d1', address: 'dung.pham@example.test', display_name: 'Dung Pham', hub: { id: 'h1', address: 'hub-a@example.test' }, role: 'alias', state: 'enabled' };
@@ -158,5 +161,15 @@ describe('màn hình admin tài khoản', () => {
       unmount();
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it('SPEC-2/AC-20 trang quản trị có liên kết tới màn hình tài khoản', () => {
+    render(
+      <MemoryRouter>
+        <AdminPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: strings.admin.accountsLink }).getAttribute('href')).toBe('/admin/accounts');
   });
 });
