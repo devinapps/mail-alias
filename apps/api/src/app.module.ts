@@ -5,6 +5,7 @@ import { CookieSessionReader } from './auth/session-reader';
 import { ConfigModule } from './common/config/config.module';
 import { GuardsModule } from './common/guards/guards.module';
 import { SESSION_READER } from './common/guards/session.guard';
+import { LimitsController } from './common/limits/limits.controller';
 import { DbModule } from './db/db.module';
 import { GoogleModule } from './google/google.module';
 import { HealthModule } from './health/health.module';
@@ -28,6 +29,8 @@ const realGoogle: DynamicModule = { ...GoogleModule.registerFromConfig(), global
 export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean; mailIndex?: boolean; stagedFileCleaner?: boolean } = {}): Type<unknown> {
   class AppRoot {}
   const metadata = {
+  // PLAN-5/TK-35, DSN-1/API-91: GET /api/config/limits, chỉ cần phiên (mọi vai trò).
+  controllers: [LimitsController],
   imports: [
     ConfigModule,
     AlertSenderModule.fromConfigFile(),

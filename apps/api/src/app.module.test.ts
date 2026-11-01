@@ -102,6 +102,27 @@ describe('khởi động api', () => {
     }
   });
 
+  it('SPEC-4/AC-25, DSN-1/API-91: GET /api/config/limits có trong AppModule: không phiên thì 401, phiên alias thì 200 với bốn giới hạn từ cấu hình', async () => {
+    const app = await NestFactory.create<NestExpressApplication>(AppWithSsm, { logger: false });
+    await app.listen(0, '127.0.0.1');
+    try {
+      const url = `${await app.getUrl()}/api/config/limits`;
+      expect((await fetch(url)).status).toBe(401);
+      // Cùng một đối tượng với SESSION_READER của SessionGuard (useExisting): thay phần đọc phiên để khỏi cần Postgres.
+      app.get(CookieSessionReader).read = async () => ({ accountId: 'alias-1', role: 'alias' });
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        attachmentPerMailBytes: 26_214_400,
+        driveUploadBytes: 268_435_456,
+        unsentUploadPerAliasBytes: 52_428_800,
+        driveQuotaPerAliasBytes: 10_737_418_240,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('PLAN-3/TK-51, DSN-1/API-81: POST /internal/gmail/push có trong AppModule: không có OIDC thì 401, không phải 404', async () => {
     const app = await NestFactory.create<NestExpressApplication>(AppWithSsm, { logger: false });
     await app.listen(0, '127.0.0.1');
