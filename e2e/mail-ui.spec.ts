@@ -71,6 +71,7 @@ test.describe('danh sách thư', () => {
     release();
     await expect(page.getByRole('listitem')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-04-loaded') });
   });
 
   test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách', async ({ page }) => {
@@ -85,13 +86,18 @@ test.describe('danh sách thư', () => {
 
   test('SPEC-5/AC-06 lần tải đầu lỗi: banner lỗi có nút Thử lại, 0 dòng thư; AC-07 bấm Thử lại thì có 3 dòng', async ({ page }) => {
     let calls = 0;
-    await mockApi(page, { threads: () => (++calls === 1 ? 503 : { threads: many(3), nextCursor: null }) });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockApi(page, { threads: async () => (++calls === 1 ? 503 : (await gate, { threads: many(3), nextCursor: null })) });
     await page.goto('/inbox');
     const banner = page.getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
     await page.screenshot({ path: shot('SPEC-5-AC-06') });
     await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot('SPEC-5-AC-07-loading') });
+    release();
     await expect(page.getByRole('listitem')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot('SPEC-5-AC-07') });
@@ -129,6 +135,16 @@ test.describe('danh sách thư', () => {
     await page.screenshot({ path: shot('SPEC-5-AC-09'), fullPage: true });
   });
 
+  test('SPEC-5/AC-12 bấm Load more: hiện 21 dòng và nút Load more biến mất', async ({ page }) => {
+    await mockApi(page, { threads: (url) => (url.searchParams.get('cursor') === null ? { threads: many(20), nextCursor: 'c1' } : { threads: [thread(21)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(20);
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(21);
+    await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-12-after'), fullPage: true });
+  });
+
   test('SPEC-5/AC-10 đổi view: bấm Sent thì có 5 dòng skeleton rồi dữ liệu của Sent, mục Sent đang chọn', async ({ page }) => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -142,6 +158,7 @@ test.describe('danh sách thư', () => {
     await expect(page.getByRole('listitem')).toHaveCount(2);
     await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot('SPEC-5-AC-10-loading') });
     release();
     await expect(page.getByText('Thư đã gửi 7')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sent' })).toHaveAttribute('aria-current', 'page');

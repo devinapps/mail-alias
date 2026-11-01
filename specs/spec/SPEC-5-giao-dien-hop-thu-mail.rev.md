@@ -118,17 +118,17 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-03 | Khung mail đang hiện với phiên admin và API mail trả 403 (lưới an toàn của SPEC-3/R-29) | Khung nhận 403 | Trang hiện "Tài khoản admin không có hộp thư." và không có sidebar, thanh dưới hay nút Soạn thư | P-01 |
 | AC-04 | API trả lời chậm, Inbox có 3 hội thoại | Mở /mail | Hiện đúng 5 dòng skeleton; khi API trả lời, skeleton biến mất và hiện 3 dòng thư | R-02, X-01, F-01 |
 | AC-05 | Inbox có 0 hội thoại | Mở /mail | Hiện một câu giải thích riêng của Inbox, không có dòng thư và không có nút nào trong vùng danh sách | R-02, X-02, F-01 |
-| AC-06 | API trả lỗi ở lần tải đầu | Mở /mail | Hiện banner lỗi có nút Thử lại phía trên danh sách và 0 dòng thư | R-02, X-03, F-01 |
-| AC-07 | Đang ở banner lỗi của AC-06, API đã hồi phục và có 3 hội thoại | Bấm Thử lại | Hiện 5 dòng skeleton rồi 3 dòng thư; banner biến mất | R-02, X-04, F-01 |
-| AC-08 | Inbox có 21 hội thoại, đã tải 20 | Bấm Load more nhưng API trả lỗi | 20 dòng đã tải vẫn hiện; banner lỗi có nút Thử lại hiện ngay dưới các dòng đó, thay chỗ của nút Load more (không có nút Load more riêng) | R-02, R-08, X-07, F-01 |
-| AC-09 | Đang ở trạng thái của AC-08, API đã hồi phục | Bấm Thử lại | Hiện 21 dòng thư, banner biến mất, nút Load more không còn | R-02, X-08, F-01 |
+| AC-06 | API trả lỗi ở lần tải đầu | Mở /mail | Hiện banner lỗi có nút "Try again" phía trên danh sách và 0 dòng thư | R-02, X-03, F-01 |
+| AC-07 | Đang ở banner lỗi của AC-06, API đã hồi phục và có 3 hội thoại | Bấm "Try again" | Hiện 5 dòng skeleton rồi 3 dòng thư; banner biến mất | R-02, X-04, F-01 |
+| AC-08 | Inbox có 21 hội thoại, đã tải 20 | Bấm Load more nhưng API trả lỗi | 20 dòng đã tải vẫn hiện; banner lỗi có nút "Try again" hiện ngay dưới các dòng đó, thay chỗ của nút Load more (không có nút Load more riêng) | R-02, R-08, X-07, F-01 |
+| AC-09 | Đang ở trạng thái của AC-08, API đã hồi phục | Bấm "Try again" | Hiện 21 dòng thư, banner biến mất, nút Load more không còn | R-02, X-08, F-01 |
 | AC-10 | Danh sách đang ở một trong S-02, S-03, S-04, S-05 | Bấm Sent ở sidebar (1280) hoặc thanh dưới (375) | Danh sách hiện 5 dòng skeleton rồi dữ liệu của Sent; mục Sent đang chọn | R-01, X-05, X-06, X-09, X-10, F-01 |
 | AC-11 | Một hội thoại có tiêu đề 200 ký tự, snippet 300 ký tự và 5 người gửi | Mở Inbox | Tiêu đề và snippet mỗi cái chiếm đúng một dòng và bị cắt; hiện tên 3 người gửi rồi "+2" | R-03, DF-01 |
 | AC-12 | Inbox có 21 hội thoại | Mở /mail | Hiện 20 dòng thư và nút Load more ở cuối danh sách; bấm Load more hiện 21 dòng và nút biến mất | R-08, F-01 |
 | AC-13 | Mọi view ở bề rộng 375 và 1280 | Mở từng view | Nền #ffffff, chữ #0f172a, màu nhấn #2563eb, font Plus Jakarta Sans, cỡ chữ thân không nhỏ hơn 14px, không có chế độ tối khi hệ điều hành đặt chế độ tối | R-04 |
 | AC-14 | Mọi view ở bề rộng 375 và 1280 | Đo chữ chính #0f172a và chữ phụ #475569 trên nền #ffffff | Tỷ lệ tương phản của cả hai không thấp hơn 4.5:1 | R-05, N-01 |
 | AC-15 | Mọi view ở bề rộng 375 và 1280, danh sách có dòng tiêu đề 200 ký tự | Mở từng view | Chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-06, N-02 |
-| AC-16 | Một hội thoại có 3 thư, đang tải, rồi API lỗi, rồi hồi phục | Mở hội thoại | Hiện skeleton khi tải, banner lỗi có nút Thử lại khi lỗi, và 3 thư dùng cùng token của AC-13 khi có nội dung | R-07, F-02 |
+| AC-16 | Một hội thoại có 3 thư, đang tải, rồi API lỗi, rồi hồi phục | Mở hội thoại | Hiện skeleton khi tải, banner lỗi có nút "Try again" khi lỗi, và 3 thư dùng cùng token của AC-13 khi có nội dung | R-07, F-02 |
 | AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
 | AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
 | AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
@@ -157,4 +157,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp outline từ SRC-27 và SRC-25 |
 | 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
-| 0.1.1 | 2026-11-01 | Claude | AC-03 và AC-19 sửa theo hành vi đã duyệt của SPEC-3: guard chuyển phiên admin về /admin; thông báo chỉ hiện khi API mail trả 403. AC-08 sửa theo SPEC-3/R-09: lỗi khi Load more hiện banner có Thử lại thay chỗ nút Load more |
+| 0.1.1 | 2026-11-01 | Claude | AC-03 và AC-19 sửa theo hành vi đã duyệt của SPEC-3: guard chuyển phiên admin về /admin; thông báo chỉ hiện khi API mail trả 403. AC-08 sửa theo SPEC-3/R-09: lỗi khi Load more hiện banner có Thử lại thay chỗ nút Load more. Nhãn nút trong AC ghi đúng chữ giao diện "Try again", nguyên văn SPEC-3/R-09 |
