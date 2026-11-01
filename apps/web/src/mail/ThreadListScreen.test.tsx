@@ -231,7 +231,7 @@ describe('ThreadListScreen', () => {
     open();
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain(threadListStrings.loadError);
-    expect(screen.queryByText(threadListStrings.empty)).toBeNull();
+    expect(screen.queryByText(threadListStrings.emptyByView.inbox)).toBeNull();
     expect(screen.queryByRole('list')).toBeNull();
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     await screen.findByText('Thư a');
@@ -261,7 +261,7 @@ describe('ThreadListScreen', () => {
   it('SPEC-3/R-07: danh sách không có hội thoại hiện thông báo trống bằng tiếng Việt, không phải lỗi', async () => {
     serve(() => json(200, { threads: [], nextCursor: null }));
     open('trash');
-    await screen.findByText(threadListStrings.empty);
+    await screen.findByText(threadListStrings.emptyByView.trash);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -296,5 +296,102 @@ describe('ThreadListScreen', () => {
     await screen.findByText('Thư thứ nhất');
     expect(within(rowOf('Thư thứ nhất')).getByRole('link', { name: 'Thư thứ nhất' }).getAttribute('href')).toBe('/mail/thread/t1?view=sent');
     expect(within(rowOf('Thư id lạ')).getByRole('link', { name: 'Thư id lạ' }).getAttribute('href')).toBe('/mail/thread/%40%40?view=sent');
+  });
+  // PLAN-6/TK-04, SPEC-5/R-02, R-08: bốn trạng thái của danh sách và Load more.
+  const skeletonRows = (container: HTMLElement) => container.querySelectorAll('[data-skeleton-row]').length;
+  const page20 = Array.from({ length: 20 }, (_, i) => row(`t${i}`, { subject: `Thư ${i}` }));
+
+  it('SPEC-5/AC-04 đang tải hiện đúng 5 dòng skeleton, khi API trả lời skeleton biến mất và hiện 3 dòng thư', async () => {
+    let release: (response: Response) => void = () => {};
+    serve(() => new Promise<Response>((resolve) => (release = resolve)));
+    const { container } = open();
+    await vi.waitFor(() => expect(skeletonRows(container)).toBe(5));
+    release(json(200, { threads: [row('a'), row('b'), row('c')], nextCursor: null }));
+    await screen.findByText('Tiêu đề a');
+    expect(skeletonRows(container)).toBe(0);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('SPEC-5/AC-05 Inbox có 0 hội thoại: hiện câu giải thích riêng của Inbox, không có dòng thư và không có nút nào', async () => {
+    serve(() => json(200, { threads: [], nextCursor: null }));
+    const { container } = open('inbox');
+    await screen.findByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('SPEC-5/AC-05 mỗi view có câu giải thích riêng khi rỗng', async () => {
+    const texts = Object.values(threadListStrings.emptyByView);
+    expect(new Set(texts).size).toBe(5);
+    expect(threadListStrings.emptyByView.trash).toBe('Thùng rác trống. Thư đã xóa được giữ 30 ngày.');
+  });
+
+  it('SPEC-5/AC-06 lần tải đầu lỗi: banner lỗi có nút Thử lại và 0 dòng thư', async () => {
+    serve(() => json(503));
+    const { container } = open();
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('button', { name: threadListStrings.tryAgain })).toBeTruthy();
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(skeletonRows(container)).toBe(0);
+  });
+
+  it('SPEC-5/AC-07 bấm Thử lại sau lỗi đầu: hiện 5 dòng skeleton rồi 3 dòng thư, banner biến mất', async () => {
+    let calls = 0;
+    let release: (response: Response) => void = () => {};
+    serve(() => (++calls === 1 ? json(503) : new Promise<Response>((resolve) => (release = resolve))));
+    const { container } = open();
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: threadListStrings.tryAgain }));
+    await vi.waitFor(() => expect(skeletonRows(container)).toBe(5));
+    release(json(200, { threads: [row('a'), row('b'), row('c')], nextCursor: null }));
+    await screen.findByText('Tiêu đề a');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('SPEC-5/AC-08 Load more lỗi: 20 dòng đã tải vẫn hiện, banner có Thử lại thay chỗ nút Load more', async () => {
+    serve((url) => (url.searchParams.get('cursor') === null ? json(200, { threads: page20, nextCursor: 'c1' }) : json(503)));
+    open();
+    await screen.findByText('Thư 0');
+    fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('listitem')).toHaveLength(20);
+    expect(within(alert).getByRole('button', { name: threadListStrings.tryAgain })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: threadListStrings.loadMore })).toBeNull();
+  });
+
+  it('SPEC-5/AC-09 sau lỗi Load more, bấm Thử lại khi API hồi phục: 21 dòng, banner biến mất, không còn nút Load more', async () => {
+    let more = 0;
+    serve((url) =>
+      url.searchParams.get('cursor') === null
+        ? json(200, { threads: page20, nextCursor: 'c1' })
+        : ++more === 1
+          ? json(503)
+          : json(200, { threads: [row('t20', { subject: 'Thư 20' })], nextCursor: null, newSince: [] }),
+    );
+    open();
+    await screen.findByText('Thư 0');
+    fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: threadListStrings.tryAgain }));
+    await screen.findByText('Thư 20');
+    expect(screen.getAllByRole('listitem')).toHaveLength(21);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: threadListStrings.loadMore })).toBeNull();
+  });
+
+  it('SPEC-5/AC-12 21 hội thoại: 20 dòng và nút Load more ở cuối danh sách; bấm thì có 21 dòng và nút biến mất', async () => {
+    serve((url) =>
+      url.searchParams.get('cursor') === null
+        ? json(200, { threads: page20, nextCursor: 'c1' })
+        : json(200, { threads: [row('t20', { subject: 'Thư 20' })], nextCursor: null, newSince: [] }),
+    );
+    const { container } = open();
+    await screen.findByText('Thư 0');
+    expect(screen.getAllByRole('listitem')).toHaveLength(20);
+    const loadMore = screen.getByRole('button', { name: threadListStrings.loadMore });
+    expect(container.querySelector('ul')!.compareDocumentPosition(loadMore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(loadMore);
+    await screen.findByText('Thư 20');
+    expect(screen.getAllByRole('listitem')).toHaveLength(21);
+    expect(screen.queryByRole('button', { name: threadListStrings.loadMore })).toBeNull();
   });
 });

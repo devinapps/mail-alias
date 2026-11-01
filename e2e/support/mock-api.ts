@@ -12,10 +12,12 @@ export interface MockThread {
   unread: boolean;
 }
 
+type ThreadsAnswer = { threads: MockThread[]; nextCursor: string | null } | number | 'pending';
+
 export interface MockOptions {
   role?: 'alias' | 'admin';
-  // Trả về phần thân JSON của /api/mail/threads, hoặc số trạng thái lỗi, hoặc 'pending' để không bao giờ trả lời.
-  threads?: (url: URL) => { threads: MockThread[]; nextCursor: string | null } | number | 'pending';
+  // Trả về (hoặc hứa sẽ trả về) phần thân JSON của /api/mail/threads, hoặc số trạng thái lỗi, hoặc 'pending' để không bao giờ trả lời.
+  threads?: (url: URL) => ThreadsAnswer | Promise<ThreadsAnswer>;
 }
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -38,8 +40,8 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
   await page.route('**/api/auth/session', (route) =>
     json(route, 200, { address: 'an@example.test', displayName: 'Nguyen An', role, mustChangePassword: false, resetNotices: [] }),
   );
-  await page.route('**/api/mail/threads?**', (route) => {
-    const answer = options.threads?.(new URL(route.request().url())) ?? { threads: [], nextCursor: null };
+  await page.route('**/api/mail/threads?**', async (route) => {
+    const answer = (await options.threads?.(new URL(route.request().url()))) ?? { threads: [], nextCursor: null };
     if (answer === 'pending') return new Promise<void>(() => undefined);
     if (typeof answer === 'number') return json(route, answer, { code: 'MOCK_ERROR' });
     return json(route, 200, answer);

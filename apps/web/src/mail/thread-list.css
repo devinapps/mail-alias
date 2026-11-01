@@ -1,0 +1,25 @@
+/* PLAN-6/TK-04, SPEC-5/R-02, R-08: vùng danh sách hội thoại; màu và khoảng cách lấy từ token. */
+.thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.thread-list-notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.thread-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-list-more {
+  align-self: center;
+}

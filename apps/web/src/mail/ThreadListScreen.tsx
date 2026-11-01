@@ -5,6 +5,11 @@ import { initialListState, listReducer, parseThreadPage, threadListStrings } fro
 import { useThreadActions } from './thread-actions-state';
 import { ThreadRow } from './ThreadRow';
 import { UndoBar } from './UndoBar';
+import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import { Skeleton } from '../ui/Skeleton';
+import './thread-list.css';
 import type { MailView } from './view-route';
 
 interface ThreadListScreenProps {
@@ -64,59 +69,52 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
       );
   };
 
-  const spamNotice = view === 'spam' && <p>{threadListStrings.spamNotice}</p>;
+  const spamNotice = view === 'spam' && <p className="thread-list-notice">{threadListStrings.spamNotice}</p>;
 
   if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) {
     return (
-      <section>
+      <section className="thread-list">
         {spamNotice}
-        <p>{threadListStrings.loading}</p>
+        <Skeleton label={threadListStrings.loading} />
       </section>
     );
   }
   if (state.status === 'error') {
     return (
-      <section>
+      <section className="thread-list">
         {spamNotice}
-        <div role="alert">
-          <p>{threadListStrings.loadError}</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-            {threadListStrings.tryAgain}
-          </button>
-        </div>
+        <ErrorBanner message={threadListStrings.loadError} retryLabel={threadListStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />
       </section>
     );
   }
   const current = now();
   const rows = state.rows.filter((row) => !removed.has(row.threadId));
   return (
-    <section>
+    <section className="thread-list">
       {spamNotice}
       {actions.error !== undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {rows.length === 0 ? (
-        <p>{threadListStrings.empty}</p>
+        <EmptyState message={threadListStrings.emptyByView[view]} />
       ) : (
-        <ul>
+        <ul className="thread-list-rows">
           {rows.map((row) => (
             <ThreadRow key={row.threadId} row={row} view={view} now={current} timeZone={timeZone ?? ''} busy={actions.busy} onAction={actions.perform} />
           ))}
         </ul>
       )}
+      {/* SPEC-5/R-02, R-08, SPEC-3/R-09: lỗi Load more giữ các dòng đã tải; banner có Thử lại thay chỗ nút Load more. */}
       {state.loadMoreFailed && (
-        <div role="alert">
-          <p>{threadListStrings.loadError}</p>
-          {state.nextCursor !== null && (
-            <button type="button" onClick={() => loadMore(state.nextCursor as string)}>
-              {threadListStrings.tryAgain}
-            </button>
-          )}
-        </div>
+        <ErrorBanner
+          message={threadListStrings.loadError}
+          retryLabel={threadListStrings.tryAgain}
+          onRetry={state.nextCursor !== null ? () => loadMore(state.nextCursor as string) : undefined}
+        />
       )}
       {state.nextCursor !== null && !state.loadMoreFailed && (
-        <button type="button" disabled={state.loadingMore} onClick={() => loadMore(state.nextCursor as string)}>
+        <Button className="thread-list-more" disabled={state.loadingMore} onClick={() => loadMore(state.nextCursor as string)}>
           {threadListStrings.loadMore}
-        </button>
+        </Button>
       )}
     </section>
   );

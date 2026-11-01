@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, thread } from './support/mock-api';
+import { mockApi, thread, type MockThread } from './support/mock-api';
 
 // PLAN-6/TK-03: khung ứng dụng mail theo hai bề rộng (SPEC-5/R-01). Ảnh chụp đặt tên theo AC cho ui-review.
 const shot = (name: string) => `test-results/ui/${name}.png`;
@@ -49,5 +49,97 @@ test.describe('khung ứng dụng mail', () => {
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
+  });
+});
+
+// PLAN-6/TK-04: các trạng thái của danh sách thư (SPEC-5/R-02, R-08).
+const many = (count: number): MockThread[] => Array.from({ length: count }, (_, i) => thread(i + 1));
+
+test.describe('danh sách thư', () => {
+  test('SPEC-5/AC-04 đang tải hiện 5 dòng skeleton, khi API trả lời hiện 3 dòng thư', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockApi(page, { threads: async () => (await gate, { threads: many(3), nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot('SPEC-5-AC-04') });
+    release();
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+  });
+
+  test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [], nextCursor: null }) });
+    await page.goto('/inbox');
+    const empty = page.getByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
+    await expect(empty).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
+    await expect(page.locator('.thread-list button')).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-05') });
+  });
+
+  test('SPEC-5/AC-06 lần tải đầu lỗi: banner lỗi có nút Thử lại, 0 dòng thư; AC-07 bấm Thử lại thì có 3 dòng', async ({ page }) => {
+    let calls = 0;
+    await mockApi(page, { threads: () => (++calls === 1 ? 503 : { threads: many(3), nextCursor: null }) });
+    await page.goto('/inbox');
+    const banner = page.getByRole('alert');
+    await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-06') });
+    await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-07') });
+  });
+
+  test('SPEC-5/AC-12 21 hội thoại: 20 dòng và Load more ở cuối; AC-08 Load more lỗi giữ 20 dòng và banner thay chỗ nút; AC-09 Thử lại ra 21 dòng', async ({ page }) => {
+    let more = 0;
+    await mockApi(page, {
+      threads: (url) =>
+        url.searchParams.get('cursor') === null
+          ? { threads: many(20), nextCursor: 'c1' }
+          : ++more === 1
+            ? 503
+            : { threads: [thread(21)], nextCursor: null },
+    });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(20);
+    const loadMore = page.getByRole('button', { name: 'Load more' });
+    await expect(loadMore).toBeVisible();
+    const lastRow = (await page.getByRole('listitem').last().boundingBox())!;
+    expect((await loadMore.boundingBox())!.y).toBeGreaterThan(lastRow.y);
+    await page.screenshot({ path: shot('SPEC-5-AC-12'), fullPage: true });
+
+    await loadMore.click();
+    const banner = page.getByRole('alert');
+    await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(20);
+    await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-08'), fullPage: true });
+
+    await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(21);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-09'), fullPage: true });
+  });
+
+  test('SPEC-5/AC-10 đổi view: bấm Sent thì có 5 dòng skeleton rồi dữ liệu của Sent, mục Sent đang chọn', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockApi(page, {
+      threads: async (url) =>
+        url.searchParams.get('view') === 'sent'
+          ? (await gate, { threads: [thread(7, { subject: 'Thư đã gửi 7' })], nextCursor: null })
+          : { threads: many(2), nextCursor: null },
+    });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    release();
+    await expect(page.getByText('Thư đã gửi 7')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sent' })).toHaveAttribute('aria-current', 'page');
+    await page.screenshot({ path: shot('SPEC-5-AC-10') });
   });
 });
