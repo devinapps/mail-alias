@@ -61,3 +61,11 @@ export async function moveThreadToInboxRequest(threadId: string): Promise<void> 
 export async function undoTrashRequest(undoToken: string): Promise<void> {
   await mailFetch(`/api/mail/undo/${encodeURIComponent(undoToken)}`, { method: 'POST' });
 }
+
+// DSN-1/API-80: tìm thư; cursor không mang chuỗi tìm nên mỗi trang gửi lại `q`. Thân trả nguyên vẹn, SearchScreen kiểm hình dạng.
+export async function searchMail(q: string, cursor?: string): Promise<unknown> {
+  const query = new URLSearchParams({ q });
+  if (cursor !== undefined) query.set('cursor', cursor);
+  const response = await mailFetch(`/api/mail/search?${query}`);
+  return response.json();
+}

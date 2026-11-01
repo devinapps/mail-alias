@@ -2,6 +2,7 @@ import { Navigate, type RouteObject, useLocation, useParams, useSearchParams } f
 import { RequireSession } from '../auth/RequireSession';
 import { ConversationScreen } from './ConversationScreen';
 import { MailLayout } from './MailLayout';
+import { SearchScreen } from './SearchScreen';
 import { ThreadListScreen } from './ThreadListScreen';
 import { mailStrings, parseView, viewPath } from './view-route';
 
@@ -42,6 +43,8 @@ export const mailRoutes: RouteObject[] = [
         children: [
           { path: '/inbox', element: <ViewScreen /> },
           { path: '/mail/thread/:threadId', element: <ConversationRoute /> },
+          // Đứng trước `/mail/:view?` để `search` không bị coi là tên view (parseView sẽ đưa về Inbox).
+          { path: '/mail/search', element: <SearchScreen /> },
           { path: '/mail/:view?', element: <ViewScreen /> },
         ],
       },

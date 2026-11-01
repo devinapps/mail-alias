@@ -233,6 +233,24 @@ export const strings = {
       unexpected: 'Không thực hiện được. Hãy thử lại.',
     },
   },
+  // SPEC-3/AC-53, DSN-1/API-80: màn hình tìm thư. `Load more` và `Try again` là nhãn tiếng Anh nguyên văn như danh sách; các nhãn còn lại spec không nêu.
+  mailSearch: {
+    link: 'Tìm thư',
+    title: 'Tìm thư',
+    label: 'Từ khóa tìm',
+    submit: 'Tìm',
+    maxLength: 200,
+    tooLong: 'Từ khóa tìm dài tối đa 200 ký tự.',
+    loading: 'Đang tìm…',
+    empty: 'Không tìm thấy thư nào.',
+    loadMore: 'Load more',
+    tryAgain: 'Try again',
+    errors: {
+      badRequest: 'Không tìm được với từ khóa này. Hãy đổi từ khóa rồi thử lại.',
+      unavailable: 'Chưa tìm được. Google đang tạm thời gặp lỗi.',
+      unexpected: 'Không tìm được. Hãy thử lại.',
+    },
+  },
   logout: {
     button: 'Đăng xuất',
     failed: 'Không đăng xuất được. Hãy thử lại.',
