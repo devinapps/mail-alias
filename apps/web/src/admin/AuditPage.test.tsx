@@ -154,4 +154,92 @@ describe('nhật ký audit', () => {
     expect(table.textContent).not.toContain(text.otherAction);
     expect(table.textContent).not.toContain(text.otherResult);
   });
+  // PLAN-7/TK-04, SPEC-6/R-05: bốn trạng thái, thẻ ở 375, Xem thêm và lọc lại của nhật ký audit.
+  const entries = (count: number, offset = 0) => Array.from({ length: count }, (_, i) => ({ ...aEntry, target: `t${offset + i}@example.test`, at: new Date(Date.UTC(2026, 9, 26, 10, 0, 0) - (offset + i) * 60_000).toISOString() }));
+  const skeletonRows = () => document.querySelectorAll('[data-skeleton-row]').length;
+  const gated = () => {
+    let release: (response: Response) => void = () => {};
+    return { wait: () => new Promise<Response>((resolve) => (release = resolve)), release: (response: Response) => release(response) };
+  };
+
+  it('SPEC-6/AC-18 đang tải hiện đúng 5 dòng skeleton, rồi 3 bản ghi', async () => {
+    const gate = gated();
+    fetchMock.mockImplementation(() => gate.wait());
+    open();
+    await waitFor(() => expect(skeletonRows()).toBe(5));
+    gate.release(json(entries(3)));
+    await screen.findByRole('table', { name: text.title });
+    expect(skeletonRows()).toBe(0);
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(3);
+  });
+
+  it('SPEC-6/AC-19 0 bản ghi: hiện "Không có bản ghi nào." và không có bảng', async () => {
+    reply = () => json([]);
+    open();
+    await screen.findByText(text.empty);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelector('.audit-list button')).toBeNull();
+  });
+
+  it('SPEC-6/AC-20 lỗi: banner có Thử lại; bấm khi API hồi phục thì skeleton rồi 3 bản ghi', async () => {
+    reply = () => json({}, 500);
+    open();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(text.failed);
+    expect(alert.className).toContain('ui-error-banner');
+    const gate = gated();
+    fetchMock.mockImplementation(() => gate.wait());
+    fireEvent.click(within(alert).getByRole('button', { name: text.retry }));
+    await waitFor(() => expect(skeletonRows()).toBe(5));
+    gate.release(json(entries(3)));
+    await screen.findByRole('table', { name: text.title });
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('SPEC-6/AC-21 đủ 50 bản ghi thì có Xem thêm ở cuối; bấm và API trả 2 bản ghi nữa thì có 52 dòng và nút biến mất', async () => {
+    reply = (url) => (url.includes('offset=50') ? json(entries(2, 50)) : json(entries(50)));
+    open();
+    await screen.findByRole('table', { name: text.title });
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: text.more }));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(52));
+    expect(screen.queryByRole('button', { name: text.more })).toBeNull();
+  });
+
+  it('SPEC-6/AC-22 mỗi ô của hàng mang data-label đủ sáu trường để CSS dựng thẻ ở 375', async () => {
+    reply = () => json(entries(14));
+    open();
+    await screen.findByRole('table', { name: text.title });
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(14);
+    const labels = Array.from(document.querySelectorAll('tbody tr:first-child td')).map((cell) => cell.getAttribute('data-label'));
+    expect(labels).toEqual(Object.values(text.columns));
+  });
+
+  it('SPEC-6/AC-25 lọc từ có bản ghi, rồi từ rỗng, rồi từ lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới', async () => {
+    reply = () => json(entries(14));
+    open();
+    await screen.findByRole('table', { name: text.title });
+    const applyFilter = (value: string) => {
+      fireEvent.change(screen.getByLabelText(text.account), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    };
+    let gate = gated();
+    fetchMock.mockImplementation(() => gate.wait());
+    applyFilter('lan0@example.test');
+    await waitFor(() => expect(skeletonRows()).toBe(5));
+    gate.release(json([]));
+    await screen.findByText(text.empty);
+    gate = gated();
+    applyFilter('minh@example.test');
+    await waitFor(() => expect(skeletonRows()).toBe(5));
+    gate.release(json({}, 500));
+    await screen.findByRole('alert');
+    gate = gated();
+    applyFilter('long@example.test');
+    await waitFor(() => expect(skeletonRows()).toBe(5));
+    expect(screen.queryByRole('alert')).toBeNull();
+    gate.release(json(entries(1)));
+    await screen.findByRole('table', { name: text.title });
+  });
 });

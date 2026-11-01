@@ -1,0 +1,91 @@
+/* PLAN-7/TK-04, SPEC-6/R-05, R-06: nhật ký audit. Từ 768px là bảng; dưới 768px mỗi bản ghi là một thẻ. */
+.audit-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.audit-page h1 {
+  font-size: var(--font-size-heading);
+}
+
+.audit-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.audit-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+.audit-filter input {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+
+.audit-list {
+  min-width: 0;
+}
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.audit-table th {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+.audit-table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.audit-more {
+  align-self: center;
+}
+
+@media (max-width: 767px) {
+  .audit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .audit-table,
+  .audit-table tbody,
+  .audit-table tr,
+  .audit-table td {
+    display: block;
+  }
+  .audit-table tr {
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .audit-table td {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .audit-table td:last-child {
+    border-bottom: 0;
+  }
+  .audit-table td::before {
+    flex: none;
+    min-width: 96px;
+    color: var(--muted);
+    content: attr(data-label);
+  }
+}
