@@ -44,7 +44,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 
 | Code | Spec rule | Component | Enforcement |
 | --- | --- | --- | --- |
-| RZ-01 | SPEC-7/R-01 | CMP-01 | LoginPage dựng `<main className="auth-page">` với thẻ `auth-card` rộng tối đa 400px canh giữa, nút chính toàn bề rộng; không nằm dưới RequireSession nên không có thanh phiên |
+| RZ-01 | SPEC-7/R-01 | CMP-01 | LoginPage dựng `<main className="auth-page">` với thẻ `auth-card` rộng tối đa 400px canh giữa, nút chính toàn bề rộng; vì không nằm dưới RequireSession, trang không có thanh phiên |
 | RZ-02 | SPEC-7/R-02 | CMP-01 | Lỗi bằng ErrorBanner, thông báo thành công bằng khối `auth-notice` màu accent; nút khóa và đổi chữ khi `pending` như hiện có |
 | RZ-03 | SPEC-7/R-03 | CMP-02 | ChangePasswordPage dùng `auth-card` và `auth-form.css` của CMP-01; yêu cầu đạt hay chưa đạt tô bằng `data-met`; lỗi bằng ErrorBanner; ô lỗi theo trường có `aria-invalid` và viền danger |
 | RZ-04 | SPEC-7/R-04 | CMP-03 | SecurityHistoryPage chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState hoặc bảng; dưới 768px dòng thành thẻ bằng `data-label` |
@@ -62,7 +62,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 
 | Done | Code | Task | Covers | Files | Depends |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | TK-01 | Trang đăng nhập: thẻ giữa trang, banner lỗi, thông báo thành công, nút khóa khi gửi; API giả cho e2e | SPEC-7/AC-01, SPEC-7/AC-02, SPEC-7/AC-03, SPEC-7/AC-04, SPEC-7/AC-05 | apps/web/src/auth/LoginPage.tsx, apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | |
+| [x] | TK-01 | Trang đăng nhập: thẻ giữa trang, banner lỗi, thông báo thành công, nút khóa khi gửi; API giả cho e2e | SPEC-7/AC-01, SPEC-7/AC-02, SPEC-7/AC-03, SPEC-7/AC-04, SPEC-7/AC-05 | apps/web/src/auth/LoginPage.tsx, apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | |
 | [ ] | TK-02 | Trang đổi mật khẩu: thẻ ba ô, danh sách yêu cầu có dấu và màu, lỗi bằng banner và viền ô; chuyển về đăng nhập khi chưa có phiên | SPEC-7/AC-06, SPEC-7/AC-07, SPEC-7/AC-08, SPEC-7/AC-09, SPEC-7/AC-10, SPEC-7/AC-11, SPEC-7/AC-18 | apps/web/src/auth/ChangePasswordPage.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-01 |
 | [ ] | TK-03 | Trang lịch sử bảo mật: skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, Xem thêm | SPEC-7/AC-12, SPEC-7/AC-13, SPEC-7/AC-14, SPEC-7/AC-15, SPEC-7/AC-16 | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/security-history.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-02 |
 | [ ] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
