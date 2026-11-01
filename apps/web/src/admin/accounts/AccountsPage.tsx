@@ -78,6 +78,8 @@ export function AccountsPage() {
 
   const onFilter = (event: FormEvent) => {
     event.preventDefault();
+    // SPEC-6/AC-24: lọc lại đúng giá trị đang dùng vẫn tải lại (state không đổi thì effect không chạy).
+    if (page === 1 && filterInput === filter) void load(true);
     setPage(1);
     setFilter(filterInput);
   };

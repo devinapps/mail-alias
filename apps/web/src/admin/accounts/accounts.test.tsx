@@ -300,6 +300,27 @@ describe('màn hình admin tài khoản', () => {
     release(json({ items: [person(1)], total: 1 }));
     await screen.findByText('nguoi1@example.test');
   });
+  it('SPEC-6/AC-24 lọc lại đúng giá trị "lan" từ trạng thái lỗi vẫn tải lại: hiện 5 dòng skeleton rồi kết quả, banner biến mất', async () => {
+    let step = 0;
+    let release: (response: Response) => void = () => {};
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      step += 1;
+      if (step === 1) return Promise.resolve(json({ items: [], total: 0 }));
+      if (step === 2) return Promise.resolve(json({}, 500));
+      return new Promise<Response>((resolve) => (release = resolve));
+    });
+    const { container } = render(<AccountsPage />);
+    await screen.findByText(text.empty);
+    fireEvent.change(screen.getByLabelText(text.filter), { target: { value: 'lan' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    await waitFor(() => expect(skeletonRows(container)).toBe(5));
+    expect(screen.queryByRole('alert')).toBeNull();
+    release(json({ items: [person(1)], total: 1 }));
+    await screen.findByText('nguoi1@example.test');
+  });
+
   // PLAN-7/TK-03, SPEC-6/R-04: form tạo alias, hộp thoại xóa và khung chi tiết.
   const hubsRoute = (rest: (url: string, init?: RequestInit) => Response) => (url: string, init?: RequestInit) =>
     url === '/api/admin/hubs/selectable' ? json({ items: [{ id: 'hub-b-id', address: 'hub-b@example.test', load: 8, capacity: 30 }], default_hub_id: 'hub-b-id' }) : rest(url, init);
