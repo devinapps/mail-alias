@@ -1,7 +1,7 @@
 ---
 id: SPEC-6
 title: Giao diện quản trị
-version: 0.1.0
+version: 0.1.1
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-01
-approved_hash: sha256:d157567503ae15e66da28bd0
+approved_hash: sha256:9433b51a64ac6c0c686c9d2f
 ---
 
 # SPEC-6: Giao diện quản trị
@@ -30,7 +30,7 @@ Owner yêu cầu xem và làm giao diện phần admin (SRC-30#L16), theo design
 | T-01 | Trang quản trị | Một trong ba trang của admin: trang chủ /admin, Tài khoản /admin/accounts, Nhật ký audit /admin/audit | SRC-30#L16 |
 | T-02 | Điều hướng quản trị | Thanh hai liên kết "Tài khoản" và "Nhật ký audit" trên mọi trang quản trị | SRC-30#L16 |
 | T-03 | Huy hiệu trạng thái | Chữ trạng thái của tài khoản đặt trong khung nhỏ, tô màu theo token | SRC-25#L34, SRC-25#L37, SRC-25#L38 |
-| T-04 | Hộp thoại xóa | Lớp phủ giữa màn hình hỏi xác nhận xóa một tài khoản | SRC-30#L16 |
+| T-04 | Hộp thoại | Lớp phủ giữa màn hình dùng cho hộp thoại xóa và hộp thoại chi tiết tài khoản | SRC-30#L16, SRC-31#L16 |
 | T-05 | Skeleton, banner lỗi | Năm dòng giả khi tải; dải lỗi có nút Thử lại, như ở giao diện mail | SRC-25#L48, SRC-25#L50 |
 
 ## 3. Data
@@ -78,7 +78,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-01 | Mọi trang quản trị có thanh phiên ở đầu, tiêu đề trang và điều hướng quản trị với hai liên kết "Tài khoản" và "Nhật ký audit"; liên kết của trang đang mở được đánh dấu là trang hiện tại; trang chủ /admin hiện hai liên kết dạng thẻ lớn | SRC-30#L16, SRC-25#L34 |
 | R-02 | Danh sách tài khoản hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu "Không có tài khoản nào." không có nút khi rỗng; banner lỗi "Không tải được danh sách tài khoản. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng khi có tài khoản | SRC-25#L48, SRC-25#L49, SRC-25#L50 |
 | R-03 | Ở bề rộng 1280 danh sách tài khoản là bảng sáu cột (Địa chỉ, Tên hiển thị, Hub, Vai trò, Trạng thái, Thao tác); ở bề rộng 375 mỗi tài khoản là một thẻ xếp dọc có đủ các trường và nút Chi tiết, Tắt hoặc Bật login, Xóa; trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #2563eb, "Đang chờ dọn" màu #dc2626, các trạng thái còn lại màu #475569 | SRC-25#L19, SRC-25#L37, SRC-25#L38, SRC-25#L36 |
-| R-04 | Form tạo alias, khung chi tiết tài khoản và hộp thoại xóa dùng token hướng A và Button chung; nút gửi của form là nút chính (nền #2563eb, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #dc2626 và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-25#L34, SRC-25#L37, SRC-25#L38, SRC-25#L19 |
+| R-04 | Form tạo alias, hộp thoại chi tiết tài khoản và hộp thoại xóa dùng token hướng A và Button chung; chi tiết tài khoản hiện dạng popup giữa màn hình trên lớp phủ như hộp thoại xóa (SRC-31#L16); nút gửi của form là nút chính (nền #2563eb, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #dc2626 và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-25#L34, SRC-25#L37, SRC-25#L38, SRC-25#L19 |
 | R-05 | Trang Nhật ký audit có bộ lọc ba trường và bốn trạng thái như R-02: skeleton, "Không có bản ghi nào.", banner lỗi "Không tải được nhật ký audit. Hãy thử lại." có nút "Thử lại", bảng; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối; ở 375 mỗi bản ghi là một thẻ | SRC-25#L48, SRC-25#L49, SRC-25#L50, SRC-25#L19 |
 | R-06 | Mỗi trang quản trị dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
 | R-07 | Chữ nút, nhãn và thông báo của các màn hình quản trị giữ nguyên như hiện có; chỉ cách trình bày đổi | SRC-30#L16 |
@@ -139,7 +139,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-13 | Form tạo alias, API trả mã ACCOUNT_ADDRESS_EXISTS | Bấm "Tạo alias" | Hiện dòng "Địa chỉ này đã có tài khoản." màu #dc2626 và form vẫn giữ nội dung đã nhập | R-04, R-07 |
 | AC-14 | Danh sách có tài khoản "lan0@example.test" | Bấm "Xóa" ở tài khoản đó | Hộp thoại nằm giữa màn hình trên lớp phủ, nêu "lan0@example.test", nút "Xác nhận xóa" nền #dc2626 và nút "Hủy" | R-04, F-02 |
 | AC-15 | Hộp thoại xóa đang mở, màn hình rộng 375 | Bấm "Hủy" | Hộp thoại đóng, 0 lời gọi API xóa; lúc mở, chiều rộng hộp thoại không vượt chiều rộng khung nhìn | R-04, R-06, F-02 |
-| AC-16 | Danh sách có tài khoản | Bấm "Chi tiết" | Khung chi tiết hiện địa chỉ, tên hiển thị, vai trò, hub (nếu có), trạng thái và nút "Đóng" | R-04 |
+| AC-16 | Danh sách có tài khoản | Bấm "Chi tiết" | Popup nằm giữa màn hình trên lớp phủ, hiện địa chỉ, tên hiển thị, vai trò, hub (nếu có), trạng thái và nút "Đóng"; bấm "Đóng" thì popup đóng; ở bề rộng 375 popup không vượt khung nhìn | R-04, R-06 |
 | AC-17 | API tắt login trả mã LAST_ADMIN | Bấm "Tắt login" ở admin cuối | Hiện "Không thực hiện được: đây là admin đang bật cuối cùng." màu #dc2626 gần bảng; trạng thái tài khoản không đổi | R-07 |
 | AC-18 | API audit trả lời chậm, có 3 bản ghi | Mở /admin/audit | Hiện đúng 5 dòng skeleton, rồi 3 bản ghi | R-05, X-08, F-03 |
 | AC-19 | 0 bản ghi | Mở /admin/audit | Hiện "Không có bản ghi nào." và không có bảng | R-05, X-09 |
@@ -176,3 +176,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp full từ SRC-30 và SRC-25 |
 | 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
+| 0.1.1 | 2026-11-01 | Claude | Chi tiết tài khoản dạng popup (T-04, R-04, AC-16) theo SRC-31 |
+| 0.1.1 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.0 (patch): chi tiết tài khoản hiện dạng popup theo yêu cầu của owner |
