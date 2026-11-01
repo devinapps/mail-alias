@@ -119,7 +119,6 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       <Button disabled={marking} onClick={markUnread}>
         {conversationStrings.markUnread}
       </Button>
-      {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
       {!trashed &&
         actionsForView[view].map((action) => (
@@ -128,6 +127,7 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
           </Button>
         ))}
       </div>
+      {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
       {actions.error !== undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {state.cards.map((card) => (
