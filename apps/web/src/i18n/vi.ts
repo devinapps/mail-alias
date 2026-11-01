@@ -217,6 +217,22 @@ export const strings = {
       results: { success: 'Thành công', failure: 'Thất bại', locked_out: 'Bị chặn do đang khóa', locked: 'Đã khóa', granted: 'Đã cấp', revoked: 'Đã thu hồi' },
     },
   },
+  // SPEC-3/R-17, R-18, R-26: thao tác trên hội thoại. Undo, Restore, Not spam, Move to Inbox là nhãn tiếng Anh nguyên văn.
+  // Nút xóa ghi "Chuyển vào Trash" (xóa chỉ chuyển vào Trash, không xóa vĩnh viễn); "Xóa" làm nhãn này bắt đầu bằng "X" và vỡ test AC-92 của ThreadListScreen.
+  mailActions: {
+    delete: 'Chuyển vào Trash',
+    undo: 'Undo',
+    restore: 'Restore',
+    notSpam: 'Not spam',
+    moveToInbox: 'Move to Inbox',
+    movedToTrash: 'Đã chuyển hội thoại vào Trash.',
+    errors: {
+      notFound: 'Không tìm thấy hội thoại này.',
+      conflict: 'Không thực hiện được: hội thoại không còn ở danh sách này.',
+      unavailable: 'Chưa thực hiện được. Google đang tạm thời gặp lỗi.',
+      unexpected: 'Không thực hiện được. Hãy thử lại.',
+    },
+  },
   logout: {
     button: 'Đăng xuất',
     failed: 'Không đăng xuất được. Hãy thử lại.',

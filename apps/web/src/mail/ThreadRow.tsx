@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { conversationPath } from './conversation-state';
+import { actionLabel, actionsForView, type ThreadAction } from './thread-actions-state';
 import { formatMailTime } from './time-format';
 import { threadListStrings, type ThreadRowData } from './thread-list-state';
 import type { MailView } from './view-route';
@@ -9,6 +10,8 @@ interface ThreadRowProps {
   view: MailView;
   now: Date;
   timeZone: string;
+  busy: boolean;
+  onAction: (action: ThreadAction, threadId: string) => void;
 }
 
 // SPEC-3/R-07, R-08: Sent hiện "To:" và người nhận (ba người đầu rồi "+N"), các view còn lại hiện tối đa ba tên người gửi rồi "+N".
@@ -21,7 +24,7 @@ function participants(row: ThreadRowData, view: MailView): string {
   return `${row.senders.map((sender) => sender.name).join(', ')}${row.moreSenders > 0 ? ` +${row.moreSenders}` : ''}`;
 }
 
-export function ThreadRow({ row, view, now, timeZone }: ThreadRowProps) {
+export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRowProps) {
   // SPEC-3/R-08: Sent không bao giờ có dấu chưa đọc.
   const showUnread = row.unread && view !== 'sent';
   return (
@@ -42,6 +45,12 @@ export function ThreadRow({ row, view, now, timeZone }: ThreadRowProps) {
       <time data-testid="time" dateTime={row.internalDate}>
         {formatMailTime(row.internalDate, now, timeZone)}
       </time>
+      {/* SPEC-3/R-17, R-18, R-26: thao tác theo view (Trash không có xóa vĩnh viễn). */}
+      {actionsForView[view].map((action) => (
+        <button key={action} type="button" disabled={busy} onClick={() => onAction(action, row.threadId)}>
+          {actionLabel(action)}
+        </button>
+      ))}
     </li>
   );
 }

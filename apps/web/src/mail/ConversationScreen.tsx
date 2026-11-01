@@ -14,6 +14,8 @@ import {
   parseThreadDetail,
 } from './conversation-state';
 import { MessageCard } from './MessageCard';
+import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
+import { UndoBar } from './UndoBar';
 import { viewPath, type MailView } from './view-route';
 
 interface ConversationScreenProps {
@@ -36,6 +38,12 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
   const [unreadFailed, setUnreadFailed] = useState(false);
   const [marking, setMarking] = useState(false);
   const navigate = useNavigate();
+  const [trashed, setTrashed] = useState(false);
+  const actions = useThreadActions(view, {
+    // Xóa thì ở lại để còn Undo; Restore, Not spam, Move to Inbox đưa người dùng về danh sách của view.
+    onMoved: (_id, action) => (action === 'trash' ? setTrashed(true) : navigate(viewPath(view))),
+    onUndone: () => setTrashed(false),
+  });
   // Tăng mỗi khi đổi hội thoại hoặc tải lại, để kết quả của lần cũ đến muộn bị bỏ.
   const generation = useRef(0);
   // Lời gọi đánh dấu đã đọc đang chạy (không bao giờ từ chối): Mark unread chờ nó để thứ tự ghi không đảo.
@@ -113,6 +121,15 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
         {conversationStrings.markUnread}
       </button>
       {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
+      {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
+      {!trashed &&
+        actionsForView[view].map((action) => (
+          <button key={action} type="button" disabled={actions.busy} onClick={() => void actions.perform(action, threadId)}>
+            {actionLabel(action)}
+          </button>
+        ))}
+      {actions.error !== undefined && <p role="alert">{actions.error}</p>}
+      {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {state.cards.map((card) => (
         <MessageCard
           key={card.id}
