@@ -71,7 +71,8 @@ export const configSchema = z
     alerts: section({ from_address: z.email().optional(), ses_region: z.string().min(1).optional() }),
     // DSN-1/RZ-06, API-81, IC-07: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Bắt buộc: thiếu
     // một trong hai thì khởi động thất bại và nêu tên khóa (không để PubsubOidcGuard âm thầm từ chối mọi token).
-    gmail_push: section({ oidc_audience: z.string().min(1), oidc_service_account: z.email() }),
+    // PLAN-3/TK-51: topic là tên đầy đủ của Pub/Sub topic của users.watch (projects/<project>/topics/<topic>), bắt buộc: thiếu thì không có thư mới tới chỉ mục.
+    gmail_push: section({ oidc_audience: z.string().min(1), oidc_service_account: z.email(), topic: z.string().min(1) }),
     // DSN-1/IC-07, RZ-64: khóa mail. signing_key_param là tên tham số SSM của khóa ký HMAC dùng chung cho link tải và Undo token
     // (giá trị bí mật không bao giờ nằm trong tệp, SPEC-4/R-05); temp_dir là thư mục đĩa tạm của bản tạm tệp đính kèm.
     mail: section({ signing_key_param: secretParameterName, temp_dir: z.string().min(1) }),
@@ -93,9 +94,15 @@ export const configSchema = z
     // SPEC-2/R-15, DSN-1/RZ-36: directory_admin (Directory API mạo danh) và probe_mailboxes (luồng SPEC-2/R-07) bắt buộc, không mặc định.
     // DSN-1/DM-23: linked_mailboxes là LINKED_MAILBOXES (map địa chỉ admin sang hộp thư liên kết), tùy chọn: admin không có mục thì
     // SPEC-2/R-17 từ chối gửi thông báo. DSN-1/RZ-38: announce_concurrency là ANNOUNCE_CONCURRENCY, mặc định 5.
+    // PLAN-3/TK-51, DSN-1/DEC-11: service_account là service account được cấp delegation (ký JWT bằng IAM Credentials signJwt), wif_audience là tên
+    // provider của pool Workload Identity Federation, aws_region là region ký yêu cầu GetCallerIdentity của STS; cả ba bắt buộc, không mặc định
+    // (giá trị của từng môi trường do owner điền vào tệp cấu hình, không có giá trị dùng chung).
     google: section({
       directory_admin: z.email(),
       probe_mailboxes: z.array(z.email()).min(1),
+      service_account: z.email(),
+      wif_audience: z.string().min(1),
+      aws_region: z.string().min(1),
       linked_mailboxes: z.record(z.email(), z.email()).default({}),
       announce_concurrency: z.number().int().positive().default(5),
     }),

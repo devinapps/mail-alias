@@ -9,6 +9,10 @@ const SETTING_NAMES = new Map<string, string>([
   ['company.allowed_domains', 'domain được phép của địa chỉ'],
   ['google.directory_admin', 'quản trị viên directory của Google Workspace'],
   ['google.probe_mailboxes', 'hộp thư kiểm tra của Google Workspace'],
+  ['google.service_account', 'service account được cấp delegation của Google Workspace'],
+  ['google.wif_audience', 'audience của pool Workload Identity Federation'],
+  ['google.aws_region', 'region AWS ký yêu cầu đổi danh tính sang Google'],
+  ['gmail_push.topic', 'Pub/Sub topic của Gmail push'],
 ]);
 
 export interface CheckIo {

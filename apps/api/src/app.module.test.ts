@@ -11,9 +11,10 @@ import { CookieSessionReader } from './auth/session-reader';
 import { SESSION_TTL_SECONDS } from './auth/session.service';
 import { SESSION_READER } from './common/guards/session.guard';
 import { JobRegistry } from './jobs/job-registry';
+import { WorkerModule } from './worker.module';
 
 // AppModule cần cấu hình và chuỗi kết nối để dựng (ConfigModule, DbModule); pool của pg chỉ nối khi có truy vấn đầu tiên.
-const CONFIG = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\ncompany:\n  allowed_domains: [example.invalid]\ngoogle:\n  directory_admin: directory-admin@example.invalid\n  probe_mailboxes: [probe@example.invalid]\n';
+const CONFIG = 'ops:\n  mailbox: ops@example.test\nrelease:\n  lock_stale_after: 15m\nweb:\n  origin: https://app.example.test\nhttp:\n  body_limit_bytes: 1048576\ngmail_push:\n  oidc_audience: https://app.example.test/internal/gmail/push\n  oidc_service_account: push@example.test\n  topic: projects/proj-1/topics/gmail-push\nmail:\n  signing_key_param: /test/secrets/mail-signing-key\n  temp_dir: /tmp/mail-alias\ncompany:\n  allowed_domains: [example.invalid]\ngoogle:\n  directory_admin: directory-admin@example.invalid\n  probe_mailboxes: [probe@example.invalid]\n  service_account: backend@proj-1.iam.gserviceaccount.com\n  wif_audience: //iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/test-pool/providers/test-aws\n  aws_region: ap-southeast-1\n';
 
 @Injectable()
 class Dependency {}
@@ -72,6 +73,23 @@ describe('khởi động api', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('PLAN-3/TK-51, DSN-1/API-81: POST /internal/gmail/push có trong AppModule: không có OIDC thì 401, không phải 404', async () => {
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
+    await app.listen(0, '127.0.0.1');
+    try {
+      const response = await fetch(`${await app.getUrl()}/internal/gmail/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      expect(response.status).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('PLAN-3/TK-51, DSN-1/CMP-13: WorkerModule dựng được từ cấu hình đủ và đăng ký job mail-sync vào JobRegistry', async () => {
+    const context = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
+    expect(context.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toContain('mail-sync');
+    await context.close();
   });
 
   it('decorator metadata chạy qua SWC: provider được tiêm theo kiểu của tham số constructor', async () => {

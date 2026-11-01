@@ -92,7 +92,8 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     process.env.CONFIG_FILE = join(dir, 'config.yaml');
     process.env.DATABASE_URL = 'postgres://user:pass@127.0.0.1:1/unused';
 
-    @Module({ imports: [AppModule, ProbeModule] })
+    // ProbeModule đứng trước AppModule để route Gmail push thử (khóa tĩnh) thắng route thật (khóa Google thật, cần mạng) khi kiểm token hợp lệ.
+    @Module({ imports: [ProbeModule, AppModule] })
     class RootModule {}
     // Dựng như main.ts: body parser giới hạn và bộ lọc lỗi của configureHttp chạy trước guard, nên AC-10 được kiểm dưới cấu hình thật.
     app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });

@@ -15,9 +15,14 @@ google:
   # SPEC-2/R-15: giá trị giả cho môi trường local, không có Google thật phía sau.
   directory_admin: directory-admin@example.test
   probe_mailboxes: [probe@example.test]
+  # PLAN-3/TK-51: giá trị giả, không có Google hay AWS thật phía sau (miền .invalid). Môi trường thật do owner điền.
+  service_account: backend@local.invalid
+  wif_audience: //iam.googleapis.com/projects/0/locations/global/workloadIdentityPools/local/providers/local
+  aws_region: ap-southeast-1
 gmail_push:
   oidc_audience: http://localhost:4310/internal/gmail/push
   oidc_service_account: pubsub-push@example.test
+  topic: projects/local/topics/gmail-push
 mail:
   signing_key_param: /local/secrets/mail-signing-key
   temp_dir: /tmp/mail-alias-local
