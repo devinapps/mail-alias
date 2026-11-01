@@ -2,15 +2,15 @@
 id: SRC-27
 title: Yêu cầu UI UX MVP
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: ticket
 received: 2026-11-01
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-01
+approved_hash: sha256:cbddd01810c295871dd65c72
 ---
 Yêu cầu của owner, 2026-11-01 (HoaNguyen), nguyên văn:
 "tắt demo local , tập trung phát triển UI/UX cho version MVP trước."

@@ -2,7 +2,7 @@
 id: SPEC-5
 title: Giao diện hộp thư mail
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
@@ -10,9 +10,9 @@ risk: normal
 review:
 parent: []
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-01
+approved_hash: sha256:2396ed388e7222cf34a13d8f
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -154,3 +154,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | Version | Date | By | Change |
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp outline từ SRC-27 và SRC-25 |
+| 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
