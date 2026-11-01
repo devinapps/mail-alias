@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
-    "test:unit": "vitest run && vitest run --root tools/eslint-rules && vitest run --root tools/perf",
+    "test:unit": "vitest run && vitest run --root tools/eslint-rules && vitest run --root tools/perf && vitest run --root tools/log-scan",
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "local:up": "docker compose -f infra/local/docker-compose.yml up -d --wait",
