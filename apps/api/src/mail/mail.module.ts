@@ -2,6 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
 import { ALIAS_OBJECT_LOOKUP } from '../common/guards/alias-isolation.guard';
+import { FilesController } from '../temp-files/files.controller';
+import { AttachmentLinkService, LINK_SIGNING_KEY } from './attachment-list';
+import { AttachmentsController } from './attachments.controller';
 import { ComposeController } from './compose.controller';
 import { ComposePrefillService } from './compose-prefill';
 import { MailOwnershipLookup } from './mail-ownership.lookup';
@@ -31,10 +34,12 @@ export class MailModule {
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController],
-      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SendService,
+      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController, AttachmentsController, FilesController],
+      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SendService, AttachmentLinkService,
         // Mặc định là khóa ngẫu nhiên của tiến trình (an toàn, Undo chỉ sống 10 giây); AppModule tiêm khóa SSM thật qua `providers` (ghi đè, đứng sau).
         { provide: UNDO_SIGNING_KEY, useFactory: () => randomBytes(32).toString('hex') },
+        // Khóa link tải đính kèm (DSN-1/RZ-64): cùng cách và cùng chỗ tiêm khóa thật với UNDO_SIGNING_KEY; link chỉ sống 5 phút.
+        { provide: LINK_SIGNING_KEY, useFactory: () => randomBytes(32).toString('hex') },
         ComposePrefillService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
       exports: [ALIAS_OBJECT_LOOKUP],
     };

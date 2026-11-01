@@ -8,11 +8,13 @@ import type { AddressInfo } from 'node:net';
 //  - q của list chỉ hiểu `rfc822msgid:<giá trị>`; q khác trả 400 thay vì lặng lẽ bỏ qua.
 //  - một lời gọi modify là MỘT bản ghi history (có thể mang cả labelsAdded và labelsRemoved), và không ghi gì khi label không đổi.
 //  - thư nhập (import) không có label nếu metadata không nêu labelIds.
+//  - attachments.get trả {size, data} base64url của đúng part có attachmentId (`<id thư>-<partId>`).
 //  - thiếu Authorization thì 401; `me` đi theo token gán cho hộp thư, không có thì dùng hộp thư duy nhất.
 
 export type FakeOperation =
   | 'messages.list'
   | 'messages.get'
+  | 'messages.attachments.get'
   | 'batch'
   | 'history.list'
   | 'messages.modify'
@@ -140,7 +142,7 @@ interface Payload {
   parts?: Payload[];
 }
 
-function toPayload(entity: Entity, partId: string, messageId: string): Payload {
+function toPayload(entity: Entity, partId: string, messageId: string, bytes?: Map<string, Buffer>): Payload {
   const contentType = headerOf(entity.headers, 'content-type') ?? 'text/plain; charset=us-ascii';
   const mimeType = contentType.split(';')[0]!.trim().toLowerCase();
   const filename =
@@ -154,11 +156,12 @@ function toPayload(entity: Entity, partId: string, messageId: string): Payload {
       headers: entity.headers,
       body: { size: 0 },
       parts: splitMultipart(entity.body, boundary).map((part, index) =>
-        toPayload(parseEntity(part), partId === '' ? `${index}` : `${partId}.${index}`, messageId),
+        toPayload(parseEntity(part), partId === '' ? `${index}` : `${partId}.${index}`, messageId, bytes),
       ),
     };
   }
   const decoded = decodeBody(entity.body, headerOf(entity.headers, 'content-transfer-encoding'));
+  if (filename) bytes?.set(`${messageId}-${partId}`, decoded);
   const body = filename
     ? { size: decoded.length, attachmentId: `${messageId}-${partId}` }
     : { size: decoded.length, data: decoded.toString('base64url') };
@@ -442,6 +445,7 @@ export class FakeGmail {
     if (incoming.method === 'POST' && rest === 'messages/send') return { operation: 'messages.send', user };
     if (incoming.method === 'POST' && rest === 'messages/import') return { operation: 'messages.import', user };
     if (incoming.method === 'POST' && /^messages\/[^/]+\/modify$/.test(rest)) return { operation: 'messages.modify', user };
+    if (incoming.method === 'GET' && /^messages\/[^/]+\/attachments\/[^/]+$/.test(rest)) return { operation: 'messages.attachments.get', user };
     if (incoming.method === 'GET' && /^messages\/[^/]+$/.test(rest)) return { operation: 'messages.get', user };
     if (incoming.method === 'GET' && rest === 'history') return { operation: 'history.list', user };
     if (incoming.method === 'GET' && rest === 'settings/sendAs') return { operation: 'settings.sendAs.list', user };
@@ -472,6 +476,15 @@ export class FakeGmail {
       case 'messages.get': {
         const message = mailbox.message(decodeURIComponent(rest.split('/')[1]!));
         return message ? { status: 200, body: this.resource(message, params.get('format') ?? 'full', params.getAll('metadataHeaders')) } : errorReply(404);
+      }
+      case 'messages.attachments.get': {
+        const [, id, , attachmentId] = rest.split('/');
+        const message = mailbox.message(decodeURIComponent(id!));
+        if (!message) return errorReply(404);
+        const bytes = new Map<string, Buffer>();
+        toPayload(parseEntity(message.raw), '', message.id, bytes);
+        const found = bytes.get(decodeURIComponent(attachmentId!));
+        return found ? { status: 200, body: { size: found.length, data: found.toString('base64url') } } : errorReply(404);
       }
       case 'history.list':
         return this.history(mailbox, params);
