@@ -219,12 +219,13 @@ describe('guard token OIDC của Gmail push (DSN-1/RZ-06, DSN-1/API-81)', () => 
       'gmail_push:',
       `oidc_audience: ${BASE_CONFIG_VALUES.pushAudience}`,
       `oidc_service_account: ${BASE_CONFIG_VALUES.pushServiceAccount}`,
+      `topic: ${BASE_CONFIG_VALUES.pushTopic}`,
     ].reduce(withoutConfigLine, BASE_CONFIG);
     expect(() => parseConfig(base)).toThrow(/gmail_push\.oidc_audience/);
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_service_account: ${SERVICE_ACCOUNT}\n`)).toThrow(/gmail_push\.oidc_audience/);
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n`)).toThrow(/gmail_push\.oidc_service_account/);
-    const set = parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n  oidc_service_account: ${SERVICE_ACCOUNT}\n`);
-    expect(set.gmail_push).toEqual({ oidc_audience: AUDIENCE, oidc_service_account: SERVICE_ACCOUNT });
+    const set = parseConfig(`${base}gmail_push:\n  oidc_audience: ${AUDIENCE}\n  oidc_service_account: ${SERVICE_ACCOUNT}\n  topic: ${BASE_CONFIG_VALUES.pushTopic}\n`);
+    expect(set.gmail_push).toEqual({ oidc_audience: AUDIENCE, oidc_service_account: SERVICE_ACCOUNT, topic: BASE_CONFIG_VALUES.pushTopic });
     expect(() => parseConfig(`${base}gmail_push:\n  oidc_audiance: ${AUDIENCE}\n`)).toThrow(/oidc_audiance/);
   });
 });

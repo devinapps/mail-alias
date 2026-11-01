@@ -5,10 +5,16 @@ import { ConfigModule } from './common/config/config.module';
 import { GuardsModule } from './common/guards/guards.module';
 import { SESSION_READER } from './common/guards/session.guard';
 import { DbModule } from './db/db.module';
+import { GoogleModule } from './google/google.module';
 import { HealthModule } from './health/health.module';
+import { MailIndexModule } from './mail-index/mail-index.module';
 import { MailModule } from './mail/mail.module';
 import { ThreadListRepository } from './mail/thread-list.repository';
 import { IndexedThreadListSource, THREAD_LIST_SOURCE } from './mail/thread-list.service';
+import { ThreadMetadataService } from './mail/thread-metadata.service';
+
+// PLAN-3/TK-51, DSN-1/CMP-05: module Google dựng từ cấu hình (CONFIG) và bảng hub; một đối tượng dùng chung cho mọi nơi import.
+const google = GoogleModule.registerFromConfig();
 
 // SessionGuard là APP_GUARD (SPEC-1/R-06, DSN-1/RZ-06): GuardsModule giữ danh sách và thứ tự guard toàn cục.
 @Module({
@@ -16,10 +22,14 @@ import { IndexedThreadListSource, THREAD_LIST_SOURCE } from './mail/thread-list.
     ConfigModule,
     DbModule,
     HealthModule,
-    // DSN-1/CMP-06, API-60: GET /api/mail/threads đọc chỉ mục qua PG_POOL toàn cục của DbModule.
+    // DSN-1/CMP-06, API-60: GET /api/mail/threads đọc chỉ mục qua PG_POOL toàn cục của DbModule. PLAN-3/TK-51: ThreadMetadataService và GmailMailClient
+    // (từ module Google) làm dòng danh sách có tiêu đề, snippet, người gửi và mở được chi tiết hội thoại.
     MailModule.register({
-      providers: [ThreadListRepository, IndexedThreadListSource, { provide: THREAD_LIST_SOURCE, useExisting: IndexedThreadListSource }],
+      imports: [google],
+      providers: [ThreadListRepository, IndexedThreadListSource, { provide: THREAD_LIST_SOURCE, useExisting: IndexedThreadListSource }, ThreadMetadataService],
     }),
+    // DSN-1/CMP-07, API-81: route POST /internal/gmail/push (Gmail push) và job mail-sync; topic của users.watch lấy từ gmail_push.topic.
+    MailIndexModule.register(google, { topicFromConfig: true }),
     GuardsModule.register({ imports: [AuthModule], providers: [{ provide: SESSION_READER, useExisting: CookieSessionReader }] }),
   ],
 })

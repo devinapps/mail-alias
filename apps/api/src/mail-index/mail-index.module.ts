@@ -1,6 +1,7 @@
 import { type DynamicModule, Module, type OnModuleInit, Optional, type Type } from '@nestjs/common';
 import { PubsubOidcGuard } from '../auth/pubsub-oidc.guard';
-import { ConfigModule } from '../common/config/config.module';
+import { CONFIG, ConfigModule } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
 import { JobRegistry } from '../jobs/job-registry';
 import { JobsModule } from '../jobs/jobs.module';
 import { GmailPushController } from './gmail-push.controller';
@@ -12,7 +13,11 @@ import { StateWriter } from './state-writer';
 import { SyncService } from './sync.service';
 import { GMAIL_WATCH_API, GMAIL_WATCH_OPTIONS, type GmailWatchOptions, HttpGmailWatchApi, MAIL_INDEX_CLOCK, WatchService } from './watch.service';
 
-export type MailSyncOptions = GmailWatchOptions;
+export interface MailSyncOptions extends GmailWatchOptions {
+  // PLAN-3/TK-51: lấy topicName từ gmail_push.topic của CONFIG lúc khởi tạo (ứng dụng thật; tệp cấu hình chỉ nạp được khi khởi động nên không truyền tĩnh
+  // được). Thắng topicName nếu cả hai có.
+  topicFromConfig?: boolean;
+}
 
 // DSN-1/CMP-07. Pool lấy từ DbModule (toàn cục, DSN-1/CMP-15). GmailMailClient và GoogleAuthService đến từ module Google của ứng dụng
 // (GoogleModule.register cần cấu hình môi trường nên module này nhận nó làm tham số).
@@ -43,7 +48,9 @@ export class MailIndexModule implements OnModuleInit {
         PubsubOidcGuard,
         ...pushAuthProviders,
         { provide: GMAIL_WATCH_API, useClass: HttpGmailWatchApi },
-        { provide: GMAIL_WATCH_OPTIONS, useValue: { ...(sync.topicName === undefined ? {} : { topicName: sync.topicName }) } },
+        sync.topicFromConfig === true
+          ? { provide: GMAIL_WATCH_OPTIONS, inject: [CONFIG], useFactory: (config: AppConfig): GmailWatchOptions => ({ topicName: config.gmail_push.topic }) }
+          : { provide: GMAIL_WATCH_OPTIONS, useValue: { ...(sync.topicName === undefined ? {} : { topicName: sync.topicName }) } },
         { provide: MAIL_INDEX_CLOCK, useValue: { now: () => new Date() } },
       ],
       exports: [HistoryProcessor, MailIndexRepository, StateWriter, SyncService],

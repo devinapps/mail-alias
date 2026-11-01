@@ -17,6 +17,10 @@ const V = {
   allowedDomain: 'example.test',
   directoryAdmin: 'directory-admin@example.test',
   probeMailbox: 'probe@example.test',
+  serviceAccount: 'backend@proj-1.iam.gserviceaccount.com',
+  wifAudience: '//iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/test-pool/providers/test-aws',
+  awsRegion: 'ap-southeast-1',
+  pushTopic: 'projects/proj-1/topics/gmail-push',
 };
 const REQUIRED = `
 ops:
@@ -30,6 +34,7 @@ http:
 gmail_push:
   oidc_audience: https://app.example.test/internal/gmail/push
   oidc_service_account: push@example.test
+  topic: ${V.pushTopic}
 mail:
   signing_key_param: /test/secrets/mail-signing-key
   temp_dir: /tmp/mail-alias
@@ -38,6 +43,9 @@ company:
 google:
   directory_admin: ${V.directoryAdmin}
   probe_mailboxes: [${V.probeMailbox}]
+  service_account: ${V.serviceAccount}
+  wif_audience: ${V.wifAudience}
+  aws_region: ${V.awsRegion}
 `;
 
 const withoutLine = (text: string, line: string) =>
@@ -123,6 +131,30 @@ describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa
     );
   });
 
+  // PLAN-3/TK-51, DSN-1/DEC-11, DSN-1/IC-07: bốn khóa nối Google vào ứng dụng bắt buộc, thiếu một khóa thì lỗi nêu đúng khóa đó.
+  it.each([
+    ['google.service_account', `service_account: ${V.serviceAccount}`],
+    ['google.wif_audience', `wif_audience: ${V.wifAudience}`],
+    ['google.aws_region', `aws_region: ${V.awsRegion}`],
+    ['gmail_push.topic', `topic: ${V.pushTopic}`],
+  ])('DSN-1/DEC-11: thiếu %s, loader thoát với mã 1 và chỉ nêu đúng khóa đó', (key, line) => {
+    expect(() => parseConfig(withoutLine(REQUIRED, line))).toThrow(new RegExp(key.replace('.', '\\.')));
+    writeFileSync(file, withoutLine(REQUIRED, line));
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const log = vi.fn();
+    loadConfigOrExit(file, { exit, log });
+    expect(exit).toHaveBeenCalledWith(1);
+    const printed = log.mock.calls.flat().join('\n');
+    expect(printed).toContain(`Thiếu khóa cấu hình bắt buộc: ${key}`);
+    expect(printed.match(/Thiếu khóa cấu hình bắt buộc/g)).toHaveLength(1);
+  });
+
+  it('DSN-1/DEC-11: google.service_account không phải địa chỉ và gmail_push.topic rỗng bị từ chối, nêu khóa, không in giá trị', () => {
+    expect(messageOf(() => parseConfig(REQUIRED.replace(V.serviceAccount, 'khong-phai-dia-chi')))).toContain('google.service_account');
+    const emptyTopic = messageOf(() => parseConfig(REQUIRED.replace(V.pushTopic, "''")));
+    expect(emptyTopic).toContain('gmail_push.topic');
+  });
+
   it('DSN-1/RZ-80: loadConfigOrExit thiếu khóa Google của SPEC-2 thì thoát với mã 1 và in đúng tên từng khóa', () => {
     writeFileSync(file, withoutLine(withoutLine(REQUIRED, `allowed_domains: [${V.allowedDomain}]`), `probe_mailboxes: [${V.probeMailbox}]`));
     const exit = vi.fn() as unknown as (code: number) => never;
@@ -155,12 +187,16 @@ describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa
         'web.origin',
         'gmail_push.oidc_audience',
         'gmail_push.oidc_service_account',
+        'gmail_push.topic',
         'mail.signing_key_param',
         'mail.temp_dir',
         'http.body_limit_bytes',
         'company.allowed_domains',
         'google.directory_admin',
         'google.probe_mailboxes',
+        'google.service_account',
+        'google.wif_audience',
+        'google.aws_region',
       ]);
     }
   });

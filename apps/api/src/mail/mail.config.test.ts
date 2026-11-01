@@ -17,6 +17,9 @@ company:
 google:
   directory_admin: directory-admin@example.invalid
   probe_mailboxes: [probe@example.invalid]
+  service_account: backend@proj-1.iam.gserviceaccount.com
+  wif_audience: //iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/test-pool/providers/test-aws
+  aws_region: ap-southeast-1
 `;
 const MAIL = `
 mail:
@@ -25,6 +28,7 @@ mail:
 gmail_push:
   oidc_audience: https://app.example.test/internal/gmail/push
   oidc_service_account: push@example.test
+  topic: projects/proj-1/topics/gmail-push
 `;
 const FULL = `${BASE}${MAIL}`;
 
@@ -50,15 +54,17 @@ describe('DSN-1/IC-07 khóa cấu hình mail bắt buộc, thiếu thì lỗi n�
     ['mail.temp_dir', 'temp_dir: /var/lib/mail-alias/tmp'],
     ['gmail_push.oidc_audience', 'oidc_audience: https://app.example.test/internal/gmail/push'],
     ['gmail_push.oidc_service_account', 'oidc_service_account: push@example.test'],
+    ['gmail_push.topic', 'topic: projects/proj-1/topics/gmail-push'],
   ])('DSN-1/IC-07: thiếu %s, lỗi nêu đúng khóa đó', (key, line) => {
     expect(keysOf(withoutLine(FULL, line))).toEqual([key]);
     expect(() => parseConfig(withoutLine(FULL, line))).toThrow(new RegExp(key.replace('.', '\\.')));
   });
 
-  it('DSN-1/IC-07: thiếu cả hai mục mail và gmail_push thì nêu đủ bốn khóa', () => {
+  it('DSN-1/IC-07: thiếu cả hai mục mail và gmail_push thì nêu đủ năm khóa', () => {
     expect(keysOf(BASE).sort()).toEqual([
       'gmail_push.oidc_audience',
       'gmail_push.oidc_service_account',
+      'gmail_push.topic',
       'mail.signing_key_param',
       'mail.temp_dir',
     ]);

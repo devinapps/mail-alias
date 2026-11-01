@@ -13,6 +13,11 @@ export const BASE_CONFIG_VALUES = {
   allowedDomain: 'example.invalid',
   directoryAdmin: address('directory-admin'),
   probeMailbox: address('probe'),
+  // PLAN-3/TK-51: giá trị giả, miền .invalid; không phải giá trị của môi trường nào.
+  serviceAccount: address('backend'),
+  wifAudience: '//iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/test-pool/providers/test-aws',
+  awsRegion: 'ap-southeast-1',
+  pushTopic: 'projects/proj-1/topics/gmail-push',
 } as const;
 
 const v = BASE_CONFIG_VALUES;
@@ -30,6 +35,7 @@ export const BASE_CONFIG = [
   'gmail_push:',
   `  oidc_audience: ${v.pushAudience}`,
   `  oidc_service_account: ${v.pushServiceAccount}`,
+  `  topic: ${v.pushTopic}`,
   'mail:',
   `  signing_key_param: ${v.mailSigningKeyParam}`,
   `  temp_dir: ${v.mailTempDir}`,
@@ -38,6 +44,9 @@ export const BASE_CONFIG = [
   'google:',
   `  directory_admin: ${v.directoryAdmin}`,
   `  probe_mailboxes: [${v.probeMailbox}]`,
+  `  service_account: ${v.serviceAccount}`,
+  `  wif_audience: ${v.wifAudience}`,
+  `  aws_region: ${v.awsRegion}`,
   '',
 ].join('\n');
 
