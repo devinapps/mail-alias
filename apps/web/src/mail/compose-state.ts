@@ -56,6 +56,8 @@ export interface SendInput extends ComposeFields {
   reply?: { messageId: string; mode: ComposeMode };
   // Chỉ có ở Forward: partId các đính kèm gốc còn giữ (mảng rỗng là bỏ hết).
   forwardAttachmentIds?: string[];
+  // uploadId các tệp đã tải xong (SPEC-3/R-19); rỗng thì bỏ trường.
+  uploadIds?: string[];
 }
 
 // DSN-1/API-76: luôn gửi reply.mode khi có reply; forwardAttachmentIds chỉ đi cùng mode forward.
@@ -68,6 +70,7 @@ export function buildSendBody(input: SendInput): SendRequest {
     subject: input.subject,
     bodyText: input.bodyText,
   };
+  if (input.uploadIds !== undefined && input.uploadIds.length > 0) body.uploadIds = input.uploadIds;
   if (input.reply !== undefined) {
     body.reply = { messageId: input.reply.messageId, mode: input.reply.mode };
     if (input.reply.mode === 'forward' && input.forwardAttachmentIds !== undefined) body.forwardAttachmentIds = input.forwardAttachmentIds;
@@ -149,6 +152,47 @@ export function quoteBody(mode: ComposeMode, quote: QuoteData): string {
   return `\n\n${lines.join('\n')}\n\n${text}`;
 }
 
+export interface UploadItem {
+  key: string;
+  file: File;
+  name: string;
+  size: number;
+  uploadId?: string;
+  // Số byte server đã nhận.
+  offset: number;
+  status: 'uploading' | 'done' | 'failed';
+  error?: string;
+}
+
+export const hasUnfinishedUploads = (items: readonly UploadItem[]): boolean => items.some((item) => item.status !== 'done');
+
+// TODO PLAN-5/TK-35: đọc từ GET /api/config/limits (DSN-1/API-91) thay cho hằng ở trình duyệt.
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_MESSAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_UNSENT_BYTES = 50 * 1024 * 1024;
+
+// SPEC-3/R-19: kiểm trước khi tải, theo thứ tự một tệp, tổng thư, tổng chưa gửi; server kiểm lại lúc giữ chỗ.
+export function checkAddFile(items: readonly UploadItem[], size: number): string | undefined {
+  const t = composeStrings.uploads;
+  const total = items.reduce((sum, item) => sum + item.size, 0) + size;
+  if (size > MAX_FILE_BYTES) return t.fileTooLarge;
+  if (total > MAX_MESSAGE_BYTES) return t.messageTotalExceeded;
+  if (total > MAX_UNSENT_BYTES) return t.unsentExceeded;
+  return undefined;
+}
+
+// Lỗi tạo hay tải một tệp thành câu hiện ở dòng của tệp; 413 rẽ nhánh theo details.reason.
+export function uploadErrorMessage(error: unknown): string {
+  const t = composeStrings.uploads;
+  if (error instanceof MailApiError && error.status === 413) {
+    const reason = error.details?.reason;
+    if (reason === 'UNSENT_TOTAL_EXCEEDED') return t.unsentExceeded;
+    if (reason === 'MESSAGE_TOTAL_EXCEEDED') return t.messageTotalExceeded;
+    return t.fileTooLarge;
+  }
+  return t.failed;
+}
+
 // DSN-1/API-76: lỗi gửi thành câu hiện cho người dùng; 409 và 413 rẽ nhánh theo details.reason.
 export function sendErrorMessage(error: unknown): string {
   const t = composeStrings.errors;
@@ -162,6 +206,7 @@ export function sendErrorMessage(error: unknown): string {
     case 409:
       return reason === 'ATTACHMENTS_UPLOADING' ? t.uploading : t.unexpected;
     case 413:
+      if (reason === 'UNSENT_TOTAL_EXCEEDED') return composeStrings.uploads.unsentExceeded;
       return reason === 'MESSAGE_TOTAL_EXCEEDED' ? t.totalExceeded : t.tooLarge;
     case 422:
       return t.noSendAs;
