@@ -134,6 +134,11 @@ export class DirectoryClient {
     return this.send(flow, GOOGLE_SCOPES.directory_user, 'PUT', `users/${pathKey(userKey)}`, { primaryEmail });
   }
 
+  // users.delete (SPEC-2/R-09, DSN-1/RZ-30): gỡ tài khoản Google liên kết của một địa chỉ; scope directory_user như các thao tác ghi user khác.
+  async deleteUser(flow: GoogleFlow, userKey: string): Promise<void> {
+    await this.remove(flow, GOOGLE_SCOPES.directory_user, `users/${pathKey(userKey)}`);
+  }
+
   // ---- groups
 
   async getGroup(flow: GoogleFlow, groupKey: string): Promise<DirectoryGroup> {

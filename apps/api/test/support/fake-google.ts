@@ -16,6 +16,7 @@ import type { FailureStep } from './fake-gmail';
 export type FakeGoogleOperation =
   | 'users.get'
   | 'users.update'
+  | 'users.delete'
   | 'users.aliases.insert'
   | 'users.aliases.delete'
   | 'users.aliases.list'
@@ -166,6 +167,7 @@ interface Route {
 const ROUTES: { method: string; pattern: RegExp; operation: FakeGoogleOperation }[] = [
   { method: 'GET', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.get' },
   { method: 'PUT', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.update' },
+  { method: 'DELETE', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.delete' },
   { method: 'GET', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases$/, operation: 'users.aliases.list' },
   { method: 'POST', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases$/, operation: 'users.aliases.insert' },
   { method: 'DELETE', pattern: /^admin\/directory\/v1\/users\/([^/]+)\/aliases\/([^/]+)$/, operation: 'users.aliases.delete' },
@@ -364,6 +366,13 @@ export class FakeGoogle {
         user.aliases.push({ value: previous, visibleAt: effective });
         user.primaries.push({ at: effective, email });
         return { status: 200, body: { ...this.userResource(user, LATEST) } };
+      }
+      case 'users.delete': {
+        // Như Google: xóa user (khóa là địa chỉ chính hoặc id) mất ngay với mọi lời gọi; alias của hub không phải khóa xóa nên không gỡ nhầm hub.
+        const user = [...this.users.values()].find((candidate) => lower(primaryAt(candidate, LATEST)) === lower(key) || candidate.id === key);
+        if (!user) return errorReply(404, { message: 'Resource Not Found: userKey' });
+        this.users.delete(user.id);
+        return { status: 204, body: undefined };
       }
       case 'users.aliases.insert': {
         const user = this.findUser(key, LATEST);
