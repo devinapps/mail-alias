@@ -37,7 +37,9 @@ const SSM_TIMEOUT_MS = 8_000;
 // dependency AWS. Lỗi chỉ mang loại lỗi, không mang thân phản hồi (loadSecrets chỉ giữ error.name).
 export function createSsmClient(region: string): SsmClient {
   const provider = new SESv2Client({ region }).config.credentials;
-  const host = `ssm.${region}.amazonaws.com`;
+  // PLAN-4/TK-62: biến chuẩn AWS_ENDPOINT_URL_SSM đổi điểm cuối (chạy local với SSM giả); không đặt thì là SSM thật của khu vực. SigV4 ký theo host của điểm cuối.
+  const endpoint = new URL(process.env.AWS_ENDPOINT_URL_SSM ?? `https://ssm.${region}.amazonaws.com/`);
+  const host = endpoint.host;
   return {
     async getParameter(input) {
       const { accessKeyId, secretAccessKey, sessionToken } = await provider();
@@ -46,7 +48,7 @@ export function createSsmClient(region: string): SsmClient {
       if (sessionToken !== undefined && sessionToken !== '') headers['x-amz-security-token'] = sessionToken;
       const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '');
       const { authorization } = signAwsRequestV4({ method: 'POST', host, path: '/', query: '', headers, payload, region, service: 'ssm', credentials: { accessKeyId, secretAccessKey }, amzDate });
-      const response = await fetch(`https://${host}/`, {
+      const response = await fetch(endpoint.href, {
         method: 'POST',
         headers: { ...headers, host, 'x-amz-date': amzDate, authorization },
         body: payload,

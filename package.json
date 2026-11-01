@@ -14,7 +14,8 @@
     "local:up": "docker compose -f infra/local/docker-compose.yml up -d --wait",
     "local:down": "docker compose -f infra/local/docker-compose.yml down",
     "local:setup": "pnpm --filter ./apps/api build && DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias node apps/api/dist/db/migrate-cli.js && DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias node infra/local/seed.mjs",
-    "local:api": "CONFIG_FILE=infra/local/config.local.yaml DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias PORT=4310 node apps/api/dist/main.js",
+    "local:ssm": "node infra/local/fake-ssm.mjs",
+    "local:api": "CONFIG_FILE=infra/local/config.local.yaml DATABASE_URL=postgres://mailalias:local-only@127.0.0.1:55432/mailalias PORT=4310 AWS_ENDPOINT_URL_SSM=http://127.0.0.1:4311 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local node apps/api/dist/main.js",
     "local:web": "pnpm --filter ./apps/web dev"
   },
   "devDependencies": {
