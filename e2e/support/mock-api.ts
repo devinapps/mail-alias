@@ -10,6 +10,8 @@ export interface MockThread {
   moreSenders: number;
   messageCount: number;
   unread: boolean;
+  recipients?: string[];
+  moreRecipients?: number;
 }
 
 type ThreadsAnswer = { threads: MockThread[]; nextCursor: string | null } | number | 'pending';

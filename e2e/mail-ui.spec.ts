@@ -223,3 +223,25 @@ test.describe('màn hình hội thoại', () => {
     await expect(page.getByRole('article')).toHaveCount(3);
   });
 });
+
+// PLAN-6/TK-07: không cuộn ngang ở cả hai bề rộng trên mọi view (SPEC-5/R-06).
+test.describe('không cuộn ngang', () => {
+  const paths: Record<string, string> = { Inbox: '/inbox', Sent: '/mail/sent', Spam: '/mail/spam', Trash: '/mail/trash', Imported: '/mail/imported' };
+
+  for (const [name, path] of Object.entries(paths)) {
+    test(`SPEC-5/AC-15 view ${name} có dòng tiêu đề 200 ký tự: chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn`, async ({ page }) => {
+      const long = thread(1, {
+        subject: 'T'.repeat(200),
+        snippet: 'S'.repeat(300),
+        senders: [{ name: 'N'.repeat(80), isSelf: false }],
+        recipients: ['d'.repeat(60) + '@example.test'],
+      });
+      await mockApi(page, { threads: () => ({ threads: [long, thread(2)], nextCursor: null }) });
+      await page.goto(path);
+      await expect(page.getByRole('listitem')).toHaveCount(2);
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+      await page.screenshot({ path: shot(`SPEC-5-AC-15-${name}`) });
+    });
+  }
+});
