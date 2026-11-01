@@ -81,7 +81,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 - Không có CSP trong cấu hình hiện có (`infra`, `apps/api/src`, `apps/web/index.html`), nên font từ Google Fonts tải được; nếu sau này thêm CSP phải cho phép `fonts.googleapis.com` và `fonts.gstatic.com`.
 - Chuỗi hiện có "Đang tải…" và "Không có hội thoại nào." giữ làm chữ cho trình đọc màn hình của skeleton và cho view không có chữ riêng, để test cũ vẫn đúng.
 - Chữ trạng thái rỗng theo view ở DEC-02 là đề xuất của Claude, chờ owner xem khi duyệt giao diện.
-- TK-03: AC-03 và AC-19 được kiểm theo bản sửa SPEC-5 0.1.1 (admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403), chờ owner duyệt bản sửa; bản 0.1.0 đang hiệu lực còn viết khác và sai so với hành vi đã duyệt của SPEC-3.
+- TK-03: SPEC-5/AC-03 và SPEC-5/AC-19 được kiểm theo bản sửa SPEC-5 0.1.1 (admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403), chờ owner duyệt bản sửa; bản 0.1.0 đang hiệu lực còn viết khác và sai so với hành vi đã duyệt của SPEC-3.
 - TK-03: ô tìm kiếm là liên kết tới /mail/search dạng ô (không thêm ô nhập), vì thêm ô nhập đổi hành vi tìm kiếm của SPEC-3.
-- TK-03: hai `test.skip` trong e2e/mail-ui.spec.ts chỉ chọn bề rộng (AC-01 chạy ở w1280, AC-02 ở w375), cùng cách với e2e/mail-perf.spec.ts.
+- TK-03: hai `test.skip` trong e2e/mail-ui.spec.ts chỉ chọn bề rộng (SPEC-5/AC-01 chạy ở w1280, SPEC-5/AC-02 ở w375), cùng cách với e2e/mail-perf.spec.ts.
 - Còn lại ngoài Files của PLAN này: thanh phiên (tên, Lịch sử bảo mật, Đăng xuất) do `auth/RequireSession.tsx` dựng vẫn chưa có style; sẽ thấy ở đầu mọi màn hình trong ảnh chụp và cần một task riêng.
