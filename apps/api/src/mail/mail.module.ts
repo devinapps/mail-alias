@@ -7,6 +7,8 @@ import { ComposePrefillService } from './compose-prefill';
 import { MailOwnershipLookup } from './mail-ownership.lookup';
 import { ReadStateController } from './read-state.controller';
 import { ReadStateService } from './read-state.service';
+import { SendController } from './send.controller';
+import { SendService } from './send.service';
 import { ThreadActionsController } from './thread-actions.controller';
 import { ThreadActionsService, UNDO_SIGNING_KEY } from './thread-actions.service';
 import { ThreadDetailController } from './thread-detail.controller';
@@ -29,8 +31,8 @@ export class MailModule {
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController],
-      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService,
+      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController],
+      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SendService,
         // Mặc định là khóa ngẫu nhiên của tiến trình (an toàn, Undo chỉ sống 10 giây); AppModule tiêm khóa SSM thật qua `providers` (ghi đè, đứng sau).
         { provide: UNDO_SIGNING_KEY, useFactory: () => randomBytes(32).toString('hex') },
         ComposePrefillService, MailOwnershipLookup, { provide: ALIAS_OBJECT_LOOKUP, useExisting: MailOwnershipLookup }, ...providers],
