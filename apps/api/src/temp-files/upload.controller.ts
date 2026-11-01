@@ -1,4 +1,4 @@
-import { Body, Controller, Head, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Head, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
@@ -55,6 +55,15 @@ export class UploadController {
     });
     response.setHeader('Upload-Offset', String(offset));
     return { offset };
+  }
+
+  // DSN-1/API-75: gỡ tệp, xóa bản tạm và trả hạn mức ngay; của alias khác 404 (SPEC-3/R-20).
+  @Delete(':uploadId')
+  @HttpCode(204)
+  async remove(@Req() request: object, @Param('uploadId') uploadId: string): Promise<void> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    await this.uploads.remove(session.accountId, uploadId);
   }
 
   @Head(':uploadId')
