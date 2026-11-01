@@ -24,16 +24,13 @@ export class UploadService {
   // Mỗi tệp một lần ghi tại một thời điểm: PATCH song song trên cùng uploadId nhận 409 thay vì ghi chồng.
   private readonly writing = new Set<string>();
 
-  // QuotaService dựng tại đây vì provider của TempFilesModule nằm ngoài Files của TK-39.
-  private readonly quota: QuotaService;
-
   constructor(
     private readonly files: StagedFileRepository,
     private readonly store: TempFileStore,
     @Inject(PG_POOL) private readonly pool: Pool,
-  ) {
-    this.quota = new QuotaService(pool);
-  }
+    // PLAN-4/TK-61: hạn mức chưa gửi (limits.unsent_upload_per_alias_bytes) do module cấp qua QuotaService.
+    @Inject(QuotaService) private readonly quota: QuotaService,
+  ) {}
 
   async create(aliasId: string, input: CreateUploadInput): Promise<{ uploadId: string; offset: number }> {
     // SPEC-3/R-19: kích thước khai báo vượt 26 214 400 byte bị từ chối trước khi nhận byte nào.

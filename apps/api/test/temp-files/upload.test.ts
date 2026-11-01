@@ -8,7 +8,6 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
 import { TempFileStore } from '../../src/temp-files/temp-file-store';
-import { TempFilesModule } from '../../src/temp-files/temp-files.module';
 import { testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
@@ -35,7 +34,7 @@ describe('POST, PATCH, HEAD /api/mail/uploads (PLAN-4/TK-38)', () => {
   beforeAll(async () => {
     await fake.start();
     tempDir = mkdtempSync(join(tmpdir(), 'uploads-'));
-    harness = await startHarness([TempFilesModule.register({ tempDir })]);
+    harness = await startHarness([], { tempDir });
     pool = harness.pool;
     // Harness chỉ chạy migration 0001 tới 0005 và 0009; bảng staged_file ở 0006.
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0006_import_staged.sql'), 'utf8'));

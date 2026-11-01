@@ -3,13 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Module } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
-import { DraftsController } from '../../src/temp-files/drafts.controller';
-import { TempFilesModule } from '../../src/temp-files/temp-files.module';
-import { UploadService } from '../../src/temp-files/upload.service';
 import { testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
@@ -21,14 +17,6 @@ vi.setConfig({ testTimeout: 120_000 });
 const PASSWORD = 'Aa1!aaaa';
 const MB = 1_048_576;
 const STREAM = 'application/offset+octet-stream';
-
-// TempFilesModule chưa đăng ký DraftsController (temp-files.module.ts ngoài Files của TK-40): test gắn nó qua module riêng.
-@Module({})
-class DraftsTestModule {
-  static register(tempDir: string) {
-    return { module: DraftsTestModule, imports: [TempFilesModule.register({ tempDir })], controllers: [DraftsController], providers: [UploadService] };
-  }
-}
 
 describe('drafts và DELETE uploads (PLAN-4/TK-40)', () => {
   const fake = new FakeGmail();
@@ -43,7 +31,7 @@ describe('drafts và DELETE uploads (PLAN-4/TK-40)', () => {
   beforeAll(async () => {
     await fake.start();
     tempDir = mkdtempSync(join(tmpdir(), 'drafts-'));
-    harness = await startHarness([DraftsTestModule.register(tempDir)]);
+    harness = await startHarness([], { tempDir });
     pool = harness.pool;
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0006_import_staged.sql'), 'utf8'));
   }, 240_000);

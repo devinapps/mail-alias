@@ -2,10 +2,12 @@ import 'reflect-metadata';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Controller, Get, Module, Req } from '@nestjs/common';
+import { Controller, Get, Global, Module, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
+import type { SsmClient } from '../../src/common/config/secrets';
+import { SSM_CLIENT } from '../../src/mail/mail.module';
 import { AnnouncementsSendingModule } from '../../src/accounts/announcements/announcements.controller';
 import { createAppModule } from '../../src/app.module';
 import { WorkspacePreparerModule } from '../../src/provisioning/deferred-workspace-preparer';
@@ -19,8 +21,20 @@ import { getSession } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { createTestDatabase, type TestDatabase } from './postgres';
-import { BASE_CONFIG as CONFIG } from './base-config';
+import { BASE_CONFIG as CONFIG, BASE_CONFIG_VALUES } from './base-config';
+import { STAGED_FILE_CLEANER } from '../../src/accounts/account-delete.service';
 
+
+// PLAN-4/TK-61: client SSM giả cho test dựng AppModule (không có AWS): tham số mail.signing_key_param của BASE_CONFIG trả một khóa cố định.
+export const TEST_MAIL_SIGNING_KEY = 'khoa-ky-co-dinh-cua-test';
+export const testSsm = (values: Record<string, string> = { [BASE_CONFIG_VALUES.mailSigningKeyParam]: TEST_MAIL_SIGNING_KEY }): SsmClient => ({
+  getParameter: async ({ Name }) => ({ Parameter: values[Name] === undefined ? {} : { Value: values[Name] } }),
+});
+
+// Module toàn cục cấp SSM_CLIENT; import cạnh AppModule.
+@Global()
+@Module({ providers: [{ provide: SSM_CLIENT, useValue: testSsm() }], exports: [SSM_CLIENT] })
+export class FakeSsmModule {}
 
 @Controller('probe')
 class WhoAmIController {
@@ -52,14 +66,14 @@ const providesGoogleAuth = exportsToken(GoogleAuthService);
 // khi `withoutPreparer` (dựng điều kiện 501 xác định), để không có hai module global cùng cấp một token. Metadata được trả lại ngay sau khi Nest quét xong.
 const providesPreparer = exportsToken(WORKSPACE_PREPARER);
 
-export async function startHarness(extraModules: unknown[] = [], options: { withoutPreparer?: boolean } = {}): Promise<Harness> {
+export async function startHarness(extraModules: unknown[] = [], options: { withoutPreparer?: boolean; tempDir?: string } = {}): Promise<Harness> {
   // Test tự đăng ký AnnouncementsSendingModule (người gửi giả) thì không nhân đôi controller của AppModule.
   const ownsAnnouncements = extraModules.some((module) => (module as { module?: unknown }).module === AnnouncementsSendingModule);
   const replaceGoogle = extraModules.some(providesDirectoryClient);
   // Thông báo (cần GmailMailClient và GoogleAuthService) và chỉ mục mail (cần GmailMailClient) chỉ ở lại khi Google đã thay mà test vẫn cấp đủ client của chúng.
   const hasGmail = !replaceGoogle || extraModules.some(providesGmailClient);
   const hasAuth = !replaceGoogle || extraModules.some(providesGoogleAuth);
-  const appModule = createAppModule(replaceGoogle ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements && hasGmail && hasAuth, mailIndex: hasGmail && hasAuth });
+  const appModule = createAppModule(replaceGoogle ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements && hasGmail && hasAuth, mailIndex: hasGmail && hasAuth, stagedFileCleaner: !extraModules.some(exportsToken(STAGED_FILE_CLEANER)) });
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
   const database: TestDatabase = await createTestDatabase();
   const pool = new Pool({ connectionString: database.connectionUri });
@@ -69,10 +83,11 @@ export async function startHarness(extraModules: unknown[] = [], options: { with
   const dir = mkdtempSync(join(tmpdir(), 'harness-'));
   for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-5]|0009)_/.test(name))) writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
   await runMigrations(pool, { dir });
-  writeFileSync(join(dir, 'config.yaml'), CONFIG);
+  // PLAN-4/TK-61: test cần thư mục tạm riêng đặt mail.temp_dir; ứng dụng đọc nó từ cấu hình như môi trường thật.
+  writeFileSync(join(dir, 'config.yaml'), options.tempDir === undefined ? CONFIG : CONFIG.replace(`temp_dir: ${BASE_CONFIG_VALUES.mailTempDir}`, `temp_dir: ${options.tempDir}`));
   process.env.CONFIG_FILE = join(dir, 'config.yaml');
   process.env.DATABASE_URL = database.connectionUri;
-  @Module({ imports: [appModule, ProbeModule, ...(extraModules as never[])] })
+  @Module({ imports: [appModule, FakeSsmModule, ProbeModule, ...(extraModules as never[])] })
   class RootModule {}
   const provisioningImports = (Reflect.getMetadata('imports', ProvisioningModule) ?? []) as unknown[];
   if (options.withoutPreparer === true || extraModules.some(providesPreparer)) {
