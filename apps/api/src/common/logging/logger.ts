@@ -1,4 +1,5 @@
 import pino, { type Bindings, type ChildLoggerOptions, type DestinationStream, type Logger } from 'pino';
+import { maskAddressesIn } from './address-mask';
 
 // SPEC-4/R-17, DSN-1/RZ-92, RZ-93: log JSON có cấu trúc, không bao giờ mang mật khẩu, token, bí mật hay nội dung mail.
 //
@@ -10,10 +11,10 @@ import pino, { type Bindings, type ChildLoggerOptions, type DestinationStream, t
 //  - Chuỗi msg và các tham số định dạng của logger.info('...', arg) đi qua cùng bộ che chuỗi.
 //  - Error ở bất kỳ vị trí nào chỉ còn type, code, status, referenceId; bỏ message, stack, config, response, cause.
 //  - Buffer và ArrayBuffer (nội dung nhị phân của thư) bị thay bằng REDACTED; bindings của child logger (qua child()) và mixin cũng qua bộ che.
+//  - Địa chỉ email trong mọi chuỗi (msg, giá trị, bindings) chỉ còn dạng che `l***@domain` (SPEC-3/R-29, address-mask.ts).
 //  - Nhánh sâu hơn MAX_DEPTH bị cắt thành TRUNCATED để không tràn stack.
 //
 // Không che (ngoài phạm vi, không được tin là đã che):
-//  - Địa chỉ người gửi, người nhận trong văn bản tự do hay trong trường tên khác: che địa chỉ là SPEC-3/R-29, PLAN-4/TK-60.
 //  - Bí mật nhúng trong chuỗi không theo dạng `key=value`, `Bearer ...` hay userinfo của URL
 //    (ví dụ `password: abc`, JSON dạng chuỗi, JWT trần). Mã gọi log không được đưa nội dung mail vào msg.
 //  - Giá trị nhạy cảm nằm ở khoá có tên không khớp mẫu (ví dụ `data`, `payload`) khi giá trị là chuỗi thường.
@@ -33,10 +34,12 @@ const URL_USERINFO_PATTERN = /(\/\/)[^/\s:@]+:[^@\s/]+@/g;
 const SAFE_IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/;
 
 function scrubString(value: string): string {
-  return value
+  const scrubbed = value
     .replace(BEARER_PATTERN, '$1 ' + REDACTED)
     .replace(KEY_VALUE_PATTERN, '$1=' + REDACTED)
     .replace(URL_USERINFO_PATTERN, '$1' + REDACTED + '@');
+  // SPEC-3/R-29, DSN-1/RZ-73: địa chỉ người gửi, người nhận chỉ vào log dạng che.
+  return maskAddressesIn(scrubbed);
 }
 
 // Chỉ type, code, status, referenceId; mọi thứ khác của lỗi (message, stack, config, response, cause) có thể mang bí mật.
