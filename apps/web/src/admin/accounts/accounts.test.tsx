@@ -353,17 +353,18 @@ describe('màn hình admin tài khoản', () => {
     expect(writes().filter((call) => call.init?.method === 'DELETE')).toHaveLength(0);
   });
 
-  it('SPEC-6/AC-16 bấm Chi tiết: khung hiện địa chỉ, tên, vai trò, hub (nếu có), trạng thái và nút Đóng; không hub thì không có dòng hub', async () => {
+  it('SPEC-6/AC-16 bấm Chi tiết: popup trên lớp phủ hiện địa chỉ, tên, vai trò, hub (nếu có), trạng thái và nút Đóng; Đóng thì popup đóng; không hub thì không có dòng hub', async () => {
     routes = () => json({ items: [person(1), person(2, { hub: null })], total: 2 });
     render(<AccountsPage />);
     fireEvent.click((await rowOf('nguoi1@example.test')).getByRole('button', { name: text.actions.details }));
-    const panel = await screen.findByRole('region', { name: text.detail.title });
-    expect(panel.className).toContain('admin-detail');
-    expect(Array.from(panel.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.hub, text.detail.state]);
-    fireEvent.click(within(panel).getByRole('button', { name: text.detail.close }));
-    expect(screen.queryByRole('region', { name: text.detail.title })).toBeNull();
+    const popup = await screen.findByRole('dialog', { name: text.detail.title });
+    expect(popup.closest('.dialog-overlay')).not.toBeNull();
+    expect(popup.className).toContain('dialog-box');
+    expect(Array.from(popup.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.hub, text.detail.state]);
+    fireEvent.click(within(popup).getByRole('button', { name: text.detail.close }));
+    expect(screen.queryByRole('dialog', { name: text.detail.title })).toBeNull();
     fireEvent.click((await rowOf('nguoi2@example.test')).getByRole('button', { name: text.actions.details }));
-    const second = await screen.findByRole('region', { name: text.detail.title });
+    const second = await screen.findByRole('dialog', { name: text.detail.title });
     expect(Array.from(second.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.state]);
   });
 });

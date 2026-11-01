@@ -274,15 +274,23 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-15-closed') });
   });
 
-  test('SPEC-6/AC-16 Chi tiết: khung hiện địa chỉ, tên, vai trò, hub, trạng thái và nút "Đóng"', async ({ page }) => {
+  test('SPEC-6/AC-16 Chi tiết: popup giữa màn hình trên lớp phủ, không vượt khung nhìn, có địa chỉ, tên, vai trò, hub, trạng thái; "Đóng" thì popup đóng', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1)], total: 1 }) });
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Chi tiết' }).click();
-    const panel = page.getByRole('region', { name: 'Chi tiết tài khoản' });
-    await expect(panel.locator('dt')).toHaveText(['Địa chỉ', 'Tên hiển thị', 'Vai trò', 'Hub', 'Trạng thái']);
-    await expect(panel.getByRole('button', { name: 'Đóng' })).toBeVisible();
+    const popup = page.getByRole('dialog', { name: 'Chi tiết tài khoản' });
+    await expect(popup.locator('dt')).toHaveText(['Địa chỉ', 'Tên hiển thị', 'Vai trò', 'Hub', 'Trạng thái']);
+    expect(await page.locator('.dialog-overlay').evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    const viewport = page.viewportSize()!;
+    const box = (await popup.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-16'), fullPage: true });
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-16') });
+    await popup.getByRole('button', { name: 'Đóng' }).click();
+    await expect(popup).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-16-closed') });
   });
 });
 
