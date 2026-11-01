@@ -1,4 +1,5 @@
 import { type DynamicModule, Module, type Type } from '@nestjs/common';
+import { AlertSenderModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { CookieSessionReader } from './auth/session-reader';
 import { ConfigModule } from './common/config/config.module';
@@ -23,11 +24,12 @@ const realGoogle: DynamicModule = { ...GoogleModule.registerFromConfig(), global
 // Dựng gốc ứng dụng quanh một module Google. Mặc định là bản thật; test cấp Google giả (harness) truyền module thay để bản thật không còn trong đồ thị,
 // không dựa vào thứ tự resolve của Nest khi hai module global cấp cùng một token.
 // SessionGuard là APP_GUARD (SPEC-1/R-06, DSN-1/RZ-06): GuardsModule giữ danh sách và thứ tự guard toàn cục.
-export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean } = {}): Type<unknown> {
+export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean; mailIndex?: boolean } = {}): Type<unknown> {
   class AppRoot {}
   const metadata = {
   imports: [
     ConfigModule,
+    AlertSenderModule.fromConfigFile(),
     DbModule,
     HealthModule,
     google,
@@ -42,7 +44,7 @@ export function createAppModule(google: Type<unknown> | DynamicModule = realGoog
       providers: [ThreadListRepository, IndexedThreadListSource, { provide: THREAD_LIST_SOURCE, useExisting: IndexedThreadListSource }, ThreadMetadataService],
     }),
     // DSN-1/CMP-07, API-81: route POST /internal/gmail/push (Gmail push) và job mail-sync; topic của users.watch lấy từ gmail_push.topic.
-    MailIndexModule.register(google, { topicFromConfig: true }),
+    ...(options.mailIndex === false ? [] : [MailIndexModule.register(google, { topicFromConfig: true })]),
     GuardsModule.register({ imports: [AuthModule], providers: [{ provide: SESSION_READER, useExisting: CookieSessionReader }] }),
   ],
 };
