@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsEmail, IsNotEmpty, IsOptional, IsString, Matches, ValidateNested } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, ValidateNested } from 'class-validator';
 import { ID_FORMAT } from './mail-ownership.lookup';
 
 // DSN-1/RZ-57: thư được trả lời; id Gmail dạng hợp lệ (id sai dạng không chạm DB).
@@ -36,6 +36,12 @@ export class SendMailDto {
 
   @IsString()
   bodyText!: string;
+
+  // DSN-1/API-76, RZ-63: mã các tệp tạm đã tải lên (API-70..74) của bản soạn này.
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  uploadIds?: string[];
 
   @IsOptional()
   @ValidateNested()

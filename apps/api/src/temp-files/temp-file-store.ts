@@ -1,4 +1,4 @@
-import { open, rm } from 'node:fs/promises';
+import { open, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // SPEC-3/R-19: giới hạn một thư 25 MB, 1 MB là 1 048 576 byte.
@@ -70,6 +70,11 @@ export class TempFileStore {
     } finally {
       await file.close();
     }
+  }
+
+  // DSN-1/RZ-63: đọc cả bản tạm để đính vào thư (trần 25 MB cho mỗi thư, SPEC-3/R-19).
+  read(path: string): Promise<Buffer> {
+    return readFile(path);
   }
 
   remove(path: string): Promise<void> {
