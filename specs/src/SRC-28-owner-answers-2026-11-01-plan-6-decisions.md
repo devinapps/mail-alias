@@ -2,15 +2,15 @@
 id: SRC-28
 title: Owner answers 2026-11-01 PLAN-6 decisions
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-01
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-01
+approved_hash: sha256:8903627319e5d675dc9df62d
 ---
 Câu hỏi: viết style cho giao diện web bằng cách nào (CSS thuần hay Tailwind CSS)?
 Trả lời: chọn "CSS thuần (Recommended)"
