@@ -449,6 +449,22 @@ describe('client Directory, Groups Settings và send-as (PLAN-3/TK-06)', () => {
       expect(tokens.requests).toEqual([]);
     });
 
+    it('users.delete gỡ user bằng DELETE với scope admin.directory.user; 404 khi user không có, khóa mã hóa, khóa rỗng bị từ chối trước khi gọi', async () => {
+      fake.addUser(HUB);
+      fake.addUser(OTHER_HUB);
+
+      await expect(directory.deleteUser(FLOW, OTHER_HUB)).resolves.toBeUndefined();
+      expect(fake.calls[0]).toMatchObject({ method: 'DELETE', path: `${PREFIX}/users/${encodeURIComponent(OTHER_HUB)}`, status: 204 });
+      expect(tokens.requests).toEqual([{ flow: FLOW, mailbox: ADMIN, scope: 'https://www.googleapis.com/auth/admin.directory.user' }]);
+      await expect(directory.getUser(FLOW, OTHER_HUB)).rejects.toBeInstanceOf(GoogleNotFoundError);
+      await expect(directory.getUser(FLOW, HUB)).resolves.toMatchObject({ primaryEmail: HUB });
+      await expect(directory.deleteUser(FLOW, OTHER_HUB)).rejects.toBeInstanceOf(GoogleNotFoundError);
+
+      fake.calls.length = 0;
+      await expect(directory.deleteUser(FLOW, ' ')).rejects.toBeInstanceOf(RangeError);
+      expect(fake.callCount()).toBe(0);
+    });
+
     it('users.update đổi primaryEmail bằng PUT, địa chỉ cũ thành alias; 409 khi địa chỉ mới đã có chủ, 404 khi user không có', async () => {
       fake.addUser(HUB);
       fake.addUser(OTHER_HUB);
