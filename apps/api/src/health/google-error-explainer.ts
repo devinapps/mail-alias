@@ -53,9 +53,9 @@ function failureOf(error: unknown): Failure {
 }
 
 // Mỗi lời giải thích có đúng một mã lỗi sinh ra nó:
-// Thiếu role ký token: IAM signJwt trả 403 PERMISSION_DENIED (bước sign_jwt);
-// User thiếu hoặc bị khóa: điểm cuối OAuth trả 400 invalid_grant (bước token_exchange);
-// Thiếu scope và delegation chưa ủy quyền: điểm cuối OAuth trả 400 unauthorized_client (bước token_exchange), phân theo `authorizedElsewhere`;
+// Thiếu role ký token: IAM signJwt trả 403 PERMISSION_DENIED (bước sign_jwt).
+// User thiếu hoặc bị khóa: điểm cuối OAuth trả 400 invalid_grant (bước token_exchange).
+// Thiếu scope và delegation chưa ủy quyền: điểm cuối OAuth trả 400 unauthorized_client (bước token_exchange), phân theo `authorizedElsewhere`.
 // API chưa bật: 403 accessNotConfigured của API Google (hoặc 403 SERVICE_DISABLED của IAM Credentials ở bước sign_jwt).
 // Chỉ đọc (step, status, reason): không có message, thân phản hồi hay token nào đi vào lời giải thích.
 export function classifyGoogleFailure(error: unknown, context: ExplainContext): { kind: ExplanationKind; api?: ApiName } {
