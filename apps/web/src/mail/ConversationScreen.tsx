@@ -16,6 +16,10 @@ import {
 import { MessageCard } from './MessageCard';
 import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
 import { UndoBar } from './UndoBar';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import { Skeleton } from '../ui/Skeleton';
+import './conversation.css';
 import { viewPath, type MailView } from './view-route';
 
 interface ConversationScreenProps {
@@ -101,33 +105,29 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       );
   };
 
-  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return <p>{conversationStrings.loading}</p>;
-  if (state.status === 'notFound') return <p role="alert">{conversationStrings.notAvailable}</p>;
+  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return <Skeleton label={conversationStrings.loading} />;
+  if (state.status === 'notFound') return <ErrorBanner message={conversationStrings.notAvailable} />;
   if (state.status === 'error') {
-    return (
-      <div role="alert">
-        <p>{conversationStrings.loadError}</p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          {conversationStrings.tryAgain}
-        </button>
-      </div>
-    );
+    // SPEC-5/R-07: cùng banner lỗi với danh sách.
+    return <ErrorBanner message={conversationStrings.loadError} retryLabel={conversationStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />;
   }
   const current = now();
   return (
-    <section>
-      <h2>{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
-      <button type="button" disabled={marking} onClick={markUnread}>
+    <section className="conversation">
+      <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+      <div className="conversation-toolbar">
+      <Button disabled={marking} onClick={markUnread}>
         {conversationStrings.markUnread}
-      </button>
+      </Button>
       {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
       {!trashed &&
         actionsForView[view].map((action) => (
-          <button key={action} type="button" disabled={actions.busy} onClick={() => void actions.perform(action, threadId)}>
+          <Button key={action} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)}>
             {actionLabel(action)}
-          </button>
+          </Button>
         ))}
+      </div>
       {actions.error !== undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {state.cards.map((card) => (

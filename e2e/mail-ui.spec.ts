@@ -181,3 +181,45 @@ test.describe('dòng thư', () => {
     await page.screenshot({ path: shot('SPEC-5-AC-11') });
   });
 });
+
+// PLAN-6/TK-06: màn hình hội thoại dùng cùng trạng thái tải và lỗi (SPEC-5/R-07).
+test.describe('màn hình hội thoại', () => {
+  const message = (id: string, expanded: boolean) => ({
+    id,
+    sent: false,
+    internalDate: Date.now() - 3_600_000,
+    sender: { name: `Người ${id}`, address: `${id}@example.test` },
+    snippet: `Đoạn trích ${id}`,
+    expanded,
+    ...(expanded && { to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject: 'Báo giá tháng 10', content: `Nội dung ${id}`, attachments: [] }),
+  });
+
+  test('SPEC-5/AC-16 hội thoại: skeleton khi tải, banner lỗi có Thử lại, rồi 3 thẻ thư', async ({ page }) => {
+    await mockApi(page);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    await page.route('**/api/mail/threads/T1?**', async (route) => {
+      const call = ++calls;
+      if (call === 1) await gate;
+      if (call === 2) return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', messages: [message('m1', false), message('m2', false), message('m3', true)] }) });
+    });
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+
+    await page.goto('/mail/thread/T1?view=inbox');
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot('SPEC-5-AC-16-loading') });
+    release();
+    await expect(page.getByRole('article')).toHaveCount(3);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot('SPEC-5-AC-16') });
+
+    await page.reload();
+    const banner = page.getByRole('alert');
+    await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await page.screenshot({ path: shot('SPEC-5-AC-16-error') });
+    await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('article')).toHaveCount(3);
+  });
+});

@@ -3,6 +3,8 @@ import { composePath, composeStrings } from './compose-state';
 import { type Card, conversationStrings, formatSize } from './conversation-state';
 import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import './conversation.css';
 
 interface MessageCardProps {
   card: Card;
@@ -17,8 +19,8 @@ interface MessageCardProps {
 export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: MessageCardProps) {
   const attachments = card.attachments ?? [];
   return (
-    <article>
-      <button type="button" data-testid="toggle" aria-expanded={card.open} onClick={onToggle}>
+    <article className="message-card" data-open={card.open}>
+      <button type="button" data-testid="toggle" className="message-card-toggle" aria-expanded={card.open} onClick={onToggle}>
         <span data-testid="sender">{card.sender.name}</span>
         {card.sent && <> <strong>{conversationStrings.sent}</strong></>}{' '}
         {!card.open && <span data-testid="snippet">{card.snippet}</span>}{' '}
@@ -28,7 +30,7 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
         </time>
       </button>
       {card.open && (
-        <div>
+        <div className="message-card-body">
           <p data-testid="from">
             {conversationStrings.from} {card.sender.name} ({card.sender.address})
           </p>
@@ -54,12 +56,7 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
           </p>
           {card.body === 'loading' && <p>{conversationStrings.loading}</p>}
           {card.body === 'error' && (
-            <div role="alert">
-              <p>{conversationStrings.bodyError}</p>
-              <button type="button" onClick={onRetryBody}>
-                {conversationStrings.tryAgain}
-              </button>
-            </div>
+            <ErrorBanner message={conversationStrings.bodyError} retryLabel={conversationStrings.tryAgain} onRetry={onRetryBody} />
           )}
           {card.body === 'ready' && (
             <>

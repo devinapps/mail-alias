@@ -1,0 +1,67 @@
+/* PLAN-6/TK-06, SPEC-5/R-07: màn hình hội thoại dùng cùng token với danh sách. */
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.conversation-subject {
+  font-size: var(--font-size-heading);
+  overflow-wrap: anywhere;
+}
+
+.conversation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.message-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.message-card[data-open='true'] {
+  border-color: var(--accent);
+}
+
+.message-card-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.message-card-toggle [data-testid='snippet'] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-card-toggle time {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.message-card-body {
+  padding: 0 var(--space-4) var(--space-4);
+  overflow-wrap: anywhere;
+}
+.message-card-body p {
+  margin: var(--space-1) 0;
+}
+.message-card-body ul {
+  padding-left: var(--space-5);
+}

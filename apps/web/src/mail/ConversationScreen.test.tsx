@@ -543,4 +543,32 @@ describe('màn hình hội thoại', () => {
     expect(card.getByRole('link', { name: 'Forward' }).getAttribute('href')).toBe('/mail/compose/m3?mode=forward');
     expect(within((await cards())[0] as HTMLElement).queryByRole('link', { name: 'Reply' })).toBeNull();
   });
+  // PLAN-6/TK-06, SPEC-5/R-07: hội thoại dùng cùng trạng thái tải và lỗi với danh sách.
+  it('SPEC-5/AC-16 đang tải hiện skeleton; khi API trả lời hiện 3 thẻ thư dùng lớp thẻ của giao diện', async () => {
+    let release: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === `/api/mail/threads/${THREAD}` && (init?.method ?? 'GET') === 'GET') return new Promise<Response>((resolve) => (release = resolve));
+      return fakeApi(input, init);
+    });
+    open(conversationPath(THREAD));
+    await waitFor(() => expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(5));
+    release(json(200, detailFor(null)));
+    const found = await cards();
+    expect(found).toHaveLength(3);
+    expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
+    for (const card of found) expect(card.className).toContain('message-card');
+    expect(document.querySelector('section.conversation')).not.toBeNull();
+  });
+
+  it('SPEC-5/AC-16 lỗi tải hội thoại hiện banner lỗi có nút Thử lại; bấm Thử lại khi API hồi phục thì hiện 3 thẻ', async () => {
+    server.threadStatus = 503;
+    open(conversationPath(THREAD));
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toContain('ui-error-banner');
+    server.threadStatus = 200;
+    (within(alert).getByRole('button', { name: conversationStrings.tryAgain }) as HTMLButtonElement).click();
+    expect(await cards()).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
