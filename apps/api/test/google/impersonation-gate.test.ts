@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { createLogger, SENSITIVE_KEY_PATTERN } from '../../src/common/logging/logger';
+import { maskAddress } from '../../src/common/logging/address-mask';
+import { createLogger,SENSITIVE_KEY_PATTERN } from '../../src/common/logging/logger';
 import { GOOGLE_FLOW, type GoogleFlow } from '../../src/google/google-flow';
 import { ImpersonationDeniedError, ImpersonationGate } from '../../src/google/impersonation-gate';
 
@@ -62,7 +63,7 @@ describe('ImpersonationGate', () => {
       level: 40,
       msg: 'Impersonation request refused',
       flow: 'hub',
-      mailbox: 'hub-prod@inapps.net',
+      mailbox: maskAddress('hub-prod@inapps.net'),
     });
   });
 
@@ -122,7 +123,7 @@ describe('ImpersonationGate', () => {
     expect(out.lines()).toHaveLength(ALL_FLOWS.length);
     expect(out.lines().map((line) => line.flow)).toEqual(ALL_FLOWS);
     for (const line of out.lines()) {
-      expect(line).toMatchObject({ level: 40, mailbox: 'nv@inapps.net' });
+      expect(line).toMatchObject({ level: 40, mailbox: maskAddress('nv@inapps.net') });
     }
   });
 
@@ -183,7 +184,7 @@ describe('ImpersonationGate', () => {
 
     expect(out.lines()).toHaveLength(ALL_FLOWS.length);
     for (const line of out.lines()) {
-      expect(line).toMatchObject({ msg: 'Impersonation request refused', mailbox: 'ceo@inapps.net' });
+      expect(line).toMatchObject({ msg: 'Impersonation request refused', mailbox: maskAddress('ceo@inapps.net') });
     }
   });
 
@@ -341,7 +342,7 @@ describe('ImpersonationGate', () => {
         level: 40,
         msg: 'Impersonation request refused',
         flow: 'hub',
-        mailbox: 'hub-a@inapps.net',
+        mailbox: maskAddress('hub-a@inapps.net'),
       });
       expect(out.raw()).not.toMatch(/hunter2|db password|down/);
     }
@@ -435,9 +436,9 @@ describe('ImpersonationGate', () => {
     }
 
     expect(out.lines().map((line) => line.mailbox)).toEqual([
-      'hub-\\u212a@inapps.net',
-      '\\u0020hub-a@inapps.net\\u000a',
-      'x\\u{1f600}@inapps.net',
+      maskAddress('hub-\\u212a@inapps.net'),
+      maskAddress('\\u0020hub-a@inapps.net\\u000a'),
+      maskAddress('x\\u{1f600}@inapps.net'),
     ]);
   });
 
@@ -455,7 +456,7 @@ describe('ImpersonationGate', () => {
     await expect(gate.assertAllowed(GOOGLE_FLOW.hub, 'ceo@inapps.net')).rejects.toBeInstanceOf(ImpersonationDeniedError);
 
     const [line] = out.lines();
-    expect(line).toMatchObject({ flow: 'hub', mailbox: 'ceo@inapps.net' });
+    expect(line).toMatchObject({ flow: 'hub', mailbox: maskAddress('ceo@inapps.net') });
     expect(Object.keys(line).filter((key) => SENSITIVE_KEY_PATTERN.test(key))).toEqual([]);
     expect(out.raw()).not.toMatch(/token|secret|password|\[REDACTED\]/i);
   });
