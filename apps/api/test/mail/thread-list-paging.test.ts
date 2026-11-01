@@ -213,7 +213,7 @@ describe('danh sách hội thoại phân trang keyset (PLAN-4/TK-10)', () => {
     expect(await idsOf('spam')).toEqual([[spam]]);
     expect(await idsOf('trash')).toEqual([[trash]]);
     expect(await idsOf('imported')).toEqual([[imported]]);
-    expect((await fetchPage(a, 'inbox')).threads[0]).toMatchObject({ internalDate: BASE_DATE - 4000, unread: false });
+    expect((await fetchPage(a, 'inbox')).threads[0]).toMatchObject({ internalDate: BASE_DATE - 3000, unread: false }); // SPEC-3/AC-90: ngày mới nhất tính cả thư alias đã gửi trong hội thoại
   });
 
   it('SPEC-3/R-07: con trỏ là chuỗi mờ, không lộ thread id; con trỏ hỏng bị từ chối 400', async () => {

@@ -78,22 +78,27 @@ export class ThreadListRepository {
   // có đúng 20 hội thoại của alias dù hub có thư của alias cùng hub xen kẽ, và Load more tiếp ngay sau hội thoại cuối, không trùng, không sót.
   async page(aliasId: string, view: MailView, cursor?: string): Promise<ThreadIndexPage> {
     const params: unknown[] = [aliasId];
-    let having = '';
+    // SPEC-3/R-07, AC-90: Inbox gồm hội thoại có ít nhất một thư đến (active, không phải của alias), nhưng thư alias đã gửi trong đó vẫn tính vào
+    // ngày mới nhất, nên trả lời đẩy hội thoại lên đầu; danh sách thư và số thư vẫn chỉ đếm thư đến (theo VIEW_FILTER.inbox).
+    const where = view === 'inbox' ? "s.view = 'active'" : VIEW_FILTER[view];
+    const own = view === 'inbox' ? 'NOT s.sent_by_alias' : 'true';
+    const conditions = view === 'inbox' ? ['bool_or(NOT s.sent_by_alias)'] : [];
     if (cursor !== undefined) {
       const after = decodeCursor(cursor);
       params.push(after.internalDate, after.threadId);
-      having = 'HAVING max(m.internal_date) < $2 OR (max(m.internal_date) = $2 AND m.thread_id > $3)';
+      conditions.push('(max(m.internal_date) < $2 OR (max(m.internal_date) = $2 AND m.thread_id > $3))');
     }
+    const having = conditions.length > 0 ? `HAVING ${conditions.join(' AND ')}` : '';
     params.push(THREAD_PAGE_SIZE + 1);
     const { rows } = await this.pool.query<GroupRow>(
       `SELECT m.thread_id,
               max(m.internal_date) AS last_date,
-              array_agg(m.id ORDER BY m.internal_date DESC, m.id DESC) AS message_ids,
+              array_agg(m.id ORDER BY m.internal_date DESC, m.id DESC) FILTER (WHERE ${own}) AS message_ids,
               bool_or(NOT s.read) AS unread
          FROM alias_message_state s
          JOIN account a ON a.id = s.alias_id
          JOIN message_index m ON m.hub_id = a.hub_id AND m.id = s.gmail_message_id
-        WHERE s.alias_id = $1 AND ${VIEW_FILTER[view]}
+        WHERE s.alias_id = $1 AND ${where}
         GROUP BY m.thread_id
         ${having}
         ORDER BY last_date DESC, m.thread_id

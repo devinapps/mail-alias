@@ -18,11 +18,6 @@ import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
 import { ID_FORMAT } from './mail-ownership.lookup';
 
-// Thư được trả lời (TK-37); DTO nhận trường này ở task sau.
-export interface ReplyTarget {
-  messageId: string;
-}
-
 const logger = createLogger().child({ component: 'mail' });
 
 // Message-ID duy nhất cho bản soạn, miền lấy từ địa chỉ alias.
@@ -37,7 +32,7 @@ export class SendService {
     @Optional() private readonly client?: GmailMailClient,
   ) {}
 
-  async send(session: Session, input: SendMailDto & { reply?: ReplyTarget }): Promise<{ messageId: string }> {
+  async send(session: Session, input: SendMailDto): Promise<{ messageId: string }> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi lời gọi Google.
     const account = await this.accounts.findById(session.accountId);
     const alias = requireAliasAddress(account?.address);
