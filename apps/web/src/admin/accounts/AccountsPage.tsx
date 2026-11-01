@@ -4,6 +4,11 @@ import { strings } from '../../i18n/vi';
 import { AccountDetail } from './AccountDetail';
 import { CreateAliasForm } from './CreateAliasForm';
 import { DeleteDialog } from './DeleteDialog';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
+import { ErrorBanner } from '../../ui/ErrorBanner';
+import { Skeleton } from '../../ui/Skeleton';
+import './accounts.css';
 
 function loginErrorText(failure: ApiFailure): string | undefined {
   const { stateErrors } = strings.admin.accounts;
@@ -32,21 +37,31 @@ export function AccountsPage() {
   const [rowError, setRowError] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
 
-  const reload = useCallback(async () => {
-    setFailed(false);
-    try {
-      const result = await listAccounts(page, filter);
-      setItems(result.items);
-      setTotal(result.total);
-      setLoaded(true);
-    } catch (failure) {
-      if ((failure as ApiFailure).status !== 401) setFailed(true);
-    }
-  }, [page, filter]);
+  // SPEC-6/R-02: lần tải đầu, lọc và đổi trang hiện skeleton; tải lại sau khi tắt, bật, tạo hay xóa giữ bảng đang có.
+  const load = useCallback(
+    async (skeleton: boolean) => {
+      if (skeleton) {
+        setLoaded(false);
+        setItems([]);
+        setTotal(0);
+      }
+      setFailed(false);
+      try {
+        const result = await listAccounts(page, filter);
+        setItems(result.items);
+        setTotal(result.total);
+        setLoaded(true);
+      } catch (failure) {
+        if ((failure as ApiFailure).status !== 401) setFailed(true);
+      }
+    },
+    [page, filter],
+  );
+  const reload = useCallback(() => load(false), [load]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void load(true);
+  }, [load]);
 
   const toggleLogin = async (account: AccountItem) => {
     setRowError(undefined);
@@ -68,78 +83,78 @@ export function AccountsPage() {
   };
 
   return (
-    <main>
+    <main className="accounts-page">
       <h1>{text.title}</h1>
-      <form onSubmit={onFilter}>
-        <label>
-          {text.filter}
-          <input type="text" name="filter" value={filterInput} onChange={(event) => setFilterInput(event.target.value)} />
-        </label>
-        <button type="submit">{text.apply}</button>
-      </form>
-      {!creating && (
-        <button type="button" onClick={() => setCreating(true)}>
-          {text.actions.createAlias}
-        </button>
-      )}
+      <div className="accounts-toolbar">
+        <form onSubmit={onFilter} className="accounts-filter">
+          <label>
+            {text.filter}
+            <input type="text" name="filter" value={filterInput} onChange={(event) => setFilterInput(event.target.value)} />
+          </label>
+          <Button type="submit">{text.apply}</Button>
+        </form>
+        {!creating && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            {text.actions.createAlias}
+          </Button>
+        )}
+      </div>
       {creating && <CreateAliasForm onCreated={() => void reload()} onCancel={() => setCreating(false)} />}
-      {failed && (
-        <>
-          <p role="alert">{text.failed}</p>
-          <button type="button" onClick={() => void reload()}>
-            {text.retry}
-          </button>
-        </>
-      )}
-      {rowError !== undefined && <p role="alert">{rowError}</p>}
-      {loaded && items.length === 0 && <p>{text.empty}</p>}
-      {items.length > 0 && (
-        <table aria-label={text.title}>
-          <thead>
-            <tr>
-              <th>{text.columns.address}</th>
-              <th>{text.columns.displayName}</th>
-              <th>{text.columns.hub}</th>
-              <th>{text.columns.role}</th>
-              <th>{text.columns.state}</th>
-              <th>{text.columns.actions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((account) => (
-              <tr key={account.id}>
-                <td>{account.address}</td>
-                <td>{account.display_name}</td>
-                <td>{account.hub?.address ?? text.noHub}</td>
-                <td>{text.roles[account.role] ?? account.role}</td>
-                <td>{text.states[account.state] ?? text.otherState}</td>
-                <td>
-                  <button type="button" onClick={() => setViewing(account)}>
-                    {text.actions.details}
-                  </button>
-                  {(account.state === 'enabled' || account.state === 'disabled') && (
-                    <button type="button" disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
-                      {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => setDeleting(account)}>
-                    {text.actions.delete}
-                  </button>
-                </td>
+      {rowError !== undefined && <ErrorBanner message={rowError} />}
+      <div className="accounts-list">
+        {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
+        {failed && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(true)} />}
+        {loaded && items.length === 0 && <EmptyState message={text.empty} />}
+        {items.length > 0 && (
+          <table aria-label={text.title} className="accounts-table">
+            <thead>
+              <tr>
+                <th>{text.columns.address}</th>
+                <th>{text.columns.displayName}</th>
+                <th>{text.columns.hub}</th>
+                <th>{text.columns.role}</th>
+                <th>{text.columns.state}</th>
+                <th>{text.columns.actions}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {items.map((account) => (
+                <tr key={account.id}>
+                  <td data-label={text.columns.address} className="account-address">
+                    {account.address}
+                  </td>
+                  <td data-label={text.columns.displayName}>{account.display_name}</td>
+                  <td data-label={text.columns.hub}>{account.hub?.address ?? text.noHub}</td>
+                  <td data-label={text.columns.role}>{text.roles[account.role] ?? account.role}</td>
+                  <td data-label={text.columns.state}>
+                    <span className="account-state" data-state={account.state}>
+                      {text.states[account.state] ?? text.otherState}
+                    </span>
+                  </td>
+                  <td data-label={text.columns.actions} className="account-actions">
+                    <Button onClick={() => setViewing(account)}>{text.actions.details}</Button>
+                    {(account.state === 'enabled' || account.state === 'disabled') && (
+                      <Button disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
+                        {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
+                      </Button>
+                    )}
+                    <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
       {loaded && total > 0 && (
-        <nav aria-label={text.page(page, total)}>
+        <nav aria-label={text.page(page, total)} className="accounts-paging">
           <p>{text.page(page, total)}</p>
-          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
             {text.previous}
-          </button>
-          <button type="button" disabled={page * ACCOUNT_PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>
+          </Button>
+          <Button disabled={page * ACCOUNT_PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>
             {text.next}
-          </button>
+          </Button>
         </nav>
       )}
       {viewing !== undefined && <AccountDetail account={viewing} onClose={() => setViewing(undefined)} />}

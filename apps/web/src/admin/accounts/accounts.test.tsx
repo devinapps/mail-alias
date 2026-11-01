@@ -172,4 +172,132 @@ describe('màn hình admin tài khoản', () => {
 
     expect(screen.getByRole('link', { name: strings.admin.accountsLink }).getAttribute('href')).toBe('/admin/accounts');
   });
+  // PLAN-7/TK-02, SPEC-6/R-02, R-03, R-08: bốn trạng thái, huy hiệu, phân trang của danh sách tài khoản.
+  const person = (index: number, extra: Partial<typeof DUNG> = {}) => ({ ...DUNG, id: `p${index}`, address: `nguoi${index}@example.test`, display_name: `Người ${index}`, ...extra });
+  const skeletonRows = (container: HTMLElement) => container.querySelectorAll('[data-skeleton-row]').length;
+
+  it('SPEC-6/AC-04 đang tải hiện đúng 5 dòng skeleton, rồi 3 tài khoản và skeleton biến mất', async () => {
+    let release: (response: Response) => void = () => {};
+    routes = () => {
+      throw new Error('không dùng');
+    };
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)));
+    const { container } = render(<AccountsPage />);
+    await waitFor(() => expect(skeletonRows(container)).toBe(5));
+    release(json({ items: [person(1), person(2), person(3)], total: 3 }));
+    await screen.findByText('nguoi1@example.test');
+    expect(skeletonRows(container)).toBe(0);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
+  });
+
+  it('SPEC-6/AC-05 0 tài khoản: hiện "Không có tài khoản nào.", không có bảng và không có nút trong vùng danh sách', async () => {
+    routes = () => json({ items: [], total: 0 });
+    const { container } = render(<AccountsPage />);
+    await screen.findByText(text.empty);
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelectorAll('.accounts-list button')).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-06 lỗi lần tải đầu: banner lỗi có nút Thử lại và không có bảng', async () => {
+    routes = () => json({}, 500);
+    const { container } = render(<AccountsPage />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(text.failed);
+    expect(within(alert).getByRole('button', { name: text.retry })).toBeTruthy();
+    expect(container.querySelector('table')).toBeNull();
+    expect(alert.className).toContain('ui-error-banner');
+  });
+
+  it('SPEC-6/AC-07 bấm Thử lại khi API hồi phục: 5 dòng skeleton rồi 3 tài khoản, banner biến mất', async () => {
+    let calls = 0;
+    let release: (response: Response) => void = () => {};
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => (++calls === 1 ? Promise.resolve(json({}, 500)) : new Promise<Response>((resolve) => (release = resolve))));
+    const { container } = render(<AccountsPage />);
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: text.retry }));
+    await waitFor(() => expect(skeletonRows(container)).toBe(5));
+    release(json({ items: [person(1), person(2), person(3)], total: 3 }));
+    await screen.findByText('nguoi1@example.test');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('SPEC-6/AC-08 huy hiệu trạng thái: Đang bật, Đang chờ dọn và Đã tắt có data-state và lớp huy hiệu riêng; bảng có sáu cột đúng thứ tự', async () => {
+    routes = () => json({ items: [person(1), person(2, { state: 'cleanup_pending' }), person(3, { state: 'disabled' })], total: 3 });
+    const { container } = render(<AccountsPage />);
+    await screen.findByText('nguoi1@example.test');
+    expect(Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent)).toEqual(Object.values(text.columns));
+    const badges = Array.from(container.querySelectorAll('.account-state')).map((badge) => [badge.getAttribute('data-state'), badge.textContent]);
+    expect(badges).toEqual([
+      ['enabled', text.states.enabled],
+      ['cleanup_pending', text.states.cleanup_pending],
+      ['disabled', text.states.disabled],
+    ]);
+  });
+
+  it('SPEC-6/AC-09 mỗi ô của hàng mang data-label để CSS dựng thẻ ở 375; địa chỉ 80 ký tự nằm trong ô cho phép xuống dòng', async () => {
+    const longAddress = `${'d'.repeat(70)}@example.test`;
+    routes = () => json({ items: [person(1, { address: longAddress })], total: 1 });
+    const { container } = render(<AccountsPage />);
+    await screen.findByText(longAddress);
+    const labels = Array.from(container.querySelectorAll('tbody tr:first-child td')).map((cell) => cell.getAttribute('data-label'));
+    expect(labels).toEqual(Object.values(text.columns));
+    expect(container.querySelector('td.account-address')!.textContent).toBe(longAddress);
+  });
+
+  it('SPEC-6/AC-10 51 tài khoản: trang 1 có "Trang 1 (51 tài khoản)", Trang trước khóa, Trang sau bật; bấm Trang sau thì Trang sau khóa', async () => {
+    routes = (url) => {
+      const page = Number(new URL(url, 'http://web.test').searchParams.get('page'));
+      return json(page === 1 ? { items: Array.from({ length: 50 }, (_, i) => person(i)), total: 51 } : { items: [person(50)], total: 51 });
+    };
+    render(<AccountsPage />);
+    await screen.findByText(text.page(1, 51));
+    expect((screen.getByRole('button', { name: text.previous }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: text.next }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: text.next }));
+    await screen.findByText(text.page(2, 51));
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect((screen.getByRole('button', { name: text.next }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('SPEC-6/AC-11 đúng 50 tài khoản: cả Trang trước và Trang sau đều khóa', async () => {
+    routes = () => json({ items: Array.from({ length: 50 }, (_, i) => person(i)), total: 50 });
+    render(<AccountsPage />);
+    await screen.findByText(text.page(1, 50));
+    expect((screen.getByRole('button', { name: text.previous }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: text.next }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('SPEC-6/AC-17 tắt login trả LAST_ADMIN: hiện thông báo admin cuối bằng banner lỗi và trạng thái không đổi', async () => {
+    routes = (url, init) => (init?.method === 'POST' ? json({ code: 'LAST_ADMIN' }, 409) : json({ items: [AN], total: 1 }));
+    render(<AccountsPage />);
+    fireEvent.click((await rowOf(AN.address)).getByRole('button', { name: text.actions.disable }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(text.stateErrors.lastAdmin);
+    expect(alert.className).toContain('ui-error-banner');
+    expect((await rowOf(AN.address)).getByText(text.states.enabled)).toBeTruthy();
+  });
+
+  it('SPEC-6/AC-24 lọc từ trạng thái rỗng rồi từ trạng thái lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới, banner cũ biến mất', async () => {
+    let step = 0;
+    let release: (response: Response) => void = () => {};
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      step += 1;
+      if (step === 1) return Promise.resolve(json({ items: [], total: 0 }));
+      if (step === 2 || step === 3) return new Promise<Response>((resolve) => (release = resolve));
+      return Promise.resolve(json({}, 500));
+    });
+    const { container } = render(<AccountsPage />);
+    await screen.findByText(text.empty);
+    fireEvent.change(screen.getByLabelText(text.filter), { target: { value: 'lan' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    await waitFor(() => expect(skeletonRows(container)).toBe(5));
+    release(json({}, 500));
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText(text.filter), { target: { value: 'minh' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    await waitFor(() => expect(skeletonRows(container)).toBe(5));
+    expect(screen.queryByRole('alert')).toBeNull();
+    release(json({ items: [person(1)], total: 1 }));
+    await screen.findByText('nguoi1@example.test');
+  });
 });
