@@ -8,6 +8,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
 import { AnnouncementsSendingModule } from '../../src/accounts/announcements/announcements.controller';
 import { createAppModule } from '../../src/app.module';
+import { WorkspacePreparerModule } from '../../src/provisioning/deferred-workspace-preparer';
+import { ProvisioningModule } from '../../src/provisioning/provisioning.module';
+import { WORKSPACE_PREPARER } from '../../src/provisioning/workspace-preparer.port';
 import { DirectoryClient } from '../../src/google/directory.client';
 import { GoogleAuthService } from '../../src/google/google-auth.service';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
@@ -45,7 +48,11 @@ const providesDirectoryClient = exportsToken(DirectoryClient);
 const providesGmailClient = exportsToken(GmailMailClient);
 const providesGoogleAuth = exportsToken(GoogleAuthService);
 
-export async function startHarness(extraModules: unknown[] = []): Promise<Harness> {
+// PLAN-3/TK-54: WORKSPACE_PREPARER production (WorkspacePreparerModule, toàn cục) bị bỏ khỏi ProvisioningModule khi test tự cấp preparer (extras xuất token này) hay
+// khi `withoutPreparer` (dựng điều kiện 501 xác định), để không có hai module global cùng cấp một token. Metadata được trả lại ngay sau khi Nest quét xong.
+const providesPreparer = exportsToken(WORKSPACE_PREPARER);
+
+export async function startHarness(extraModules: unknown[] = [], options: { withoutPreparer?: boolean } = {}): Promise<Harness> {
   // Test tự đăng ký AnnouncementsSendingModule (người gửi giả) thì không nhân đôi controller của AppModule.
   const ownsAnnouncements = extraModules.some((module) => (module as { module?: unknown }).module === AnnouncementsSendingModule);
   const replaceGoogle = extraModules.some(providesDirectoryClient);
@@ -67,7 +74,16 @@ export async function startHarness(extraModules: unknown[] = []): Promise<Harnes
   process.env.DATABASE_URL = database.connectionUri;
   @Module({ imports: [appModule, ProbeModule, ...(extraModules as never[])] })
   class RootModule {}
-  const app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
+  const provisioningImports = (Reflect.getMetadata('imports', ProvisioningModule) ?? []) as unknown[];
+  if (options.withoutPreparer === true || extraModules.some(providesPreparer)) {
+    Reflect.defineMetadata('imports', provisioningImports.filter((module) => module !== WorkspacePreparerModule), ProvisioningModule);
+  }
+  let app: NestExpressApplication;
+  try {
+    app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
+  } finally {
+    Reflect.defineMetadata('imports', provisioningImports, ProvisioningModule);
+  }
   configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });
   await app.listen(0, '127.0.0.1');
   return {

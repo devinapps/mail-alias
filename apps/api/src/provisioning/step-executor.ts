@@ -2,11 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { GoogleFlow } from '../google/google-flow';
 import { ConflictHolderError, ReadBackTimeoutError, googleErrorInfo, type ReadBackClock } from '../google/read-back';
 import { ProvisioningStepRepository, type StepName } from './provisioning-step.repository';
-import type { ProvisioningStep, StepFailure } from './steps/group.step';
+import type { ProvisioningStep, StepFailure, StepResult } from './steps/group.step';
 
 // DSN-1/RZ-25 bước 4: chạy provisioning_step còn thiếu theo thứ tự group, send_as, calendar, drive_folder (probe là việc của TK-14).
 export const PROVISIONING_STEPS = Symbol('PROVISIONING_STEPS');
 export const STEP_ORDER: readonly StepName[] = ['group', 'send_as', 'calendar', 'drive_folder'];
+
+// PLAN-3/TK-54: kết quả done có thể mang `note` (ghi vào error_text của dòng bước); StepResult của group.step.ts nằm ngoài Files nên mở rộng ở đây.
+export type NotedResult = StepResult & { note?: string };
 
 export interface StepRunInput {
   accountId: string;
@@ -51,7 +54,7 @@ export class StepExecutor {
       const firstCallAt = await this.steps.begin(input.accountId, name, input.clock.now());
       const result = await step.run({ flow: input.flow, address: input.address, hubAddress: input.hubAddress, clock: input.clock, firstCallAt });
       if (result.status === 'done') {
-        await this.steps.finish(input.accountId, name, { status: 'done' }, input.clock.now());
+        await this.steps.finish(input.accountId, name, { status: 'done', note: (result as NotedResult).note }, input.clock.now());
         continue;
       }
       await this.steps.finish(input.accountId, name, { status: 'failed', error: result.failure.message }, input.clock.now());

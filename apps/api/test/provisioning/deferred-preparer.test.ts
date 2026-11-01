@@ -7,6 +7,7 @@ import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { GmailSendAsClient } from '../../src/google/gmail.client';
 import { type ReadBackClock } from '../../src/google/read-back';
 import { READ_BACK_CLOCK } from '../../src/provisioning/cleanup/resource-remover';
+import { DEFERRED_NOTE } from '../../src/provisioning/workspace-preparer.port';
 import { DeferredWorkspacePreparer } from '../../src/provisioning/deferred-workspace-preparer';
 import { BASE_CONFIG_VALUES } from '../support/base-config';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
@@ -122,6 +123,23 @@ describe('bước lịch và thư mục tạm hoãn (PLAN-3/TK-54)', () => {
     expect(messages.some((message) => message.includes('drive_folder') && message.includes('chưa thực hiện'))).toBe(true);
   });
 
+  it('SPEC-2/R-04 hai bước hoãn mang dấu "chưa thực hiện" ở dòng bước, trong kết quả tạo và trong GET steps; các bước thật không có dấu', async () => {
+    const body = (await (await create()).json()) as { account_id: string; steps: { step: string; error: string | null }[] };
+    const listed = (await (await fetch(`${harness.baseUrl}/api/admin/aliases/${body.account_id}/steps`, { headers: { cookie } })).json()) as { steps: { step: string; status: string; error: string | null }[] };
+
+    for (const steps of [body.steps, listed.steps]) {
+      expect(steps.map((item) => [item.step, item.error])).toEqual([
+        ['group', null],
+        ['send_as', null],
+        ['calendar', DEFERRED_NOTE],
+        ['drive_folder', DEFERRED_NOTE],
+        ['probe_inbound', null],
+        ['probe_outbound', null],
+      ]);
+    }
+    expect(listed.steps.find((item) => item.step === 'calendar')!.status).toBe('done');
+  });
+
   it('SPEC-2/AC-12 gửi lại alias đã enabled không đổi gì: khác 501, các bước giữ nguyên, alias vẫn enabled', async () => {
     const created = (await (await create()).json()) as { account_id: string };
     const query = 'SELECT step, status, finished_at FROM provisioning_step WHERE account_id = $1 ORDER BY step';
@@ -143,5 +161,6 @@ describe('bước lịch và thư mục tạm hoãn (PLAN-3/TK-54)', () => {
     await expect(preparer.ensureDriveFolder(flow, target)).resolves.toBeUndefined();
     expect(await preparer.hasCalendar(flow, target)).toBe(true);
     expect(await preparer.hasDriveFolder(flow, target)).toBe(true);
+    expect(preparer.deferred).toBe(true);
   });
 });

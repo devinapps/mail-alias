@@ -47,10 +47,10 @@ export class ProvisioningStepRepository {
     return rows[0]!.first_call_at.getTime();
   }
 
-  async finish(accountId: string, step: StepName, outcome: { status: 'done' } | { status: 'failed'; error: string }, nowMs: number): Promise<void> {
+  async finish(accountId: string, step: StepName, outcome: { status: 'done'; note?: string } | { status: 'failed'; error: string }, nowMs: number): Promise<void> {
     await this.pool.query(
       `UPDATE provisioning_step SET status = $3, finished_at = $4, error_text = $5 WHERE account_id = $1 AND step = $2`,
-      [accountId, step, outcome.status, new Date(nowMs), outcome.status === 'failed' ? outcome.error : null],
+      [accountId, step, outcome.status, new Date(nowMs), outcome.status === 'failed' ? outcome.error : (outcome.note ?? null)],
     );
   }
 }
