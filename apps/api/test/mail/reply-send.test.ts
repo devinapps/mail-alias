@@ -98,4 +98,36 @@ describe('Gửi trả lời vào hội thoại gốc (PLAN-4/TK-37)', () => {
     expect(hub.mailbox.sent).toHaveLength(0);
     expect((await pool.query('SELECT 1 FROM alias_message_state WHERE alias_id = $1', [a.id])).rowCount).toBe(0);
   });
+
+  const login = async (address: string): Promise<string> => {
+    const response = await fetch(`${harness.baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, password: PASSWORD }) });
+    expect(response.status).toBe(200);
+    return (response.headers.get('set-cookie') ?? '').split(';')[0]!;
+  };
+  const post = async (cookie: string, reply: unknown) =>
+    fetch(`${harness.baseUrl}/api/mail/send`, {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ idempotencyKey: `http-${Math.random()}`, to: [x], subject: 'Re: Plan', bodyText: 'Dap', reply }),
+    });
+
+  it('SPEC-3/AC-25: qua HTTP, body có reply.messageId được nhận (200) và thư vào đúng hội thoại', async () => {
+    await incoming('m1', 'th1', a, { at: NOW });
+    const response = await post(await login(a.address), { messageId: 'm1' });
+    expect(response.status).toBe(200);
+    expect(hub.mailbox.sent[0]!.threadId).toBe('th1');
+  });
+
+  it('SPEC-3/AC-10: qua HTTP, reply.messageId của thư alias khác trả 404 và không gửi gì', async () => {
+    await incoming('b1', 'thb', b, { at: NOW });
+    expect((await post(await login(a.address), { messageId: 'b1' })).status).toBe(404);
+    expect(hub.mailbox.sent).toHaveLength(0);
+  });
+
+  it('SPEC-3/AC-25: qua HTTP, reply sai kiểu (messageId không phải chuỗi) trả 400', async () => {
+    const cookie = await login(a.address);
+    expect((await post(cookie, { messageId: 5 })).status).toBe(400);
+    expect((await post(cookie, { messageId: '' })).status).toBe(400);
+    expect(hub.mailbox.sent).toHaveLength(0);
+  });
 });
