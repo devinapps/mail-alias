@@ -114,6 +114,13 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     expect(response.status).toBe(501);
   });
 
+  it('PLAN-3/TK-53: POST /api/admin/aliases/:id/retry vẫn 501 khi chưa có WORKSPACE_PREPARER (AliasResendService dựng bằng factory cùng điều kiện)', async () => {
+    const hubId = await seedHub(pool, { address: hubAddress });
+    const alias = (await seedAccount(pool, { hubId, state: 'setup_incomplete' })).account;
+    const response = await call(await adminCookie(), 'POST', `/api/admin/aliases/${alias.id}/retry`, {});
+    expect(response.status).toBe(501);
+  });
+
   it('PLAN-3/TK-53: health chạy tay ghi dấu không truy cập được của hub khi mạo danh lỗi (applyDelegationResults)', async () => {
     const hubId = await seedHub(pool, { address: hubAddress });
     unreachableSubjects.add(hubAddress);

@@ -12,6 +12,7 @@ import { GmailMailClient } from '../google/gmail-mail.client';
 import { GmailSendAsClient } from '../google/gmail.client';
 import { systemClock, type ReadBackClock } from '../google/read-back';
 import { AddressLock } from '../provisioning/address-lock';
+import { AliasResendService } from '../provisioning/alias-resend.service';
 import { AliasProvisioningService } from '../provisioning/alias-provisioning.service';
 import { ResourceLister } from '../provisioning/cleanup/resource-lister';
 import { LINKED_ACCOUNT_DELETER, READ_BACK_CLOCK, ResourceRemover, type LinkedAccountDeleter } from '../provisioning/cleanup/resource-remover';
@@ -129,6 +130,45 @@ import { PASSWORD_POLICY_PORT } from './ports';
           slots: new SlotReservationService(pool, hubs, new HubLoadReader(directory)),
           hubs,
           hasher,
+          stepRepository,
+          executor: new StepExecutor(stepRepository, [new GroupStep(directory, conflicts), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
+          ready: new ReadyService(pool, stepRepository, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+          clock: clock ?? systemClock,
+        });
+      },
+    },
+    // PLAN-3/TK-16, TK-53: gửi lại cấp phát (DSN-1/API-33), cùng điều kiện 501 với AliasProvisioningService (thiếu client Google hay WorkspacePreparer).
+    {
+      provide: AliasResendService,
+      inject: [
+        PG_POOL,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: WORKSPACE_PREPARER, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+        CONFIG,
+      ],
+      useFactory: (
+        pool: Pool,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        preparer?: WorkspacePreparer,
+        clock?: ReadBackClock,
+        config?: AppConfig,
+      ): AliasResendService | undefined => {
+        if (directory === undefined || mail === undefined || sendAs === undefined || preparer === undefined) return undefined;
+        const conflicts = new DirectoryConflictChecker(directory);
+        const stepRepository = new ProvisioningStepRepository(pool);
+        const hubs = new HubRepository(pool);
+        const probeMailbox = config!.google.probe_mailboxes[0]!;
+        return new AliasResendService({
+          pool,
+          addressLock: new AddressLock(pool),
+          conflicts,
+          slots: new SlotReservationService(pool, hubs, new HubLoadReader(directory)),
+          hubs,
           stepRepository,
           executor: new StepExecutor(stepRepository, [new GroupStep(directory, conflicts), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
           ready: new ReadyService(pool, stepRepository, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
