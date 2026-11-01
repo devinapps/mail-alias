@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Pool } from 'pg';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
+import { PG_POOL } from '../db/db.module';
+import { QuotaService } from './quota.service';
 import { StagedFileRepository } from './staged-file.repository';
 import { MAX_UPLOAD_BYTES, TempFileStore } from './temp-file-store';
 
@@ -15,22 +18,28 @@ export interface CreateUploadInput {
 
 const notFound = (): AppError => new AppError(ErrorCode.NOT_FOUND, 404);
 
-// DSN-1/API-72..74, RZ-63: tải tệp lên tiếp tục được theo offset. Hạn mức theo alias (tổng 50 MB) thuộc TK-39.
+// DSN-1/API-72..74, RZ-63: tải tệp lên tiếp tục được theo offset. Hạn mức (tổng thư 25 MB, tổng chưa gửi 50 MB) do QuotaService kiểm lúc giữ chỗ (TK-39).
 @Injectable()
 export class UploadService {
   // Mỗi tệp một lần ghi tại một thời điểm: PATCH song song trên cùng uploadId nhận 409 thay vì ghi chồng.
   private readonly writing = new Set<string>();
 
+  // QuotaService dựng tại đây vì provider của TempFilesModule nằm ngoài Files của TK-39.
+  private readonly quota: QuotaService;
+
   constructor(
     private readonly files: StagedFileRepository,
     private readonly store: TempFileStore,
-  ) {}
+    @Inject(PG_POOL) pool: Pool,
+  ) {
+    this.quota = new QuotaService(pool);
+  }
 
   async create(aliasId: string, input: CreateUploadInput): Promise<{ uploadId: string; offset: number }> {
     // SPEC-3/R-19: kích thước khai báo vượt 26 214 400 byte bị từ chối trước khi nhận byte nào.
     if (input.size > MAX_UPLOAD_BYTES) throw new AppError(ErrorCode.PAYLOAD_TOO_LARGE, 413);
     const id = randomUUID();
-    await this.files.insert({ id, aliasId, draftId: input.draftId, originalName: input.name, size: input.size, contentType: input.contentType, diskPath: this.store.pathFor(id) });
+    await this.quota.reserve({ id, aliasId, draftId: input.draftId, originalName: input.name, size: input.size, contentType: input.contentType, diskPath: this.store.pathFor(id) });
     return { uploadId: id, offset: 0 };
   }
 
@@ -48,8 +57,8 @@ export class UploadService {
     try {
       // SPEC-3/R-19: offset sai là 409 kèm offset đúng để client tiếp tục.
       if (offset !== file.bytesReceived) throw new AppError(ErrorCode.CONFLICT, 409, { offset: file.bytesReceived });
-      // SPEC-3/R-19: server đếm byte thực, không tin Content-Length hay kích thước khai báo.
-      const result = await this.store.append(file.diskPath, body, MAX_UPLOAD_BYTES - file.bytesReceived);
+      // SPEC-3/R-19: server đếm byte thực, không tin Content-Length; byte vượt kích thước khai báo (đã được giữ chỗ trong hạn mức) bị từ chối.
+      const result = await this.store.append(file.diskPath, body, Math.min(MAX_UPLOAD_BYTES, file.size) - file.bytesReceived);
       if (result.exceeded) {
         // SPEC-3/R-19: vượt thì xóa phần đã nhận (cả các lần trước) và dòng metadata, tệp không được tính vào 50 MB.
         await this.store.remove(file.diskPath);
