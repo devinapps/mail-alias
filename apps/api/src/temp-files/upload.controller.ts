@@ -48,7 +48,11 @@ export class UploadController {
     if (request.headers['content-type'] !== STREAM_TYPE) throw new AppError(ErrorCode.BAD_REQUEST, 400);
     const header = request.headers['upload-offset'];
     if (typeof header !== 'string' || !/^\d+$/.test(header)) throw new AppError(ErrorCode.BAD_REQUEST, 400);
-    const offset = await this.uploads.append(session.accountId, uploadId, Number(header), request);
+    const offset = await this.uploads.append(session.accountId, uploadId, Number(header), request).catch((error: unknown) => {
+      // Vượt giới hạn: request đã được xả, đóng kết nối sau 413.
+      if (error instanceof AppError && error.getStatus() === 413) response.setHeader('Connection', 'close');
+      throw error;
+    });
     response.setHeader('Upload-Offset', String(offset));
     return { offset };
   }

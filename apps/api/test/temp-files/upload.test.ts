@@ -117,9 +117,9 @@ describe('POST, PATCH, HEAD /api/mail/uploads (PLAN-4/TK-38)', () => {
     const id = await started(a, LIMIT);
     const store = harness.app.get(TempFileStore);
     const append = vi.spyOn(store, 'append');
-    const response = await patch(a, id, 0, content(30 * MB)).catch(() => undefined);
+    const response = await patch(a, id, 0, content(30 * MB));
     // Server từ chối giữa chừng: có thể đóng kết nối sớm, nhưng khi trả lời thì là 413.
-    if (response) expect(response.status).toBe(413);
+    expect(response.status).toBe(413);
     const results = await Promise.all(append.mock.results.map((result) => result.value as Promise<{ written: number; exceeded: boolean }>));
     expect(results).toHaveLength(1);
     expect(results[0]!.exceeded).toBe(true);
@@ -132,8 +132,8 @@ describe('POST, PATCH, HEAD /api/mail/uploads (PLAN-4/TK-38)', () => {
     const id = await started(a, LIMIT);
     expect((await patch(a, id, 0, content(20_000_000))).status).toBe(200);
     expect(diskBytes()).toBe(20_000_000);
-    const response = await patch(a, id, 20_000_000, content(10_000_000)).catch(() => undefined);
-    if (response) expect(response.status).toBe(413);
+    const response = await patch(a, id, 20_000_000, content(10_000_000));
+    expect(response.status).toBe(413);
     await vi.waitFor(() => expect(diskBytes()).toBe(0));
     expect(readdirSync(tempDir)).toEqual([]);
     expect(await rows()).toBe(0);
