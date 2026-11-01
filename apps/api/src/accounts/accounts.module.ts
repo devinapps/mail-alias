@@ -1,9 +1,33 @@
 import { Module } from '@nestjs/common';
+import type { Pool } from 'pg';
 import { AuditModule } from '../audit/audit.module';
 import { PasswordHasher } from '../auth/password-hasher';
 import { validatePasswordPolicy } from '../auth/password-policy';
 import { SessionRepository } from '../auth/session.repository';
-import { DbModule } from '../db/db.module';
+import { CONFIG } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
+import { DbModule, PG_POOL } from '../db/db.module';
+import { DirectoryClient } from '../google/directory.client';
+import { GmailMailClient } from '../google/gmail-mail.client';
+import { GmailSendAsClient } from '../google/gmail.client';
+import { systemClock, type ReadBackClock } from '../google/read-back';
+import { AddressLock } from '../provisioning/address-lock';
+import { AliasProvisioningService } from '../provisioning/alias-provisioning.service';
+import { READ_BACK_CLOCK } from '../provisioning/cleanup/resource-remover';
+import { DirectoryConflictChecker } from '../provisioning/directory-conflict.checker';
+import { HubLoadReader } from '../provisioning/hub-load.reader';
+import { HubRepository } from '../provisioning/hub.repository';
+import { ProvisioningStepRepository } from '../provisioning/provisioning-step.repository';
+import { ReadyService } from '../provisioning/ready.service';
+import { SlotReservationService } from '../provisioning/slot-reservation.service';
+import { StepExecutor } from '../provisioning/step-executor';
+import { CalendarStep } from '../provisioning/steps/calendar.step';
+import { DriveFolderStep } from '../provisioning/steps/drive-folder.step';
+import { GroupStep } from '../provisioning/steps/group.step';
+import { ProbeInboundStep } from '../provisioning/steps/probe-inbound.step';
+import { ProbeOutboundStep } from '../provisioning/steps/probe-outbound.step';
+import { SendAsStep } from '../provisioning/steps/send-as.step';
+import { WORKSPACE_PREPARER, type WorkspacePreparer } from '../provisioning/workspace-preparer.port';
 import { AccountStateService } from './account-state.service';
 import { AccountRepository } from './account.repository';
 import { AccountsController } from './accounts.controller';
@@ -16,6 +40,10 @@ import { PASSWORD_POLICY_PORT } from './ports';
 
 // Kho tài khoản (DSN-1/CMP-15) và băm mật khẩu (DSN-1/RZ-03) cho các module đăng nhập và quản trị tài khoản, cùng danh sách tài khoản của admin (DSN-1/API-30).
 // Tạo login admin (DSN-1/API-32) cần DirectoryConflictChecker (PLAN-3/TK-11): module nào có DirectoryClient thì cấp, chưa có thì route trả 501 (AdminLoginService).
+// Tạo alias một thao tác (DSN-1/API-31, PLAN-3/TK-15): AliasProvisioningService dựng bằng factory từ client Google (DirectoryClient, GmailMailClient,
+// GmailSendAsClient) và WorkspacePreparer. Thiếu bất kỳ cái nào thì factory trả undefined và route trả 501, không bao giờ bỏ qua một bước; hiện chưa có
+// WorkspacePreparer gọi Google thật (lịch, thư mục) nên production vẫn 501 tới khi có (TK-26, TK-53 nối module Google). Hộp thư kiểm tra (PROBE_MAILBOX)
+// là mục đầu của google.probe_mailboxes (SPEC-2/R-07).
 // Kiểm đầu vào tạo tài khoản (DSN-1/RZ-23, DSN-1/API-31) dùng cổng chính sách mật khẩu là bản thật của PLAN-2. AuditModule cấp AuditService cho @AuditAction (DSN-1/RZ-44).
 @Module({
   imports: [DbModule, AuditModule],
@@ -29,6 +57,47 @@ import { PASSWORD_POLICY_PORT } from './ports';
     PasswordHasher,
     CreateAccountValidator,
     { provide: PASSWORD_POLICY_PORT, useValue: { validate: validatePasswordPolicy } },
+    {
+      provide: AliasProvisioningService,
+      inject: [
+        PG_POOL,
+        CONFIG,
+        PasswordHasher,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: WORKSPACE_PREPARER, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+      ],
+      useFactory: (
+        pool: Pool,
+        config: AppConfig,
+        hasher: PasswordHasher,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        preparer?: WorkspacePreparer,
+        clock?: ReadBackClock,
+      ): AliasProvisioningService | undefined => {
+        if (directory === undefined || mail === undefined || sendAs === undefined || preparer === undefined) return undefined;
+        const conflicts = new DirectoryConflictChecker(directory);
+        const stepRepository = new ProvisioningStepRepository(pool);
+        const hubs = new HubRepository(pool);
+        const probeMailbox = config.google.probe_mailboxes[0]!;
+        return new AliasProvisioningService({
+          pool,
+          addressLock: new AddressLock(pool),
+          conflicts,
+          slots: new SlotReservationService(pool, hubs, new HubLoadReader(directory)),
+          hubs,
+          hasher,
+          stepRepository,
+          executor: new StepExecutor(stepRepository, [new GroupStep(directory, conflicts), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
+          ready: new ReadyService(pool, stepRepository, new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+          clock: clock ?? systemClock,
+        });
+      },
+    },
   ],
   exports: [AccountRepository, PasswordHasher],
 })

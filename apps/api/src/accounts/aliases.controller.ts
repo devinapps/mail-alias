@@ -5,6 +5,7 @@ import { AppError } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { normalizeAddress } from './account.repository';
 import { CreateAccountValidator, invalidAccountInput } from './create-account.validator';
+import { AliasProvisioningService, type CreateAliasOutcome } from '../provisioning/alias-provisioning.service';
 import { CREATE_ACCOUNT_PORT, type CreateAccountPort, type CreateAliasResult } from './ports';
 
 // DSN-1/API-31: body {address, display_name, hub_id, password}. Mọi giá trị được kiểm trong CreateAccountValidator để MỌI lỗi (kể cả sai kiểu hay thiếu trường)
@@ -32,8 +33,11 @@ const NOT_IMPLEMENTED_CODE = 'NOT_IMPLEMENTED';
 export class AliasesController {
   constructor(
     private readonly validator: CreateAccountValidator,
-    // PLAN-3/TK-15 cấp bản thật (kiểm directory, giữ chỗ, INSERT, cấp phát). Chưa có thì đầu vào hợp lệ nhận 501, không ghi gì, không gọi Google.
+    // Cổng thay thế (test hay module khác cấp); ưu tiên hơn bản của AccountsModule.
     @Optional() @Inject(CREATE_ACCOUNT_PORT) private readonly createAccount?: CreateAccountPort,
+    // PLAN-3/TK-15: bản thật (kiểm directory, giữ chỗ, INSERT, cấp phát, ready). AccountsModule chỉ dựng khi module Google và WorkspacePreparer có mặt;
+    // không có cả hai thì đầu vào hợp lệ nhận 501, không ghi gì, không gọi Google.
+    @Optional() @Inject(AliasProvisioningService) private readonly provisioning?: AliasProvisioningService,
   ) {}
 
   @Post()
@@ -44,12 +48,13 @@ export class AliasesController {
       return typeof address === 'string' ? normalizeAddress(address) : undefined;
     },
   })
-  async create(@Body() body: CreateAliasDto): Promise<CreateAliasResult> {
+  async create(@Body() body: CreateAliasDto): Promise<CreateAliasOutcome | CreateAliasResult> {
     // SPEC-2/R-02, DSN-1/RZ-23: kiểm trước mọi INSERT và mọi lời gọi Google; sai thì một 400 gom mọi lỗi.
     const checked = this.validator.validate('alias', body);
     if (!checked.ok) throw invalidAccountInput(checked.errors);
-    if (this.createAccount === undefined) throw new AppError(NOT_IMPLEMENTED_CODE, 501);
+    const creator = this.createAccount ?? this.provisioning;
+    if (creator === undefined) throw new AppError(NOT_IMPLEMENTED_CODE, 501);
     const { address, displayName, password, hubId } = checked.value;
-    return this.createAccount.createAlias({ address, displayName, password, hubId: hubId! });
+    return creator.createAlias({ address, displayName, password, hubId: hubId! });
   }
 }
