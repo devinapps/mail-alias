@@ -1,4 +1,4 @@
-/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 768px một hàng lưới; dưới 768px ba hàng xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt. */
+/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 1100px một hàng lưới; dưới 1100px ba hàng xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt. */
 .thread-row {
   display: grid;
   grid-template-columns: 12px 180px minmax(0, 1.2fr) minmax(0, 2fr) 28px 96px auto;
@@ -55,7 +55,8 @@
   font-size: var(--font-size-body);
 }
 
-@media (max-width: 767px) {
+/* Dưới 1100px (kể cả 768px có sidebar 220px) cột tiêu đề và snippet không còn chỗ, nên dùng bố cục dọc của điện thoại. */
+@media (max-width: 1099px) {
   .thread-row {
     grid-template-columns: 12px minmax(0, 1fr) auto auto;
     grid-template-areas:

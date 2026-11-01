@@ -1,13 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mockApi, thread, type MockThread } from './support/mock-api';
 
 // PLAN-6/TK-03: khung ứng dụng mail theo hai bề rộng (SPEC-5/R-01). Ảnh chụp đặt tên theo AC cho ui-review.
-// Tên ảnh kèm bề rộng (w375, w1280) để ui-review đối chiếu từng AC ở từng bề rộng; mỗi worker chạy tuần tự nên biến này không bị ghi đè giữa các test.
-let width = '';
-test.beforeEach(({}, testInfo) => {
-  width = testInfo.project.name;
-});
-const shot = (name: string) => `test-results/ui/${name}-${width}.png`;
+// Tên ảnh kèm bề rộng của trang (w375, w1280) để ui-review đối chiếu từng AC ở từng bề rộng.
+const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
 const views = ['Inbox', 'Sent', 'Spam', 'Trash', 'Imported'];
 
 test.describe('khung ứng dụng mail', () => {
@@ -26,7 +22,7 @@ test.describe('khung ứng dụng mail', () => {
     expect((await search.boundingBox())!.y).toBeLessThan(120);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('nav')!).position)).not.toBe('fixed');
-    await page.screenshot({ path: shot('SPEC-5-AC-01') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-01') });
   });
 
   test('SPEC-5/AC-02 ở 375: thanh dưới năm view đúng thứ tự, nút Soạn thư nổi, không có sidebar', async ({ page }, testInfo) => {
@@ -45,7 +41,7 @@ test.describe('khung ứng dụng mail', () => {
     expect(await compose.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
     const composeBox = (await compose.boundingBox())!;
     expect(composeBox.y + composeBox.height).toBeLessThanOrEqual(navBox.y);
-    await page.screenshot({ path: shot('SPEC-5-AC-02') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-02') });
   });
 
   test('SPEC-5/AC-19 phiên admin mở /mail: chuyển về /admin, không có sidebar, thanh dưới hay nút Soạn thư', async ({ page }) => {
@@ -67,11 +63,11 @@ test.describe('danh sách thư', () => {
     await mockApi(page, { threads: async () => (await gate, { threads: many(3), nextCursor: null }) });
     await page.goto('/inbox');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
-    await page.screenshot({ path: shot('SPEC-5-AC-04') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-04') });
     release();
     await expect(page.getByRole('listitem')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-04-loaded') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-04-loaded') });
   });
 
   test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách', async ({ page }) => {
@@ -81,7 +77,7 @@ test.describe('danh sách thư', () => {
     await expect(empty).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
     await expect(page.locator('.thread-list button')).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-05') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-05') });
   });
 
   test('SPEC-5/AC-06 lần tải đầu lỗi: banner lỗi có nút Thử lại, 0 dòng thư; AC-07 bấm Thử lại thì có 3 dòng', async ({ page }) => {
@@ -93,14 +89,14 @@ test.describe('danh sách thư', () => {
     const banner = page.getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-06') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-06') });
     await banner.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
-    await page.screenshot({ path: shot('SPEC-5-AC-07-loading') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-07-loading') });
     release();
     await expect(page.getByRole('listitem')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-07') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-07') });
   });
 
   test('SPEC-5/AC-12 21 hội thoại: 20 dòng và Load more ở cuối; AC-08 Load more lỗi giữ 20 dòng và banner thay chỗ nút; AC-09 Thử lại ra 21 dòng', async ({ page }) => {
@@ -119,20 +115,20 @@ test.describe('danh sách thư', () => {
     await expect(loadMore).toBeVisible();
     const lastRow = (await page.getByRole('listitem').last().boundingBox())!;
     expect((await loadMore.boundingBox())!.y).toBeGreaterThan(lastRow.y);
-    await page.screenshot({ path: shot('SPEC-5-AC-12'), fullPage: true });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-12'), fullPage: true });
 
     await loadMore.click();
     const banner = page.getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(20);
     await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-08'), fullPage: true });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-08'), fullPage: true });
 
     await banner.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('listitem')).toHaveCount(21);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-09'), fullPage: true });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-09'), fullPage: true });
   });
 
   test('SPEC-5/AC-12 bấm Load more: hiện 21 dòng và nút Load more biến mất', async ({ page }) => {
@@ -142,7 +138,7 @@ test.describe('danh sách thư', () => {
     await page.getByRole('button', { name: 'Load more' }).click();
     await expect(page.getByRole('listitem')).toHaveCount(21);
     await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-12-after'), fullPage: true });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-12-after'), fullPage: true });
   });
 
   test('SPEC-5/AC-10 đổi view: bấm Sent thì có 5 dòng skeleton rồi dữ liệu của Sent, mục Sent đang chọn', async ({ page }) => {
@@ -158,11 +154,11 @@ test.describe('danh sách thư', () => {
     await expect(page.getByRole('listitem')).toHaveCount(2);
     await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
-    await page.screenshot({ path: shot('SPEC-5-AC-10-loading') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-10-loading') });
     release();
     await expect(page.getByText('Thư đã gửi 7')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sent' })).toHaveAttribute('aria-current', 'page');
-    await page.screenshot({ path: shot('SPEC-5-AC-10') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-10') });
   });
 });
 
@@ -200,7 +196,7 @@ test.describe('dòng thư', () => {
     await expect(rows.nth(0).getByTestId('senders')).toHaveText('An, Bình, Chi +2');
     await expect(rows.nth(1).getByTestId('senders')).toHaveText('An, Bình, Chi');
     await expect(rows.nth(2).getByTestId('senders')).toHaveText('An, Bình, Chi +1');
-    await page.screenshot({ path: shot('SPEC-5-AC-11') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-11') });
   });
 });
 
@@ -231,16 +227,16 @@ test.describe('màn hình hội thoại', () => {
 
     await page.goto('/mail/thread/T1?view=inbox');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
-    await page.screenshot({ path: shot('SPEC-5-AC-16-loading') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-16-loading') });
     release();
     await expect(page.getByRole('article')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
-    await page.screenshot({ path: shot('SPEC-5-AC-16') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-16') });
 
     await page.reload();
     const banner = page.getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await page.screenshot({ path: shot('SPEC-5-AC-16-error') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-16-error') });
     await banner.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('article')).toHaveCount(3);
   });
@@ -263,7 +259,20 @@ test.describe('không cuộn ngang', () => {
       await expect(page.getByRole('listitem')).toHaveCount(2);
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-      await page.screenshot({ path: shot(`SPEC-5-AC-15-${name}`) });
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-15-${name}`) });
     });
   }
+});
+
+// PLAN-6/TK-05: 768px là bề rộng hẹp nhất có sidebar 220px (SPEC-5/R-01) cũng không được cuộn ngang (SPEC-5/R-06).
+test('SPEC-5/AC-15 ở 768px: dòng thư có tiêu đề 200 ký tự không làm trang cuộn ngang và tiêu đề vẫn đọc được', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'w1280');
+  await page.setViewportSize({ width: 768, height: 700 });
+  await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300) }), thread(2)], nextCursor: null }) });
+  await page.goto('/inbox');
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  expect((await page.getByTestId('subject').first().boundingBox())!.width).toBeGreaterThanOrEqual(120);
+  await page.screenshot({ path: shot(page, 'SPEC-5-AC-15-w768-Inbox') });
 });
