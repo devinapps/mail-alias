@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@0.1.1]
+parent: [SPEC-5@0.2.0]
 supersedes:
 approved_by:
 approved_at:
@@ -30,6 +30,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | CMP-05 | Dòng thư | sửa | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/thread-row.css |
 | CMP-06 | Màn hình hội thoại | sửa | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css |
 | CMP-07 | Kiểm e2e giao diện theo hai bề rộng | thêm | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts |
+| CMP-08 | Thanh phiên (header) | sửa | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/session-bar.css, apps/web/src/i18n/vi.ts |
 
 ## 3. Data mapping
 
@@ -54,6 +55,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | RZ-06 | SPEC-5/R-06 | CMP-01, CMP-03 | `min-width: 0` cho vùng nội dung, `overflow-wrap: anywhere` cho chữ dài; e2e đo `scrollWidth` của trang |
 | RZ-07 | SPEC-5/R-07 | CMP-02, CMP-06 | ConversationScreen dùng Skeleton, ErrorBanner và token của CMP-01 |
 | RZ-08 | SPEC-5/R-08 | CMP-04 | Nút Load more đặt cuối danh sách, dùng Button của CMP-02 |
+| RZ-09 | SPEC-5/R-09 | CMP-08 | RequireSession dựng `<header className="session-bar">` với tên ứng dụng (`strings.appName`), tên hiển thị cắt một dòng, liên kết Lịch sử bảo mật và LogoutButton; CSS dùng token, `min-width: 0` cho tên, hàng không xuống dòng ở 375; thông báo lỗi đăng xuất nằm dưới thanh |
 
 ## 6. Decisions
 
@@ -73,6 +75,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-05 | Dòng thư: cắt một dòng, ba tên người gửi rồi "+N", dấu chưa đọc theo token | SPEC-5/AC-11, SPEC-5/AC-17 | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/thread-row.css, e2e/mail-ui.spec.ts | TK-04 |
 | [x] | TK-06 | Màn hình hội thoại: skeleton, banner lỗi, thư theo token | SPEC-5/AC-16 | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-05 |
 | [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, .skyline/config.json | TK-06 |
+| [x] | TK-08 | Thanh phiên: tên ứng dụng, tên hiển thị cắt một dòng, liên kết, nút Đăng xuất; lỗi đăng xuất dưới thanh | SPEC-5/AC-20, SPEC-5/AC-21, SPEC-5/AC-22, SPEC-5/AC-23 | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/RequireSession.test.tsx, apps/web/src/auth/session-bar.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-07 |
 
 ## 8. Notes
 
@@ -93,3 +96,5 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 - TK-07: e2e/support/mock-api.ts thêm trường recipients và moreRecipients cho dòng thư giả (view Sent hiện người nhận), nên được thêm vào Files của task.
 - Sau code-review: dòng thư ở 768px làm hai cột tiêu đề và snippet co về 0 (thấy qua e2e đo bề rộng tiêu đề), sửa bằng bố cục dọc dưới 1100px (TK-05). `e2e/web-shell.spec.ts` fail cả trên commit trước PLAN-6 (kiểm bằng build của commit gốc), nên không do PLAN-6; cần một task riêng sửa test hoặc giả phiên.
 - TK-07: `.skyline/config.json` thêm `e2e` vào `testDirs` theo xác nhận của owner, để máy kiểm quét test e2e của các AC SPEC-5/AC-02, SPEC-5/AC-10, SPEC-5/AC-15 và SPEC-5/AC-19 (bốn AC chỉ có test e2e).
+- TK-08: thanh phiên dùng `data-session-part` để test nhận từng phần; SPEC-5/AC-21 chỉ kiểm ở 375 vì ở 1280 tên 80 ký tự còn đủ chỗ. Thông báo đăng xuất lỗi chuyển ra ngoài `<header>` nhưng ngay sau nó (SPEC-5/AC-23).
+
