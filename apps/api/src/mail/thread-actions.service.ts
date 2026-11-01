@@ -8,6 +8,7 @@ import { createLogger } from '../common/logging/logger';
 import { PG_POOL } from '../db/db.module';
 import { selectForUpdate, withTransaction, type Tx } from '../db/transaction';
 import { GmailMailClient } from '../google/gmail-mail.client';
+import { GOOGLE_FLOW } from '../google/google-flow';
 import { requireAliasAddress } from './mail-alias';
 import type { MailView } from './mail-view';
 import { VIEW_FILTER } from './thread-list.repository';
@@ -79,6 +80,39 @@ export class ThreadActionsService {
       if (ids.length === 0) throw aliasObjectNotFound();
       await this.restoreIds(tx, session.accountId, ids);
     });
+  }
+
+  // SPEC-3/R-18, X-04: Not spam đưa mọi thư của alias đang ở Spam trong hội thoại về Inbox (view active) và gỡ label SPAM chung; thư view khác giữ nguyên,
+  // Spam của alias khác cùng hub không đổi (SPEC-3/AC-13). Không có thư ở Spam: 409.
+  async notSpam(session: Session, threadId: string): Promise<void> {
+    await this.requireAlias(session);
+    await this.run(async (tx) => {
+      await lockThread(tx, session.accountId, threadId);
+      const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER.spam);
+      if (ids.length === 0) throw conflict();
+      const moved = (await applyTransitions(tx, session.accountId, ids, 'notSpam', new Date())).flatMap((applied) => (applied.result.kind === 'moved' ? [applied.messageId] : []));
+      await this.removeSpamLabel(tx, session.accountId, moved);
+    });
+  }
+
+  // SPEC-3/R-26, X-10: chuyển mọi thư của alias đang ở Imported trong hội thoại về Inbox; không có thư ở Imported: 409. Thư nhập đã bị gỡ SPAM và TRASH nên không đổi label.
+  async moveToInbox(session: Session, threadId: string): Promise<void> {
+    await this.requireAlias(session);
+    await this.run(async (tx) => {
+      await lockThread(tx, session.accountId, threadId);
+      const ids = await this.lockedIds(tx, session.accountId, threadId, VIEW_FILTER.imported);
+      if (ids.length === 0) throw conflict();
+      await applyTransitions(tx, session.accountId, ids, 'moveToInbox', new Date());
+    });
+  }
+
+  // Gmail lỗi ném ra: giao dịch rollback và trả 503 (cùng cách với TRASH, PLAN-4/TK-26).
+  private async removeSpamLabel(tx: Tx, aliasId: string, messageIds: string[]): Promise<void> {
+    if (!this.client || messageIds.length === 0) return;
+    const { rows } = await tx.query<{ address: string }>('SELECT h.address FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1', [aliasId]);
+    const hub = rows[0]?.address;
+    if (!hub) return;
+    for (const messageId of messageIds) await this.client.modifyMessage({ flow: GOOGLE_FLOW.hub, mailbox: hub }, messageId, { addLabelIds: [], removeLabelIds: ['SPAM'] });
   }
 
   // Restore và Undo: đưa thư về view gốc rồi gỡ TRASH chung (SPEC-3/R-17).

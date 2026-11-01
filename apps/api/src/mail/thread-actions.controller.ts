@@ -38,6 +38,26 @@ export class ThreadActionsController {
     await this.actions.restore(session, threadId);
   }
 
+  // DSN-1/API-68, SPEC-3/R-18: 409 khi hội thoại không có thư ở Spam.
+  @IsolatedObject(MAIL_OBJECT.thread, 'threadId')
+  @HttpCode(204)
+  @Post('threads/:threadId/not-spam')
+  async notSpam(@Req() request: object, @Param('threadId') threadId: string): Promise<void> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    await this.actions.notSpam(session, threadId);
+  }
+
+  // DSN-1/API-69, SPEC-3/R-26: 409 khi hội thoại không có thư ở Imported.
+  @IsolatedObject(MAIL_OBJECT.thread, 'threadId')
+  @HttpCode(204)
+  @Post('threads/:threadId/move-to-inbox')
+  async moveToInbox(@Req() request: object, @Param('threadId') threadId: string): Promise<void> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    await this.actions.moveToInbox(session, threadId);
+  }
+
   // Token ký gắn alias và hội thoại, nên không qua @IsolatedObject: service trả 404 cùng nội dung cho token sai hay của alias khác.
   @HttpCode(204)
   @Post('undo/:undoToken')
