@@ -2,7 +2,7 @@
 id: SPEC-7
 title: Giao diện đăng nhập và tài khoản cá nhân
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
@@ -10,9 +10,9 @@ risk: normal
 review:
 parent: []
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-01
+approved_hash: sha256:3d54c8a4a172524330f8d152
 ---
 
 # SPEC-7: Giao diện đăng nhập và tài khoản cá nhân
@@ -149,3 +149,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | Version | Date | By | Change |
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp full từ SRC-32 và SRC-25 |
+| 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
