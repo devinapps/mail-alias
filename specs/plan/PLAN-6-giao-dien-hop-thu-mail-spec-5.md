@@ -91,3 +91,5 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 - TK-05: dấu chưa đọc và chữ đậm của hội thoại chưa đọc chuyển từ style trực tiếp sang thuộc tính `data-unread` và CSS; nút thao tác của dòng dùng Button của CMP-02.
 - TK-06: hội thoại không tìm thấy (404) dùng ErrorBanner không nút; lỗi tải nội dung từng thư dùng ErrorBanner có Thử lại; các route e2e của hội thoại đặt ngay trong e2e/mail-ui.spec.ts, không thêm vào mock-api.ts.
 - TK-07: e2e/support/mock-api.ts thêm trường recipients và moreRecipients cho dòng thư giả (view Sent hiện người nhận), nên được thêm vào Files của task.
+- Sau code-review: dòng thư ở 768px làm hai cột tiêu đề và snippet co về 0 (thấy qua e2e đo bề rộng tiêu đề), sửa bằng bố cục dọc dưới 1100px (TK-05). `e2e/web-shell.spec.ts` fail cả trên commit trước PLAN-6 (kiểm bằng build của commit gốc), nên không do PLAN-6; cần một task riêng sửa test hoặc giả phiên.
+
