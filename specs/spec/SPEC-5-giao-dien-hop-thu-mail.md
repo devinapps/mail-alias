@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.1.1
+version: 0.2.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-01
-approved_hash: sha256:f41355d103d9a24285327aba
+approved_hash: sha256:c2942fb0baacd0560e1bb030
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -21,7 +21,7 @@ approved_hash: sha256:f41355d103d9a24285327aba
 
 ## 1. Scope
 
-Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-25#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
+Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-25#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19), cùng thanh phiên ở đầu mọi màn hình sau đăng nhập theo yêu cầu "cải tiến header" (SRC-29#L16). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
 
 ## 2. Glossary
 
@@ -32,6 +32,7 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 | T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-25#L48 |
 | T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-25#L50 |
 | T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-25#L34 |
+| T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có tên ứng dụng, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất | SRC-29#L16 |
 
 ## 3. Data
 
@@ -76,6 +77,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
 | R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-25#L48, SRC-25#L50, SRC-27#L19 |
 | R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-25#L29 |
+| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện tên ứng dụng "Mail Alias", tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-25#L34, SRC-25#L19 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -90,6 +92,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | Code | Action | BRIEF-1/A-01 Alias user | BRIEF-1/A-02 Admin |
 | --- | --- | --- | --- |
 | P-01 | Thấy khung ứng dụng mail và năm view | Y | N |
+| P-02 | Thấy thanh phiên | Y | Y |
 
 ## 7. Flows
 
@@ -130,6 +133,10 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
 | AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
 | AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
+| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái chữ "Mail Alias", bên phải tên "Nguyen An", liên kết "Lịch sử bảo mật" và nút "Đăng xuất"; nền #ffffff, viền dưới #e4ecfc | R-09, P-02, T-06 |
+| AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 | Mở /inbox | Tên hiển thị bị cắt một dòng; liên kết "Lịch sử bảo mật" và nút "Đăng xuất" vẫn thấy được và bấm được; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
+| AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin | Cùng thanh phiên với tên "Quản trị", liên kết "Lịch sử bảo mật" và nút "Đăng xuất" | R-09, P-02 |
+| AC-23 | Alias đăng nhập, API đăng xuất trả 500 | Bấm "Đăng xuất" | Vẫn ở trang hiện tại; hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; nút "Đăng xuất" bật lại | R-09 |
 
 ## 9. Non-functional
 
@@ -157,3 +164,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
 | 0.1.1 | 2026-11-01 | Claude | AC-03 và AC-19 sửa theo hành vi đã duyệt của SPEC-3: guard chuyển phiên admin về /admin; thông báo chỉ hiện khi API mail trả 403. AC-08 sửa theo SPEC-3/R-09: lỗi khi Load more hiện banner có Thử lại thay chỗ nút Load more. Nhãn nút trong AC ghi đúng chữ giao diện "Try again", nguyên văn SPEC-3/R-09 |
 | 0.1.1 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.0 (patch): AC-03 và AC-19 sai so với hành vi đã duyệt của SPEC-3: phiên admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403 |
+| 0.2.0 | 2026-11-01 | Claude | Thêm thanh phiên (T-06, R-09, P-02, AC-20 tới AC-23) theo SRC-29 |
+| 0.2.0 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.1 (minor): thêm thanh phiên (header) vào phạm vi giao diện theo yêu cầu của owner |
