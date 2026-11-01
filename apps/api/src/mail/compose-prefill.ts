@@ -51,8 +51,9 @@ export function replyRecipients(headers: ReplyHeaders, alias: string, all = fals
   if (headers.sentByAlias) return { to: recipients([...headers.to, ...headers.cc], alias), cc: [] };
   const sender = headers.replyTo.length > 0 ? headers.replyTo : headers.from;
   if (!all) return { to: recipients(sender, alias), cc: [] };
-  const to = recipients(sender, alias);
-  return { to, cc: recipients([...headers.to, ...headers.cc], alias).filter((address) => !to.some((existing) => sameAddress(existing, address))) };
+  // SPEC-3/R-14, AC-27, AC-98: To = người gửi (hoặc Reply-To) rồi To của thư gốc; Cc = Cc của thư gốc chưa có trong To.
+  const to = recipients([...sender, ...headers.to], alias);
+  return { to, cc: recipients(headers.cc, alias).filter((address) => !to.some((existing) => sameAddress(existing, address))) };
 }
 
 export interface ComposePrefill {
