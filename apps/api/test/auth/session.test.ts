@@ -15,6 +15,7 @@ import { CookieSessionReader } from '../../src/auth/session-reader';
 import { SessionRepository } from '../../src/auth/session.repository';
 import { SESSION_CLOCK, SESSION_TTL_SECONDS, SessionService } from '../../src/auth/session.service';
 import { SESSION_COOKIE, clearedSessionCookie } from '../../src/auth/session-cookie';
+import { clearSessionCookie } from '../../src/common/session-cookie';
 import { HttpExceptionFilter } from '../../src/common/errors/http-exception.filter';
 import { Public, SESSION_READER, SessionGuard, getSession } from '../../src/common/guards/session.guard';
 import { createLogger } from '../../src/common/logging/logger';
@@ -55,6 +56,14 @@ class ProbeController {
     const opened = await this.sessions.create(String(request.params.accountId));
     response.setHeader('Set-Cookie', opened.cookie);
     return { token: opened.token };
+  }
+
+  // Thay cho đăng xuất của AuthController: ghi header xóa bằng hàm dùng chung với đăng nhập.
+  @Public()
+  @Post('close')
+  close(@Res({ passthrough: true }) response: Response) {
+    clearSessionCookie(response);
+    return { ok: true };
   }
 }
 
@@ -207,6 +216,20 @@ describe('phiên (DSN-1/RZ-05, DSN-1/RZ-07, DSN-1/DM-08..DM-10)', () => {
     expect(pair).toBe(`${SESSION_COOKIE}=${token}`);
     expect(attributes).toEqual(expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']));
     expect(attributes).toContain(`Expires=${at(TTL_SECONDS).toUTCString()}`);
+  });
+
+  it('SPEC-4/AC-80 đăng nhập trả cookie đủ HttpOnly, Secure, SameSite=Strict, Path=/ và đăng xuất xóa đúng cookie đó', async () => {
+    const { account } = await seedAccount(pool, { hubId: defaultHub });
+    const login = await fetch(`${baseUrl}/probe/open/${account.id}`, { method: 'POST' });
+    const logout = await fetch(`${baseUrl}/probe/close`, { method: 'POST' });
+    const parts = (response: { headers: Headers }): string[] => (response.headers.get('set-cookie') ?? '').split(';').map((part) => part.trim());
+    const [loginPair, ...loginAttributes] = parts(login);
+    const [logoutPair, ...logoutAttributes] = parts(logout);
+    const flags = ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/'];
+    expect(loginAttributes).toEqual(expect.arrayContaining(flags));
+    expect(loginPair.split('=')[0]).toBe(SESSION_COOKIE);
+    expect(logoutPair).toBe(`${SESSION_COOKIE}=`);
+    expect(logoutAttributes).toEqual(expect.arrayContaining([...flags, 'Expires=Thu, 01 Jan 1970 00:00:00 GMT']));
   });
 
   it('DSN-1/DM-08 cookie xóa phiên hết hạn ngay và không mang token', () => {
