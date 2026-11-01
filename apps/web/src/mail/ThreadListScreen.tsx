@@ -2,7 +2,9 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { fetchThreads } from './api';
 import { loadCompanyTimezone } from './company-config';
 import { initialListState, listReducer, parseThreadPage, threadListStrings } from './thread-list-state';
+import { useThreadActions } from './thread-actions-state';
 import { ThreadRow } from './ThreadRow';
+import { UndoBar } from './UndoBar';
 import type { MailView } from './view-route';
 
 interface ThreadListScreenProps {
@@ -18,6 +20,17 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
   const [state, dispatch] = useReducer(listReducer, initialListState);
   const [timeZone, setTimeZone] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  // SPEC-3/R-17: hội thoại vừa chuyển đi khỏi view này; Undo thành công thì dòng trở lại đúng chỗ cũ.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const actions = useThreadActions(view, {
+    onMoved: (threadId) => setRemoved((set) => new Set(set).add(threadId)),
+    onUndone: (threadId) =>
+      setRemoved((set) => {
+        const next = new Set(set);
+        next.delete(threadId);
+        return next;
+      }),
+  });
   // Tăng mỗi khi đổi view hoặc tải lại, để kết quả của view cũ đến muộn bị bỏ.
   const generation = useRef(0);
 
@@ -75,15 +88,18 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
     );
   }
   const current = now();
+  const rows = state.rows.filter((row) => !removed.has(row.threadId));
   return (
     <section>
       {spamNotice}
-      {state.rows.length === 0 ? (
+      {actions.error !== undefined && <p role="alert">{actions.error}</p>}
+      {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
+      {rows.length === 0 ? (
         <p>{threadListStrings.empty}</p>
       ) : (
         <ul>
-          {state.rows.map((row) => (
-            <ThreadRow key={row.threadId} row={row} view={view} now={current} timeZone={timeZone ?? ''} />
+          {rows.map((row) => (
+            <ThreadRow key={row.threadId} row={row} view={view} now={current} timeZone={timeZone ?? ''} busy={actions.busy} onAction={actions.perform} />
           ))}
         </ul>
       )}

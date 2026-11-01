@@ -32,3 +32,32 @@ export async function fetchThreads(view: MailView, cursor?: string): Promise<unk
   const response = await mailFetch(`/api/mail/threads?${query}`);
   return response.json();
 }
+
+const threadPath = (threadId: string) => `/api/mail/threads/${encodeURIComponent(threadId)}`;
+
+// DSN-1/API-65: xóa hội thoại ở view hiện tại; 200 trả undoToken (hạn 10 giây tính ở server, SPEC-3/R-17).
+export async function trashThread(threadId: string, view: MailView): Promise<string> {
+  const response = await mailFetch(`${threadPath(threadId)}/trash`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ view }),
+  });
+  const body: unknown = await response.json();
+  const token = typeof body === 'object' && body !== null ? (body as { undoToken?: unknown }).undoToken : undefined;
+  if (typeof token !== 'string' || token === '') throw new Error('Phản hồi xóa thiếu undoToken');
+  return token;
+}
+
+// DSN-1/API-66, API-68, API-69: 204 không thân.
+export async function postThreadAction(threadId: string, action: 'restore' | 'not-spam'): Promise<void> {
+  await mailFetch(`${threadPath(threadId)}/${action}`, { method: 'POST' });
+}
+
+export async function moveThreadToInboxRequest(threadId: string): Promise<void> {
+  await mailFetch(`${threadPath(threadId)}/move-to-inbox`, { method: 'POST' });
+}
+
+// DSN-1/API-67.
+export async function undoTrashRequest(undoToken: string): Promise<void> {
+  await mailFetch(`/api/mail/undo/${encodeURIComponent(undoToken)}`, { method: 'POST' });
+}
