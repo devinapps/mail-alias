@@ -149,10 +149,11 @@ describe('POST, PATCH, HEAD /api/mail/uploads (PLAN-4/TK-38)', () => {
       const req = httpRequest(url, { method: 'PATCH', headers: { cookie: a.cookie, 'content-type': STREAM, 'upload-offset': '0', 'content-length': String(LIMIT) } });
       req.on('error', () => undefined);
       req.write(whole.subarray(0, sixty), () => {
-        setTimeout(() => {
+        // Chờ server thật sự đã ghi byte xuống đĩa trước khi ngắt (ghi xong vào socket chưa chắc server đã đọc, nhất là khi máy tải cao).
+        void vi.waitFor(() => expect(diskBytes()).toBeGreaterThan(0), { timeout: 10_000 }).then(() => {
           req.destroy();
           resolve();
-        }, 200);
+        });
       });
     });
 

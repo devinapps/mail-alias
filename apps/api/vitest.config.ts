@@ -18,5 +18,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     globalSetup: ['test/support/global-postgres.ts'],
     setupFiles: ['test/support/pool-errors.ts'],
+    // Gần 200 tệp, mỗi tệp dựng harness, chạy song song trên máy dùng chung: mặc định 10 giây cho hook và 5 giây cho test đỏ ngẫu nhiên khi tải cao.
+    hookTimeout: 30_000,
+    testTimeout: 15_000,
   },
 });
