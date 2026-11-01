@@ -173,7 +173,7 @@ describe('màn hình admin tài khoản', () => {
     expect(screen.getByRole('link', { name: strings.admin.accountsLink }).getAttribute('href')).toBe('/admin/accounts');
   });
   // PLAN-7/TK-02, SPEC-6/R-02, R-03, R-08: bốn trạng thái, huy hiệu, phân trang của danh sách tài khoản.
-  const person = (index: number, extra: Partial<typeof DUNG> = {}) => ({ ...DUNG, id: `p${index}`, address: `nguoi${index}@example.test`, display_name: `Người ${index}`, ...extra });
+  const person = (index: number, extra: Partial<Omit<typeof DUNG, 'hub'>> & { hub?: typeof DUNG.hub | null } = {}) => ({ ...DUNG, id: `p${index}`, address: `nguoi${index}@example.test`, display_name: `Người ${index}`, ...extra });
   const skeletonRows = (container: HTMLElement) => container.querySelectorAll('[data-skeleton-row]').length;
 
   it('SPEC-6/AC-04 đang tải hiện đúng 5 dòng skeleton, rồi 3 tài khoản và skeleton biến mất', async () => {
@@ -299,5 +299,71 @@ describe('màn hình admin tài khoản', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     release(json({ items: [person(1)], total: 1 }));
     await screen.findByText('nguoi1@example.test');
+  });
+  // PLAN-7/TK-03, SPEC-6/R-04: form tạo alias, hộp thoại xóa và khung chi tiết.
+  const hubsRoute = (rest: (url: string, init?: RequestInit) => Response) => (url: string, init?: RequestInit) =>
+    url === '/api/admin/hubs/selectable' ? json({ items: [{ id: 'hub-b-id', address: 'hub-b@example.test', load: 8, capacity: 30 }], default_hub_id: 'hub-b-id' }) : rest(url, init);
+
+  it('SPEC-6/AC-12 bấm Tạo alias: form có bốn trường, nút "Tạo alias" là nút chính và nút "Hủy" là nút phụ', async () => {
+    routes = hubsRoute(() => json({ items: [], total: 0 }));
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: text.actions.createAlias }));
+    await screen.findByLabelText(text.create.hub);
+    const form = screen.getByRole('form', { name: text.create.title });
+    expect(form.className).toContain('admin-form');
+    for (const label of [text.create.address, text.create.displayName, text.create.password, text.create.hub]) expect(within(form).getByLabelText(label)).toBeTruthy();
+    expect(within(form).getByRole('button', { name: text.create.submit }).getAttribute('data-variant')).toBe('primary');
+    expect(within(form).getByRole('button', { name: text.create.cancel }).getAttribute('data-variant')).toBe('secondary');
+  });
+
+  it('SPEC-6/AC-13 ACCOUNT_ADDRESS_EXISTS: hiện dòng lỗi bằng banner lỗi và form giữ nội dung đã nhập', async () => {
+    routes = hubsRoute((_url, init) => (init?.method === 'POST' ? json({ code: 'ACCOUNT_ADDRESS_EXISTS' }, 409) : json({ items: [], total: 0 })));
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: text.actions.createAlias }));
+    await screen.findByLabelText(text.create.hub);
+    fireEvent.change(screen.getByLabelText(text.create.address), { target: { value: 'trung@example.test' } });
+    fireEvent.change(screen.getByLabelText(text.create.displayName), { target: { value: 'Trung' } });
+    fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(text.create.errors.exists);
+    expect(alert.className).toContain('ui-error-banner');
+    expect((screen.getByLabelText(text.create.address) as HTMLInputElement).value).toBe('trung@example.test');
+    expect((screen.getByLabelText(text.create.displayName) as HTMLInputElement).value).toBe('Trung');
+  });
+
+  it('SPEC-6/AC-14 bấm Xóa: hộp thoại nằm trong lớp phủ, nêu địa chỉ, nút xác nhận mang lớp nút nguy hiểm và có nút Hủy', async () => {
+    routes = () => json({ items: [person(1)], total: 1 });
+    const { container } = render(<AccountsPage />);
+    fireEvent.click((await rowOf('nguoi1@example.test')).getByRole('button', { name: text.actions.delete }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.closest('.dialog-overlay')).not.toBeNull();
+    expect(dialog.className).toContain('dialog-box');
+    expect(dialog.textContent).toContain('nguoi1@example.test');
+    expect(within(dialog).getByRole('button', { name: text.dialog.confirm }).className).toContain('dialog-confirm');
+    expect(within(dialog).getByRole('button', { name: text.dialog.cancel })).toBeTruthy();
+    expect(container.querySelector('.dialog-overlay')).not.toBeNull();
+  });
+
+  it('SPEC-6/AC-15 bấm Hủy: hộp thoại đóng và 0 lời gọi API xóa', async () => {
+    routes = () => json({ items: [person(1)], total: 1 });
+    render(<AccountsPage />);
+    fireEvent.click((await rowOf('nguoi1@example.test')).getByRole('button', { name: text.actions.delete }));
+    fireEvent.click(await screen.findByRole('button', { name: text.dialog.cancel }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes().filter((call) => call.init?.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-16 bấm Chi tiết: khung hiện địa chỉ, tên, vai trò, hub (nếu có), trạng thái và nút Đóng; không hub thì không có dòng hub', async () => {
+    routes = () => json({ items: [person(1), person(2, { hub: null })], total: 2 });
+    render(<AccountsPage />);
+    fireEvent.click((await rowOf('nguoi1@example.test')).getByRole('button', { name: text.actions.details }));
+    const panel = await screen.findByRole('region', { name: text.detail.title });
+    expect(panel.className).toContain('admin-detail');
+    expect(Array.from(panel.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.hub, text.detail.state]);
+    fireEvent.click(within(panel).getByRole('button', { name: text.detail.close }));
+    expect(screen.queryByRole('region', { name: text.detail.title })).toBeNull();
+    fireEvent.click((await rowOf('nguoi2@example.test')).getByRole('button', { name: text.actions.details }));
+    const second = await screen.findByRole('region', { name: text.detail.title });
+    expect(Array.from(second.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.state]);
   });
 });

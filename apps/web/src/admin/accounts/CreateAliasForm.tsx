@@ -1,6 +1,9 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type ApiFailure, type SelectableHubs, createAlias, listSelectableHubs } from '../api';
 import { strings } from '../../i18n/vi';
+import { Button } from '../../ui/Button';
+import { ErrorBanner } from '../../ui/ErrorBanner';
+import './dialogs.css';
 
 interface Props {
   onCreated: () => void;
@@ -69,7 +72,7 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
   };
 
   return (
-    <form aria-label={text.title} onSubmit={(event) => void onSubmit(event)}>
+    <form aria-label={text.title} className="admin-form" onSubmit={(event) => void onSubmit(event)}>
       <h2>{text.title}</h2>
       <label>
         {text.address}
@@ -93,20 +96,18 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
           ))}
         </select>
       </label>
-      {hubsFailed && <p role="alert">{text.hubsFailed}</p>}
-      {hubs !== undefined && hubs.items.length === 0 && <p role="alert">{text.noHub}</p>}
+      {hubsFailed && <ErrorBanner message={text.hubsFailed} />}
+      {hubs !== undefined && hubs.items.length === 0 && <ErrorBanner message={text.noHub} />}
       {errors.map((line) => (
-        <p role="alert" key={line}>
-          {line}
-        </p>
+        <ErrorBanner key={line} message={line} />
       ))}
       {result !== undefined && <p role="status">{result}</p>}
-      <button type="submit" disabled={pending || hubId === ''}>
-        {pending ? text.submitting : text.submit}
-      </button>
-      <button type="button" onClick={onCancel}>
-        {text.cancel}
-      </button>
+      <div className="admin-form-actions">
+        <Button type="submit" variant="primary" disabled={pending || hubId === ''}>
+          {pending ? text.submitting : text.submit}
+        </Button>
+        <Button onClick={onCancel}>{text.cancel}</Button>
+      </div>
     </form>
   );
 }

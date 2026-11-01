@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { type AccountItem, type ApiFailure, deleteAccount } from '../api';
 import { strings } from '../../i18n/vi';
+import { Button } from '../../ui/Button';
+import { ErrorBanner } from '../../ui/ErrorBanner';
+import './dialogs.css';
 
 interface Props {
   account: AccountItem;
@@ -48,28 +51,30 @@ export function DeleteDialog({ account, onClose, onChanged }: Props) {
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
-      <h2 id="delete-account-title">{text.title}</h2>
-      <p>{text.question(account.address)}</p>
-      {error !== undefined && <p role="alert">{error}</p>}
-      {leftovers !== undefined && (
-        <div role="alert">
-          <p>{text.leftoverTitle}</p>
-          <ul>
-            {leftovers.map((item) => (
-              <li key={`${item.resource}-${item.detail}`}>{text.leftover(item.resource, item.detail)}</li>
-            ))}
-          </ul>
+    <div className="dialog-overlay">
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="dialog-box">
+        <h2 id="delete-account-title">{text.title}</h2>
+        <p>{text.question(account.address)}</p>
+        {error !== undefined && <ErrorBanner message={error} />}
+        {leftovers !== undefined && (
+          <div role="alert" className="dialog-leftovers">
+            <p>{text.leftoverTitle}</p>
+            <ul>
+              {leftovers.map((item) => (
+                <li key={`${item.resource}-${item.detail}`}>{text.leftover(item.resource, item.detail)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="admin-form-actions">
+          {leftovers === undefined && (
+            <Button className="dialog-confirm" disabled={pending} onClick={() => void confirm()}>
+              {pending ? text.pending : text.confirm}
+            </Button>
+          )}
+          <Button onClick={onClose}>{leftovers === undefined ? text.cancel : text.close}</Button>
         </div>
-      )}
-      {leftovers === undefined && (
-        <button type="button" disabled={pending} onClick={() => void confirm()}>
-          {pending ? text.pending : text.confirm}
-        </button>
-      )}
-      <button type="button" onClick={onClose}>
-        {leftovers === undefined ? text.cancel : text.close}
-      </button>
+      </div>
     </div>
   );
 }

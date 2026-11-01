@@ -1,0 +1,91 @@
+/* PLAN-7/TK-03, SPEC-6/R-04, R-06: form tạo alias, khung chi tiết và hộp thoại xóa. */
+.admin-form,
+.admin-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.admin-form h2,
+.admin-detail h2 {
+  margin: 0;
+  font-size: var(--font-size-title);
+}
+.admin-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+.admin-form input,
+.admin-form select {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.admin-form p[role='status'] {
+  margin: 0;
+  color: var(--accent);
+}
+
+.admin-detail dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.admin-detail dt {
+  color: var(--muted);
+}
+.admin-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gutter);
+  background: rgb(15 23 42 / 0.5);
+}
+.dialog-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: min(480px, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100vh - 2 * var(--gutter));
+  padding: var(--space-5);
+  overflow-y: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.dialog-box h2,
+.dialog-box p {
+  margin: 0;
+}
+.dialog-confirm.ui-button {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+.dialog-leftovers {
+  color: var(--danger);
+}
