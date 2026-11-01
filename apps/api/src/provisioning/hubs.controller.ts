@@ -1,7 +1,10 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { AuditAction } from '../audit/audit-action.decorator';
+import { AppError } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { HubLoadReader } from './hub-load.reader';
-import { HubRepository } from './hub.repository';
+import { HubAdminService } from './hub-admin.service';
+import { HubRepository, type HubRow } from './hub.repository';
 
 export interface HubListItem {
   id: string;
@@ -26,7 +29,17 @@ export class HubsController {
   constructor(
     private readonly hubs: HubRepository,
     private readonly loads: HubLoadReader,
+    private readonly admin: HubAdminService,
   ) {}
+
+  // DSN-1/API-40, SPEC-2/R-13, R-23: thêm hub chỉ bằng địa chỉ; audit đúng một bản ghi kể cả khi bị từ chối (target là địa chỉ).
+  @Post()
+  @HttpCode(201)
+  @AuditAction('hub_add', { target: (request) => (typeof (request.body as { address?: unknown } | undefined)?.address === 'string' ? (request.body as { address: string }).address : undefined) })
+  async add(@Body() body: { address?: unknown }): Promise<{ hub: HubRow }> {
+    if (typeof body?.address !== 'string' || body.address.trim() === '') throw new AppError('INVALID_HUB_INPUT', 400);
+    return { hub: await this.admin.add(body.address) };
+  }
 
   // DSN-1/API-38, SPEC-2/R-12, R-13: tải Google đọc ngay lúc gọi và `stored_load` chỉ hiển thị, hai số riêng nhau.
   @Get()
