@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
+import { GmailMailClient } from '../../src/google/gmail-mail.client';
+import { ThreadActionsService } from '../../src/mail/thread-actions.service';
 import { ThreadListRepository } from '../../src/mail/thread-list.repository';
 import { testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
-import { seedMailAlias, seedMailHub, type MailHubFixture } from '../support/mail-fixtures';
+import { deliverMail, seedMailAlias, seedMailHub, type MailHubFixture } from '../support/mail-fixtures';
 import { discoverRoutes } from '../support/routes';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -35,6 +37,8 @@ describe('POST trash, restore, undo (PLAN-4/TK-25)', () => {
     harness = await startHarness();
     pool = harness.pool;
     for (const file of ['0006_import_staged.sql', '0007_mail.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    // AppModule có client Gmail thật (PLAN-3): gắn client trỏ máy chủ Gmail giả để cả bước label chạy.
+    (harness.app.get(ThreadActionsService) as unknown as { client: GmailMailClient }).client = new GmailMailClient({ getAccessToken: async () => 'test-token' }, { baseUrl: fake.baseUrl });
     lists = new ThreadListRepository(pool);
     hub = await seedMailHub(pool, fake);
   }, 240_000);
@@ -70,6 +74,7 @@ describe('POST trash, restore, undo (PLAN-4/TK-25)', () => {
     owners: Array<{ who: { id: string }; sent?: boolean; view?: View; before?: 'active' | 'spam' }>;
   }
   const mail = async (input: Mail): Promise<void> => {
+    deliverMail(hub.mailbox, { id: input.id, threadId: input.thread, from: testAddress('nguoi-gui'), to: [hub.address] });
     await pool.query('INSERT INTO message_index (hub_id, id, thread_id, internal_date) VALUES ($1, $2, $3, $4)', [hub.hubId, input.id, input.thread, input.internalDate ?? NOW]);
     for (const { who, sent = false, view = 'active', before = 'active' } of input.owners) {
       await pool.query(
