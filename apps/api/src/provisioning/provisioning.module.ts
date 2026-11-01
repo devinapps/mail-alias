@@ -8,6 +8,7 @@ import { DirectoryClient } from '../google/directory.client';
 import { GmailMailClient } from '../google/gmail-mail.client';
 import { GmailSendAsClient } from '../google/gmail.client';
 import { AddressLock } from './address-lock';
+import { WorkspacePreparerModule } from './deferred-workspace-preparer';
 import { DirectoryConflictChecker } from './directory-conflict.checker';
 import { HubAdminService } from './hub-admin.service';
 import { HubLoadReader } from './hub-load.reader';
@@ -29,10 +30,10 @@ import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer
 // DSN-1/CMP-04: hub và cấp phát. Client Google (DirectoryClient, GmailMailClient, GmailSendAsClient) do module Google toàn cục của AppModule cấp qua DI
 // (PLAN-3/TK-51); module này không dựng client Google. Thiếu client thì provider dựng bằng factory là undefined và route cần nó trả 501.
 // PLAN-3/TK-53: cấp AddressLock, SlotReservationService, ProvisioningStepRepository, PROBE_MAILBOX (mục đầu của google.probe_mailboxes, SPEC-2/R-07),
-// ReadyService và StepExecutor. StepExecutor cần WORKSPACE_PREPARER cho calendar và drive_folder; chưa có bản gọi Google thật nên nó là undefined
-// (không bao giờ mặc định bản giả).
+// ReadyService và StepExecutor. StepExecutor cần WORKSPACE_PREPARER cho calendar và drive_folder; PLAN-3/TK-54: WorkspacePreparerModule (toàn cục) cấp
+// DeferredWorkspacePreparer (hoãn cho MVP, ghi done không gọi Google); không bao giờ mặc định InMemoryWorkspacePreparer.
 @Module({
-  imports: [DbModule, AuditModule],
+  imports: [DbModule, AuditModule, WorkspacePreparerModule],
   controllers: [HubsController, StepsController],
   providers: [
     HubRepository,

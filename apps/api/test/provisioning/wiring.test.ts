@@ -108,17 +108,17 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     expect(await response.json()).toEqual({ deleted: true });
   });
 
-  it('PLAN-3/TK-53: POST /api/admin/aliases vẫn 501 vì chưa có WORKSPACE_PREPARER gọi Google thật (spec gap calendar và drive_folder)', async () => {
+  it('PLAN-3/TK-54: POST /api/admin/aliases hết 501 vì WORKSPACE_PREPARER hoãn đã được cấp (SPEC-2/AC-12)', async () => {
     const hubId = await seedHub(pool, { address: hubAddress });
     const response = await call(await adminCookie(), 'POST', '/api/admin/aliases', { address: testAddress('moi'), hub_id: hubId, display_name: 'Ten', password: PASSWORD });
-    expect(response.status).toBe(501);
+    expect(response.status).not.toBe(501);
   });
 
-  it('PLAN-3/TK-53: POST /api/admin/aliases/:id/retry vẫn 501 khi chưa có WORKSPACE_PREPARER (AliasResendService dựng bằng factory cùng điều kiện)', async () => {
+  it('PLAN-3/TK-54: POST /api/admin/aliases/:id/retry hết 501 (AliasResendService dựng được khi có WORKSPACE_PREPARER hoãn)', async () => {
     const hubId = await seedHub(pool, { address: hubAddress });
     const alias = (await seedAccount(pool, { hubId, state: 'setup_incomplete' })).account;
     const response = await call(await adminCookie(), 'POST', `/api/admin/aliases/${alias.id}/retry`, {});
-    expect(response.status).toBe(501);
+    expect(response.status).not.toBe(501);
   });
 
   it('PLAN-3/TK-53: health chạy tay ghi dấu không truy cập được của hub khi mạo danh lỗi (applyDelegationResults)', async () => {
