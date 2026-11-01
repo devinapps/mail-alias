@@ -145,6 +145,17 @@ export class GmailMailClient {
     return this.json(ref, this.url(`messages/${encodeURIComponent(id)}`, { format: 'full' }));
   }
 
+  // PLAN-4/TK-43: byte của một đính kèm (Gmail trả base64url trong JSON). Cùng cổng mạo danh như mọi lời gọi khác. Toàn bộ tệp nằm trong bộ nhớ:
+  // Gmail không có dạng luồng cho endpoint này, và trần đính kèm là 25 MB.
+  async getAttachment(ref: GmailMailboxRef, messageId: string, attachmentId: string): Promise<Buffer> {
+    const body = await this.json<{ data?: unknown }>(
+      ref,
+      this.url(`messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`),
+    );
+    if (typeof body.data !== 'string') throw new GmailApiError(200, 'invalid_response');
+    return Buffer.from(body.data, 'base64url');
+  }
+
   // Một lệnh batch cho mỗi nhóm tối đa 100 thư (giới hạn của Gmail); kết quả theo đúng thứ tự `ids`. Lỗi của từng thư là phần tử
   // có `error`; lệnh batch hỏng cả lệnh thì ném GmailApiError.
   async batchGetMetadata(

@@ -193,6 +193,42 @@ describe('máy chủ Gmail giả (PLAN-4/TK-01)', () => {
     expect(full.payload.parts[1].body.attachmentId).toEqual(expect.any(String));
   });
 
+  it('PLAN-4/TK-43 attachments.get trả byte của tệp đính kèm (base64url), 404 khi sai id thư hay id đính kèm, và được đếm riêng', async () => {
+    const bytes = Buffer.from([0, 255, 1, 254, 80, 68, 70]);
+    const raw = [
+      `From: ${OUTSIDE}`,
+      `To: ${ALIAS}`,
+      'Message-ID: <att@example.invalid>',
+      'Content-Type: multipart/mixed; boundary="BOUND"',
+      '',
+      '--BOUND',
+      'Content-Type: text/plain; charset=UTF-8',
+      '',
+      'Noi dung',
+      '--BOUND',
+      'Content-Type: application/pdf; name="a.pdf"',
+      'Content-Disposition: attachment; filename="a.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      bytes.toString('base64'),
+      '--BOUND--',
+      '',
+    ].join('\r\n');
+    const message = mailbox.deliver({ raw });
+    const full = await json(await call(`/gmail/v1/users/me/messages/${message.id}?format=full`));
+    const attachmentId = full.payload.parts[1].body.attachmentId;
+
+    const ok = await call(`/gmail/v1/users/me/messages/${message.id}/attachments/${encodeURIComponent(attachmentId)}`);
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { size: number; data: string };
+    expect(body.size).toBe(bytes.length);
+    expect(Buffer.from(body.data, 'base64url').equals(bytes)).toBe(true);
+    expect(fake.callCount('messages.attachments.get')).toBe(1);
+
+    expect((await call(`/gmail/v1/users/me/messages/${message.id}/attachments/khong-co`)).status).toBe(404);
+    expect((await call(`/gmail/v1/users/me/messages/khong-co/attachments/${encodeURIComponent(attachmentId)}`)).status).toBe(404);
+  });
+
   it('một lệnh batch lấy metadata cho nhiều thư và chỉ tính là một lời gọi', async () => {
     const ids = Array.from({ length: 20 }, (_, i) => deliverMail(mailbox, { from: OUTSIDE, to: [ALIAS], internalDate: i }).id);
     const boundary = 'batch_test';
