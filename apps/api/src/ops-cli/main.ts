@@ -18,6 +18,8 @@ import { createDynamoScanner } from './legacy/dynamodb-scanner';
 import { createHashFormatReportCommand } from './legacy/hash-format-report';
 import type { LegacyAccountSource } from './legacy/legacy-account-source';
 import { createMigrateAccountsCommand } from './migrate-accounts.command';
+import { createMigrateCommand } from './migrate/migrate.command';
+import { DynamoOldAppReader, type OldAppReader } from './migrate/old-app.reader';
 import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
@@ -84,6 +86,18 @@ export function legacyAccountSource(env: Record<string, string | undefined>): Le
   };
 }
 
+// Cùng nguồn và cùng điều kiện với legacyAccountSource (DSN-1/DEC-17).
+export function legacyOldAppReader(env: Record<string, string | undefined>): OldAppReader {
+  return {
+    read: () => {
+      if (!env.LEGACY_AWS_REGION) throw new Error('LEGACY_AWS_REGION missing');
+      const credentials = env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY } : undefined;
+      const scanner = createDynamoScanner({ region: env.LEGACY_AWS_REGION, endpoint: env.LEGACY_DYNAMODB_ENDPOINT || undefined, credentials });
+      return new DynamoOldAppReader(scanner, env.LEGACY_ALIASES_TABLE || 'alias-mail-aliases').read();
+    },
+  };
+}
+
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
 // cho hai giá trị này chưa được owner chốt (PLAN-1), nên chưa có nguồn thật; thiếu thì lệnh thoát 1 (fail-closed).
 export function defaultCommands(
@@ -128,6 +142,19 @@ export function defaultCommands(
       open: () => {
         const pool = createPoolFromEnv(env, { logger });
         return { pool, close: () => pool.end() };
+      },
+    }),
+    // SPEC-2/R-22, DSN-1/RZ-43: hub và alias của app cũ. `--preview` chỉ cần DynamoDB và PostgreSQL; `--apply` còn cần DirectoryClient, ReadyService và
+    // SlotReservationService, mà ops-cli chưa dựng được cổng Google (nối ở PLAN-3/TK-53), nên `--apply` fail-closed (exit 1) cho tới khi nối.
+    createMigrateCommand({
+      logger,
+      reader: legacyOldAppReader(env),
+      open: () => {
+        const pool = createPoolFromEnv(env, { logger });
+        return { pool, close: () => pool.end() };
+      },
+      google: () => {
+        throw new Error('Google chưa được nối vào ops-cli');
       },
     }),
   ];
