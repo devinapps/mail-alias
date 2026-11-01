@@ -2,15 +2,15 @@
 id: SRC-25
 title: Design system Mail Alias
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-01
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-01
+approved_hash: sha256:c99fc3456693f4d34d990a08
 ---
 Design system cho web Mail Alias, hướng A (Hộp thư sáng) do owner chọn (SRC-26#L16). Dòng nào chưa có nguồn là [CLARIFY].
 
