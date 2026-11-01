@@ -29,8 +29,11 @@ export class AccountsController {
   @Post(':id/disable')
   @HttpCode(200)
   @AuditAction('account_disable')
-  disable(@Param('id') id: string): Promise<{ state: 'disabled' }> {
-    return this.state.disable(id);
+  disable(@Param('id') id: string, @Req() request: object): Promise<{ state: 'disabled' }> {
+    const session = getSession(request);
+    if (session === undefined) throw unauthorized();
+    // SPEC-2/R-10: actor để từ chối tự tắt.
+    return this.state.disable(id, session.accountId);
   }
 
   // DSN-1/API-36, SPEC-2/P-03, R-23: bật lại login.

@@ -21,10 +21,10 @@ export class AccountStateService {
   ) {}
 
   // DSN-1/API-35: chỉ từ enabled; phiên bị xóa trong cùng giao dịch với UPDATE (DSN-1/RZ-10) nên không có lúc tài khoản disabled mà phiên còn sống.
-  // `actorId` là admin gọi; bỏ trống thì không kiểm tự tắt (controller phải truyền session.accountId).
-  async disable(id: string, actorId?: string): Promise<{ state: 'disabled' }> {
+  // `actorId` là admin gọi (session.accountId).
+  async disable(id: string, actorId: string): Promise<{ state: 'disabled' }> {
     // SPEC-2/R-10: admin không được tự tắt login của mình.
-    if (actorId !== undefined && actorId.toLowerCase() === id.toLowerCase()) throw new AppError(CANNOT_DISABLE_SELF, 409);
+    if (actorId.toLowerCase() === id.toLowerCase()) throw new AppError(CANNOT_DISABLE_SELF, 409);
     return this.change(id, 'enabled', 'disabled', ACCOUNT_NOT_ENABLED, async (tx) => {
       // SPEC-2/R-10, DSN-1/RZ-31: khóa NOWAIT và đếm admin enabled khác trong cùng giao dịch với UPDATE.
       await assertAnotherAdminEnabled(tx, id);

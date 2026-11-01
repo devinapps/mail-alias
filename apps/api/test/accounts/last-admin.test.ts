@@ -108,6 +108,39 @@ describe('admin enabled cuối cùng (SPEC-2/R-10, R-08)', () => {
     }
   });
 
+  // Qua route thật: phiên đăng nhập thật, controller truyền session.accountId làm actor.
+  const open = async (address: string): Promise<string> => {
+    const response = await fetch(`${harness.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address, password: 'Aa1!aaaa' }),
+    });
+    expect(response.status).toBe(200);
+    return (response.headers.get('set-cookie') ?? '').split(';')[0]!;
+  };
+  const disableOverHttp = (id: string, cookie: string) => fetch(`${harness.baseUrl}/api/admin/accounts/${id}/disable`, { method: 'POST', headers: { cookie } });
+
+  it('SPEC-2/AC-104 qua HTTP: POST /api/admin/accounts/:id/disable của chính mình trả 409 CANNOT_DISABLE_SELF, vẫn enabled', async () => {
+    const self = await admin();
+    await admin();
+    const response = await disableOverHttp(self.id, await open(self.address));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'CANNOT_DISABLE_SELF' });
+    expect(await stateOf(self.id)).toBe('enabled');
+  });
+
+  // Admin cuối không tắt được qua HTTP bằng phiên của người khác (người gọi phải là admin enabled, tức đã có từ hai admin); chỉ kiểm guard không chặn nhầm.
+  it('SPEC-2/AC-105 qua HTTP: hai admin enabled, a tắt b thành công (còn admin khác), b mất phiên nên không tắt lại a được', async () => {
+    const a = await admin();
+    const b = await admin();
+    const cookieA = await open(a.address);
+    const cookieB = await open(b.address);
+    expect((await disableOverHttp(b.id, cookieA)).status).toBe(200);
+    expect(await stateOf(b.id)).toBe('disabled');
+    expect((await disableOverHttp(a.id, cookieB)).status).toBe(401);
+    expect(await stateOf(a.id)).toBe('enabled');
+  });
+
   it('SPEC-2/AC-128 hai admin enabled, mọi bước dọn đạt: a xóa login admin b, b bị xóa còn a vẫn enabled', async () => {
     const a = await admin();
     const b = await admin();
