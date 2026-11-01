@@ -52,7 +52,7 @@ export async function startHarness(extraModules: unknown[] = []): Promise<Harnes
   // Thông báo (cần GmailMailClient và GoogleAuthService) và chỉ mục mail (cần GmailMailClient) chỉ ở lại khi Google đã thay mà test vẫn cấp đủ client của chúng.
   const hasGmail = !replaceGoogle || extraModules.some(providesGmailClient);
   const hasAuth = !replaceGoogle || extraModules.some(providesGoogleAuth);
-  const appModule = createAppModule(replaceGoogle ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements && hasGmail && hasAuth, mailIndex: hasGmail });
+  const appModule = createAppModule(replaceGoogle ? NoGoogleModule : undefined, { announcements: !ownsAnnouncements && hasGmail && hasAuth, mailIndex: hasGmail && hasAuth });
   const saved = { CONFIG_FILE: process.env.CONFIG_FILE, DATABASE_URL: process.env.DATABASE_URL };
   const database: TestDatabase = await createTestDatabase();
   const pool = new Pool({ connectionString: database.connectionUri });
