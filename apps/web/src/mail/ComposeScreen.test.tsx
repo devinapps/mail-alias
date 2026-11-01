@@ -15,6 +15,12 @@ describe('màn hình soạn thư', () => {
   const fetchMock = vi.fn<typeof fetch>();
   let sends: Array<Record<string, unknown>>;
   let sendResponses: Array<() => Response>;
+  let uploadCalls: string[];
+  let uploadCount: number;
+  let headOffset: number;
+  let patchFroms: number[];
+  let patchResponses: Array<() => Response>;
+  const choose = (...files: File[]) => fireEvent.change(screen.getByLabelText(composeStrings.uploads.choose), { target: { files } });
 
   const open = (path = '/mail/compose') => {
     const router = createMemoryRouter([...mailRoutes, ...routes], { initialEntries: [path] });
@@ -27,6 +33,11 @@ describe('màn hình soạn thư', () => {
   beforeEach(() => {
     sends = [];
     sendResponses = [];
+    uploadCalls = [];
+    uploadCount = 0;
+    headOffset = 0;
+    patchFroms = [];
+    patchResponses = [];
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input, init) => {
       const url = new URL(String(input), 'http://web.test');
@@ -43,6 +54,22 @@ describe('màn hình soạn thư', () => {
           quote: { from: 'X <x@example.test>', to: ['an@example.test'], cc: [], date: 'Tue, 27 Oct 2026', subject: 'Plan', contentType: 'text', content: 'Gốc' },
           attachments: mode === 'forward' ? [{ id: '1.2', name: 'a.pdf', size: 10, mimeType: 'application/pdf' }] : [],
         });
+      }
+      if (url.pathname === '/api/mail/drafts') return json(201, { draftId: 'd1' });
+      if (url.pathname === '/api/mail/uploads' && init?.method === 'POST') {
+        uploadCalls.push('POST');
+        return json(201, { uploadId: `u${++uploadCount}`, offset: 0 });
+      }
+      if (url.pathname.startsWith('/api/mail/uploads/')) {
+        const method = init?.method ?? 'GET';
+        uploadCalls.push(method);
+        if (method === 'HEAD') return new Response(null, { status: 200, headers: { 'Upload-Offset': String(headOffset) } });
+        if (method === 'DELETE') return new Response(null, { status: 204 });
+        const from = Number((init?.headers as Record<string, string>)['Upload-Offset']);
+        patchFroms.push(from);
+        const next = patchResponses.shift();
+        if (next) return next();
+        return json(200, { offset: from + (init?.body as Blob).size });
       }
       return json(404);
     });
@@ -164,5 +191,72 @@ describe('màn hình soạn thư', () => {
     type(composeStrings.to, 'x@example.test');
     send();
     expect((await screen.findByRole('alert')).textContent).toContain('Attachments are still uploading.');
+  });
+
+  it('SPEC-3/AC-41: còn tệp đang tải thì Send hiện "Attachments are still uploading." và không gọi sendMail', async () => {
+    patchResponses.push(() => new Response(null, { status: 500 }));
+    open();
+    type(composeStrings.to, 'x@example.test');
+    choose(new File(['abc'], 'a.txt'));
+    await screen.findByText(composeStrings.uploads.failed);
+    send();
+    expect((await screen.findByRole('alert')).textContent).toContain('Attachments are still uploading.');
+    expect(sends).toHaveLength(0);
+  });
+
+  it('SPEC-3/AC-42: tệp bị ngắt giữa chừng, Tiếp tục tải đi tiếp từ offset của HEAD; Retry gửi lại cùng uploadIds và không tải lại', async () => {
+    const MB = 1024 * 1024;
+    patchResponses.push(
+      () => json(200, { offset: MB }),
+      () => new Response(null, { status: 500 }),
+    );
+    open();
+    type(composeStrings.to, 'x@example.test');
+    choose(new File([new Uint8Array(MB * 2 + 10)], 'big.bin'));
+    const resume = await screen.findByRole('button', { name: composeStrings.uploads.resume.replace('{name}', 'big.bin') });
+    headOffset = MB;
+    fireEvent.click(resume);
+    await screen.findByText(composeStrings.uploads.done);
+    expect(patchFroms).toEqual([0, MB, MB, MB * 2]);
+    expect(uploadCalls.filter((call) => call === 'POST')).toHaveLength(1);
+    sendResponses.push(() => json(503, { code: 'SERVICE_UNAVAILABLE' }));
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: composeStrings.retry }));
+    await screen.findByText('Message sent');
+    expect(sends).toHaveLength(2);
+    expect(sends[0]?.uploadIds).toEqual(['u1']);
+    expect(sends[1]?.uploadIds).toEqual(['u1']);
+    expect(uploadCalls.filter((call) => call === 'POST')).toHaveLength(1);
+  });
+
+  it('SPEC-3/AC-29: tệp quá 25 MB bị chặn ở trình duyệt, không gọi server', async () => {
+    open();
+    choose(new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'huge.bin'));
+    expect((await screen.findByRole('alert')).textContent).toContain(composeStrings.uploads.fileTooLarge);
+    expect(uploadCalls).toHaveLength(0);
+  });
+
+  it('SPEC-3/AC-29: 413 UNSENT_TOTAL_EXCEEDED khi tạo upload hiện chữ tổng chưa gửi 50 MB', async () => {
+    const normal = fetchMock.getMockImplementation() as typeof fetch;
+    fetchMock.mockImplementation(async (input, init) =>
+      new URL(String(input), 'http://web.test').pathname === '/api/mail/uploads'
+        ? json(413, { code: 'PAYLOAD_TOO_LARGE', details: { reason: 'UNSENT_TOTAL_EXCEEDED' } })
+        : normal(input, init),
+    );
+    open();
+    choose(new File(['abc'], 'a.txt'));
+    expect(await screen.findByText(composeStrings.uploads.unsentExceeded)).toBeTruthy();
+  });
+
+  it('SPEC-3/AC-42: gỡ tệp thì xóa upload ở server và không còn trong uploadIds', async () => {
+    open();
+    type(composeStrings.to, 'x@example.test');
+    choose(new File(['abc'], 'a.txt'));
+    await screen.findByText(composeStrings.uploads.done);
+    fireEvent.click(screen.getByRole('button', { name: composeStrings.uploads.remove.replace('{name}', 'a.txt') }));
+    await waitFor(() => expect(uploadCalls).toContain('DELETE'));
+    send();
+    await screen.findByText('Message sent');
+    expect(sends[0]).not.toHaveProperty('uploadIds');
   });
 });

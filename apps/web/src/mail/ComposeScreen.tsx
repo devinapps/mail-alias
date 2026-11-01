@@ -5,14 +5,20 @@ import {
   buildSendBody,
   type ComposeErrors,
   type ComposePrefill,
+  checkAddFile,
   composeStrings,
+  hasUnfinishedUploads,
   parseComposePrefill,
   quoteBody,
   sendErrorMessage,
+  uploadErrorMessage,
+  type UploadItem,
   validateRecipients,
 } from './compose-state';
 import { formatSize } from './conversation-state';
 import { RecipientField } from './RecipientField';
+import { createDraft, createUpload, deleteUpload, fetchUploadOffset, sendChunks } from './upload-client';
+import { UploadList } from './UploadList';
 import { viewPath } from './view-route';
 
 const t = composeStrings;
@@ -45,6 +51,73 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
   const [sendError, setSendError] = useState<string>();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const inFlight = useRef(false);
+  // Tệp đính kèm tải lên (SPEC-3/R-19). `itemsRef` giữ bản mới nhất cho các vòng tải bất đồng bộ; `removed` báo vòng tải của tệp đã gỡ dừng lại.
+  const [items, setItems] = useState<UploadItem[]>([]);
+  const [uploadNotice, setUploadNotice] = useState<string>();
+  const itemsRef = useRef<UploadItem[]>([]);
+  const removed = useRef(new Set<string>());
+  const draft = useRef<Promise<string> | undefined>(undefined);
+  const nextKey = useRef(0);
+
+  const updateItems = (change: (current: UploadItem[]) => UploadItem[]) => {
+    itemsRef.current = change(itemsRef.current);
+    setItems(itemsRef.current);
+  };
+  const patchItem = (key: string, patch: Partial<UploadItem>) =>
+    updateItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+
+  // Mới tải thì tạo upload rồi gửi từ offset 0; tải tiếp thì HEAD lấy offset server đã nhận rồi PATCH từ đó (không bắt đầu lại).
+  const runUpload = async (key: string) => {
+    const item = itemsRef.current.find((candidate) => candidate.key === key);
+    if (item === undefined) return;
+    patchItem(key, { status: 'uploading', error: undefined });
+    try {
+      let { uploadId } = item;
+      let offset: number;
+      if (uploadId === undefined) {
+        draft.current ??= createDraft();
+        const created = await createUpload(await draft.current, item.file).catch((error: unknown) => {
+          if (!(error instanceof MailApiError)) draft.current = undefined;
+          throw error;
+        });
+        ({ uploadId, offset } = created);
+        if (!removed.current.has(key)) patchItem(key, { uploadId, offset });
+      } else {
+        offset = await fetchUploadOffset(uploadId);
+        patchItem(key, { offset });
+      }
+      const stopped = () => removed.current.has(key);
+      await sendChunks(uploadId, item.file, offset, (done) => patchItem(key, { offset: done }), stopped);
+      if (stopped()) {
+        await deleteUpload(uploadId).catch(() => undefined);
+        return;
+      }
+      patchItem(key, { status: 'done', offset: item.size });
+    } catch (error: unknown) {
+      patchItem(key, { status: 'failed', error: uploadErrorMessage(error) });
+    }
+  };
+
+  const addFiles = (files: FileList | null) => {
+    setUploadNotice(undefined);
+    for (const file of Array.from(files ?? [])) {
+      const problem = checkAddFile(itemsRef.current, file.size);
+      if (problem !== undefined) {
+        setUploadNotice(problem);
+        continue;
+      }
+      const key = String(nextKey.current++);
+      updateItems((current) => [...current, { key, file, name: file.name, size: file.size, offset: 0, status: 'uploading' }]);
+      void runUpload(key);
+    }
+  };
+
+  const removeItem = (key: string) => {
+    const item = itemsRef.current.find((candidate) => candidate.key === key);
+    removed.current.add(key);
+    updateItems((current) => current.filter((candidate) => candidate.key !== key));
+    if (item?.uploadId !== undefined) void deleteUpload(item.uploadId).catch(() => undefined);
+  };
 
   useEffect(() => {
     if (messageId === undefined) return;
@@ -75,6 +148,11 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
   const submit = () => {
     // Bấm lần hai khi lần một chưa xong: bỏ qua (SPEC-3/AC-21).
     if (inFlight.current || phase === 'sent') return;
+    // SPEC-3/R-19, SPEC-3/AC-41: còn tệp đang tải hay lỗi thì không gọi sendMail.
+    if (hasUnfinishedUploads(itemsRef.current)) {
+      setSendError(t.errors.uploading);
+      return;
+    }
     const found = validateRecipients({ to, cc, bcc });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -88,6 +166,7 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
       bcc,
       subject,
       bodyText,
+      uploadIds: itemsRef.current.flatMap((item) => (item.uploadId === undefined ? [] : [item.uploadId])),
       ...(messageId === undefined ? {} : { reply: { messageId, mode } }),
       ...(messageId !== undefined && mode === 'forward' ? { forwardAttachmentIds: kept } : {}),
     });
@@ -166,6 +245,15 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
             ))}
           </fieldset>
         )}
+        <fieldset>
+          <legend>{t.uploads.legend}</legend>
+          <label>
+            {t.uploads.choose}
+            <input type="file" multiple onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
+          </label>
+          {uploadNotice !== undefined && <p role="alert">{uploadNotice}</p>}
+          <UploadList items={items} onRemove={removeItem} onResume={(key) => void runUpload(key)} />
+        </fieldset>
         {sendError !== undefined && <p role="alert">{sendError}</p>}
         <button type="submit" disabled={phase === 'sending'} aria-busy={phase === 'sending'}>
           {phase === 'failed' ? t.retry : t.send}

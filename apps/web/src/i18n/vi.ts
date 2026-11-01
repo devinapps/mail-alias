@@ -283,6 +283,18 @@ export const strings = {
     quoteSubject: 'Tiêu đề:',
     quoteTo: 'Tới:',
     quoteCc: 'Cc:',
+    uploads: {
+      legend: 'Tệp đính kèm',
+      choose: 'Chọn tệp đính kèm',
+      remove: 'Gỡ {name}',
+      resume: 'Tiếp tục tải {name}',
+      progress: 'Đang tải lên {percent}%',
+      done: 'Đã tải xong',
+      failed: 'Chưa tải lên được tệp. Hãy thử lại.',
+      fileTooLarge: 'Mỗi tệp tối đa 25 MB.',
+      messageTotalExceeded: 'Tổng dung lượng thư vượt quá 25 MB.',
+      unsentExceeded: 'Tổng dung lượng tệp chưa gửi vượt quá 50 MB.',
+    },
     errors: {
       uploading: 'Attachments are still uploading.',
       totalExceeded: 'Tổng dung lượng thư vượt quá 25 MB.',
