@@ -30,7 +30,7 @@ export class UploadService {
   constructor(
     private readonly files: StagedFileRepository,
     private readonly store: TempFileStore,
-    @Inject(PG_POOL) pool: Pool,
+    @Inject(PG_POOL) private readonly pool: Pool,
   ) {
     this.quota = new QuotaService(pool);
   }
@@ -41,6 +41,20 @@ export class UploadService {
     const id = randomUUID();
     await this.quota.reserve({ id, aliasId, draftId: input.draftId, originalName: input.name, size: input.size, contentType: input.contentType, diskPath: this.store.pathFor(id) });
     return { uploadId: id, offset: 0 };
+  }
+
+  // SPEC-3/R-20, DSN-1/API-75: xóa dòng (trả hạn mức) rồi xóa byte trên đĩa; của alias khác coi như không có.
+  async remove(aliasId: string, uploadId: string): Promise<void> {
+    const file = UUID.test(uploadId) ? await this.files.find(aliasId, uploadId) : undefined;
+    if (!file) throw notFound();
+    await this.files.delete(file.id);
+    await this.store.remove(file.diskPath);
+  }
+
+  // DSN-1/API-71: đóng bản soạn xóa mọi tệp của bản soạn đó, chỉ của alias gọi (SPEC-3/R-20).
+  async removeDraft(aliasId: string, draftId: string): Promise<void> {
+    const { rows } = await this.pool.query<{ disk_path: string }>('DELETE FROM staged_file WHERE alias_id = $1 AND draft_id = $2 RETURNING disk_path', [aliasId, draftId]);
+    await Promise.all(rows.map((row) => this.store.remove(row.disk_path)));
   }
 
   async offset(aliasId: string, uploadId: string): Promise<number> {
