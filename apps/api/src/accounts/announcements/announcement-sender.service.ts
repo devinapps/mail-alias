@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { CONFIG } from '../../common/config/config.module';
 import type { AppConfig } from '../../common/config/config.schema';
 import { AppError } from '../../common/errors/error-codes';
+import { encodeAddressList, encodeTextHeader } from '../../common/mime/encode-header';
 import { createLogger } from '../../common/logging/logger';
 import { PG_POOL } from '../../db/db.module';
 import { withSessionAdvisoryLock, withTransaction } from '../../db/transaction';
@@ -28,11 +29,20 @@ export interface AnnouncementStatus {
   failures: { account_id: string; address: string; error_text: string }[];
 }
 
-// Thư văn bản UTF-8, thân base64: tiêu đề không có CR/LF (đã kiểm ở R-17) nên không chèn được header; tiêu đề ngoài ASCII mã hóa RFC 2047.
+// Thư văn bản UTF-8, thân base64. SPEC-4/R-08: header qua mã hóa chung (common/mime): loại ký tự điều khiển, tiêu đề ngoài ASCII thành các encoded-word dưới 75 ký tự và được gấp dòng.
 function buildMessage(from: string, to: string, subject: string, body: string): string {
-  const encodedSubject = /^[\x20-\x7e]*$/.test(subject) ? subject : `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
   const wrapped = (Buffer.from(body, 'utf8').toString('base64').match(/.{1,76}/g) ?? []).join('\r\n');
-  return [`From: ${from}`, `To: ${to}`, `Subject: ${encodedSubject}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrapped, ''].join('\r\n');
+  return [
+    encodeAddressList('From', [from]),
+    encodeAddressList('To', [to]),
+    encodeTextHeader('Subject', subject),
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapped,
+    '',
+  ].join('\r\n');
 }
 
 @Injectable()
