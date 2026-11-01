@@ -143,11 +143,13 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.locator('tbody tr')).toHaveCount(50);
     await expect(page.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeEnabled();
+    await page.getByText('Trang 1 (51 tài khoản)').scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-10') });
     await page.getByRole('button', { name: 'Trang sau' }).click();
     await expect(page.getByText('Trang 2 (51 tài khoản)')).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-10-page2') });
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await mockAdmin(page, { accounts: () => ({ items: accounts(50), total: 50 }) });
@@ -169,20 +171,37 @@ test.describe('danh sách tài khoản', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-17') });
   });
 
-  test('SPEC-6/AC-24 lọc từ trạng thái rỗng: hiện 5 dòng skeleton rồi kết quả mới', async ({ page }) => {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
+  test('SPEC-6/AC-24 lọc từ trạng thái rỗng rồi từ trạng thái lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới, banner cũ biến mất', async ({ page }) => {
+    let releaseFirst: () => void = () => undefined;
+    let releaseSecond: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (releaseFirst = resolve));
+    const second = new Promise<void>((resolve) => (releaseSecond = resolve));
     await mockAdmin(page, {
-      accounts: async (url) => (url.searchParams.get('filter') === 'lan' ? (await gate, { items: [account(1)], total: 1 }) : { items: [], total: 0 }),
+      accounts: async (url) => {
+        const filter = url.searchParams.get('filter');
+        if (filter === 'lan') return (await first, 500);
+        if (filter === 'minh') return (await second, { items: [account(1)], total: 1 });
+        return { items: [], total: 0 };
+      },
     });
     await page.goto('/admin/accounts');
     await expect(page.getByText('Không có tài khoản nào.')).toBeVisible();
-    await page.getByLabel('Lọc theo địa chỉ hoặc tên hiển thị').fill('lan');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-empty-before') });
+    const filter = page.getByLabel('Lọc theo địa chỉ hoặc tên hiển thị');
+    await filter.fill('lan');
     await page.getByRole('button', { name: 'Lọc' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-24') });
-    release();
+    releaseFirst();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-error-before') });
+    await filter.fill('minh');
+    await page.getByRole('button', { name: 'Lọc' }).click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    releaseSecond();
     await expect(page.getByText('nguoi1@example.test')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-after') });
   });
 });
 
@@ -252,6 +271,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
     expect(deletes).toBe(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-15-closed') });
   });
 
   test('SPEC-6/AC-16 Chi tiết: khung hiện địa chỉ, tên, vai trò, hub, trạng thái và nút "Đóng"', async ({ page }) => {
@@ -302,6 +322,7 @@ test.describe('nhật ký audit', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-20-error') });
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-20-loading') });
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -316,10 +337,13 @@ test.describe('nhật ký audit', () => {
     await expect(more).toBeVisible();
     const lastRow = (await page.locator('tbody tr').last().boundingBox())!;
     expect((await more.boundingBox())!.y).toBeGreaterThan(lastRow.y);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-21'), fullPage: true });
+    await more.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-21') });
     await more.click();
     await expect(page.locator('tbody tr')).toHaveCount(52);
     await expect(more).toHaveCount(0);
+    await page.locator('tbody tr').last().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-21-after') });
   });
 
   test('SPEC-6/AC-22 ở 375: mỗi bản ghi là một thẻ có đủ sáu trường, trang không cuộn ngang', async ({ page }, testInfo) => {
@@ -330,20 +354,43 @@ test.describe('nhật ký audit', () => {
     expect(await page.locator('tbody tr').first().evaluate((row) => getComputedStyle(row).display)).toBe('block');
     await expect(page.locator('tbody tr').first().locator('td')).toHaveCount(6);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-22') });
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-22'), fullPage: true });
   });
 
-  test('SPEC-6/AC-25 lọc từ trạng thái rỗng: hiện 5 dòng skeleton rồi kết quả mới', async ({ page }) => {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    await mockAdmin(page, { audit: async (url) => (url.searchParams.get('account') === null ? [] : (await gate, entries(2))) });
+  test('SPEC-6/AC-25 lọc từ có bản ghi, rồi rỗng, rồi lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới', async ({ page }) => {
+    const gates: Record<string, () => void> = {};
+    const wait = (key: string) => new Promise<void>((resolve) => (gates[key] = resolve));
+    const pending = { a: wait('a'), b: wait('b'), c: wait('c') };
+    await mockAdmin(page, {
+      audit: async (url) => {
+        const account = url.searchParams.get('account');
+        if (account === 'a@example.test') return (await pending.a, []);
+        if (account === 'b@example.test') return (await pending.b, 500);
+        if (account === 'c@example.test') return (await pending.c, entries(2));
+        return entries(14);
+      },
+    });
     await page.goto('/admin/audit');
-    await expect(page.getByText('Không có bản ghi nào.')).toBeVisible();
-    await page.getByLabel('Tài khoản').fill('lan0@example.test');
-    await page.getByRole('button', { name: 'Lọc' }).click();
-    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await expect(page.locator('tbody tr')).toHaveCount(14);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-data-before') });
+    const field = page.getByLabel('Tài khoản');
+    const apply = async (value: string) => {
+      await field.fill(value);
+      await page.getByRole('button', { name: 'Lọc' }).click();
+      await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    };
+    await apply('a@example.test');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25') });
-    release();
+    gates.a!();
+    await expect(page.getByText('Không có bản ghi nào.')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-empty-before') });
+    await apply('b@example.test');
+    gates.b!();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-error-before') });
+    await apply('c@example.test');
+    gates.c!();
     await expect(page.locator('tbody tr')).toHaveCount(2);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-after') });
   });
 });
