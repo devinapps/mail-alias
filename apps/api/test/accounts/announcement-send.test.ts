@@ -227,6 +227,35 @@ describe('gửi thông báo của admin (DSN-1/API-56 confirm=true, API-57, SPEC
     expect(sent.filter((m) => m.to !== LINKED)).toEqual([]);
   });
 
+  // Phần đầu thư (trước dòng trống), gỡ gấp dòng: dòng bắt đầu bằng khoảng trắng nối vào header trước.
+  const headerLines = (raw: string): string[] => raw.split('\r\n\r\n')[0]!.split('\r\n');
+
+  it('SPEC-4/AC-55 tiêu đề dài có dấu: mỗi encoded-word không quá 75 ký tự, Subject được gấp dòng và đọc lại đúng tiêu đề', async () => {
+    const subject = 'Thông báo nghỉ lễ Quốc khánh và lịch làm bù của toàn công ty năm nay';
+    const aliases = await seedAliases(1);
+    await sendOk({ subject });
+    const raw = sent.find((m) => m.to === aliases[0])!.raw;
+    const lines = headerLines(raw);
+    const start = lines.findIndex((line) => line.startsWith('Subject:'));
+    const folded = [lines[start]!];
+    for (let i = start + 1; i < lines.length && /^[ \t]/.test(lines[i]!); i += 1) folded.push(lines[i]!);
+    expect(folded.length).toBeGreaterThan(1);
+    const words = folded.join(' ').match(/=\?UTF-8\?B\?[^?]*\?=/g)!;
+    expect(words.length).toBeGreaterThan(1);
+    for (const word of words) expect(word.length).toBeLessThanOrEqual(75);
+    expect(words.map((w) => Buffer.from(w.slice(10, -2), 'base64').toString('utf8')).join('')).toBe(subject);
+  });
+
+  it('SPEC-4/AC-87 tiêu đề chứa U+0085 và U+2028 (NUL không tới được đây vì cột text của Postgres từ chối): không sinh thêm header, ký tự điều khiển bị loại', async () => {
+    const aliases = await seedAliases(1);
+    await sendOk({ subject: 'Hop\u0085Bcc: x@example.invalid\u2028X-Evil: 1khan' });
+    const raw = sent.find((m) => m.to === aliases[0])!.raw;
+    const names = headerLines(raw).filter((line) => !/^[ \t]/.test(line)).map((line) => line.slice(0, line.indexOf(':')));
+    expect(names).toEqual(['From', 'To', 'Subject', 'MIME-Version', 'Content-Type', 'Content-Transfer-Encoding']);
+    expect(raw).not.toMatch(/[\u0085\u2028]/);
+    expect(sent.find((m) => m.to === aliases[0])!.subject).toBe('HopBcc: x@example.invalidX-Evil: 1khan');
+  });
+
   it('DSN-1/API-57 id không có thì 404', async () => {
     expect((await status('00000000-0000-4000-8000-000000000000')).status).toBe(404);
     expect((await status('khong-phai-uuid')).status).toBe(404);

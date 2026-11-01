@@ -1,5 +1,5 @@
 import { AppError, ErrorCode } from '../common/errors/error-codes';
-import { sanitizeFilename } from './mime-builder';
+import { sanitizeFilename } from '../common/mime/encode-filename';
 
 // SPEC-3/R-24, SPEC-3/T-08, DSN-1/RZ-68: người nhận, tiêu đề và tham chiếu trả lời chứa ký tự điều khiển thì bị từ chối
 // (tab được phép); tên tệp thì bỏ ký tự điều khiển thay vì từ chối. Gọi trước mọi bước gửi nên lỗi thì không gì rời hub.
