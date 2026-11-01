@@ -11,6 +11,7 @@ import { AuthService } from '../../src/auth/auth.service';
 import { PasswordHasher } from '../../src/auth/password-hasher';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { FakeSsmModule } from '../support/app-harness';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 import { BASE_CONFIG as CONFIG } from '../support/base-config';
 
@@ -47,7 +48,7 @@ describe('thời gian xử lý đăng nhập (SPEC-1/R-02, DSN-1/RZ-02)', () => 
     process.env.CONFIG_FILE = join(dir, 'config.yaml');
     process.env.DATABASE_URL = database.connectionUri;
 
-    @Module({ imports: [AppModule] })
+    @Module({ imports: [AppModule, FakeSsmModule] })
     class RootModule {}
     const context = await NestFactory.createApplicationContext(RootModule, { logger: false });
     close = () => context.close();

@@ -20,6 +20,7 @@ import { createLogger } from '../../src/common/logging/logger';
 import { withTransaction } from '../../src/db/transaction';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { FakeSsmModule } from '../support/app-harness';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 import { BASE_CONFIG as CONFIG } from '../support/base-config';
 
@@ -65,7 +66,7 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
     process.env.CONFIG_FILE = join(dir, 'config.yaml');
     process.env.DATABASE_URL = database.connectionUri;
 
-    @Module({ imports: [AppModule, ProbeModule] })
+    @Module({ imports: [AppModule, FakeSsmModule, ProbeModule] })
     class RootModule {}
     app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
     configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });

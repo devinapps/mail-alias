@@ -10,10 +10,11 @@ import { GoogleModule } from './google/google.module';
 import { HealthModule } from './health/health.module';
 import { MailIndexModule } from './mail-index/mail-index.module';
 import { AnnouncementsSendingModule } from './accounts/announcements/announcements.controller';
-import { MailModule } from './mail/mail.module';
+import { MailModule, mailSigningKeyProviders } from './mail/mail.module';
 import { ThreadListRepository } from './mail/thread-list.repository';
 import { IndexedThreadListSource, THREAD_LIST_SOURCE } from './mail/thread-list.service';
 import { ThreadMetadataService } from './mail/thread-metadata.service';
+import { TempFilesModule } from './temp-files/temp-files.module';
 import { ProvisioningModule } from './provisioning/provisioning.module';
 import { ReconciliationModule } from './provisioning/reconciliation.controller';
 
@@ -24,7 +25,7 @@ const realGoogle: DynamicModule = { ...GoogleModule.registerFromConfig(), global
 // Dựng gốc ứng dụng quanh một module Google. Mặc định là bản thật; test cấp Google giả (harness) truyền module thay để bản thật không còn trong đồ thị,
 // không dựa vào thứ tự resolve của Nest khi hai module global cấp cùng một token.
 // SessionGuard là APP_GUARD (SPEC-1/R-06, DSN-1/RZ-06): GuardsModule giữ danh sách và thứ tự guard toàn cục.
-export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean; mailIndex?: boolean } = {}): Type<unknown> {
+export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean; mailIndex?: boolean; stagedFileCleaner?: boolean } = {}): Type<unknown> {
   class AppRoot {}
   const metadata = {
   imports: [
@@ -41,8 +42,10 @@ export function createAppModule(google: Type<unknown> | DynamicModule = realGoog
     // (từ module Google) làm dòng danh sách có tiêu đề, snippet, người gửi và mở được chi tiết hội thoại.
     MailModule.register({
       imports: [google],
-      providers: [ThreadListRepository, IndexedThreadListSource, { provide: THREAD_LIST_SOURCE, useExisting: IndexedThreadListSource }, ThreadMetadataService],
+      providers: [ThreadListRepository, IndexedThreadListSource, { provide: THREAD_LIST_SOURCE, useExisting: IndexedThreadListSource }, ThreadMetadataService, ...mailSigningKeyProviders()],
     }),
+    // PLAN-4/TK-61, DSN-1/CMP-12: tải tệp lên, bản soạn (mail.temp_dir, limits.unsent_upload_per_alias_bytes) và STAGED_FILE_CLEANER cho xóa alias.
+    TempFilesModule.registerFromConfig({ cleaner: options.stagedFileCleaner !== false }),
     // DSN-1/CMP-07, API-81: route POST /internal/gmail/push (Gmail push) và job mail-sync; topic của users.watch lấy từ gmail_push.topic.
     ...(options.mailIndex === false ? [] : [MailIndexModule.register(google, { topicFromConfig: true })]),
     GuardsModule.register({ imports: [AuthModule], providers: [{ provide: SESSION_READER, useExisting: CookieSessionReader }] }),

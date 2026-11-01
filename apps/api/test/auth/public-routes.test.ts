@@ -14,6 +14,7 @@ import { REVIEWED_PUBLIC_ROUTES, type ReviewedRoute } from '../../src/auth/publi
 import { JwtOidcVerifier, OIDC_VERIFIER, PUBSUB_OIDC_OPTIONS, PubsubOidcGuard } from '../../src/auth/pubsub-oidc.guard';
 import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { createLogger } from '../../src/common/logging/logger';
+import { FakeSsmModule } from '../support/app-harness';
 import { BASE_CONFIG as CONFIG } from '../support/base-config';
 
 
@@ -93,7 +94,7 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     process.env.DATABASE_URL = 'postgres://user:pass@127.0.0.1:1/unused';
 
     // ProbeModule đứng trước AppModule để route Gmail push thử (khóa tĩnh) thắng route thật (khóa Google thật, cần mạng) khi kiểm token hợp lệ.
-    @Module({ imports: [ProbeModule, AppModule] })
+    @Module({ imports: [ProbeModule, AppModule, FakeSsmModule] })
     class RootModule {}
     // Dựng như main.ts: body parser giới hạn và bộ lọc lỗi của configureHttp chạy trước guard, nên AC-10 được kiểm dưới cấu hình thật.
     app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
@@ -113,7 +114,7 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
   });
 
   const call = (route: { method: string; path: string }) =>
-    fetch(`${baseUrl}${route.path.replace(/:[^/]+/g, 'x')}`, { method: route.method, headers: { 'content-type': 'application/json' }, body: route.method === 'GET' ? undefined : '{}' });
+    fetch(`${baseUrl}${route.path.replace(/:[^/]+/g, 'x')}`, { method: route.method, headers: { 'content-type': 'application/json' }, body: route.method === 'GET' || route.method === 'HEAD' ? undefined : '{}' });
 
   it('SPEC-1/AC-10 mọi route của app ngoài danh sách công khai trả 401 khi không có phiên; path lạ trả 404', async () => {
     // Ở giai đoạn này route thật của app chỉ có sức khỏe (công khai); các route bảo vệ là route thử ở trên. Khi TK-05, TK-08 và các task
@@ -124,7 +125,7 @@ describe('danh sách công khai được review (SPEC-1/R-06, DSN-1/RZ-06, DSN-1
     for (const route of protectedRoutes) {
       const response = await call(route);
       expect(response.status, key(route)).toBe(401);
-      expect(JSON.stringify(await response.json()), key(route)).not.toContain('du-lieu-can-phien');
+      expect(await response.text(), key(route)).not.toContain('du-lieu-can-phien');
     }
     for (const method of ['GET', 'POST', 'DELETE']) {
       expect((await call({ method, path: '/khong-ton-tai' })).status, `${method} /khong-ton-tai`).toBe(404);

@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
-import { TempFilesModule } from '../../src/temp-files/temp-files.module';
 import { testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeGmail } from '../support/fake-gmail';
@@ -32,7 +31,7 @@ describe('Hạn mức tệp chưa gửi (PLAN-4/TK-39)', () => {
   beforeAll(async () => {
     await fake.start();
     tempDir = mkdtempSync(join(tmpdir(), 'quota-'));
-    harness = await startHarness([TempFilesModule.register({ tempDir })]);
+    harness = await startHarness([], { tempDir });
     pool = harness.pool;
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0006_import_staged.sql'), 'utf8'));
   }, 240_000);

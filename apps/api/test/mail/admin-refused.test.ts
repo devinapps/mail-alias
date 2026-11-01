@@ -2,13 +2,7 @@ import 'reflect-metadata';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Module } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DraftsController } from '../../src/temp-files/drafts.controller';
-import { StagedFileRepository } from '../../src/temp-files/staged-file.repository';
-import { TempFileStore } from '../../src/temp-files/temp-file-store';
-import { TempFilesModule } from '../../src/temp-files/temp-files.module';
-import { UploadService } from '../../src/temp-files/upload.service';
 import { seedAccount } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { type DiscoveredRoute, discoverRoutes } from '../support/routes';
@@ -19,20 +13,13 @@ vi.setConfig({ testTimeout: 120_000 });
 const PASSWORD = 'Aa1!aaaa';
 const tempDir = mkdtempSync(join(tmpdir(), 'admin-refused-'));
 
-// Bản soạn (DraftsController) chưa được nối vào module nào của app (TK-61): test tự nối để quét cả route đó.
-@Module({
-  controllers: [DraftsController],
-  providers: [UploadService, StagedFileRepository, { provide: TempFileStore, useValue: new TempFileStore(tempDir) }],
-})
-class DraftsProbeModule {}
-
 describe('phiên admin bị chặn ở mọi route /api/mail và /api/files (PLAN-4/TK-59)', () => {
   let harness: Harness;
   let routes: DiscoveredRoute[];
   let cookie: string;
 
   beforeAll(async () => {
-    harness = await startHarness([TempFilesModule.register({ tempDir }), DraftsProbeModule]);
+    harness = await startHarness([], { tempDir });
     routes = discoverRoutes(harness.app).filter((route) => route.path.startsWith('/api/mail') || route.path.startsWith('/api/files'));
     const { account } = await seedAccount(harness.pool, { role: 'admin', hubId: null, password: PASSWORD });
     const response = await fetch(`${harness.baseUrl}/api/auth/login`, {

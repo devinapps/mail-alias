@@ -12,6 +12,7 @@ import { configureHttp } from '../../src/common/errors/http-exception.filter';
 import { createLogger } from '../../src/common/logging/logger';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub } from '../support/accounts';
+import { FakeSsmModule } from '../support/app-harness';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 import { BASE_CONFIG as CONFIG } from '../support/base-config';
 
@@ -47,7 +48,7 @@ describe('khóa tạm: đồng thời (DSN-1/RZ-12)', () => {
     process.env.CONFIG_FILE = join(dir, 'config.yaml');
     process.env.DATABASE_URL = database.connectionUri;
 
-    @Module({ imports: [AppModule] })
+    @Module({ imports: [AppModule, FakeSsmModule] })
     class RootModule {}
     app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
     configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });

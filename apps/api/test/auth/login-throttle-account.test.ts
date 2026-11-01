@@ -21,6 +21,7 @@ import { createLogger } from '../../src/common/logging/logger';
 import { withTransaction } from '../../src/db/transaction';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { FakeSsmModule } from '../support/app-harness';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 import { BASE_CONFIG } from '../support/base-config';
 
@@ -71,7 +72,7 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
     process.env.CONFIG_FILE = join(dir, 'config.yaml');
     process.env.DATABASE_URL = database.connectionUri;
 
-    @Module({ imports: [AppModule] })
+    @Module({ imports: [AppModule, FakeSsmModule] })
     class RootModule {}
     app = await NestFactory.create<NestExpressApplication>(RootModule, { logger: false, bodyParser: false });
     configureHttp(app, { bodyLimitBytes: 1_048_576, logger: createLogger() });

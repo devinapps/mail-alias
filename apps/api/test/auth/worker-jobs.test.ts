@@ -25,7 +25,7 @@ describe('gốc của worker nạp các module job (SPEC-1/AC-66 ở mức worke
     const context = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
     try {
       const names = context.get(JobRegistry, { strict: false }).list().map((job) => job.name).sort();
-      expect(names).toEqual(['audit-cleanup', 'delegation-health', 'login-throttle-cleanup', 'mail-sync', 'reconciliation', 'session-cleanup', 'slot-reservation-sweep']);
+      expect(names).toEqual(['audit-cleanup', 'delegation-health', 'login-throttle-cleanup', 'mail-purge', 'mail-sync', 'reconciliation', 'session-cleanup', 'slot-reservation-sweep']);
     } finally {
       await context.close();
       delete process.env.AUDIT_CLEANUP_DATABASE_URL;
@@ -37,7 +37,7 @@ describe('gốc của worker nạp các module job (SPEC-1/AC-66 ở mức worke
     const context = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
     try {
       const names = context.get(JobRegistry, { strict: false }).list().map((job) => job.name).sort();
-      expect(names).toEqual(['delegation-health', 'login-throttle-cleanup', 'mail-sync', 'reconciliation', 'session-cleanup', 'slot-reservation-sweep']);
+      expect(names).toEqual(['delegation-health', 'login-throttle-cleanup', 'mail-purge', 'mail-sync', 'reconciliation', 'session-cleanup', 'slot-reservation-sweep']);
     } finally {
       await context.close();
     }

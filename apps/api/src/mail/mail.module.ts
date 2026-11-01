@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
+import { SESv2Client } from '@aws-sdk/client-sesv2';
 import { AccountsModule } from '../accounts/accounts.module';
+import { CONFIG } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
+import type { ExitOptions } from '../common/config/config.loader';
+import { loadSecretsOrExit, type SsmClient } from '../common/config/secrets';
 import { ALIAS_OBJECT_LOOKUP } from '../common/guards/alias-isolation.guard';
+import { signAwsRequestV4 } from '../google/federated-token';
 import { FilesController } from '../temp-files/files.controller';
 import { AttachmentLinkService, LINK_SIGNING_KEY } from './attachment-list';
 import { AttachmentsController } from './attachments.controller';
@@ -20,6 +26,58 @@ import { ThreadDetailController } from './thread-detail.controller';
 import { ThreadDetailService } from './thread-detail.service';
 import { ThreadListController } from './thread-list.controller';
 import { ThreadListService } from './thread-list.service';
+
+// Chỉ test ghi đè (như GOOGLE_RUNTIME_OVERRIDES): client SSM thay cho SSM thật khi đọc mail.signing_key_param.
+export const SSM_CLIENT = Symbol('SSM_CLIENT');
+
+const SIGNING_KEY_REF = 'mail.signing_key_param';
+const SSM_TIMEOUT_MS = 8_000;
+
+// SSM GetParameter ký SigV4 bằng chuỗi nhà cung cấp mặc định của AWS SDK có sẵn trong repo (role IAM của EC2), cùng cách với federated-token.ts, không thêm
+// dependency AWS. Lỗi chỉ mang loại lỗi, không mang thân phản hồi (loadSecrets chỉ giữ error.name).
+export function createSsmClient(region: string): SsmClient {
+  const provider = new SESv2Client({ region }).config.credentials;
+  const host = `ssm.${region}.amazonaws.com`;
+  return {
+    async getParameter(input) {
+      const { accessKeyId, secretAccessKey, sessionToken } = await provider();
+      const payload = JSON.stringify(input);
+      const headers: Record<string, string> = { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': 'AmazonSSM.GetParameter' };
+      if (sessionToken !== undefined && sessionToken !== '') headers['x-amz-security-token'] = sessionToken;
+      const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '');
+      const { authorization } = signAwsRequestV4({ method: 'POST', host, path: '/', query: '', headers, payload, region, service: 'ssm', credentials: { accessKeyId, secretAccessKey }, amzDate });
+      const response = await fetch(`https://${host}/`, {
+        method: 'POST',
+        headers: { ...headers, host, 'x-amz-date': amzDate, authorization },
+        body: payload,
+        redirect: 'error',
+        signal: AbortSignal.timeout(SSM_TIMEOUT_MS),
+      });
+      if (!response.ok) throw Object.assign(new Error('SSM refused'), { name: `SsmHttp${response.status}` });
+      return (await response.json()) as { Parameter?: { Value?: string } };
+    },
+  };
+}
+
+// DSN-1/IC-07, RZ-64: khóa ký HMAC dùng chung (Undo và link tải) là giá trị của tham số SSM mail.signing_key_param; đọc lúc khởi động, thiếu hay rỗng thì
+// thoát mã 1 và nêu tên khóa cùng tên tham số (loadSecretsOrExit). Không có đường lùi về khóa ngẫu nhiên: test cấp SSM_CLIENT giả (FakeSsmModule của harness).
+export async function loadMailSigningKey(config: AppConfig, ssm?: SsmClient, exit?: ExitOptions): Promise<string> {
+  const client = ssm ?? createSsmClient(config.google.aws_region);
+  const values = await loadSecretsOrExit({ [SIGNING_KEY_REF]: config.mail.signing_key_param }, client, [SIGNING_KEY_REF], exit);
+  return values[SIGNING_KEY_REF]!;
+}
+
+const MAIL_SIGNING_KEY = Symbol('MAIL_SIGNING_KEY');
+
+// PLAN-4/TK-61: một khóa cho UNDO_SIGNING_KEY và LINK_SIGNING_KEY (nhiều instance cùng khóa nên link ký ở instance này đọc được ở instance kia).
+// Truyền vào MailModule.register({ providers }) để ghi đè khóa ngẫu nhiên mặc định.
+export function mailSigningKeyProviders(): Provider[] {
+  return [
+    { provide: MAIL_SIGNING_KEY, inject: [CONFIG, { token: SSM_CLIENT, optional: true }], useFactory: (config: AppConfig, ssm?: SsmClient) => loadMailSigningKey(config, ssm) },
+    { provide: UNDO_SIGNING_KEY, useExisting: MAIL_SIGNING_KEY },
+    { provide: LINK_SIGNING_KEY, useExisting: MAIL_SIGNING_KEY },
+  ];
+}
 
 export interface MailModuleOptions {
   // Module và provider ngoài (nguồn danh sách THREAD_LIST_SOURCE của TK-10 và TK-11, client Gmail) mà dịch vụ mail cần.

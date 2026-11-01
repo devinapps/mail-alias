@@ -4,6 +4,9 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GOOGLE_RUNTIME_OVERRIDES } from '../../src/google/google-runtime';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MIGRATIONS_DIR } from '../../src/db/migrate';
 import { startHarness, type Harness } from '../support/app-harness';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -53,6 +56,8 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     class OverridesModule {}
     harness = await startHarness([OverridesModule]);
     pool = harness.pool;
+    // Xóa alias dùng STAGED_FILE_CLEANER thật (AppModule cấp), cần bảng staged_file của 0006.
+    await pool.query(readFileSync(join(MIGRATIONS_DIR, '0006_import_staged.sql'), 'utf8'));
   }, 240_000);
 
   afterAll(async () => {
