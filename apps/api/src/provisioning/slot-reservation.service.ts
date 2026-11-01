@@ -25,6 +25,17 @@ export interface Reservation {
   accountId: string;
 }
 
+export type SlotKind = 'create' | 'move_target' | 'move_source' | 'convert' | 'migrate';
+
+// Giữ chỗ cho account đã có (gửi lại, chuyển, chuyển đổi, migrate): hub do người gọi chọn, không tạo account.
+export interface ReserveExistingRequest {
+  accountId: string;
+  address: string;
+  hubId: string;
+  // Kind cần chỗ trống. `move_source` không qua đây: nó giữ chỗ đã có của hub cũ (`holdMoveSource`).
+  kind: Exclude<SlotKind, 'move_source'>;
+}
+
 // Chỗ giữ đang chạy của account khác: một lần cấp phát hoặc chuyển đang giữ chỗ cuối (SPEC-2/AC-103). `move_source` không thuộc nhóm này.
 const RUNNING_KINDS = ['create', 'move_target', 'convert', 'migrate'];
 
@@ -44,9 +55,10 @@ export class SlotReservationService {
     return withTransaction(this.pool, (tx) => this.reserveUnderLock(tx, hub.id, google, request));
   }
 
-  private async requireUsableHub(hubId: string): Promise<HubRow> {
+  // `allowRetiring`: gửi lại cho alias còn trên hub đang retiring (DSN-1/RZ-08: hub retiring vẫn dùng được cho alias còn trên nó).
+  private async requireUsableHub(hubId: string, allowRetiring = false): Promise<HubRow> {
     const hub = (await this.hubs.listAll()).find((row) => row.id === hubId);
-    if (hub === undefined || hub.state !== 'enabled' || hub.retiring) throw new AppError(HUB_UNAVAILABLE_CODE, 409);
+    if (hub === undefined || hub.state !== 'enabled' || (hub.retiring && !allowRetiring)) throw new AppError(HUB_UNAVAILABLE_CODE, 409);
     return hub;
   }
 
@@ -68,23 +80,81 @@ export class SlotReservationService {
     const hub = rows[0];
     if (hub === undefined || hub.state !== 'enabled' || hub.retiring) throw new AppError(HUB_UNAVAILABLE_CODE, 409);
 
-    // SPEC-2/R-11: chỗ trống = sức chứa - tải Google - chỗ giữ (mọi kind, trừ `move_source` mà địa chỉ còn trong tập tải Google vừa đọc, đã đếm trong tải).
-    const { rows: counted } = await tx.query<{ held: number; running: number }>(
-      `SELECT COUNT(*) FILTER (WHERE NOT (sr.kind = 'move_source' AND a.address = ANY($2::text[])))::int AS held,
-              COUNT(*) FILTER (WHERE sr.kind::text = ANY($3::text[]))::int AS running
-       FROM slot_reservation sr JOIN account a ON a.id = sr.account_id
-       WHERE sr.hub_id = $1`,
-      [hub.id, [...google.addresses], RUNNING_KINDS],
-    );
-    const load = google.count + counted[0]!.held;
+    const { load, running } = await this.countLoad(tx, hub, google, null);
     if (load >= hub.capacity) {
       // SPEC-2/R-04, SPEC-2/AC-103: chỗ cuối đang được một lần cấp phát hoặc chuyển giữ thì "đang xử lý"; không thì hub đầy (SPEC-2/R-11).
-      if (counted[0]!.running > 0) throw processing();
+      if (running > 0) throw processing();
       throw new AppError(HUB_FULL_CODE, 409, { load, capacity: hub.capacity });
     }
 
     const accountId = await request.createAccount(tx, hub.id);
     await tx.query("INSERT INTO slot_reservation (hub_id, account_id, kind) VALUES ($1, $2, 'create')", [hub.id, accountId]);
     return { hubId: hub.id, accountId };
+  }
+
+  // SPEC-2/R-11: tải = tải Google + chỗ giữ (mọi kind, trừ `move_source` mà địa chỉ còn trong tập tải Google vừa đọc, đã đếm trong tải).
+  // `own` (gửi lại, DSN-1/RZ-25 bước 3, RZ-33): chỗ giữ của chính account không tính, và địa chỉ của nó nằm trong tải Google (group dở dang) cũng không tính.
+  private async countLoad(tx: Tx, hub: HubRow, google: HubLoad, own: { accountId: string; address: string } | null): Promise<{ load: number; running: number }> {
+    const { rows } = await tx.query<{ held: number; running: number }>(
+      `SELECT COUNT(*) FILTER (WHERE NOT (sr.kind = 'move_source' AND a.address = ANY($2::text[])))::int AS held,
+              COUNT(*) FILTER (WHERE sr.kind::text = ANY($3::text[]))::int AS running
+       FROM slot_reservation sr JOIN account a ON a.id = sr.account_id
+       WHERE sr.hub_id = $1 AND ($4::uuid IS NULL OR sr.account_id <> $4::uuid)`,
+      [hub.id, [...google.addresses], RUNNING_KINDS, own?.accountId ?? null],
+    );
+    const ownInGoogle = own !== null && google.addresses.has(own.address.trim().toLowerCase()) ? 1 : 0;
+    return { load: google.count - ownInGoogle + rows[0]!.held, running: rows[0]!.running };
+  }
+
+  // Gửi lại, chuyển đích, chuyển đổi, migrate: chỗ của chính account không tính vào chỗ đã dùng (SPEC-2/AC-143), nên gửi lại hai lần vẫn một dòng.
+  // Người gọi giữ AddressLock quanh lời gọi, như `reserve`.
+  async reserveExisting(request: ReserveExistingRequest): Promise<void> {
+    const hub = await this.requireUsableHub(request.hubId, request.kind === 'create');
+    const google = await this.loads.read(hub.address);
+    await withTransaction(this.pool, async (tx) => {
+      const { rows } = await selectForUpdate<HubRow>(tx, 'SELECT id, address, state, retiring, capacity, stored_load, unreachable_since FROM hub WHERE id = $1', [hub.id]);
+      const locked = rows[0];
+      if (locked === undefined || locked.state !== 'enabled' || (locked.retiring && request.kind !== 'create')) throw new AppError(HUB_UNAVAILABLE_CODE, 409);
+      const { load, running } = await this.countLoad(tx, locked, google, { accountId: request.accountId, address: request.address });
+      if (load >= locked.capacity) {
+        if (running > 0) throw processing();
+        throw new AppError(HUB_FULL_CODE, 409, { load, capacity: locked.capacity });
+      }
+      await tx.query('INSERT INTO slot_reservation (hub_id, account_id, kind) VALUES ($1, $2, $3) ON CONFLICT (account_id, kind) DO NOTHING', [hub.id, request.accountId, request.kind]);
+    });
+  }
+
+  // DSN-1/RZ-40: alias chuyển đi giữ chỗ ở hub cũ; chỗ này đã nằm trong tải của hub cũ nên không kiểm sức chứa.
+  async holdMoveSource(tx: Tx, hubId: string, accountId: string): Promise<void> {
+    await tx.query("INSERT INTO slot_reservation (hub_id, account_id, kind) VALUES ($1, $2, 'move_source') ON CONFLICT (account_id, kind) DO NOTHING", [hubId, accountId]);
+  }
+
+  // DSN-1/RZ-25 bước 5 (a): các hàm dưới đây nhận `tx` để người gọi chạy chúng cùng giao dịch với việc đổi trạng thái account.
+  // SPEC-2/X-01, X-17, X-21: setup_incomplete sang enabled hoặc disabled, tải Google đã gồm alias.
+  async releaseOnCompletion(tx: Tx, accountId: string): Promise<void> {
+    await tx.query("DELETE FROM slot_reservation WHERE account_id = $1 AND kind IN ('create', 'convert', 'migrate')", [accountId]);
+  }
+
+  // RZ-40: giao dịch UPDATE hub_id của lần chuyển thành công.
+  async releaseMoveTarget(tx: Tx, accountId: string): Promise<void> {
+    await tx.query("DELETE FROM slot_reservation WHERE account_id = $1 AND kind = 'move_target'", [accountId]);
+  }
+
+  // RZ-40: giao dịch ghi kết quả cuối của alias, sau bước chép.
+  async releaseMoveSource(tx: Tx, accountId: string): Promise<void> {
+    await tx.query("DELETE FROM slot_reservation WHERE account_id = $1 AND kind = 'move_source'", [accountId]);
+  }
+
+  // SPEC-2/X-19, X-20: chuyển lỗi, xóa `move_target` và đổi `move_source` thành `create` trong giao dịch đặt setup_incomplete.
+  async demoteFailedMove(tx: Tx, accountId: string): Promise<void> {
+    await this.releaseMoveTarget(tx, accountId);
+    // Đã có sẵn dòng `create` của chính account thì `move_source` chỉ cần bỏ (khóa chính là (account_id, kind)).
+    await tx.query("DELETE FROM slot_reservation sr USING slot_reservation c WHERE sr.account_id = $1 AND sr.kind = 'move_source' AND c.account_id = sr.account_id AND c.kind = 'create'", [accountId]);
+    await tx.query("UPDATE slot_reservation SET kind = 'create' WHERE account_id = $1 AND kind = 'move_source'", [accountId]);
+  }
+
+  // RZ-29: xóa account, mọi chỗ giữ của account trong cùng giao dịch (khóa ngoại CASCADE là lưới an toàn).
+  async releaseAll(tx: Tx, accountId: string): Promise<void> {
+    await tx.query('DELETE FROM slot_reservation WHERE account_id = $1', [accountId]);
   }
 }
