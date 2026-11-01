@@ -16,11 +16,12 @@ export default defineConfig({
   },
   projects: [
     { name: 'w1280', use: { ...devices['Desktop Chrome'], viewport: desktop1280 } },
+    // PLAN-6/TK-03: bề rộng 375 luôn chạy vì SPEC-5 kiểm giao diện ở cả hai bề rộng (SPEC-5/N-02).
+    { name: 'w375', use: { ...devices['Desktop Chrome'], viewport: mobile375 } },
     ...(allBrowsers
       ? [
           { name: 'webkit-w1280', use: { ...devices['Desktop Safari'], viewport: desktop1280 } },
           { name: 'firefox-w1280', use: { ...devices['Desktop Firefox'], viewport: desktop1280 } },
-          { name: 'w375', use: { ...devices['Desktop Chrome'], viewport: mobile375 } },
         ]
       : []),
   ],

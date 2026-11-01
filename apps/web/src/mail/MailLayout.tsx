@@ -5,6 +5,7 @@ import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
 import { composePath } from './compose-state';
 import { mailStrings, mailViews, viewPath } from './view-route';
+import './mail-layout.css';
 
 // Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view.
 // Đường thật của phiên admin là guard (RequireSession role="alias" trong mail-routes) chuyển về /admin trước khi khung này mount.
@@ -22,32 +23,40 @@ export function MailLayout() {
   }, [key]);
 
   return (
-    <main>
-      <h1>{strings.inbox.title}</h1>
+    <main className="mail-shell">
+      <h1 className="mail-title">{strings.inbox.title}</h1>
       {forbidden && isAdmin ? (
-        <p role="alert">{mailStrings.adminNoMailbox}</p>
+        <p role="alert" className="mail-content">
+          {mailStrings.adminNoMailbox}
+        </p>
       ) : (
         <>
-          <nav aria-label={mailStrings.navLabel}>
+          {/* SPEC-3/AC-53: lối vào màn hình tìm; đứng ngoài <nav> năm view (T-03). SPEC-5/R-01: dạng ô tìm kiếm ở trên cùng. */}
+          <Link to="/mail/search" className="mail-search" data-testid="mail-search">
+            {strings.mailSearch.link}
+          </Link>
+          <nav aria-label={mailStrings.navLabel} className="mail-nav">
             {mailViews.map((view) => (
               <NavLink key={view} to={viewPath(view)} end>
                 {mailStrings.viewLabels[view]}
               </NavLink>
             ))}
           </nav>
-          {/* SPEC-3/AC-53: lối vào màn hình tìm; đứng ngoài <nav> năm view (T-03). */}
-          <Link to="/mail/search">{strings.mailSearch.link}</Link>
-          <Link to={composePath()}>{strings.compose.link}</Link>
-          {forbidden ? (
-            <div role="alert">
-              <p>{mailStrings.forbiddenGeneric}</p>
-              <button type="button" onClick={() => setForbidden(false)}>
-                {mailStrings.retry}
-              </button>
-            </div>
-          ) : (
-            <Outlet />
-          )}
+          <Link to={composePath()} className="mail-compose">
+            {strings.compose.link}
+          </Link>
+          <div className="mail-content">
+            {forbidden ? (
+              <div role="alert">
+                <p>{mailStrings.forbiddenGeneric}</p>
+                <button type="button" onClick={() => setForbidden(false)}>
+                  {mailStrings.retry}
+                </button>
+              </div>
+            ) : (
+              <Outlet />
+            )}
+          </div>
         </>
       )}
     </main>

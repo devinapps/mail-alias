@@ -235,4 +235,31 @@ describe('khung màn hình mail', () => {
     expect(router.state.location.pathname).toBe('/mail/compose');
     expect(await screen.findByLabelText(strings.compose.to)).toBeTruthy();
   });
+
+  it('SPEC-5/AC-01 khung có năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported, ô tìm kiếm trên cùng và nút Soạn thư', async () => {
+    open('/inbox');
+    const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
+    expect(Array.from(nav.querySelectorAll('a')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
+    expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
+    const search = screen.getByTestId('mail-search');
+    expect(search.getAttribute('href')).toBe('/mail/search');
+    expect(search.textContent).toContain(strings.mailSearch.link);
+    expect(screen.getByRole('link', { name: strings.compose.link }).getAttribute('href')).toBe('/mail/compose');
+    // Ô tìm kiếm đứng trước thanh điều hướng trong DOM để ở trên cùng khi bố cục một cột (375).
+    expect(search.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-03 phiên admin nhận 403: khung chỉ hiện thông báo admin không có hộp thư, không có sidebar, thanh dưới hay nút Soạn thư', async () => {
+    sessionStore.set({ ...alias, role: 'admin' });
+    const router = createMemoryRouter([{ path: '/inbox', element: <MailLayout /> }], { initialEntries: ['/inbox'] });
+    render(<RouterProvider router={router} />);
+    fetchMock.mockResolvedValueOnce(respond(403));
+    await act(async () => {
+      await fetchThreads('inbox').catch(() => undefined);
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe(mailStrings.adminNoMailbox);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('link', { name: strings.compose.link })).toBeNull();
+    expect(screen.queryByTestId('mail-search')).toBeNull();
+  });
 });

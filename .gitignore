@@ -5,3 +5,7 @@
 node_modules/
 .env
 .env.*
+
+# Đầu ra của Playwright và build web (PLAN-6/TK-03)
+test-results/
+apps/web/dist/
