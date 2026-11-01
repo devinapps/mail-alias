@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Validat
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Logger } from 'pino';
 import { AppError, ErrorCode, type JsonValue, STANDARD_MESSAGE, errorCodeForStatus } from './error-codes';
+import { isGoogleFailure, translateGoogleFailure } from './google-error-translator';
 import { generateReferenceId } from './reference-id';
 
 const STARTED_AT = Symbol('startedAt');
@@ -47,6 +48,8 @@ function classify(exception: unknown): Classified {
       }
       return { status, code: errorCodeForStatus(status) };
     }
+    const google = translateGoogleFailure(exception);
+    if (google) return google;
     const { type, status } = exception as { type?: unknown; status?: unknown };
     if (typeof type === 'string' && PARSER_ERROR_TYPE.test(type) && isHttpStatus(status)) {
       return { status, code: errorCodeForStatus(status) };
@@ -85,6 +88,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
       referenceId,
       status,
       code,
+      // Lỗi đến từ Google: dòng log chỉ ghi nguồn, không reason hay thông điệp của Google.
+      ...(isGoogleFailure(exception) ? { upstream: 'google' } : {}),
     };
     try {
       this.logger.error({ ...entry, err: exception instanceof Error ? exception : undefined }, 'request failed');
