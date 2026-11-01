@@ -1,5 +1,7 @@
 import { Navigate, type RouteObject, useLocation, useParams, useSearchParams } from 'react-router';
 import { RequireSession } from '../auth/RequireSession';
+import { parseMode } from './compose-state';
+import { ComposeScreen } from './ComposeScreen';
 import { ConversationScreen } from './ConversationScreen';
 import { MailLayout } from './MailLayout';
 import { SearchScreen } from './SearchScreen';
@@ -33,6 +35,15 @@ function ConversationRoute() {
   return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} />;
 }
 
+// DSN-1/API-77: Reply, Reply all, Forward ở /mail/compose/:messageId?mode=; thư mới ở /mail/compose.
+function ComposeRoute() {
+  const { messageId } = useParams();
+  const [search] = useSearchParams();
+  const mode = parseMode(search.get('mode'));
+  // key: mỗi thư gốc hay mode mới là một bản soạn mới (idempotencyKey mới).
+  return <ComposeScreen key={`${messageId ?? ''}?${mode}`} messageId={messageId} mode={mode} />;
+}
+
 // App.tsx đặt các route này trước `routes` để `/inbox` dùng khung mail thay cho chỗ giữ chỗ trong routes.tsx (react-router lấy route khớp đầu tiên khi cùng điểm).
 export const mailRoutes: RouteObject[] = [
   {
@@ -45,6 +56,7 @@ export const mailRoutes: RouteObject[] = [
           { path: '/mail/thread/:threadId', element: <ConversationRoute /> },
           // Đứng trước `/mail/:view?` để `search` không bị coi là tên view (parseView sẽ đưa về Inbox).
           { path: '/mail/search', element: <SearchScreen /> },
+          { path: '/mail/compose/:messageId?', element: <ComposeRoute /> },
           { path: '/mail/:view?', element: <ViewScreen /> },
         ],
       },
