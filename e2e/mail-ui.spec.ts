@@ -2,7 +2,12 @@ import { expect, test } from '@playwright/test';
 import { mockApi, thread, type MockThread } from './support/mock-api';
 
 // PLAN-6/TK-03: khung ứng dụng mail theo hai bề rộng (SPEC-5/R-01). Ảnh chụp đặt tên theo AC cho ui-review.
-const shot = (name: string) => `test-results/ui/${name}.png`;
+// Tên ảnh kèm bề rộng (w375, w1280) để ui-review đối chiếu từng AC ở từng bề rộng; mỗi worker chạy tuần tự nên biến này không bị ghi đè giữa các test.
+let width = '';
+test.beforeEach(({}, testInfo) => {
+  width = testInfo.project.name;
+});
+const shot = (name: string) => `test-results/ui/${name}-${width}.png`;
 const views = ['Inbox', 'Sent', 'Spam', 'Trash', 'Imported'];
 
 test.describe('khung ứng dụng mail', () => {
