@@ -1,0 +1,160 @@
+---
+id: SPEC-5
+title: Giao diện hộp thư mail
+version: 0.1.1
+status: draft
+owner: HoaNguyen
+flow: feature
+depth: full
+risk: normal
+review:
+parent: []
+supersedes:
+approved_by:
+approved_at:
+approved_hash:
+revises: 0.1.0
+revision_reason: AC-03 và AC-19 sai so với hành vi đã duyệt của SPEC-3: phiên admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403
+---
+
+# SPEC-5: Giao diện hộp thư mail
+
+<!-- Skyline SPEC (feature flow, outline): the trunk. Scope, glossary, key data, states and main transitions, rules with their conditions, permissions, main flows and stated NFR, every row with its Source: enough to agree scope and estimate. Acceptance criteria, decision tables, exact guards and boundaries come with skyline:detail (depth: full), required before design or planning. One row, one fact. Bare codes (R-01) are this SPEC; anything else is qualified (BRIEF-1/C-02). Each unknown becomes a CLARIFY marker; never guess. -->
+
+## 1. Scope
+
+Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-25#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
+
+## 2. Glossary
+
+| Code | Term | Definition | Source |
+| --- | --- | --- | --- |
+| T-01 | View | Một trong năm danh sách thư: Inbox, Sent, Spam, Trash, Imported | SRC-25#L46 |
+| T-02 | Khung ứng dụng | Vùng điều hướng năm view, ô tìm kiếm và nút Soạn thư bao quanh nội dung của view | SRC-25#L46, SRC-25#L47 |
+| T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-25#L48 |
+| T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-25#L50 |
+| T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-25#L34 |
+
+## 3. Data
+
+| Code | Field | Type | Required | Constraint | Source |
+| --- | --- | --- | --- | --- | --- |
+| DF-01 | Dòng thư.tiêu đề và snippet | text | yes | cắt một dòng (R-03) | SRC-25#L51 |
+
+## 4. States
+
+| Code | Machine | State | Kind |
+| --- | --- | --- | --- |
+| S-01 | Danh sách thư | đang tải | initial |
+| S-02 | Danh sách thư | có thư | normal |
+| S-03 | Danh sách thư | rỗng | normal |
+| S-04 | Danh sách thư | lỗi lần tải đầu | normal |
+| S-05 | Danh sách thư | có thư kèm lỗi tải thêm | normal |
+
+| Code | From | Event | Guard | To | Rules |
+| --- | --- | --- | --- | --- | --- |
+| X-01 | S-01 | tải xong | threads > 0 | S-02 | R-02 |
+| X-02 | S-01 | tải xong | threads = 0 | S-03 | R-02 |
+| X-03 | S-01 | tải lỗi | | S-04 | R-02 |
+| X-04 | S-04 | bấm Thử lại | | S-01 | R-02 |
+| X-05 | S-02 | đổi view | | S-01 | R-01 |
+| X-06 | S-03 | đổi view | | S-01 | R-01 |
+| X-07 | S-02 | tải thêm lỗi | | S-05 | R-02, R-08 |
+| X-08 | S-05 | bấm Thử lại | | S-02 | R-02 |
+| X-09 | S-05 | đổi view | | S-01 | R-01 |
+| X-10 | S-04 | đổi view | | S-01 | R-01 |
+
+Các ô còn lại của lưới bị từ chối vì màn hình không có điều khiển đó: S-01 không có Thử lại, đổi view hay tải thêm; S-03 và S-04 không có tải thêm; S-02, S-03 và S-04 không có Thử lại; sau "tải xong" của S-01, các trạng thái khác không nhận thêm "tải xong".
+
+## 5. Rules
+
+| Code | Rule | Source |
+| --- | --- | --- |
+| R-01 | Ở bề rộng 1280 khung ứng dụng có sidebar năm view và ô tìm kiếm trên cùng; ở bề rộng 375 có thanh dưới năm view và nút Soạn thư nổi | SRC-25#L46, SRC-25#L47, SRC-25#L19 |
+| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-25#L48, SRC-25#L49, SRC-25#L50 |
+| R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-25#L51, SRC-25#L22 |
+| R-04 | Giao diện dùng các token hướng A, chỉ chế độ sáng, font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-25#L34, SRC-25#L40, SRC-25#L42, SRC-25#L54, SRC-25#L55 |
+| R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-25#L20 |
+| R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
+| R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-25#L48, SRC-25#L50, SRC-27#L19 |
+| R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-25#L29 |
+
+<!-- decision: R-02 -->
+| C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
+| --- | --- | --- | --- |
+| N | - | - | skeleton năm dòng |
+| Y | Y | - | banner lỗi và nút Thử lại, không có dòng thư |
+| Y | N | N | câu giải thích ngắn theo view, không có nút |
+| Y | N | Y | các dòng thư |
+
+## 6. Permissions
+
+| Code | Action | BRIEF-1/A-01 Alias user | BRIEF-1/A-02 Admin |
+| --- | --- | --- | --- |
+| P-01 | Thấy khung ứng dụng mail và năm view | Y | N |
+
+## 7. Flows
+
+### F-01 Mở một view
+
+1. Alias đăng nhập và thấy khung ứng dụng với Inbox đang chọn (R-01).
+2. Danh sách hiện skeleton (S-01, R-02).
+3. Có thư thì danh sách hiện các dòng (X-01, R-03); không có thì hiện câu giải thích theo view (X-02).
+4. Tải lỗi thì hiện banner lỗi, alias bấm Thử lại để tải lại (X-03, X-04).
+5. Alias bấm view khác ở sidebar hoặc thanh dưới thì quay về bước 2 (X-05, X-06, X-10).
+6. Còn hơn 20 hội thoại thì alias bấm Load more ở cuối danh sách (R-08); lỗi khi tải thêm thì giữ các dòng đã tải và hiện banner lỗi, bấm Thử lại để tải tiếp (X-07, X-08); đổi view trong lúc đó thì quay về bước 2 (X-09).
+
+### F-02 Mở một hội thoại
+
+1. Alias bấm một dòng thư; màn hình hội thoại hiện skeleton rồi các thư (R-07).
+2. Tải lỗi thì hiện banner lỗi có nút Thử lại (R-07).
+
+## 8. Acceptance criteria
+
+| Code | Given | When | Then | Covers |
+| --- | --- | --- | --- | --- |
+| AC-01 | Alias đăng nhập, màn hình rộng 1280 | Mở /mail | Sidebar hiện năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported với Inbox đang chọn; ô tìm kiếm ở trên cùng; nút Soạn thư; không có thanh dưới | R-01, P-01, F-01 |
+| AC-02 | Alias đăng nhập, màn hình rộng 375 | Mở /mail | Thanh dưới hiện năm view đúng thứ tự trên với Inbox đang chọn; nút Soạn thư nổi; không có sidebar | R-01, F-01 |
+| AC-03 | Khung mail đang hiện với phiên admin và API mail trả 403 (lưới an toàn của SPEC-3/R-29) | Khung nhận 403 | Trang hiện "Tài khoản admin không có hộp thư." và không có sidebar, thanh dưới hay nút Soạn thư | P-01 |
+| AC-04 | API trả lời chậm, Inbox có 3 hội thoại | Mở /mail | Hiện đúng 5 dòng skeleton; khi API trả lời, skeleton biến mất và hiện 3 dòng thư | R-02, X-01, F-01 |
+| AC-05 | Inbox có 0 hội thoại | Mở /mail | Hiện một câu giải thích riêng của Inbox, không có dòng thư và không có nút nào trong vùng danh sách | R-02, X-02, F-01 |
+| AC-06 | API trả lỗi ở lần tải đầu | Mở /mail | Hiện banner lỗi có nút Thử lại phía trên danh sách và 0 dòng thư | R-02, X-03, F-01 |
+| AC-07 | Đang ở banner lỗi của AC-06, API đã hồi phục và có 3 hội thoại | Bấm Thử lại | Hiện 5 dòng skeleton rồi 3 dòng thư; banner biến mất | R-02, X-04, F-01 |
+| AC-08 | Inbox có 21 hội thoại, đã tải 20 | Bấm Load more nhưng API trả lỗi | 20 dòng đã tải vẫn hiện; banner lỗi có nút Thử lại hiện trên danh sách; nút Load more vẫn ở cuối danh sách | R-02, R-08, X-07, F-01 |
+| AC-09 | Đang ở trạng thái của AC-08, API đã hồi phục | Bấm Thử lại | Hiện 21 dòng thư, banner biến mất, nút Load more không còn | R-02, X-08, F-01 |
+| AC-10 | Danh sách đang ở một trong S-02, S-03, S-04, S-05 | Bấm Sent ở sidebar (1280) hoặc thanh dưới (375) | Danh sách hiện 5 dòng skeleton rồi dữ liệu của Sent; mục Sent đang chọn | R-01, X-05, X-06, X-09, X-10, F-01 |
+| AC-11 | Một hội thoại có tiêu đề 200 ký tự, snippet 300 ký tự và 5 người gửi | Mở Inbox | Tiêu đề và snippet mỗi cái chiếm đúng một dòng và bị cắt; hiện tên 3 người gửi rồi "+2" | R-03, DF-01 |
+| AC-12 | Inbox có 21 hội thoại | Mở /mail | Hiện 20 dòng thư và nút Load more ở cuối danh sách; bấm Load more hiện 21 dòng và nút biến mất | R-08, F-01 |
+| AC-13 | Mọi view ở bề rộng 375 và 1280 | Mở từng view | Nền #ffffff, chữ #0f172a, màu nhấn #2563eb, font Plus Jakarta Sans, cỡ chữ thân không nhỏ hơn 14px, không có chế độ tối khi hệ điều hành đặt chế độ tối | R-04 |
+| AC-14 | Mọi view ở bề rộng 375 và 1280 | Đo chữ chính #0f172a và chữ phụ #475569 trên nền #ffffff | Tỷ lệ tương phản của cả hai không thấp hơn 4.5:1 | R-05, N-01 |
+| AC-15 | Mọi view ở bề rộng 375 và 1280, danh sách có dòng tiêu đề 200 ký tự | Mở từng view | Chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-06, N-02 |
+| AC-16 | Một hội thoại có 3 thư, đang tải, rồi API lỗi, rồi hồi phục | Mở hội thoại | Hiện skeleton khi tải, banner lỗi có nút Thử lại khi lỗi, và 3 thư dùng cùng token của AC-13 khi có nội dung | R-07, F-02 |
+| AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
+| AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
+| AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
+
+## 9. Non-functional
+
+| Code | Quality | Measure | Target | Source |
+| --- | --- | --- | --- | --- |
+| N-01 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-25#L20 |
+| N-02 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-25#L19 |
+
+## 10. Assumptions
+
+| Code | Assumption | Validate by |
+| --- | --- | --- |
+| ASM-01 | Giao diện không đổi hành vi hay API đã duyệt của SPEC-3 | review diff của các task: chỉ đổi tệp giao diện |
+
+## 11. Out of scope
+
+- Đăng nhập, đổi mật khẩu, soạn thư, tìm kiếm và màn hình admin: làm ở các vòng sau (SRC-27#L19).
+- Chế độ tối (SRC-26#L18).
+
+## Change log
+
+| Version | Date | By | Change |
+| --- | --- | --- | --- |
+| 0.1.0 | 2026-11-01 | Claude | Bản nháp outline từ SRC-27 và SRC-25 |
+| 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
+| 0.1.1 | 2026-11-01 | Claude | AC-03 và AC-19 sửa theo hành vi đã duyệt của SPEC-3: guard chuyển phiên admin về /admin; thông báo chỉ hiện khi API mail trả 403 |
