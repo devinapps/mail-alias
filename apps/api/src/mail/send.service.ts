@@ -3,6 +3,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository } from '../accounts/account.repository';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
+import { aliasObjectNotFound } from '../common/guards/alias-isolation.guard';
 import type { Session } from '../common/guards/session.guard';
 import { createLogger } from '../common/logging/logger';
 import { PG_POOL } from '../db/db.module';
@@ -15,6 +16,12 @@ import { buildMimeMessage } from './mime-builder';
 import { MessageOwnershipRepository } from './message-ownership.repository';
 import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
+import { ID_FORMAT } from './mail-ownership.lookup';
+
+// Thư được trả lời (TK-37); DTO nhận trường này ở task sau.
+export interface ReplyTarget {
+  messageId: string;
+}
 
 const logger = createLogger().child({ component: 'mail' });
 
@@ -30,7 +37,7 @@ export class SendService {
     @Optional() private readonly client?: GmailMailClient,
   ) {}
 
-  async send(session: Session, input: SendMailDto): Promise<{ messageId: string }> {
+  async send(session: Session, input: SendMailDto & { reply?: ReplyTarget }): Promise<{ messageId: string }> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi lời gọi Google.
     const account = await this.accounts.findById(session.accountId);
     const alias = requireAliasAddress(account?.address);
@@ -39,6 +46,8 @@ export class SendService {
     const { rows } = await this.pool.query<{ hub_id: string; hub: string }>('SELECT h.id AS hub_id, h.address AS hub FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1', [session.accountId]);
     const hub = rows[0]?.hub;
     const client = this.client;
+    // SPEC-3/R-04, AC-10: thư được trả lời phải thuộc alias (thư alias khác, đã purged, id lạ đều 404) trước mọi bước gửi.
+    if (input.reply !== undefined && !(await this.ownsMessage(session.accountId, input.reply.messageId))) throw aliasObjectNotFound();
     if (!hub || !client) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub };
     // SPEC-3/R-21, DSN-1/RZ-54: khóa dòng sổ của bản soạn suốt lúc gửi; lần bấm đồng thời chờ rồi nhận kết quả cũ.
@@ -56,6 +65,8 @@ export class SendService {
         const existing = await client.findSentByMessageId(ref, row.rfc822MessageId);
         let messageId = existing[0]?.id;
         if (messageId === undefined) {
+          // SPEC-3/R-13, DSN-1/RZ-57: trả lời mang threadId, In-Reply-To và References (chuỗi trước cộng thư được trả lời) của thư gốc.
+          const threading = input.reply === undefined ? undefined : await this.replyThreading(client, ref, input.reply.messageId);
           const raw = buildMimeMessage({
             from: { displayName: account?.displayName ?? '', address: alias },
             to: input.to,
@@ -63,9 +74,10 @@ export class SendService {
             ...(input.bcc === undefined ? {} : { bcc: input.bcc }),
             subject: input.subject,
             text: input.bodyText,
+            ...(threading === undefined ? {} : { inReplyTo: threading.inReplyTo, references: threading.references }),
           });
           // buildMimeMessage không phát Message-ID: thêm đầu thư để dò được trong Sent.
-          messageId = (await client.sendMessage(ref, `Message-ID: ${row.rfc822MessageId}\r\n${raw}`)).id;
+          messageId = (await client.sendMessage(ref, `Message-ID: ${row.rfc822MessageId}\r\n${raw}`, threading === undefined ? {} : { threadId: threading.threadId })).id;
         }
         // SPEC-3/R-12, DSN-1/RZ-56: cùng giao dịch với markSent, ghi sở hữu cho alias cùng hub trong To, Cc, Bcc.
         await MessageOwnershipRepository.recordSameHubSend(db, rows[0]!.hub_id, messageId, [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])]);
@@ -83,5 +95,19 @@ export class SendService {
         db.release();
       }
     }
+  }
+
+  private async ownsMessage(aliasId: string, messageId: string): Promise<boolean> {
+    if (!ID_FORMAT.test(messageId)) return false;
+    const { rowCount } = await this.pool.query("SELECT 1 FROM alias_message_state WHERE alias_id = $1 AND gmail_message_id = $2 AND view <> 'purged'", [aliasId, messageId]);
+    return rowCount !== null && rowCount > 0;
+  }
+
+  private async replyThreading(client: GmailMailClient, ref: { flow: typeof GOOGLE_FLOW.hub; mailbox: string }, messageId: string) {
+    const message = await client.getMessageFull(ref, messageId);
+    const header = (name: string): string => message.payload?.headers?.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase())?.value ?? '';
+    const own = header('Message-ID').trim();
+    const chain = header('References').split(/\s+/).filter((id) => id !== '');
+    return { threadId: message.threadId, inReplyTo: own, references: own === '' || chain.includes(own) ? chain : [...chain, own] };
   }
 }
