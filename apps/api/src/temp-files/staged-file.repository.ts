@@ -28,6 +28,9 @@ interface Row {
   disk_path: string;
 }
 
+// SPEC-3/R-20, DSN-1/DEC-21: bản tạm chỉ còn dùng được khi last_used_at không quá 59 phút trước.
+export const STAGED_FILE_TTL_MS = 59 * 60 * 1000;
+
 // DSN-1/DM-31: metadata tệp tạm. Mọi tra cứu theo id kèm alias_id (SPEC-3/R-04): của alias khác coi như không có.
 @Injectable()
 export class StagedFileRepository {
@@ -53,5 +56,21 @@ export class StagedFileRepository {
 
   async delete(id: string): Promise<void> {
     await this.pool.query('DELETE FROM staged_file WHERE id = $1', [id]);
+  }
+
+  // SPEC-3/R-20: lần gửi (kể cả lỗi) là một lần dùng. Chỉ bản còn hạn được đặt lại last_used_at và trả về; bản quá hạn coi như không còn.
+  // UPDATE khóa dòng nên không tranh chấp được với lượt dọn đang xóa cùng bản.
+  static async touchUsable(db: Pick<Pool, 'query'>, aliasId: string, ids: string[], now: Date): Promise<string[]> {
+    const { rows } = await db.query<{ id: string }>(
+      'UPDATE staged_file SET last_used_at = $3 WHERE alias_id = $1 AND id = ANY($2::uuid[]) AND last_used_at >= $4 RETURNING id',
+      [aliasId, ids, now, new Date(now.getTime() - STAGED_FILE_TTL_MS)],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  // DSN-1/RZ-64: xóa bản không dùng quá 59 phút, trả đường dẫn đĩa của các bản đã xóa.
+  async deleteExpired(now: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ disk_path: string }>('DELETE FROM staged_file WHERE last_used_at < $1 RETURNING disk_path', [new Date(now.getTime() - STAGED_FILE_TTL_MS)]);
+    return rows.map((row) => row.disk_path);
   }
 }

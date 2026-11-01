@@ -16,6 +16,7 @@ import { buildMimeMessage } from './mime-builder';
 import { MessageOwnershipRepository } from './message-ownership.repository';
 import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
+import { StagedFileRepository } from '../temp-files/staged-file.repository';
 import { QuotaReason } from '../temp-files/quota.service';
 import { MAX_UPLOAD_BYTES, TempFileStore } from '../temp-files/temp-file-store';
 import { findAttachment } from './attachment-list';
@@ -39,6 +40,8 @@ const newMessageId = (alias: string): string => `<${randomUUID()}@${alias.slice(
 export class SendService {
   // Chỉ dùng đọc và xóa theo disk_path đã lưu ở staged_file nên không cần thư mục tạm.
   private readonly store = new TempFileStore('');
+  // Đồng hồ cho hạn bản tạm (test thay được).
+  private readonly now = (): Date => new Date();
 
   constructor(
     private readonly accounts: AccountRepository,
@@ -125,7 +128,9 @@ export class SendService {
   private async stagedFiles(db: PoolClient, aliasId: string, uploadIds: string[]): Promise<StagedRow[]> {
     const ids = [...new Set(uploadIds)];
     if (ids.length === 0) return [];
-    const { rows } = await db.query<StagedRow>('SELECT id, original_name, size, bytes_received, disk_path FROM staged_file WHERE alias_id = $1 AND id = ANY($2::uuid[])', [aliasId, ids]);
+    // SPEC-3/R-20, DSN-1/RZ-64: lần gửi là một lần dùng; bản quá 59 phút không dùng coi như không còn (409, alias tải lại).
+    const usable = await StagedFileRepository.touchUsable(db, aliasId, ids, this.now());
+    const { rows } = await db.query<StagedRow>('SELECT id, original_name, size, bytes_received, disk_path FROM staged_file WHERE alias_id = $1 AND id = ANY($2::uuid[])', [aliasId, usable]);
     const byId = new Map(rows.map((row) => [row.id, row]));
     const ordered = ids.map((id) => byId.get(id));
     if (ordered.some((row) => row === undefined || Number(row.bytes_received) < Number(row.size))) throw new AppError(ErrorCode.CONFLICT, 409, { reason: 'ATTACHMENTS_UPLOADING' });
