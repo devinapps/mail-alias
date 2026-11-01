@@ -48,7 +48,7 @@ import { PASSWORD_POLICY_PORT } from './ports';
 // WorkspacePreparer gọi Google thật (lịch, thư mục) nên production vẫn 501 tới khi có (TK-26, TK-53 nối module Google). Hộp thư kiểm tra (PROBE_MAILBOX)
 // là mục đầu của google.probe_mailboxes (SPEC-2/R-07).
 // Xóa alias và login (DSN-1/API-37, PLAN-3/TK-53): AccountDeleteService dựng bằng factory khi có DirectoryClient và GmailMailClient/GmailSendAsClient, thiếu thì route trả 501.
-// LINKED_ACCOUNT_DELETER là DirectoryClient.deleteUser; READ_BACK_CLOCK là đồng hồ hệ thống. STAGED_FILE_CLEANER (PLAN-4) chưa có hiện thực nên không được cấp:
+// LINKED_ACCOUNT_DELETER mặc định là DirectoryClient.deleteUser và READ_BACK_CLOCK mặc định là đồng hồ hệ thống (module khác cấp thì dùng cái đó). STAGED_FILE_CLEANER (PLAN-4) chưa có hiện thực nên không được cấp:
 // service nhận nó @Optional, khóa ngoại của staged_file vẫn chặn xóa nếu còn dòng.
 // Kiểm đầu vào tạo tài khoản (DSN-1/RZ-23, DSN-1/API-31) dùng cổng chính sách mật khẩu là bản thật của PLAN-2. AuditModule cấp AuditService cho @AuditAction (DSN-1/RZ-44).
 @Module({
@@ -63,13 +63,6 @@ import { PASSWORD_POLICY_PORT } from './ports';
     PasswordHasher,
     CreateAccountValidator,
     { provide: PASSWORD_POLICY_PORT, useValue: { validate: validatePasswordPolicy } },
-    { provide: READ_BACK_CLOCK, useValue: systemClock },
-    {
-      provide: LINKED_ACCOUNT_DELETER,
-      inject: [{ token: DirectoryClient, optional: true }],
-      useFactory: (directory?: DirectoryClient): LinkedAccountDeleter | undefined =>
-        directory === undefined ? undefined : { deleteUser: (flow, userKey) => directory.deleteUser(flow, userKey) },
-    },
     {
       provide: AccountDeleteService,
       inject: [
@@ -79,7 +72,7 @@ import { PASSWORD_POLICY_PORT } from './ports';
         { token: GmailMailClient, optional: true },
         { token: GmailSendAsClient, optional: true },
         { token: LINKED_ACCOUNT_DELETER, optional: true },
-        READ_BACK_CLOCK,
+        { token: READ_BACK_CLOCK, optional: true },
         { token: STAGED_FILE_CLEANER, optional: true },
       ],
       useFactory: (
@@ -92,8 +85,10 @@ import { PASSWORD_POLICY_PORT } from './ports';
         clock?: ReadBackClock,
         staged?: StagedFileCleaner,
       ): AccountDeleteService | undefined => {
-        if (directory === undefined || mail === undefined || sendAs === undefined || linked === undefined) return undefined;
-        return new AccountDeleteService(pool, new AddressLock(pool), sessions, new ResourceLister(directory, mail), new ResourceRemover(directory, sendAs, linked, clock), staged);
+        if (directory === undefined || mail === undefined || sendAs === undefined) return undefined;
+        // LINKED_ACCOUNT_DELETER mặc định là DirectoryClient.deleteUser; READ_BACK_CLOCK mặc định là đồng hồ hệ thống (ResourceRemover).
+        const deleter = linked ?? { deleteUser: (flow, userKey) => directory.deleteUser(flow, userKey) };
+        return new AccountDeleteService(pool, new AddressLock(pool), sessions, new ResourceLister(directory, mail), new ResourceRemover(directory, sendAs, deleter, clock), staged);
       },
     },
     {

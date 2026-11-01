@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module, type Type } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
 import { CookieSessionReader } from './auth/session-reader';
 import { ConfigModule } from './common/config/config.module';
@@ -18,10 +18,14 @@ import { ReconciliationModule } from './provisioning/reconciliation.controller';
 
 // PLAN-3/TK-51, DSN-1/CMP-05: module Google dựng từ cấu hình (CONFIG) và bảng hub; một đối tượng dùng chung cho mọi nơi import.
 // Toàn cục (PLAN-3/TK-53) để AccountsModule, ProvisioningModule, DelegationHealthModule, đối soát và thông báo nhận client Google qua DI.
-const google = { ...GoogleModule.registerFromConfig(), global: true };
+const realGoogle: DynamicModule = { ...GoogleModule.registerFromConfig(), global: true };
 
+// Dựng gốc ứng dụng quanh một module Google. Mặc định là bản thật; test cấp Google giả (harness) truyền module thay để bản thật không còn trong đồ thị,
+// không dựa vào thứ tự resolve của Nest khi hai module global cấp cùng một token.
 // SessionGuard là APP_GUARD (SPEC-1/R-06, DSN-1/RZ-06): GuardsModule giữ danh sách và thứ tự guard toàn cục.
-@Module({
+export function createAppModule(google: Type<unknown> | DynamicModule = realGoogle, options: { announcements?: boolean } = {}): Type<unknown> {
+  class AppRoot {}
+  const metadata = {
   imports: [
     ConfigModule,
     DbModule,
@@ -30,7 +34,7 @@ const google = { ...GoogleModule.registerFromConfig(), global: true };
     // PLAN-3/TK-53: hub, bước cấp phát, đối soát và thông báo admin; AnnouncementsSendingModule thay AnnouncementsModule (có người gửi).
     ProvisioningModule,
     ReconciliationModule,
-    AnnouncementsSendingModule.register({ imports: [google] }),
+    ...(options.announcements === false ? [] : [AnnouncementsSendingModule.register({ imports: [google as DynamicModule] })]),
     // DSN-1/CMP-06, API-60: GET /api/mail/threads đọc chỉ mục qua PG_POOL toàn cục của DbModule. PLAN-3/TK-51: ThreadMetadataService và GmailMailClient
     // (từ module Google) làm dòng danh sách có tiêu đề, snippet, người gửi và mở được chi tiết hội thoại.
     MailModule.register({
@@ -41,5 +45,9 @@ const google = { ...GoogleModule.registerFromConfig(), global: true };
     MailIndexModule.register(google, { topicFromConfig: true }),
     GuardsModule.register({ imports: [AuthModule], providers: [{ provide: SESSION_READER, useExisting: CookieSessionReader }] }),
   ],
-})
-export class AppModule {}
+};
+  Module(metadata)(AppRoot);
+  return AppRoot;
+}
+
+export const AppModule = createAppModule();
