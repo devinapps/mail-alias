@@ -1,0 +1,76 @@
+---
+id: PLAN-8
+title: Giao diện đăng nhập và tài khoản cá nhân (SPEC-7)
+version: 0.1.0
+status: draft
+owner: HoaNguyen
+parent: [SPEC-7@0.1.0]
+supersedes:
+approved_by:
+approved_at:
+approved_hash:
+---
+
+# PLAN-8: Giao diện đăng nhập và tài khoản cá nhân (SPEC-7)
+
+<!-- Skyline PLAN: how and in which order. A working document: never approved, edit it freely as the work evolves. -->
+
+## 1. Scope
+
+Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo mật và khối thông báo đặt lại mật khẩu theo design system hướng A (SRC-25), dùng lại token, Button, Skeleton, EmptyState và ErrorBanner của PLAN-6. Chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API, quyền hay chữ thông báo (SPEC-7/ASM-01).
+
+## 2. Components
+
+| Code | Component | Change | Path |
+| --- | --- | --- | --- |
+| CMP-01 | Trang đăng nhập (thẻ biểu mẫu) | sửa | apps/web/src/auth/LoginPage.tsx, apps/web/src/auth/auth-form.css |
+| CMP-02 | Trang đổi mật khẩu | sửa | apps/web/src/auth/ChangePasswordPage.tsx |
+| CMP-03 | Trang lịch sử bảo mật | sửa | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/security-history.css |
+| CMP-04 | Khối thông báo đặt lại mật khẩu | sửa | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/reset-notices.css |
+| CMP-05 | Kiểm e2e giao diện đăng nhập và tài khoản cá nhân | thêm | e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts |
+
+## 3. Data mapping
+
+| Code | Spec field | Storage | Notes |
+| --- | --- | --- | --- |
+| DM-01 | SPEC-7/DF-01 | CSS của bảng và thẻ lịch sử bảo mật (`security-history.css`): `overflow-wrap: anywhere` cho người thực hiện | Không lưu dữ liệu; chỉ cách hiển thị |
+
+## 4. Interfaces
+
+| Code | Operation | Input | Output | Errors | Covers |
+| --- | --- | --- | --- | --- | --- |
+
+## 5. Rule realization
+
+| Code | Spec rule | Component | Enforcement |
+| --- | --- | --- | --- |
+| RZ-01 | SPEC-7/R-01 | CMP-01 | LoginPage dựng `<main className="auth-page">` với thẻ `auth-card` rộng tối đa 400px canh giữa, nút chính toàn bề rộng; không nằm dưới RequireSession nên không có thanh phiên |
+| RZ-02 | SPEC-7/R-02 | CMP-01 | Lỗi bằng ErrorBanner, thông báo thành công bằng khối `auth-notice` màu accent; nút khóa và đổi chữ khi `pending` như hiện có |
+| RZ-03 | SPEC-7/R-03 | CMP-02 | ChangePasswordPage dùng `auth-card` và `auth-form.css` của CMP-01; yêu cầu đạt hay chưa đạt tô bằng `data-met`; lỗi bằng ErrorBanner; ô lỗi theo trường có `aria-invalid` và viền danger |
+| RZ-04 | SPEC-7/R-04 | CMP-03 | SecurityHistoryPage chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState hoặc bảng; dưới 768px dòng thành thẻ bằng `data-label` |
+| RZ-05 | SPEC-7/R-05 | CMP-04 | ResetNotices dựng khối nền surface-muted viền border, mỗi lần đặt lại một dòng, không có nút đóng |
+| RZ-06 | SPEC-7/R-06 | CMP-01, CMP-02, CMP-03 | `min-width: 0`, `overflow-wrap: anywhere`, thẻ rộng 100% trong khung có lề 16px; e2e đo `scrollWidth` |
+| RZ-07 | SPEC-7/R-07 | CMP-01, CMP-02, CMP-03, CMP-04 | Không đổi chuỗi trong `i18n/vi.ts`; test hiện có tiếp tục xanh |
+
+## 6. Decisions
+
+| Code | Question | Options | Chosen | Source |
+| --- | --- | --- | --- | --- |
+| DEC-01 | Cách viết style cho web | CSS thuần với biến CSS; Tailwind CSS | CSS thuần với biến CSS, không thêm dependency (như PLAN-6) | SRC-28#L16 |
+
+## 7. Tasks
+
+| Done | Code | Task | Covers | Files | Depends |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | TK-01 | Trang đăng nhập: thẻ giữa trang, banner lỗi, thông báo thành công, nút khóa khi gửi; API giả cho e2e | SPEC-7/AC-01, SPEC-7/AC-02, SPEC-7/AC-03, SPEC-7/AC-04, SPEC-7/AC-05 | apps/web/src/auth/LoginPage.tsx, apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | |
+| [ ] | TK-02 | Trang đổi mật khẩu: thẻ ba ô, danh sách yêu cầu có dấu và màu, lỗi bằng banner và viền ô; chuyển về đăng nhập khi chưa có phiên | SPEC-7/AC-06, SPEC-7/AC-07, SPEC-7/AC-08, SPEC-7/AC-09, SPEC-7/AC-10, SPEC-7/AC-11, SPEC-7/AC-18 | apps/web/src/auth/ChangePasswordPage.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-01 |
+| [ ] | TK-03 | Trang lịch sử bảo mật: skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, Xem thêm | SPEC-7/AC-12, SPEC-7/AC-13, SPEC-7/AC-14, SPEC-7/AC-15, SPEC-7/AC-16 | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/security-history.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-02 |
+| [ ] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
+
+## 8. Notes
+
+- Repo chưa khai `lanes`, nên PLAN chạy một luồng; mọi task chạm `apps/web` và `e2e`.
+- Các task cùng sửa `e2e/auth-ui.spec.ts`, `e2e/support/auth-mock.ts` và (TK-01, TK-02) `apps/web/src/auth/auth-form.css` nên chạy lần lượt.
+- Dùng lại `Button`, `Skeleton`, `EmptyState`, `ErrorBanner` của PLAN-6/CMP-02; không thêm thành phần dùng chung mới.
+- Màn hình bắt buộc đổi mật khẩu lần đầu dùng chính trang đổi mật khẩu (SPEC-7/R-03), không có thiết kế riêng.
+- Soạn thư, tìm kiếm và hai hộp thoại admin nằm ngoài SPEC-7 (SPEC-7/ASM-02).
