@@ -2,6 +2,9 @@ import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { useSupportContactEmail } from '../config/runtime-config';
 import { strings } from '../i18n/vi';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import './auth-form.css';
 import { type ResetNotice, type Role, sessionStore } from './session-store';
 
 interface ErrorBody {
@@ -72,26 +75,32 @@ export function LoginPage() {
   };
 
   return (
-    <main>
-      <h1>{strings.login.title}</h1>
-      {passwordUpdated && <p role="status">{strings.login.passwordUpdated}</p>}
-      <form onSubmit={onSubmit}>
-        <label>
-          {strings.login.address}
-          <input type="text" name="address" autoComplete="username" value={address} onChange={(event) => setAddress(event.target.value)} />
-        </label>
-        <label>
-          {strings.login.password}
-          <input type="password" name="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={pending}>
-          {pending ? strings.login.submitting : strings.login.submit}
-        </button>
-      </form>
-      <p>
-        {strings.login.forgot.text} {supportEmail ? <a href={`mailto:${supportEmail}`}>{strings.login.forgot.link}</a> : strings.login.forgot.link}
-      </p>
+    <main className="auth-page">
+      <div className="auth-card">
+        <h1>{strings.login.title}</h1>
+        {passwordUpdated && (
+          <p role="status" className="auth-notice">
+            {strings.login.passwordUpdated}
+          </p>
+        )}
+        <form onSubmit={onSubmit} className="auth-form">
+          <label>
+            {strings.login.address}
+            <input type="text" name="address" autoComplete="username" value={address} onChange={(event) => setAddress(event.target.value)} />
+          </label>
+          <label>
+            {strings.login.password}
+            <input type="password" name="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          {error && <ErrorBanner message={error} />}
+          <Button type="submit" variant="primary" className="auth-submit" disabled={pending}>
+            {pending ? strings.login.submitting : strings.login.submit}
+          </Button>
+        </form>
+        <p className="auth-aside">
+          {strings.login.forgot.text} {supportEmail ? <a href={`mailto:${supportEmail}`}>{strings.login.forgot.link}</a> : strings.login.forgot.link}
+        </p>
+      </div>
     </main>
   );
 }

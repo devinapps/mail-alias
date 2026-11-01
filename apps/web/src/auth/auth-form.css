@@ -1,0 +1,63 @@
+/* PLAN-8/TK-01, SPEC-7/R-01, R-02, R-03, R-06: thẻ biểu mẫu của đăng nhập và đổi mật khẩu, canh giữa trang, rộng tối đa 400px. */
+.auth-page {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-5) var(--gutter);
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 400px;
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.auth-card h1 {
+  font-size: var(--font-size-heading);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+.auth-form input {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+.auth-form input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.auth-submit {
+  width: 100%;
+}
+
+.auth-aside {
+  margin: 0;
+  color: var(--muted);
+}
+
+.auth-notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}

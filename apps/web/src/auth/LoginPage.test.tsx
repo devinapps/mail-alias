@@ -144,4 +144,54 @@ describe('trang đăng nhập', () => {
     expect(document.querySelectorAll('input[type="email"], input[type="text"]')).toHaveLength(1); // chỉ ô địa chỉ đăng nhập
     expect(screen.queryByText(/đặt lại mật khẩu/i)).toBeNull();
   });
+  // PLAN-8/TK-01, SPEC-7/R-01, R-02: bố cục thẻ, banner lỗi, thông báo thành công và nút khóa khi gửi.
+  it('SPEC-7/AC-01 thẻ đăng nhập: tiêu đề, hai ô, nút chính và dòng quên mật khẩu nằm trong thẻ biểu mẫu; không có thanh phiên', async () => {
+    open();
+    await screen.findByLabelText(strings.login.address);
+    const page = document.querySelector('main.auth-page')!;
+    expect(page).not.toBeNull();
+    const card = page.querySelector('.auth-card')!;
+    expect(card.querySelector('h1')!.textContent).toBe(strings.login.title);
+    expect(card.querySelectorAll('input')).toHaveLength(2);
+    const submitButton = card.querySelector('button[type="submit"]')!;
+    expect(submitButton.getAttribute('data-variant')).toBe('primary');
+    expect(submitButton.className).toContain('auth-submit');
+    expect(card.textContent).toContain(strings.login.forgot.text);
+    expect(document.querySelector('header.session-bar')).toBeNull();
+  });
+
+  it('SPEC-7/AC-03 INVALID_CREDENTIALS: banner lỗi dưới các ô, ô mật khẩu trống, ô địa chỉ giữ nguyên', async () => {
+    loginResponse = () => json({ code: 'INVALID_CREDENTIALS' }, 401);
+    open();
+    await submit('an@example.test', 'sai-mat-khau');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(strings.login.errors.invalidCredentials);
+    expect(alert.className).toContain('ui-error-banner');
+    expect((screen.getByLabelText(strings.login.password) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(strings.login.address) as HTMLInputElement).value).toBe('an@example.test');
+  });
+
+  it('SPEC-7/AC-04 đang gửi: nút hiện "Đang đăng nhập…" và bị khóa cho tới khi API trả lời', async () => {
+    let release: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === '/config.json') return json({ apiUrl: 'https://app.example.test', supportContactEmail: supportEmail });
+      if (String(input) === '/api/auth/login') return new Promise<Response>((resolve) => (release = resolve));
+      return new Response(null, { status: 401 });
+    });
+    open();
+    await submit('an@example.test', 'Aa1!aaaa');
+    const button = (await screen.findByRole('button', { name: strings.login.submitting })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    release(json({ code: 'INVALID_CREDENTIALS' }, 401));
+    await screen.findByRole('alert');
+    expect((screen.getByRole('button', { name: strings.login.submit }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo thành công mang lớp thông báo của giao diện', async () => {
+    sessionStore.endAfterPasswordChange();
+    open();
+    const notice = await screen.findByRole('status');
+    expect(notice.textContent).toBe(strings.login.passwordUpdated);
+    expect(notice.className).toContain('auth-notice');
+  });
 });
