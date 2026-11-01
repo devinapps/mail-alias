@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { confirmWithReadBack } from '../../google/read-back';
-import { toStepFailure } from '../step-executor';
-import { WORKSPACE_PREPARER, type WorkspacePreparer } from '../workspace-preparer.port';
+import { toStepFailure, type NotedResult } from '../step-executor';
+import { DEFERRED_NOTE, WORKSPACE_PREPARER, type WorkspacePreparer } from '../workspace-preparer.port';
 import type { ProvisioningStep, ProvisioningStepContext, StepResult } from './group.step';
 
 // DSN-1/RZ-25 bước `drive_folder`: như `calendar`, qua cổng WorkspacePreparer.
@@ -20,7 +20,8 @@ export class DriveFolderStep implements ProvisioningStep {
         firstCallAt,
         { clock: ctx.clock },
       );
-      return { step: this.name, status: 'done', firstCallAt };
+      const done: NotedResult = { step: this.name, status: 'done', firstCallAt, ...(this.preparer.deferred === true ? { note: DEFERRED_NOTE } : {}) };
+      return done;
     } catch (error) {
       return { step: this.name, status: 'failed', firstCallAt, failure: toStepFailure(this.name, error) };
     }

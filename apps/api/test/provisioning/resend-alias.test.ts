@@ -172,6 +172,8 @@ describe('gửi lại cấp phát (PLAN-3/TK-16)', () => {
     ]);
     expect(google.callCount('groups.insert')).toBe(0);
     expect(google.callCount('sendAs.create')).toBe(1);
+    // PLAN-3/TK-54: lịch và thư mục đi qua preparer của test, không phải bản hoãn của production.
+    expect(preparer.calls).toEqual([['calendar', LAN], ['drive_folder', LAN]]);
     expect(google.membersOf(LAN)).toEqual([HUB]);
     expect((await accountRow(id)).state).toBe('enabled');
     expect((await pool.query('SELECT 1 FROM slot_reservation WHERE account_id = $1', [id])).rowCount).toBe(0);

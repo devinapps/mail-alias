@@ -236,7 +236,8 @@ describe('kiểm đầu vào tạo alias khi chưa có hiện thực cấp phát
   let hubId: string;
 
   beforeAll(async () => {
-    harness = await startHarness();
+    // PLAN-3/TK-54: production đã có preparer hoãn; điều kiện "chưa có cổng cấp phát" dựng xác định bằng cách bỏ WorkspacePreparerModule.
+    harness = await startHarness([], { withoutPreparer: true });
     hubId = await seedHub(harness.pool);
     const admin = (await seedAccount(harness.pool, { role: 'admin', hubId: null })).account;
     const login = await fetch(`${harness.baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: admin.address, password: PASSWORD }) });

@@ -2,7 +2,12 @@ import type { GoogleFlow } from '../google/google-flow';
 
 // DSN-1/RZ-25: bước `calendar` và `drive_folder` đi qua cổng này. DSN-1 chưa nêu API Calendar hay Drive, mạo danh ai, tên lịch và thư mục
 // (xem Notes của PLAN-3), nên chưa có bản gọi Google thật; chỉ có bản giả bên dưới.
+// PLAN-3/TK-54: dấu ghi vào provisioning_step.error_text của bước `done` khi preparer chỉ hoãn (không gọi Google); bản Google thật lọc dòng mang dấu này để chạy bù.
+export const DEFERRED_NOTE = 'chưa thực hiện (hoãn cho MVP)';
+
 export interface WorkspacePreparer {
+  // true: ensure*/has* không gọi Google; bước ghi done kèm DEFERRED_NOTE.
+  readonly deferred?: boolean;
   // ensure*: tạo nếu chưa có (idempotent); has*: đọc lại từ Google, true khi đã thấy.
   ensureCalendar(flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<void>;
   hasCalendar(flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<boolean>;
