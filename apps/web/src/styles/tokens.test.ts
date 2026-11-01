@@ -1,0 +1,78 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// PLAN-6/TK-01, SPEC-5/R-04, R-05: token hướng A (SRC-25), chỉ chế độ sáng, font Plus Jakarta Sans, tương phản chữ tối thiểu 4.5:1.
+const srcDir = join(__dirname, '..');
+const read = (path: string) => readFileSync(path, 'utf8');
+const tokensCss = read(join(__dirname, 'tokens.css'));
+const baseCss = read(join(__dirname, 'base.css'));
+const indexHtml = read(join(__dirname, '..', '..', 'index.html'));
+
+const token = (name: string): string => {
+  const match = tokensCss.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+  if (match === null) throw new Error(`thiếu token --${name}`);
+  return match[1]!.toLowerCase();
+};
+
+const luminance = (hex: string): number => {
+  const channel = (i: number) => {
+    const value = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+};
+const contrast = (a: string, b: string): number => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+};
+
+const cssFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return cssFiles(path);
+    return name.endsWith('.css') ? [path] : [];
+  });
+
+describe('token hướng A (PLAN-6/TK-01)', () => {
+  it('SPEC-5/AC-13 token nền, chữ và màu nhấn đúng hướng A', () => {
+    expect(token('surface')).toBe('#ffffff');
+    expect(token('text')).toBe('#0f172a');
+    expect(token('accent')).toBe('#2563eb');
+  });
+
+  it('SPEC-5/AC-13 font Plus Jakarta Sans tải từ Google Fonts, có phương án dự phòng system-ui, cỡ chữ thân 14px', () => {
+    expect(indexHtml).toContain('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans');
+    expect(indexHtml).toContain('display=swap');
+    expect(tokensCss).toMatch(/--font:\s*'Plus Jakarta Sans',\s*system-ui/);
+    expect(tokensCss).toMatch(/--font-size-body:\s*14px/);
+    expect(baseCss).toMatch(/font-family:\s*var\(--font\)/);
+    expect(baseCss).toMatch(/font-size:\s*var\(--font-size-body\)/);
+  });
+
+  it('SPEC-5/AC-13 chỉ chế độ sáng: không có chế độ tối khi hệ điều hành đặt chế độ tối', () => {
+    expect(tokensCss).toContain('color-scheme: light');
+    for (const file of cssFiles(srcDir)) expect(read(file)).not.toMatch(/prefers-color-scheme:\s*dark/);
+  });
+
+  it('SPEC-5/AC-14 chữ chính #0f172a và chữ phụ #475569 trên nền #ffffff không thấp hơn 4.5:1', () => {
+    expect(token('muted')).toBe('#475569');
+    expect(contrast(token('text'), token('surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('muted'), token('surface'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('SPEC-5/AC-14 tỷ lệ tương phản tính đúng ở biên: #767676 trên trắng vừa đủ 4.5, #777777 thì dưới', () => {
+    expect(contrast('#767676', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#777777', '#ffffff')).toBeLessThan(4.5);
+  });
+
+  it('SPEC-5/AC-18 mọi cặp chữ và nền khai trong token đạt 4.5:1 và #94a3b8 (2.56:1) không dùng làm chữ ở đâu cả', () => {
+    expect(contrast('#94a3b8', '#ffffff')).toBeLessThan(4.5);
+    const surface = token('surface');
+    for (const name of ['text', 'muted', 'accent', 'danger']) {
+      expect(contrast(token(name), surface), `--${name} trên nền`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast('#ffffff', token('accent'))).toBeGreaterThanOrEqual(4.5);
+    for (const file of cssFiles(srcDir)) expect(read(file).toLowerCase()).not.toContain('#94a3b8');
+  });
+});

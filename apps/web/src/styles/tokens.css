@@ -1,0 +1,27 @@
+/* PLAN-6/TK-01, SPEC-5/R-04: token hướng A (SRC-25), chỉ chế độ sáng. */
+:root {
+  color-scheme: light;
+
+  --surface: #ffffff;
+  --surface-muted: #f1f5fd;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #2563eb;
+  --danger: #dc2626;
+  --border: #e4ecfc;
+
+  --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-size-small: 12px;
+  --font-size-body: 14px;
+  --font-size-base: 16px;
+  --font-size-title: 20px;
+  --font-size-heading: 24px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --gutter: 16px;
+  --radius: 8px;
+}
