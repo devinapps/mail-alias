@@ -46,7 +46,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | --- | --- | --- | --- |
 | RZ-01 | SPEC-6/R-01 | CMP-01 | AdminLayout dựng điều hướng hai liên kết bằng NavLink (aria-current) bọc quanh các trang con trong routes.tsx; AdminPage dựng hai thẻ lớn |
 | RZ-02 | SPEC-6/R-02 | CMP-02 | AccountsPage chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState, hoặc bảng |
-| RZ-03 | SPEC-6/R-03 | CMP-02 | CSS: từ 768px `<table>` bình thường; dưới 768px `tr` thành thẻ, `td` hiện nhãn từ `data-label`; huy hiệu bằng `data-state` và token màu |
+| RZ-03 | SPEC-6/R-03 | CMP-02 | CSS: từ 768px `<table>` giữ bố cục bảng; dưới 768px `tr` thành thẻ, `td` hiện nhãn từ `data-label`; huy hiệu bằng `data-state` và token màu |
 | RZ-04 | SPEC-6/R-04 | CMP-03 | Form, chi tiết và hộp thoại dùng Button; hộp thoại bọc trong lớp phủ cố định, nền #dc2626 cho nút xác nhận xóa; `max-width: calc(100vw - 32px)` |
 | RZ-05 | SPEC-6/R-05 | CMP-04 | AuditPage dùng cùng bốn nhánh như RZ-02; dưới 768px dòng thành thẻ |
 | RZ-06 | SPEC-6/R-06 | CMP-01, CMP-02, CMP-04 | `min-width: 0`, `overflow-wrap: anywhere`; e2e đo `scrollWidth` |
@@ -63,7 +63,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 
 | Done | Code | Task | Covers | Files | Depends |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | TK-01 | Khung quản trị: điều hướng hai liên kết, thẻ lớn ở trang chủ, API giả admin cho e2e | SPEC-6/AC-01, SPEC-6/AC-02, SPEC-6/AC-03, SPEC-6/AC-23 | apps/web/src/admin/AdminLayout.tsx, apps/web/src/admin/admin-layout.css, apps/web/src/admin/AdminLayout.test.tsx, apps/web/src/routes.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | |
+| [x] | TK-01 | Khung quản trị: điều hướng hai liên kết, thẻ lớn ở trang chủ, API giả admin cho e2e | SPEC-6/AC-01, SPEC-6/AC-02, SPEC-6/AC-03, SPEC-6/AC-23 | apps/web/src/admin/AdminLayout.tsx, apps/web/src/admin/admin-layout.css, apps/web/src/admin/AdminLayout.test.tsx, apps/web/src/routes.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | |
 | [ ] | TK-02 | Danh sách tài khoản: skeleton, rỗng, banner lỗi, bảng và thẻ, huy hiệu, phân trang, lỗi hàng, lọc | SPEC-6/AC-04, SPEC-6/AC-05, SPEC-6/AC-06, SPEC-6/AC-07, SPEC-6/AC-08, SPEC-6/AC-09, SPEC-6/AC-10, SPEC-6/AC-11, SPEC-6/AC-17, SPEC-6/AC-24 | apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/accounts.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-01 |
 | [ ] | TK-03 | Form tạo alias, khung chi tiết và hộp thoại xóa | SPEC-6/AC-12, SPEC-6/AC-13, SPEC-6/AC-14, SPEC-6/AC-15, SPEC-6/AC-16 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/DeleteDialog.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-02 |
 | [ ] | TK-04 | Trang Nhật ký audit: bộ lọc, skeleton, rỗng, banner lỗi, thẻ ở 375, Xem thêm, lọc lại | SPEC-6/AC-18, SPEC-6/AC-19, SPEC-6/AC-20, SPEC-6/AC-21, SPEC-6/AC-22, SPEC-6/AC-25 | apps/web/src/admin/AuditPage.tsx, apps/web/src/admin/AuditPage.test.tsx, apps/web/src/admin/audit.css, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-03 |
@@ -75,3 +75,4 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 - Trang Tài khoản hiện chưa có trạng thái đang tải; skeleton là thêm mới theo SPEC-6/R-02.
 - Dùng lại `Button`, `Skeleton`, `EmptyState`, `ErrorBanner` của PLAN-6/CMP-02; không thêm thành phần dùng chung mới trừ khi một task cần và ghi vào Files.
 - Hai hộp thoại AdminRoleDialog và TemporaryPasswordDialog nằm ngoài SPEC-6 (SPEC-6/ASM-02).
+- TK-01: trang chủ /admin dùng hai thẻ lớn thay cho thanh điều hướng (thanh chỉ hiện ở các trang con); AdminPage nay tự dựng `<main>` vì AdminLayout không bọc `<main>`.
