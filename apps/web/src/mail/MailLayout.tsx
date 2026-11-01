@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
+import { composePath } from './compose-state';
 import { mailStrings, mailViews, viewPath } from './view-route';
 
 // Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view.
@@ -36,6 +37,7 @@ export function MailLayout() {
           </nav>
           {/* SPEC-3/AC-53: lối vào màn hình tìm; đứng ngoài <nav> năm view (T-03). */}
           <Link to="/mail/search">{strings.mailSearch.link}</Link>
+          <Link to={composePath()}>{strings.compose.link}</Link>
           {forbidden ? (
             <div role="alert">
               <p>{mailStrings.forbiddenGeneric}</p>

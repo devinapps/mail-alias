@@ -225,4 +225,14 @@ describe('khung màn hình mail', () => {
     await screen.findByText('Thư của spam');
     expect(rowRenders.filter((r) => r.view === 'spam' && r.threadId !== 'spam-1')).toEqual([]);
   });
+
+  it('SPEC-3/AC-21 (lối vào soạn thư): khung mail có nút "Soạn thư" mở màn hình soạn thư mới', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư của inbox');
+    await act(async () => {
+      screen.getByRole('link', { name: strings.compose.link }).click();
+    });
+    expect(router.state.location.pathname).toBe('/mail/compose');
+    expect(await screen.findByLabelText(strings.compose.to)).toBeTruthy();
+  });
 });

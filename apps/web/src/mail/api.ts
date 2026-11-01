@@ -3,7 +3,12 @@ import type { MailView } from './view-route';
 
 // Client API mail (DSN-1/API-60..). Mọi lỗi HTTP thành MailApiError mang mã trạng thái để màn hình phân loại (404, 5xx...).
 export class MailApiError extends Error {
-  constructor(readonly status: number) {
+  // `code` và `details` lấy từ thân lỗi của server (DSN-1/RZ-93) khi có; màn hình soạn thư rẽ nhánh theo details.reason (ATTACHMENTS_UPLOADING, MESSAGE_TOTAL_EXCEEDED).
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly details?: Readonly<Record<string, unknown>>,
+  ) {
     super(`Mail API trả ${status}`);
     this.name = 'MailApiError';
   }
@@ -18,10 +23,25 @@ export function onMailForbidden(handler: ForbiddenHandler): () => void {
   return () => void forbiddenHandlers.delete(handler);
 }
 
+async function errorOf(response: Response): Promise<MailApiError> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null) return new MailApiError(response.status);
+    const { code, details } = body as { code?: unknown; details?: unknown };
+    return new MailApiError(
+      response.status,
+      typeof code === 'string' ? code : undefined,
+      typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : undefined,
+    );
+  } catch {
+    return new MailApiError(response.status);
+  }
+}
+
 export async function mailFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await apiFetch(path, init);
   if (response.status === 403) for (const handler of forbiddenHandlers) handler();
-  if (!response.ok) throw new MailApiError(response.status);
+  if (!response.ok) throw await errorOf(response);
   return response;
 }
 
@@ -68,4 +88,29 @@ export async function searchMail(q: string, cursor?: string): Promise<unknown> {
   if (cursor !== undefined) query.set('cursor', cursor);
   const response = await mailFetch(`/api/mail/search?${query}`);
   return response.json();
+}
+
+export type ComposeMode = 'reply' | 'replyAll' | 'forward';
+
+export interface SendRequest {
+  idempotencyKey: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  bodyText: string;
+  uploadIds?: string[];
+  reply?: { messageId: string; mode: ComposeMode };
+  forwardAttachmentIds?: string[];
+}
+
+// DSN-1/API-77: dữ liệu điền sẵn của Reply, Reply all, Forward. Thân trả nguyên vẹn, compose-state kiểm hình dạng.
+export async function fetchComposePrefill(messageId: string, mode: ComposeMode): Promise<unknown> {
+  const response = await mailFetch(`/api/mail/messages/${encodeURIComponent(messageId)}/compose?mode=${mode}`);
+  return response.json();
+}
+
+// DSN-1/API-76: gửi thư; 200 trả messageId.
+export async function sendMail(request: SendRequest): Promise<void> {
+  await mailFetch('/api/mail/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
 }

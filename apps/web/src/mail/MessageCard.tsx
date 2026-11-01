@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+import { composePath, composeStrings } from './compose-state';
 import { type Card, conversationStrings, formatSize } from './conversation-state';
 import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
@@ -45,6 +47,11 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
               {conversationStrings.date} {card.date}
             </p>
           )}
+          {/* SPEC-3/R-13..R-15: Reply, Reply all, Forward của chính thư này (TK-45). */}
+          <p>
+            <Link to={composePath(card.id, 'reply')}>{composeStrings.reply}</Link> <Link to={composePath(card.id, 'replyAll')}>{composeStrings.replyAll}</Link>{' '}
+            <Link to={composePath(card.id, 'forward')}>{composeStrings.forward}</Link>
+          </p>
           {card.body === 'loading' && <p>{conversationStrings.loading}</p>}
           {card.body === 'error' && (
             <div role="alert">

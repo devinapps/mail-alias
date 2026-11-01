@@ -533,4 +533,14 @@ describe('màn hình hội thoại', () => {
     await screen.findByRole('button', { name: conversationStrings.tryAgain });
     expect(screen.queryByRole('article')).toBeNull();
   });
+
+  it('SPEC-3/AC-26 (lối vào trả lời): thẻ thư mở rộng có Reply, Reply all, Forward trỏ tới màn hình soạn của đúng thư', async () => {
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    expect(card.getByRole('link', { name: 'Reply' }).getAttribute('href')).toBe('/mail/compose/m3?mode=reply');
+    expect(card.getByRole('link', { name: 'Reply all' }).getAttribute('href')).toBe('/mail/compose/m3?mode=replyAll');
+    expect(card.getByRole('link', { name: 'Forward' }).getAttribute('href')).toBe('/mail/compose/m3?mode=forward');
+    expect(within((await cards())[0] as HTMLElement).queryByRole('link', { name: 'Reply' })).toBeNull();
+  });
 });
