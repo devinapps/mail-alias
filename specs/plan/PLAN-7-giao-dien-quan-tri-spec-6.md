@@ -80,4 +80,4 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 - TK-02: bảng giữ thẻ `<tr>` và `<td>` (CSS đổi thành thẻ ở dưới 768px bằng `data-label`) để test cũ dùng `closest('tr')` vẫn đúng; chữ của skeleton là `strings.loadingSession` ("Đang tải…").
 - TK-03: nút xác nhận xóa dùng lớp `dialog-confirm` (nền #dc2626) thay vì thêm biến thể danger vào Button của PLAN-6; lớp phủ nền `rgb(15 23 42 / 0.5)` là màu của chữ chính với độ mờ 50%.
 - TK-04: AuditPage giữ nguyên logic tải và lọc; chỉ thay nhánh hiển thị bằng Skeleton, ErrorBanner, EmptyState và thẻ dưới 768px bằng `data-label`.
-- TK-05: AccountDetail tự dựng lớp phủ và có role `dialog` thay cho `region`; test AC-16 cũ dùng `region` đã đổi sang `dialog`. PLAN trỏ tới SPEC-6@0.1.1 (popup theo SRC-31).
+- TK-05: AccountDetail tự dựng lớp phủ và có role `dialog` thay cho `region`; test SPEC-6/AC-16 cũ dùng `region` đã đổi sang `dialog`. PLAN trỏ tới SPEC-6@0.1.1 (popup theo SRC-31).
