@@ -16,7 +16,9 @@ import { buildMimeMessage } from './mime-builder';
 import { MessageOwnershipRepository } from './message-ownership.repository';
 import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
-import { TempFileStore } from '../temp-files/temp-file-store';
+import { QuotaReason } from '../temp-files/quota.service';
+import { MAX_UPLOAD_BYTES, TempFileStore } from '../temp-files/temp-file-store';
+import { findAttachment } from './attachment-list';
 import { ID_FORMAT } from './mail-ownership.lookup';
 
 interface StagedRow {
@@ -48,6 +50,8 @@ export class SendService {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi lời gọi Google.
     const account = await this.accounts.findById(session.accountId);
     const alias = requireAliasAddress(account?.address);
+    // DSN-1/API-76: đính kèm gốc chỉ đi với chuyển tiếp.
+    if (input.forwardAttachmentIds !== undefined && input.reply?.mode !== 'forward') throw new AppError(ErrorCode.BAD_REQUEST, 400);
     // SPEC-3/R-24, DSN-1/RZ-68: kiểm header trước mọi bước gửi.
     validateOutgoingHeaders({ to: input.to, cc: input.cc ?? [], bcc: input.bcc ?? [], subject: input.subject });
     const { rows } = await this.pool.query<{ hub_id: string; hub: string }>('SELECT h.id AS hub_id, h.address AS hub FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1', [session.accountId]);
@@ -68,6 +72,8 @@ export class SendService {
       try {
         // SPEC-3/R-19, DSN-1/RZ-63: còn tệp đang tải hay không còn bản tạm thì 409, không gọi Google.
         const staged = await this.stagedFiles(db, session.accountId, input.uploadIds ?? []);
+        // SPEC-3/R-15, R-19, R-04: đính kèm gốc theo partId; id lạ 404, tổng gốc cộng mới (theo size của Gmail) quá 25 MB thì 413 trước khi tải.
+        const originals = await this.originalAttachments(client, ref, input, staged);
         // SPEC-3/R-11, DSN-1/RZ-55: alias chưa là send-as của hub thì 422 và không gọi send.
         const sendAs = await client.listSendAs(ref);
         if (!sendAs.some((entry) => sameAddress(normalizeAddress(entry.sendAsEmail), alias))) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
@@ -76,8 +82,10 @@ export class SendService {
         let messageId = existing[0]?.id;
         if (messageId === undefined) {
           // SPEC-3/R-13, DSN-1/RZ-57: trả lời mang threadId, In-Reply-To và References (chuỗi trước cộng thư được trả lời) của thư gốc.
-          const threading = input.reply === undefined ? undefined : await this.replyThreading(client, ref, input.reply.messageId);
-          const attachments = await Promise.all(staged.map(async (file) => ({ filename: file.original_name, content: await this.store.read(file.disk_path) })));
+          // Chuyển tiếp là thư mới tới người khác nên không đặt threadId, In-Reply-To, References.
+          const threading = input.reply === undefined || input.reply.mode === 'forward' ? undefined : await this.replyThreading(client, ref, input.reply.messageId);
+          const forwarded = await Promise.all(originals.map(async (file) => ({ filename: file.name, content: await this.originalBytes(client, ref, input.reply!.messageId, file.part) })));
+          const attachments = [...forwarded, ...(await Promise.all(staged.map(async (file) => ({ filename: file.original_name, content: await this.store.read(file.disk_path) }))))];
           const raw = buildMimeMessage({
             from: { displayName: account?.displayName ?? '', address: alias },
             to: input.to,
@@ -122,6 +130,27 @@ export class SendService {
     const ordered = ids.map((id) => byId.get(id));
     if (ordered.some((row) => row === undefined || Number(row.bytes_received) < Number(row.size))) throw new AppError(ErrorCode.CONFLICT, 409, { reason: 'ATTACHMENTS_UPLOADING' });
     return ordered as StagedRow[];
+  }
+
+  // Đính kèm gốc được chọn, theo thứ tự forwardAttachmentIds, loại trùng. Không có gì thì không gọi Google.
+  private async originalAttachments(client: GmailMailClient, ref: { flow: typeof GOOGLE_FLOW.hub; mailbox: string }, input: SendMailDto, staged: StagedRow[]) {
+    const ids = [...new Set(input.forwardAttachmentIds ?? [])];
+    if (ids.length === 0) return [];
+    const message = await client.getMessageFull(ref, input.reply!.messageId);
+    const originals = ids.map((id) => {
+      const part = findAttachment(message.payload, id);
+      if (!part) throw aliasObjectNotFound();
+      return { part, name: part.filename ?? '', size: part.body?.size ?? 0 };
+    });
+    const total = originals.reduce((sum, file) => sum + file.size, 0) + staged.reduce((sum, file) => sum + Number(file.size), 0);
+    if (total > MAX_UPLOAD_BYTES) throw new AppError(ErrorCode.PAYLOAD_TOO_LARGE, 413, { reason: QuotaReason.MESSAGE_TOTAL });
+    return originals;
+  }
+
+  // Byte của đính kèm gốc: lấy thẳng từ Gmail (không qua staged_file); đính kèm nhỏ nằm ngay trong body.data.
+  private async originalBytes(client: GmailMailClient, ref: { flow: typeof GOOGLE_FLOW.hub; mailbox: string }, messageId: string, part: NonNullable<ReturnType<typeof findAttachment>>): Promise<Buffer> {
+    const attachmentId = part.body?.attachmentId;
+    return attachmentId !== undefined && attachmentId !== '' ? client.getAttachment(ref, messageId, attachmentId) : Buffer.from(part.body?.data ?? '', 'base64url');
   }
 
   private async ownsMessage(aliasId: string, messageId: string): Promise<boolean> {
