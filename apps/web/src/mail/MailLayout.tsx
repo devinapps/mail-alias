@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
@@ -34,6 +34,8 @@ export function MailLayout() {
               </NavLink>
             ))}
           </nav>
+          {/* SPEC-3/AC-53: lối vào màn hình tìm; đứng ngoài <nav> năm view (T-03). */}
+          <Link to="/mail/search">{strings.mailSearch.link}</Link>
           {forbidden ? (
             <div role="alert">
               <p>{mailStrings.forbiddenGeneric}</p>

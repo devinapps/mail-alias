@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { routes } from '../routes';
-import { fetchThreads, MailApiError } from './api';
+import { fetchThreads, MailApiError, searchMail } from './api';
 import { MailLayout } from './MailLayout';
 import { mailRoutes } from './mail-routes';
 import { threadListStrings } from './thread-list-state';
@@ -85,6 +85,22 @@ describe('khung màn hình mail', () => {
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.trash });
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.trash }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('SPEC-3/AC-53: khung có link tới màn hình tìm, đứng ngoài điều hướng năm view', async () => {
+    const router = open('/inbox');
+    await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
+    const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
+    const link = screen.getByRole('link', { name: strings.mailSearch.link });
+    expect(nav.contains(link)).toBe(false);
+    await act(async () => link.click());
+    expect(router.state.location.pathname).toBe('/mail/search');
+  });
+
+  it('client API tìm gọi API-80 với q và cursor, mã hóa q', async () => {
+    fetchMock.mockResolvedValueOnce(respond(200, { results: [], nextCursor: null }));
+    await searchMail('x OR to:b@x', 'c1');
+    expect(fetchMock).toHaveBeenCalledWith('/api/mail/search?q=x+OR+to%3Ab%40x&cursor=c1', expect.objectContaining({ credentials: 'same-origin' }));
   });
 
   it('client API gọi API-60 với view và cursor, và báo lỗi theo mã trạng thái', async () => {
