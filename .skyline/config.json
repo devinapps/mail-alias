@@ -8,5 +8,5 @@
     "e2eFile":    "pnpm test:e2e {file}", 
     "e2eFull": "pnpm test:e2e" 
   },
-  "testDirs": ["apps", "infra", "tools"]
+  "testDirs": ["apps", "infra", "tools", "e2e"]
 }

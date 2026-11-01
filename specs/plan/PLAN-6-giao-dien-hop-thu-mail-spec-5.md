@@ -72,7 +72,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-04 | Danh sách thư: skeleton, rỗng theo view, banner lỗi, Thử lại, lỗi tải thêm, Load more, đổi view | SPEC-5/AC-04, SPEC-5/AC-05, SPEC-5/AC-06, SPEC-5/AC-07, SPEC-5/AC-08, SPEC-5/AC-09, SPEC-5/AC-10, SPEC-5/AC-12 | apps/web/src/mail/ThreadListScreen.tsx, apps/web/src/mail/ThreadListScreen.test.tsx, apps/web/src/mail/thread-list-state.ts, apps/web/src/mail/thread-list-state.test.ts, apps/web/src/mail/thread-list.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-03 |
 | [x] | TK-05 | Dòng thư: cắt một dòng, ba tên người gửi rồi "+N", dấu chưa đọc theo token | SPEC-5/AC-11, SPEC-5/AC-17 | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/thread-row.css, e2e/mail-ui.spec.ts | TK-04 |
 | [x] | TK-06 | Màn hình hội thoại: skeleton, banner lỗi, thư theo token | SPEC-5/AC-16 | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-05 |
-| [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-06 |
+| [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, .skyline/config.json | TK-06 |
 
 ## 8. Notes
 
@@ -92,4 +92,4 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 - TK-06: hội thoại không tìm thấy (404) dùng ErrorBanner không nút; lỗi tải nội dung từng thư dùng ErrorBanner có Thử lại; các route e2e của hội thoại đặt ngay trong e2e/mail-ui.spec.ts, không thêm vào mock-api.ts.
 - TK-07: e2e/support/mock-api.ts thêm trường recipients và moreRecipients cho dòng thư giả (view Sent hiện người nhận), nên được thêm vào Files của task.
 - Sau code-review: dòng thư ở 768px làm hai cột tiêu đề và snippet co về 0 (thấy qua e2e đo bề rộng tiêu đề), sửa bằng bố cục dọc dưới 1100px (TK-05). `e2e/web-shell.spec.ts` fail cả trên commit trước PLAN-6 (kiểm bằng build của commit gốc), nên không do PLAN-6; cần một task riêng sửa test hoặc giả phiên.
-
+- TK-07: `.skyline/config.json` thêm `e2e` vào `testDirs` theo xác nhận của owner, để máy kiểm quét test e2e của các AC SPEC-5/AC-02, SPEC-5/AC-10, SPEC-5/AC-15 và SPEC-5/AC-19 (bốn AC chỉ có test e2e).
