@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Tx } from '../db/transaction';
-import { sessionCookie } from './session-cookie';
+import { sessionCookie } from '../common/session-cookie';
 import { type LiveSession, SessionRepository } from './session.repository';
 
 export interface SessionClock {

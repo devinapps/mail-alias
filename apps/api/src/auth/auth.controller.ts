@@ -7,7 +7,7 @@ import { LoginDto } from './dto/login.dto';
 import { AllowWhenMustChange } from './must-change-password.guard';
 import { Public } from './public.decorator';
 import { ResetNoticesService } from './reset-notices.service';
-import { clearedSessionCookie, readSessionToken } from './session-cookie';
+import { clearSessionCookie, readSessionToken } from '../common/session-cookie';
 
 interface LoginResponse {
   setHeader(name: string, value: string): unknown;
@@ -38,7 +38,7 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Req() request: object, @Res({ passthrough: true }) response: LoginResponse): Promise<void> {
     await this.auth.logout(readSessionToken(request), this.clientIp.resolve(request));
-    response.setHeader('Set-Cookie', clearedSessionCookie());
+    clearSessionCookie(response);
   }
 
   // DSN-1/API-03: dùng được cả khi phải đổi mật khẩu (client cần biết cờ và thông báo). Không có route nào đóng thông báo (SPEC-1/R-15).

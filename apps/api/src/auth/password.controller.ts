@@ -4,7 +4,7 @@ import { ClientIpResolver } from './client-ip';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AllowWhenMustChange } from './must-change-password.guard';
 import { PasswordService } from './password.service';
-import { clearedSessionCookie } from './session-cookie';
+import { clearSessionCookie } from '../common/session-cookie';
 
 @Controller('api/auth')
 export class PasswordController {
@@ -21,6 +21,6 @@ export class PasswordController {
     const session = getSession(request);
     if (session === undefined) throw unauthorized();
     await this.passwords.change(session.accountId, dto, this.clientIp.resolve(request));
-    response.setHeader('Set-Cookie', clearedSessionCookie());
+    clearSessionCookie(response);
   }
 }

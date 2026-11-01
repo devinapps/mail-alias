@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AlertIncidentService } from '../alerts/alert-incident.service';
 import type { Session, SessionReader } from '../common/guards/session.guard';
-import { readSessionToken } from './session-cookie';
+import { readSessionToken } from '../common/session-cookie';
 import { SessionService } from './session.service';
 
 // Cổng đọc phiên của SessionGuard (PLAN-1/TK-12): cookie phiên của app → băm → dòng `session` còn hạn. Mọi thứ khác là null (401).
