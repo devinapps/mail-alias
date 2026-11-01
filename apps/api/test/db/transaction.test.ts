@@ -56,7 +56,7 @@ describe('pool, giao dịch và khóa (DSN-1/CMP-15)', () => {
 
   const advisoryLockCount = async (): Promise<number> =>
     Number(
-      (await admin.query<{ n: string }>("SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory'")).rows[0]?.n,
+      (await admin.query<{ n: string }>("SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).rows[0]?.n,
     );
 
   // Chờ cho tới khi có đúng `count` kết nối đang chờ một khóa.
@@ -534,7 +534,7 @@ describe('pool, giao dịch và khóa (DSN-1/CMP-15)', () => {
       expect(await advisoryLockCount()).toBe(1);
 
       await admin.query(
-        "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted",
+        "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
       );
       for (let attempt = 0; attempt < 200 && (await advisoryLockCount()) !== 0; attempt += 1) await sleep(25);
       expect(await advisoryLockCount()).toBe(0);
@@ -712,7 +712,7 @@ describe('pool, giao dịch và khóa (DSN-1/CMP-15)', () => {
       try {
         await withSessionAdvisoryLock(logged, 'addr:log@example.test', async () => {
           await admin.query(
-            "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted",
+            "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
           );
           await sleep(300);
         }).catch(() => undefined);

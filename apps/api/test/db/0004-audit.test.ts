@@ -14,7 +14,7 @@ import { PG_POOL } from '../../src/db/db.module';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { createPool } from '../../src/db/pool';
 import { withTransaction } from '../../src/db/transaction';
-import { createTestDatabase, type TestDatabase } from '../support/postgres';
+import { startPrivateCluster, type PrivateCluster, type TestDatabase } from '../support/postgres';
 
 const STARTUP_TIMEOUT_MS = 120_000;
 const MIGRATION_FILE = '0004_audit.sql';
@@ -46,6 +46,7 @@ interface PgFailure {
 // phụ của test có tên duy nhất mỗi lần chạy.
 describe('migration 0004 audit_entry chỉ thêm (DSN-1/DM-12, DSN-1/DM-47, DSN-1/CMP-11, DSN-1/RZ-19)', () => {
   let database: TestDatabase;
+  let cluster: PrivateCluster | undefined;
   let withoutRolesDatabase: TestDatabase;
   const extraDatabases: TestDatabase[] = [];
   let pool: Pool;
@@ -109,8 +110,9 @@ describe('migration 0004 audit_entry chỉ thêm (DSN-1/DM-12, DSN-1/DM-47, DSN-
     ((await query('SELECT actor FROM audit_entry ORDER BY actor')).rows as { actor: string }[]).map((row) => row.actor);
 
   beforeAll(async () => {
-    database = await createTestDatabase();
-    withoutRolesDatabase = await createTestDatabase();
+    cluster = await startPrivateCluster();
+    database = await cluster.createDatabase();
+    withoutRolesDatabase = await cluster.createDatabase();
     pool = new Pool({ connectionString: database.connectionUri });
     dir = mkdtempSync(join(tmpdir(), 'migration-0004-'));
     copyFileSync(join(MIGRATIONS_DIR, MIGRATION_FILE), join(dir, MIGRATION_FILE));
@@ -152,6 +154,7 @@ describe('migration 0004 audit_entry chỉ thêm (DSN-1/DM-12, DSN-1/DM-47, DSN-
             await dropRoles();
           } finally {
             if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+            await cluster?.stop();
           }
         }
       }
@@ -279,7 +282,7 @@ describe('migration 0004 audit_entry chỉ thêm (DSN-1/DM-12, DSN-1/DM-47, DSN-
   // thì migration hủy, không để lại bảng. Migration chạy bằng role đó trong một database mới.
   describe('migration hủy khi role api có quyền sửa hay xóa (RZ-19)', () => {
     const runAs = async (runner: string, databaseOwner?: string): Promise<{ error: unknown; table: unknown }> => {
-      const fresh = await createTestDatabase();
+      const fresh = await cluster!.createDatabase();
       extraDatabases.push(fresh);
       if (databaseOwner !== undefined) {
         await query(`ALTER DATABASE "${decodeURIComponent(new URL(fresh.connectionUri).pathname.slice(1))}" OWNER TO "${databaseOwner}"`);

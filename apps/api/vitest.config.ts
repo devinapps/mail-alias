@@ -16,6 +16,7 @@ export default defineConfig({
   test: {
     name: 'api',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    globalSetup: ['test/support/global-postgres.ts'],
     setupFiles: ['test/support/pool-errors.ts'],
   },
 });
