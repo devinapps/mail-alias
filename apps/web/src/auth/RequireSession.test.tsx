@@ -150,4 +150,52 @@ describe('route guard theo phiên và vai trò', () => {
       cleanup();
     }
   });
+  // PLAN-6/TK-08, SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập.
+  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng: chữ Mail Alias, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất theo đúng thứ tự', async () => {
+    sessionStore.set(alias);
+    const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
+    await screen.findByRole('heading', { name: strings.inbox.title });
+    const bar = container.querySelector('header.session-bar')!;
+    expect(bar).not.toBeNull();
+    expect(container.firstElementChild).toBe(bar);
+    const parts = Array.from(bar.querySelectorAll('[data-session-part]')).map((element) => `${element.getAttribute('data-session-part')}:${element.textContent}`);
+    expect(parts).toEqual(['brand:Mail Alias', 'name:Nguyen An', `history:${strings.securityHistory.link}`, `logout:${strings.logout.button}`]);
+  });
+
+  it('SPEC-5/AC-21 tên hiển thị 80 ký tự nằm trong phần tử cắt một dòng, có title là tên đầy đủ; liên kết và nút Đăng xuất vẫn có mặt', async () => {
+    const longName = 'N'.repeat(80);
+    sessionStore.set({ ...alias, displayName: longName });
+    const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
+    await screen.findByRole('heading', { name: strings.inbox.title });
+    const name = container.querySelector('[data-session-part="name"]')!;
+    expect(name.textContent).toBe(longName);
+    expect(name.getAttribute('title')).toBe(longName);
+    expect(name.className).toContain('session-bar-name');
+    expect(screen.getByRole('link', { name: strings.securityHistory.link })).toBeTruthy();
+    expect(screen.getByRole('button', { name: strings.logout.button })).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-22 phiên admin ở /admin có cùng thanh phiên với tên hiển thị của admin', async () => {
+    sessionStore.set({ ...admin, displayName: 'Quản trị' });
+    const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin'] })} />);
+    await screen.findByRole('heading', { name: strings.admin.title });
+    const bar = container.querySelector('header.session-bar')!;
+    expect(bar.querySelector('[data-session-part="name"]')!.textContent).toBe('Quản trị');
+    expect(bar.querySelector('[data-session-part="history"]')).not.toBeNull();
+    expect(bar.querySelector('[data-session-part="logout"]')).not.toBeNull();
+  });
+
+  it('SPEC-5/AC-23 đăng xuất lỗi 500: vẫn ở trang, thông báo nằm ngay dưới thanh phiên, nút Đăng xuất bật lại', async () => {
+    sessionStore.set(alias);
+    fetchMock.mockResolvedValue(respond(500));
+    const router = createMemoryRouter(routes, { initialEntries: ['/inbox'] });
+    const { container } = render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { name: strings.inbox.title });
+    fireEvent.click(screen.getByRole('button', { name: strings.logout.button }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Không đăng xuất được. Hãy thử lại.');
+    expect(container.querySelector('header.session-bar')!.nextElementSibling).toBe(alert);
+    expect(router.state.location.pathname).toBe('/inbox');
+    await waitFor(() => expect((screen.getByRole('button', { name: strings.logout.button }) as HTMLButtonElement).disabled).toBe(false));
+  });
 });

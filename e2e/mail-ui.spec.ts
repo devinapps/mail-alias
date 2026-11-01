@@ -276,3 +276,82 @@ test('SPEC-5/AC-15 ở 768px: dòng thư có tiêu đề 200 ký tự không là
   expect((await page.getByTestId('subject').first().boundingBox())!.width).toBeGreaterThanOrEqual(120);
   await page.screenshot({ path: shot(page, 'SPEC-5-AC-15-w768-Inbox') });
 });
+
+// PLAN-6/TK-08: thanh phiên ở đầu mọi màn hình sau đăng nhập (SPEC-5/R-09).
+test.describe('thanh phiên', () => {
+  const bar = (page: Page) => page.locator('header.session-bar');
+  const noHorizontalScroll = async (page: Page) => {
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  };
+
+  test('SPEC-5/AC-20 hàng trên cùng: chữ Mail Alias bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e4ecfc', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/inbox');
+    const header = bar(page);
+    await expect(header.getByText('Mail Alias')).toBeVisible();
+    await expect(header.getByText('Nguyen An')).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+    const box = (await header.boundingBox())!;
+    expect(box.y).toBe(0);
+    expect(box.height).toBeLessThanOrEqual(72);
+    const brand = (await header.getByText('Mail Alias').boundingBox())!;
+    const logout = (await header.getByRole('button', { name: 'Đăng xuất' }).boundingBox())!;
+    expect(brand.x).toBeLessThan(logout.x);
+    const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
+    expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(228, 236, 252)' });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
+  });
+
+  test('SPEC-5/AC-21 ở 375: tên hiển thị 80 ký tự bị cắt một dòng, liên kết và nút Đăng xuất vẫn bấm được, trang không cuộn ngang', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+    await mockApi(page);
+    // Route đăng ký sau thắng route đăng ký trước, nên đăng ký lại phiên với tên dài sau mockApi.
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'N'.repeat(80), role: 'alias', mustChangePassword: false, resetNotices: [] }) }),
+    );
+    await page.goto('/inbox');
+    const name = bar(page).locator('[data-session-part="name"]');
+    await expect(name).toBeVisible();
+    const { clipped, height, lineHeight } = await name.evaluate((element) => ({ clipped: element.scrollWidth > element.clientWidth, height: element.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) }));
+    expect(clipped).toBe(true);
+    expect(height).toBeLessThanOrEqual(lineHeight + 1);
+    const viewport = page.viewportSize()!;
+    for (const target of [bar(page).getByRole('link', { name: 'Lịch sử bảo mật' }), bar(page).getByRole('button', { name: 'Đăng xuất' })]) {
+      const box = (await target.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    }
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-21') });
+  });
+
+  test('SPEC-5/AC-22 phiên admin mở /admin: cùng thanh phiên với tên Quản trị', async ({ page }) => {
+    await mockApi(page, { role: 'admin' });
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
+    );
+    await page.goto('/admin');
+    const header = bar(page);
+    await expect(header.getByText('Quản trị')).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-22') });
+  });
+
+  test('SPEC-5/AC-23 đăng xuất lỗi 500: ở lại trang, thông báo ngay dưới thanh phiên, nút Đăng xuất bật lại', async ({ page }) => {
+    await mockApi(page);
+    await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+    await page.goto('/inbox');
+    await bar(page).getByRole('button', { name: 'Đăng xuất' }).click();
+    const alert = page.getByRole('alert').filter({ hasText: 'Không đăng xuất được. Hãy thử lại.' });
+    await expect(alert).toBeVisible();
+    const headerBox = (await bar(page).boundingBox())!;
+    const alertBox = (await alert.boundingBox())!;
+    expect(alertBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(bar(page).getByRole('button', { name: 'Đăng xuất' })).toBeEnabled();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-23') });
+  });
+});

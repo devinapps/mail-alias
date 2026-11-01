@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { strings } from '../i18n/vi';
 import { ResetNotices } from './ResetNotices';
+import './session-bar.css';
 import { logout, restoreSession, type Role, type Session, sessionStore } from './session-store';
 
 // SPEC-1/R-14: tài khoản phải đổi mật khẩu vào màn hình đổi mật khẩu trước mọi việc khác.
@@ -28,23 +29,41 @@ function SessionUnavailable() {
   );
 }
 
-function LogoutButton() {
-  const [failed, setFailed] = useState(false);
+function LogoutButton({ onFailed }: { onFailed: (failed: boolean) => void }) {
   const [pending, setPending] = useState(false);
   const onClick = () => {
-    setFailed(false);
+    onFailed(false);
     setPending(true);
     // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập.
     logout()
-      .catch(() => setFailed(true))
+      .catch(() => onFailed(true))
       .finally(() => setPending(false));
   };
   return (
+    <button type="button" data-session-part="logout" className="session-bar-logout" onClick={onClick} disabled={pending}>
+      {strings.logout.button}
+    </button>
+  );
+}
+
+// SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập; thông báo đăng xuất lỗi nằm ngay dưới thanh.
+function SessionBar({ displayName }: { displayName: string }) {
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  return (
     <>
-      <button type="button" onClick={onClick} disabled={pending}>
-        {strings.logout.button}
-      </button>
-      {failed && <p role="alert">{strings.logout.failed}</p>}
+      <header className="session-bar">
+        <span data-session-part="brand" className="session-bar-brand">
+          {strings.appName}
+        </span>
+        <span data-session-part="name" className="session-bar-name" title={displayName}>
+          {displayName}
+        </span>
+        <Link data-session-part="history" className="session-bar-link" to="/security-history">
+          {strings.securityHistory.link}
+        </Link>
+        <LogoutButton onFailed={setLogoutFailed} />
+      </header>
+      {logoutFailed && <p role="alert">{strings.logout.failed}</p>}
     </>
   );
 }
@@ -64,11 +83,7 @@ export function RequireSession({ role }: { role?: Role }) {
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
     <>
-      <header>
-        <span>{state.session.displayName}</span>
-        <Link to="/security-history">{strings.securityHistory.link}</Link>
-        <LogoutButton />
-      </header>
+      <SessionBar displayName={state.session.displayName} />
       <ResetNotices notices={state.session.resetNotices} />
       <Outlet />
     </>
