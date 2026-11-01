@@ -10,6 +10,8 @@ import { ComposePrefillService } from './compose-prefill';
 import { MailOwnershipLookup } from './mail-ownership.lookup';
 import { ReadStateController } from './read-state.controller';
 import { ReadStateService } from './read-state.service';
+import { SearchController } from './search.controller';
+import { SearchService } from './search.service';
 import { SendController } from './send.controller';
 import { SendService } from './send.service';
 import { ThreadActionsController } from './thread-actions.controller';
@@ -34,8 +36,8 @@ export class MailModule {
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
       imports: [AccountsModule, ...imports],
-      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController, AttachmentsController, FilesController],
-      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SendService, AttachmentLinkService,
+      controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController, AttachmentsController, FilesController, SearchController],
+      providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SearchService, SendService, AttachmentLinkService,
         // Mặc định là khóa ngẫu nhiên của tiến trình (an toàn, Undo chỉ sống 10 giây); AppModule tiêm khóa SSM thật qua `providers` (ghi đè, đứng sau).
         { provide: UNDO_SIGNING_KEY, useFactory: () => randomBytes(32).toString('hex') },
         // Khóa link tải đính kèm (DSN-1/RZ-64): cùng cách và cùng chỗ tiêm khóa thật với UNDO_SIGNING_KEY; link chỉ sống 5 phút.
