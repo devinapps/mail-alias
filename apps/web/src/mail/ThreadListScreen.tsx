@@ -104,13 +104,12 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
         </ul>
       )}
       {/* SPEC-5/R-02, R-08, SPEC-3/R-09: lỗi Load more giữ các dòng đã tải; banner có Thử lại thay chỗ nút Load more. */}
-      {state.loadMoreFailed && (
-        <ErrorBanner
-          message={threadListStrings.loadError}
-          retryLabel={threadListStrings.tryAgain}
-          onRetry={state.nextCursor !== null ? () => loadMore(state.nextCursor as string) : undefined}
-        />
-      )}
+      {state.loadMoreFailed &&
+        (state.nextCursor !== null ? (
+          <ErrorBanner message={threadListStrings.loadError} retryLabel={threadListStrings.tryAgain} onRetry={() => loadMore(state.nextCursor as string)} />
+        ) : (
+          <ErrorBanner message={threadListStrings.loadError} />
+        ))}
       {state.nextCursor !== null && !state.loadMoreFailed && (
         <Button className="thread-list-more" disabled={state.loadingMore} onClick={() => loadMore(state.nextCursor as string)}>
           {threadListStrings.loadMore}
