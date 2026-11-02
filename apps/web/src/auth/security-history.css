@@ -4,6 +4,8 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  /* SRC-25#L44: lề 16px như khung của hộp thư và khu admin; trang này nằm ngay dưới thanh phiên nên tự giữ lề. */
+  padding: var(--space-4) var(--gutter) var(--space-5);
 }
 .history-page h1 {
   font-size: var(--font-size-heading);

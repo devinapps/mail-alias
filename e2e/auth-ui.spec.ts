@@ -217,6 +217,13 @@ test.describe('trang lịch sử bảo mật', () => {
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    // SRC-25#L44: nội dung cách mép màn hình ít nhất 16px, như thanh phiên phía trên.
+    const viewportWidth = page.viewportSize()!.width;
+    for (const locator of [page.getByRole('heading', { name: 'Lịch sử bảo mật' }), page.getByRole('table')]) {
+      const box = (await locator.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(16);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth - 16);
+    }
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-12') });
   });
 
@@ -242,9 +249,11 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-14') });
     await alert.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-retry') });
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-after') });
   });
 
   test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }) => {
@@ -253,10 +262,11 @@ test.describe('trang lịch sử bảo mật', () => {
     await expect(page.locator('tbody tr')).toHaveCount(50);
     const more = page.getByRole('button', { name: 'Xem thêm' });
     await expect(more).toBeVisible();
-    await page.screenshot({ path: shot(page, 'SPEC-7-AC-15') });
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-15'), fullPage: true });
     await more.click();
     await expect(page.locator('tbody tr')).toHaveCount(52);
     await expect(more).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-15-after'), fullPage: true });
   });
 
   test('SPEC-7/AC-16 ở 375: mỗi bản ghi là một thẻ có đủ bốn trường, trang không cuộn ngang dù người thực hiện rất dài', async ({ page }, testInfo) => {
