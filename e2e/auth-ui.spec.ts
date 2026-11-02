@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockAuth } from './support/auth-mock';
+import { historyEntry, mockAuth } from './support/auth-mock';
 
 // PLAN-8: giao diện đăng nhập và tài khoản cá nhân theo hai bề rộng (SPEC-7). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
@@ -199,5 +199,81 @@ test.describe('trang đổi mật khẩu', () => {
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByLabel('Mật khẩu hiện tại')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Đổi mật khẩu' })).toHaveCount(0);
+  });
+});
+
+// PLAN-8/TK-03: trang lịch sử bảo mật (SPEC-7/R-04, R-06, DF-01).
+test.describe('trang lịch sử bảo mật', () => {
+  const entries = (count: number) => Array.from({ length: count }, (_, index) => historyEntry(index));
+
+  test('SPEC-7/AC-12 API chậm: đúng 5 dòng skeleton rồi 3 bản ghi', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAuth(page, { history: async () => (await gate, entries(3)) });
+    await page.goto('/security-history');
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12-loading') });
+    release();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12') });
+  });
+
+  test('SPEC-7/AC-13 0 bản ghi: chỉ có câu "Chưa có hoạt động nào.", không có bảng, không có nút', async ({ page }) => {
+    await mockAuth(page, { history: () => [] });
+    await page.goto('/security-history');
+    await expect(page.getByText('Chưa có hoạt động nào.')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-13') });
+  });
+
+  test('SPEC-7/AC-14 API lỗi rồi hồi phục: banner #dc2626 có nút Thử lại; bấm thì skeleton rồi 3 bản ghi', async ({ page }) => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAuth(page, { history: async () => (++calls === 1 ? 500 : (await gate, entries(3))) });
+    await page.goto('/security-history');
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('Không tải được lịch sử bảo mật. Hãy thử lại.');
+    expect(await color(alert, 'color')).toBe(RED);
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-14') });
+    await alert.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    release();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }) => {
+    await mockAuth(page, { history: (url) => (url.searchParams.get('offset') === '50' ? entries(2) : entries(50)) });
+    await page.goto('/security-history');
+    await expect(page.locator('tbody tr')).toHaveCount(50);
+    const more = page.getByRole('button', { name: 'Xem thêm' });
+    await expect(more).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-15') });
+    await more.click();
+    await expect(page.locator('tbody tr')).toHaveCount(52);
+    await expect(more).toHaveCount(0);
+  });
+
+  test('SPEC-7/AC-16 ở 375: mỗi bản ghi là một thẻ có đủ bốn trường, trang không cuộn ngang dù người thực hiện rất dài', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+    const long = `${'a'.repeat(120)}@example.test`;
+    await mockAuth(page, { history: () => [historyEntry(0, { actor: long }), historyEntry(1), historyEntry(2), historyEntry(3)] });
+    await page.goto('/security-history');
+    const cards = page.locator('tbody tr');
+    await expect(cards).toHaveCount(4);
+    // Hàng tiêu đề chỉ còn cho trình đọc màn hình (thu về 1px), không chiếm chỗ trên thẻ.
+    expect((await page.locator('thead').boundingBox())!.width).toBeLessThanOrEqual(1);
+    for (const card of await cards.all()) {
+      expect(await card.evaluate((element) => getComputedStyle(element).display)).toBe('block');
+      for (const label of ['Loại', 'Người thực hiện', 'Thời điểm', 'Địa chỉ nguồn']) await expect(card.locator(`td[data-label="${label}"]`)).toBeVisible();
+    }
+    await expect(cards.first()).toContainText(long);
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-16') });
   });
 });

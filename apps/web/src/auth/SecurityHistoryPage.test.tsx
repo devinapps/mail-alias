@@ -17,7 +17,7 @@ const entries = [
 
 describe('lịch sử bảo mật', () => {
   const fetchMock = vi.fn<typeof fetch>();
-  let page: (url: string) => Response = () => json(entries);
+  let page: (url: string) => Response | Promise<Response> = () => json(entries);
 
   beforeEach(() => {
     fetchMock.mockReset();
@@ -101,6 +101,85 @@ describe('lịch sử bảo mật', () => {
     const table = await screen.findByRole('table', { name: strings.securityHistory.title });
     expect(table.textContent).toContain(strings.securityHistory.otherKind);
     expect(table.textContent).not.toContain('password_change');
+    page = () => json(entries);
+  });
+
+  // PLAN-8/TK-03, SPEC-7/R-04: đúng một trong bốn trạng thái trình bày; ở 375 mỗi bản ghi là một thẻ nhờ data-label.
+  const main = () => document.querySelector('main')!;
+  const sample = (count: number) => Array.from({ length: count }, (_, i) => ({ ...entries[0], at: `2026-11-01T02:${String(i % 60).padStart(2, '0')}:00.000Z` }));
+
+  it('SPEC-7/AC-12 API chậm: hiện đúng 5 dòng skeleton rồi 3 bản ghi, không có bảng trong lúc tải', async () => {
+    let release: (response: Response) => void = () => {};
+    page = () => new Promise<Response>((resolve) => (release = resolve));
+    open();
+    await waitFor(() => expect(main().querySelectorAll('[data-skeleton-row]')).toHaveLength(5));
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => release(json(sample(3))));
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    expect(main().querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
+    page = () => json(entries);
+  });
+
+  it('SPEC-7/AC-13 0 bản ghi: chỉ có câu giải thích, không có bảng, không có nút', async () => {
+    page = () => json([]);
+    open();
+    const message = await screen.findByText(strings.securityHistory.empty);
+    expect(message.className).toContain('ui-empty');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(within(main()).queryAllByRole('button')).toHaveLength(0);
+    expect(main().querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
+    page = () => json(entries);
+  });
+
+  it('SPEC-7/AC-14 API lỗi rồi hồi phục: banner lỗi có nút Thử lại, không có bảng; bấm thì skeleton rồi 3 bản ghi', async () => {
+    page = () => json({ code: 'INTERNAL' }, 500);
+    open();
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toContain('ui-error-banner');
+    expect(alert.querySelector('p')!.textContent).toBe(strings.securityHistory.failed);
+    expect(within(alert).getByRole('button', { name: strings.securityHistory.retry })).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    let release: (response: Response) => void = () => {};
+    page = () => new Promise<Response>((resolve) => (release = resolve));
+    await act(async () => {
+      fireEvent.click(within(alert).getByRole('button', { name: strings.securityHistory.retry }));
+    });
+    await waitFor(() => expect(main().querySelectorAll('[data-skeleton-row]')).toHaveLength(5));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => release(json(sample(3))));
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    page = () => json(entries);
+  });
+
+  it('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và nút Xem thêm ở cuối; bấm và API trả 2 bản ghi thì có 52 dòng và nút biến mất', async () => {
+    page = (url) => (url.includes('offset=50') ? json(sample(2)) : json(sample(50)));
+    open();
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    expect(within(table).getAllByRole('row')).toHaveLength(51);
+    const more = screen.getByRole('button', { name: strings.securityHistory.more });
+    expect(table.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(more.getAttribute('data-variant')).toBe('secondary');
+    await act(async () => {
+      fireEvent.click(more);
+    });
+    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(53));
+    expect(screen.queryByRole('button', { name: strings.securityHistory.more })).toBeNull();
+    page = () => json(entries);
+  });
+
+  it('SPEC-7/AC-16 mỗi bản ghi mang đủ bốn nhãn cột để ở 375 hiện thành một thẻ có đủ bốn trường', async () => {
+    page = () => json(sample(4));
+    open();
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    expect(table.className).toContain('history-table');
+    const { kind, actor, at, sourceIp } = strings.securityHistory.columns;
+    const cards = [...table.querySelectorAll('tbody tr')];
+    expect(cards).toHaveLength(4);
+    for (const card of cards) expect([...card.querySelectorAll('td')].map((cell) => cell.getAttribute('data-label'))).toEqual([kind, actor, at, sourceIp]);
     page = () => json(entries);
   });
 });
