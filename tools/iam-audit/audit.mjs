@@ -8,25 +8,42 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export function auditIamExport({ users = [] }) {
-  return users.flatMap((user) => (user.accessKeys ?? []).map((key) => ({ kind: 'iam_access_key', subject: user.name, detail: `${key.id} (${key.status})` })));
+// Thiếu dữ liệu không được coi là sạch: bản xuất không có `users`, hoặc một người dùng không có `accessKeys`, nghĩa là chưa kiểm được khóa.
+export function auditIamExport(data) {
+  if (!Array.isArray(data?.users)) throw new Error('Bản xuất IAM thiếu mảng users');
+  return data.users.flatMap((user) => {
+    if (!Array.isArray(user.accessKeys)) throw new Error(`Người dùng ${user.name} thiếu mảng accessKeys trong bản xuất IAM`);
+    return user.accessKeys.map((key) => ({ kind: 'iam_access_key', subject: user.name, detail: `${key.id} (${key.status})` }));
+  });
 }
 
 // Tên biến hay khóa của thông tin đăng nhập AWS tĩnh; dùng trong cấu hình hay `secrets.` đều không đạt.
 const STATIC_CREDENTIAL = /\b(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AWS_PROFILE|aws-access-key-id|aws-secret-access-key|aws-session-token)\b/;
 
-// Bỏ dòng ghi chú; ghi chú cuối dòng (sau khoảng trắng và #) cũng bỏ.
-const withoutComments = (text) => text.replace(/^\s*#.*$/gm, '').replace(/\s#.*$/gm, '');
+// Bỏ ghi chú nhưng giữ nguyên số dòng (để báo đúng dòng): dòng chỉ có ghi chú thành rỗng, ghi chú cuối dòng (sau khoảng trắng và #) bị cắt.
+const stripComments = (line) => (/^\s*#/.test(line) ? '' : line.replace(/\s#.*$/, ''));
+const indentOf = (line) => line.length - line.trimStart().length;
+const LOGIN = /^(\s*)(-\s+)?uses:\s*["']?aws-actions\/configure-aws-credentials@/;
 
 export function auditWorkflows(files) {
   const findings = [];
   for (const { name, text } of files) {
-    const body = withoutComments(text);
-    const match = STATIC_CREDENTIAL.exec(body);
+    const lines = text.split('\n').map(stripComments);
+    const match = STATIC_CREDENTIAL.exec(lines.join('\n'));
     if (match) findings.push({ kind: 'workflow_static_credential', subject: name, detail: match[1] });
-    const logins = (body.match(/uses:\s*aws-actions\/configure-aws-credentials@/g) ?? []).length;
-    const roles = (body.match(/^\s*role-to-assume:/gm) ?? []).length;
-    if (logins !== roles) findings.push({ kind: 'workflow_no_oidc_role', subject: name, detail: `${logins} bước configure-aws-credentials, ${roles} role-to-assume` });
+    // Từng bước đăng nhập AWS phải có role-to-assume không rỗng trong chính bước đó: bước mở đầu bằng `- uses:` (hoặc `uses:` trong bước) và kéo
+    // dài tới dòng kế tiếp thụt lề không sâu hơn mục `- ` của bước.
+    lines.forEach((line, index) => {
+      const login = LOGIN.exec(line);
+      if (!login) return;
+      const stepIndent = login[2] ? login[1].length : login[1].length - 2;
+      let hasRole = false;
+      for (let next = index + 1; next < lines.length; next++) {
+        if (lines[next].trim() !== '' && indentOf(lines[next]) <= stepIndent) break;
+        if (/^\s*role-to-assume:\s*\S/.test(lines[next])) hasRole = true;
+      }
+      if (!hasRole) findings.push({ kind: 'workflow_no_oidc_role', subject: name, detail: `bước configure-aws-credentials ở dòng ${index + 1} không có role-to-assume` });
+    });
   }
   return findings;
 }

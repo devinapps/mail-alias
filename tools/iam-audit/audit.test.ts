@@ -63,7 +63,23 @@ describe('kiểm danh tính có quyền trên hạ tầng', () => {
 
   it('SPEC-4/AC-46 bước configure-aws-credentials không có role-to-assume bị báo', () => {
     const text = OIDC_WORKFLOW.replace('role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}', 'aws-region-only: x');
-    expect(auditWorkflows([{ name: 'norole.yml', text }])).toEqual([{ kind: 'workflow_no_oidc_role', subject: 'norole.yml', detail: '1 bước configure-aws-credentials, 0 role-to-assume' }]);
+    expect(auditWorkflows([{ name: 'norole.yml', text }])).toMatchObject([{ kind: 'workflow_no_oidc_role', subject: 'norole.yml' }]);
+  });
+
+  it('SPEC-4/AC-46 bản xuất thiếu dữ liệu không bị coi là sạch: thiếu users, hoặc một người dùng thiếu accessKeys, thì từ chối', () => {
+    expect(() => auditIamExport({})).toThrow(/users/);
+    expect(() => auditIamExport({ users: [{ name: 'nguoi-a' }] })).toThrow(/nguoi-a.*accessKeys/);
+    expect(() => auditIamExport({ users: [{ name: 'nguoi-a', accessKeys: 'khong-phai-mang' }] })).toThrow(/accessKeys/);
+  });
+
+  it('SPEC-4/AC-46 mỗi bước configure-aws-credentials phải có role-to-assume không rỗng, kể cả khi viết có dấu nháy hoặc để trống', () => {
+    const step = (uses: string, withBlock: string) => `jobs:\n  deploy:\n    steps:\n      - uses: ${uses}\n${withBlock}      - run: echo xong\n`;
+    const noRole = auditWorkflows([{ name: 'quoted.yml', text: step('"aws-actions/configure-aws-credentials@v4"', '        with:\n          aws-region: r\n') }]);
+    expect(noRole).toEqual([{ kind: 'workflow_no_oidc_role', subject: 'quoted.yml', detail: 'bước configure-aws-credentials ở dòng 4 không có role-to-assume' }]);
+    const emptyRole = auditWorkflows([{ name: 'empty.yml', text: step('aws-actions/configure-aws-credentials@v4', '        with:\n          role-to-assume:\n          aws-region: r\n') }]);
+    expect(emptyRole.map((finding) => finding.kind)).toEqual(['workflow_no_oidc_role']);
+    const ok = auditWorkflows([{ name: 'ok.yml', text: step("'aws-actions/configure-aws-credentials@v4'", '        with:\n          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}\n') }]);
+    expect(ok).toEqual([]);
   });
 
   it('SPEC-4/AC-46 CLI: bản xuất và workflow sạch thì exit 0; có khóa cá nhân thì exit 1 và in phát hiện', () => {
