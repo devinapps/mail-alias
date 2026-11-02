@@ -65,7 +65,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 | [x] | TK-01 | Trang đăng nhập: thẻ giữa trang, banner lỗi, thông báo thành công, nút khóa khi gửi; API giả cho e2e | SPEC-7/AC-01, SPEC-7/AC-02, SPEC-7/AC-03, SPEC-7/AC-04, SPEC-7/AC-05 | apps/web/src/auth/LoginPage.tsx, apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | |
 | [x] | TK-02 | Trang đổi mật khẩu: thẻ ba ô, danh sách yêu cầu có dấu và màu, lỗi bằng banner và viền ô; chuyển về đăng nhập khi chưa có phiên | SPEC-7/AC-06, SPEC-7/AC-07, SPEC-7/AC-08, SPEC-7/AC-09, SPEC-7/AC-10, SPEC-7/AC-11, SPEC-7/AC-18 | apps/web/src/auth/ChangePasswordPage.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-01 |
 | [x] | TK-03 | Trang lịch sử bảo mật: skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, Xem thêm | SPEC-7/AC-12, SPEC-7/AC-13, SPEC-7/AC-14, SPEC-7/AC-15, SPEC-7/AC-16 | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/security-history.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-02 |
-| [ ] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
+| [x] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
 
 ## 8. Notes
 
