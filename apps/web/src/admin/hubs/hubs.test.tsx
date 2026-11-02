@@ -104,7 +104,7 @@ describe('trang Hub, danh sách (PLAN-7/TK-06)', () => {
     expect(within(table).queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('SPEC-6/AC-30 mỗi ô mang nhãn cột để ở 375 hiện thành thẻ đủ ba trường; địa chỉ dài vẫn nằm trong ô', async () => {
+  it('SPEC-6/AC-30 mỗi ô mang nhãn cột (để CSS ở 375 hiện thành thẻ đủ ba trường) và giữ nguyên địa chỉ dài; bố cục do e2e chứng minh', async () => {
     const long = `${'a'.repeat(80)}@example.test`;
     hubsResponse = () => respond(200, { items: [hub(1, { address: long })] });
     open();
@@ -187,17 +187,17 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     await screen.findByRole('table', { name: text.title });
     let release: (response: Response) => void = () => {};
     listResponse = () => new Promise<Response>((resolve) => (release = resolve));
-    addResponse = () => respond(201, { hub: hub(6) });
-    type(' hub-6@example.test ');
+    addResponse = () => respond(201, { hub: hub(6, { address: 'hub6@example.test' }) });
+    type(' hub6@example.test ');
     await press();
-    expect(JSON.parse(String(posts()[0]![1]!.body))).toEqual({ address: 'hub-6@example.test' });
+    expect(JSON.parse(String(posts()[0]![1]!.body))).toEqual({ address: 'hub6@example.test' });
     expect(main().querySelectorAll('[data-skeleton-row]')).toHaveLength(5);
     expect(screen.queryByLabelText(add.address)).toBeNull();
-    await act(async () => release(respond(200, { items: [hub(1), hub(2), hub(3), hub(6)] })));
+    await act(async () => release(respond(200, { items: [hub(1), hub(2), hub(3), hub(6, { address: 'hub6@example.test' })] })));
     const table = await screen.findByRole('table', { name: text.title });
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
     expect(rows).toHaveLength(4);
-    expect(rows[3]).toEqual(['hub-6@example.test', text.states.enabled, '0/30']);
+    expect(rows[3]).toEqual(['hub6@example.test', text.states.enabled, '0/30']);
     expect(input().value).toBe('');
     listResponse = () => respond(200, { items: [hub(1), hub(2), hub(3)] });
   });
@@ -206,8 +206,8 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     listResponse = () => respond(200, { items: [] });
     open();
     await screen.findByText(text.empty);
-    listResponse = () => respond(200, { items: [hub(6)] });
-    type('hub-6@example.test');
+    listResponse = () => respond(200, { items: [hub(6, { address: 'hub6@example.test' })] });
+    type('hub6@example.test');
     await press();
     const table = await screen.findByRole('table', { name: text.title });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
@@ -218,8 +218,8 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     listResponse = () => respond(500, { code: 'INTERNAL' });
     open();
     await screen.findByRole('alert');
-    listResponse = () => respond(200, { items: [hub(6)] });
-    type('hub-6@example.test');
+    listResponse = () => respond(200, { items: [hub(6, { address: 'hub6@example.test' })] });
+    type('hub6@example.test');
     await press();
     await screen.findByRole('table', { name: text.title });
     expect(screen.queryByRole('alert')).toBeNull();
@@ -231,12 +231,12 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     addResponse = () => respond(422, { code: 'HUB_IMPERSONATION_FAILED', message: 'Lỗi.', details: { explanation } });
     open();
     const table = await screen.findByRole('table', { name: text.title });
-    type('hub-7@example.test');
+    type('hub7@example.test');
     await press();
     const alert = await screen.findByRole('alert');
     expect(alert.querySelector('p')!.textContent).toBe(explanation);
     expect(alert.className).toContain('ui-error-banner');
-    expect(input().value).toBe('hub-7@example.test');
+    expect(input().value).toBe('hub7@example.test');
     expect(within(table).getAllByRole('row')).toHaveLength(4);
     const form = input().closest('form')!;
     expect(form.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -284,6 +284,15 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     await press();
     expect(screen.queryByText(add.errors.retry)).toBeNull();
     expect(screen.queryByText(add.errors.checkAddress)).toBeNull();
+    expect(sessionStore.get().kind).toBe('anonymous');
+  });
+
+  it('SPEC-6/R-09 danh sách nhận 401: phiên kết thúc, không có banner lỗi tải', async () => {
+    listResponse = () => respond(401, { code: 'UNAUTHENTICATED' });
+    open();
+    await screen.findByRole('heading', { name: strings.login.title });
+    expect(sessionStore.get().kind).toBe('anonymous');
+    expect(screen.queryByText(text.failed)).toBeNull();
   });
 
   it('SPEC-6/AC-37 banner lỗi thêm hub biến mất khi gõ vào ô; danh sách không đổi', async () => {
@@ -315,7 +324,7 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     addResponse = () => new Promise<Response>((resolve) => (release = resolve));
     open();
     await screen.findByRole('table', { name: text.title });
-    type('hub-6@example.test');
+    type('hub6@example.test');
     await press();
     expect(submit().disabled).toBe(true);
     fireEvent.submit(input().closest('form')!);
