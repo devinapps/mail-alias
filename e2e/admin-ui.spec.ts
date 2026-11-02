@@ -694,7 +694,7 @@ test.describe('trang Hub, thêm hub', () => {
       },
     });
     await page.goto('/admin/hubs');
-    await page.getByLabel('Địa chỉ hub').fill('hub-6@example.test');
+    await page.getByLabel('Địa chỉ hub').fill('hub6@example.test');
     const button = page.getByRole('button', { name: 'Thêm hub' });
     await button.click();
     await expect(button).toBeDisabled();
