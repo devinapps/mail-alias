@@ -91,6 +91,8 @@ export const configSchema = z
       timezone: timezone.default('Asia/Ho_Chi_Minh'),
       allowed_domains: z.array(domain).min(1),
     }),
+    // SPEC-4/R-17, DSN-1/DM-43, DEC-14: số ngày giữ log ở CloudWatch Logs, mặc định 90. Hạ tầng dựng nhóm log từ khóa này (infra/monitoring/render-log-group.mjs).
+    logging: section({ retention_days: z.number().int().positive().default(90) }),
     // SPEC-2/R-15, DSN-1/RZ-36: directory_admin (Directory API mạo danh) và probe_mailboxes (luồng SPEC-2/R-07) bắt buộc, không mặc định.
     // DSN-1/DM-23: linked_mailboxes là LINKED_MAILBOXES (map địa chỉ admin sang hộp thư liên kết), tùy chọn: admin không có mục thì
     // SPEC-2/R-17 từ chối gửi thông báo. DSN-1/RZ-38: announce_concurrency là ANNOUNCE_CONCURRENCY, mặc định 5.

@@ -105,6 +105,15 @@ describe('SPEC-4/AC-13 feature switch không đặt thì tính năng tắt', () 
 });
 
 describe('DSN-1/RZ-80 thiếu khóa bắt buộc thì thoát và nêu tên khóa', () => {
+  // PLAN-5/TK-25, SPEC-4/R-17, DSN-1/DM-43: thời hạn giữ log là khóa cấu hình, mặc định 90 ngày.
+  it('SPEC-4/AC-83: logging.retention_days mặc định 90, đổi được bằng cấu hình, và số không hợp lệ bị từ chối nêu đúng khóa', () => {
+    expect(parseConfig(REQUIRED).logging.retention_days).toBe(90);
+    expect(parseConfig(`${REQUIRED}logging:\n  retention_days: 30\n`).logging.retention_days).toBe(30);
+    for (const bad of ['0', '-5', '1.5', '"90"']) {
+      expect(() => parseConfig(`${REQUIRED}logging:\n  retention_days: ${bad}\n`), bad).toThrow(/logging\.retention_days/);
+    }
+  });
+
   it('DSN-1/RZ-80: thiếu ops.mailbox, lỗi nêu đúng khóa ops.mailbox', () => {
     expect(() => parseConfig(withoutLine(REQUIRED, `mailbox: ${V.opsMailbox}`))).toThrow(/ops\.mailbox/);
   });
