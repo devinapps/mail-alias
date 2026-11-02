@@ -182,4 +182,19 @@ describe('lịch sử bảo mật', () => {
     for (const card of cards) expect([...card.querySelectorAll('td')].map((cell) => cell.getAttribute('data-label'))).toEqual([kind, actor, at, sourceIp]);
     page = () => json(entries);
   });
+
+  it('SPEC-7/R-04 Xem thêm lỗi sau trang đầu: banner hiện trên bảng đã tải, 50 dòng còn nguyên, không có nút Thử lại, nút Xem thêm vẫn dùng được', async () => {
+    page = (url) => (url.includes('offset=50') ? json({ code: 'INTERNAL' }, 500) : json(sample(50)));
+    open();
+    const table = await screen.findByRole('table', { name: strings.securityHistory.title });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: strings.securityHistory.more }));
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(strings.securityHistory.failed);
+    expect(within(alert).queryAllByRole('button')).toHaveLength(0);
+    expect(within(table).getAllByRole('row')).toHaveLength(51);
+    expect((screen.getByRole('button', { name: strings.securityHistory.more }) as HTMLButtonElement).disabled).toBe(false);
+    page = () => json(entries);
+  });
 });

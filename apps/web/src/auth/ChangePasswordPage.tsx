@@ -70,6 +70,7 @@ export function ChangePasswordPage() {
     }
   };
 
+  // SPEC-7/R-03: thẻ biểu mẫu, danh sách yêu cầu có dấu, lỗi bằng banner và viền ô theo trường.
   return (
     <main className="auth-page">
       <div className="auth-card">

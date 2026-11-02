@@ -213,7 +213,7 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.goto('/security-history');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await expect(page.getByRole('table')).toHaveCount(0);
-    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12-loading') });
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12-loading'), fullPage: true });
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
@@ -224,7 +224,7 @@ test.describe('trang lịch sử bảo mật', () => {
       expect(box.x).toBeGreaterThanOrEqual(16);
       expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth - 16);
     }
-    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12') });
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-12'), fullPage: true });
   });
 
   test('SPEC-7/AC-13 0 bản ghi: chỉ có câu "Chưa có hoạt động nào.", không có bảng, không có nút', async ({ page }) => {
@@ -253,7 +253,7 @@ test.describe('trang lịch sử bảo mật', () => {
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-after') });
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-after'), fullPage: true });
   });
 
   test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }) => {
@@ -284,7 +284,7 @@ test.describe('trang lịch sử bảo mật', () => {
     }
     await expect(cards.first()).toContainText(long);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-7-AC-16') });
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-16'), fullPage: true });
   });
 });
 

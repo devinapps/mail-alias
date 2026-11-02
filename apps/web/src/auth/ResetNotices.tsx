@@ -6,6 +6,7 @@ import type { ResetNotice } from './session-store';
 // và không có endpoint nào để đóng (DSN-1/RZ-14): thông báo chỉ hết khi quá 30 ngày.
 export function ResetNotices({ notices }: { notices: readonly ResetNotice[] }) {
   if (notices.length === 0) return null;
+  // SPEC-7/R-05: khối nền surface-muted ngay dưới thanh phiên, mỗi lần đặt lại một dòng.
   return (
     <section aria-label={strings.resetNotices.label} className="reset-notices">
       <ul>
