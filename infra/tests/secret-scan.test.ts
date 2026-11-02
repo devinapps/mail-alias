@@ -62,6 +62,43 @@ describe('secret-scan', () => {
     expect(result.stdout + result.stderr).toMatch(/private-key/);
   }, 120_000);
 
+  // Bốn chuỗi giả đã nằm trong lịch sử trước lần push đầu (đã xác minh là dữ liệu thử, không phải bí mật). Allowlist chỉ bỏ qua đúng bốn phát hiện
+  // đó: mỗi mục gắn một commit và một đường dẫn (condition AND), không có luật regex hay stopword nào rộng hơn.
+  const KNOWN_FIXTURES = [
+    ['855a20cca88a3095dc1830f6f136f1b87a422b91', 'tools/log-scan/scan\\.test\\.ts'],
+    ['22e9ca11b389da72b3727092394f72d989237d81', 'e2e/session-cookie\\.spec\\.ts'],
+    ['aae6604dcfd3ee3f9b817b181daec0fff4342824', 'apps/api/test/audit/admin-audit\\.interceptor\\.test\\.ts'],
+    ['27761a09c011b8677e1f597c479775783cf93a3f', 'infra/tests/remote-deploy\\.test\\.ts'],
+  ] as const;
+
+  it('SPEC-4/AC-15 .gitleaks.toml chỉ allowlist đúng bốn phát hiện đã xác minh là giả, mỗi mục gắn một commit và một đường dẫn', () => {
+    const config = readFileSync(resolve(__dirname, '../../.gitleaks.toml'), 'utf8').replace(/^\s*#.*$/gm, '');
+    const blocks = config.split('[[allowlists]]').slice(1);
+    expect(blocks).toHaveLength(KNOWN_FIXTURES.length);
+    for (const [commit, path] of KNOWN_FIXTURES) {
+      const block = blocks.find((candidate) => candidate.includes(commit));
+      expect(block, commit).toBeDefined();
+      expect(block).toMatch(/condition\s*=\s*"AND"/);
+      expect(block).toContain(`commits = ["${commit}"]`);
+      expect(block).toContain(`paths = ['''${path}''']`);
+      expect(block).not.toMatch(/regexes|stopwords|targetRules/);
+    }
+    expect(config).not.toMatch(/^\s*\[allowlist\]/m);
+  });
+
+  it('SPEC-4/AC-15 allowlist không che chuỗi tương tự thêm vào commit khác: cùng đường dẫn nhưng commit mới vẫn làm bước quét lỗi', () => {
+    const dir = makeRepo('fixture-elsewhere');
+    commitFile(dir, 'README.md', 'sạch\n', 'commit sạch');
+    mkdirSync(join(dir, 'e2e'));
+    const token = ['tok', 'e2e', '0123456789'].join('-');
+    commitFile(dir, 'e2e/session-cookie.spec.ts', `const TOKEN = '${token}';\n`, 'thêm chuỗi giống chuỗi giả đã allowlist');
+
+    const result = scan(dir);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/generic-api-key/);
+  }, 120_000);
+
   it('SPEC-4/AC-15 khóa riêng đã bị xóa ở commit sau vẫn bị phát hiện vì quét toàn bộ lịch sử', () => {
     const dir = makeRepo('history');
     commitFile(dir, 'deploy.pem', fakePrivateKey, 'thêm khóa riêng');
