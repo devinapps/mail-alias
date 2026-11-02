@@ -39,7 +39,11 @@ export interface AdminMockOptions {
   accounts?: (url: URL) => Answer<{ items: MockAccount[]; total: number }>;
   audit?: (url: URL) => Answer<MockAuditEntry[]>;
   hubs?: (url: URL) => Answer<{ items: MockHub[] }>;
+  // `POST /api/admin/hubs` (DSN-1/API-40): trả trạng thái và thân JSON, hoặc `{ abort: true }` để giả lập mất kết nối.
+  addHub?: (address: string) => HubAddAnswer | Promise<HubAddAnswer>;
 }
+
+export type HubAddAnswer = { status: number; body?: unknown } | { abort: true };
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -92,6 +96,12 @@ export async function mockAdmin(page: Page, options: AdminMockOptions = {}): Pro
   await page.route('**/api/admin/hubs/selectable', (route) =>
     json(route, 200, { items: [{ id: 'h1', address: 'hub1@example.test', load: 42, capacity: 100 }], default_hub_id: 'h1' }),
   );
-  await page.route('**/api/admin/hubs', (route) => respond(route, options.hubs?.(new URL(route.request().url())) ?? { items: [] }, { items: [] }));
+  await page.route('**/api/admin/hubs', async (route) => {
+    if (route.request().method() !== 'POST') return respond(route, options.hubs?.(new URL(route.request().url())) ?? { items: [] }, { items: [] });
+    const { address } = route.request().postDataJSON() as { address: string };
+    const answer = (await options.addHub?.(address)) ?? { status: 201, body: { hub: hubItem(99, { address }) } };
+    if ('abort' in answer) return route.abort('connectionreset');
+    return json(route, answer.status, answer.body ?? {});
+  });
   await page.route('**/api/admin/audit?**', (route) => respond(route, options.audit?.(new URL(route.request().url())) ?? [], []));
 }

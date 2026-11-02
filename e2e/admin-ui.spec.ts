@@ -511,3 +511,136 @@ test.describe('trang Hub', () => {
     await expect(page.locator('nav.admin-nav')).toHaveCount(0);
   });
 });
+
+// PLAN-7/TK-07: trang Hub, form thêm hub (SPEC-6/R-10).
+test.describe('trang Hub, thêm hub', () => {
+  const RED = 'rgb(220, 38, 38)';
+  const initial = () => [hubItem(1), hubItem(2), hubItem(3)];
+  const color = (locator: ReturnType<Page['locator']>, property: 'color' | 'backgroundColor') => locator.evaluate((element, name) => getComputedStyle(element)[name as 'color'], property);
+
+  test('SPEC-6/AC-31 thêm hub6 có dấu cách hai đầu: gửi địa chỉ đã trim, skeleton, rồi 4 hub với hub6 cuối "Đang bật" 0/30 và ô trống; nút Thêm hub #2563eb', async ({ page }) => {
+    const hubs = initial();
+    const sent: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reloading = false;
+    await mockAdmin(page, {
+      hubs: async () => {
+        if (reloading) await gate;
+        return { items: [...hubs] };
+      },
+      addHub: (address) => {
+        sent.push(address);
+        hubs.push(hubItem(6));
+        reloading = true;
+        return { status: 201, body: { hub: hubItem(6) } };
+      },
+    });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    const button = page.getByRole('button', { name: 'Thêm hub' });
+    await page.getByLabel('Địa chỉ hub').fill(' hub-6@example.test ');
+    // Nút chính chỉ có màu nền #2563eb khi bật (khi ô trống nút khóa và dùng màu khóa).
+    expect(await color(button, 'backgroundColor')).toBe('rgb(37, 99, 235)');
+    expect(await color(button, 'color')).toBe('rgb(255, 255, 255)');
+    await button.click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await expect(page.getByLabel('Địa chỉ hub')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-31-loading'), fullPage: true });
+    release();
+    await expect(page.locator('tbody tr')).toHaveCount(4);
+    expect(sent).toEqual(['hub-6@example.test']);
+    await expect(page.locator('tbody tr').last().locator('td')).toHaveText(['hub-6@example.test', 'Đang bật', '0/30']);
+    await expect(page.getByLabel('Địa chỉ hub')).toHaveValue('');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-31'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài #dc2626 dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+    const explanation =
+      'Các scope sau chưa được ủy quyền cho delegation: https://www.googleapis.com/auth/gmail.modify,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/calendar. Hãy ủy quyền rồi chạy lại health check.';
+    await mockAdmin(page, { hubs: () => ({ items: initial() }), addHub: () => ({ status: 422, body: { code: 'HUB_IMPERSONATION_FAILED', details: { explanation } } }) });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await page.getByLabel('Địa chỉ hub').fill('hub-7@example.test');
+    await page.getByRole('button', { name: 'Thêm hub' }).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText(explanation);
+    expect(await color(alert, 'color')).toBe(RED);
+    await noHorizontalScroll(page);
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByLabel('Địa chỉ hub')).toHaveValue('hub-7@example.test');
+    const [form, banner] = [(await page.locator('form.hubs-add').boundingBox())!, (await alert.boundingBox())!];
+    expect(banner.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-34'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-35 và AC-36 từng lỗi một câu: đã là hub, quản trị viên directory, không có licence; 4xx khác "kiểm tra địa chỉ"; 500 và mất kết nối "thử lại"', async ({ page }) => {
+    const answers = [
+      { status: 409, body: { code: 'HUB_ALREADY_EXISTS' } },
+      { status: 409, body: { code: 'HUB_IS_DIRECTORY_ADMIN' } },
+      { status: 409, body: { code: 'HUB_NOT_LICENSED_USER' } },
+      { status: 422, body: { code: 'HUB_IMPERSONATION_FAILED' } },
+      { status: 400, body: { code: 'INVALID_HUB_INPUT' } },
+      { status: 500, body: { code: 'INTERNAL' } },
+      { abort: true as const },
+    ];
+    const expected = [
+      'Địa chỉ này đã là hub.',
+      'Địa chỉ này là quản trị viên directory, không thể làm hub.',
+      'Địa chỉ này không phải người dùng Workspace có licence.',
+      'Không thêm được hub. Hãy kiểm tra địa chỉ rồi thử lại.',
+      'Không thêm được hub. Hãy kiểm tra địa chỉ rồi thử lại.',
+      'Không thêm được hub. Hãy thử lại.',
+      'Không thêm được hub. Hãy thử lại.',
+    ];
+    let call = 0;
+    await mockAdmin(page, { hubs: () => ({ items: initial() }), addHub: () => answers[call++]! });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await page.getByLabel('Địa chỉ hub').fill('hub-1@example.test');
+    for (const message of expected) {
+      await page.getByRole('button', { name: 'Thêm hub' }).click();
+      await expect(page.getByRole('alert')).toHaveText(message);
+      await expect(page.locator('tbody tr')).toHaveCount(3);
+    }
+    await page.getByLabel('Địa chỉ hub').pressSequentially('x');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('SPEC-6/AC-38 ô trống hoặc chỉ có dấu cách: nút Thêm hub khóa, 0 lời gọi thêm hub', async ({ page }) => {
+    let calls = 0;
+    await mockAdmin(page, { hubs: () => ({ items: initial() }), addHub: () => (calls++, { status: 201, body: {} }) });
+    await page.goto('/admin/hubs');
+    const button = page.getByRole('button', { name: 'Thêm hub' });
+    await expect(button).toBeDisabled();
+    await page.getByLabel('Địa chỉ hub').fill('   ');
+    await expect(button).toBeDisabled();
+    expect(calls).toBe(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-38') });
+  });
+
+  test('SPEC-6/AC-39 API trả lời chậm: nút khóa cho tới khi API trả lời, bấm lần hai không gửi thêm', async ({ page }) => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAdmin(page, {
+      hubs: () => ({ items: initial() }),
+      addHub: async () => {
+        calls++;
+        await gate;
+        return { status: 409, body: { code: 'HUB_ALREADY_EXISTS' } };
+      },
+    });
+    await page.goto('/admin/hubs');
+    await page.getByLabel('Địa chỉ hub').fill('hub-6@example.test');
+    const button = page.getByRole('button', { name: 'Thêm hub' });
+    await button.click();
+    await expect(button).toBeDisabled();
+    await button.click({ force: true });
+    release();
+    await expect(page.getByRole('alert')).toHaveText('Địa chỉ này đã là hub.');
+    await expect(button).toBeEnabled();
+    expect(calls).toBe(1);
+  });
+});

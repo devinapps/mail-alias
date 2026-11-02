@@ -85,6 +85,17 @@ export const strings = {
       retry: 'Thử lại',
       columns: { address: 'Địa chỉ', state: 'Trạng thái', load: 'Tải' },
       states: { enabled: 'Đang bật', disabled: 'Đã tắt' } as Record<string, string>,
+      add: {
+        address: 'Địa chỉ hub',
+        submit: 'Thêm hub',
+        errors: {
+          exists: 'Địa chỉ này đã là hub.',
+          directoryAdmin: 'Địa chỉ này là quản trị viên directory, không thể làm hub.',
+          notLicensed: 'Địa chỉ này không phải người dùng Workspace có licence.',
+          checkAddress: 'Không thêm được hub. Hãy kiểm tra địa chỉ rồi thử lại.',
+          retry: 'Không thêm được hub. Hãy thử lại.',
+        },
+      },
     },
     accounts: {
       title: 'Tài khoản',

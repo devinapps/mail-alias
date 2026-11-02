@@ -79,3 +79,27 @@
     content: attr(data-label);
   }
 }
+
+/* PLAN-7/TK-07, SPEC-6/R-10: form thêm hub, một ô và nút chính; nhãn trên ô như form lọc ở trang Nhật ký audit. */
+.hubs-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.hubs-add label {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+}
+.hubs-add input {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}

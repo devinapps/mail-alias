@@ -4,6 +4,7 @@ import { strings } from '../../i18n/vi';
 import { EmptyState } from '../../ui/EmptyState';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import { Skeleton } from '../../ui/Skeleton';
+import { AddHubForm } from './AddHubForm';
 import './hubs.css';
 
 // DSN-1/API-38: GET /api/admin/hubs; `load_google` là tải đọc từ Google (SPEC-2/R-12), `stored_load` chỉ để đối soát nên không hiện ở đây.
@@ -17,7 +18,7 @@ interface Hub {
 
 type Status = 'loading' | 'ready' | 'failed';
 
-// SPEC-6/R-09, SPEC-2/R-13: mọi hub (kể cả hub đã tắt) theo thứ tự thêm như API trả; chỉ đọc, không có nút ở từng hàng.
+// SPEC-6/R-09, R-10, SPEC-2/R-13: mọi hub (kể cả hub đã tắt) theo thứ tự thêm như API trả; chỉ đọc, không có nút ở từng hàng.
 export function HubsPage() {
   const text = strings.admin.hubs;
   const [hubs, setHubs] = useState<Hub[]>([]);
@@ -46,6 +47,7 @@ export function HubsPage() {
   return (
     <main className="hubs-page">
       <h1>{text.title}</h1>
+      {status !== 'loading' && <AddHubForm onAdded={() => void load()} />}
       <div className="hubs-list">
         {status === 'loading' && <Skeleton label={strings.loadingSession} />}
         {status === 'failed' && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load()} />}
