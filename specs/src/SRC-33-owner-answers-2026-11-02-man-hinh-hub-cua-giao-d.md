@@ -2,15 +2,15 @@
 id: SRC-33
 title: Owner answers 2026-11-02 màn hình hub của giao diện quản trị
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-02
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-02
+approved_hash: sha256:c6cc09a862ca6132551cdf8d
 ---
 Owner answers, 2026-11-02 (owner: HoaNguyen), về màn hình hub của giao diện quản trị
 
