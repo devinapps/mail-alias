@@ -68,6 +68,36 @@ describe('xem nhật ký audit (DSN-1/API-11, DSN-1/RZ-19, SPEC-1/R-19)', () => 
     expect((await fetch(`${harness.baseUrl}/api/admin/audit`)).status).toBe(401);
   });
 
+  // PLAN-5/TK-11: nghiệm thu SPEC-4 trên đường xem nhật ký đã có từ PLAN-2/TK-18 (cùng hành vi với SPEC-1/AC-40, AC-41).
+  it('SPEC-4/AC-85 bản ghi 23:30 UTC ngày 01/11/2026 của alias A xuất hiện ở lọc ngày 02/11/2026 theo giờ Việt Nam và ở lọc theo tài khoản A, không xuất hiện ở lọc ngày 01/11', async () => {
+    const adminSide = await login('admin');
+    const a = unique('a');
+    await insert(a, a, '2026-11-01T23:30:00Z');
+    const byDay = (await list(adminSide.cookie, '?from=2026-11-02&to=2026-11-02')).filter((entry) => entry.actor === a);
+    expect(byDay.map((entry) => entry.at)).toEqual(['2026-11-01T23:30:00.000Z']);
+    expect((await list(adminSide.cookie, `?account=${encodeURIComponent(a)}`)).map((entry) => entry.at)).toEqual(['2026-11-01T23:30:00.000Z']);
+    expect((await list(adminSide.cookie, `?account=${encodeURIComponent(a)}&from=2026-11-01&to=2026-11-01`)).filter((entry) => entry.actor === a)).toEqual([]);
+  });
+
+  it('SPEC-4/AC-52 admin sửa hoặc xóa nhật ký bị từ chối và bản ghi không đổi', async () => {
+    const adminSide = await login('admin');
+    const a = unique('a');
+    await insert(a, a, '2026-11-01T23:30:00Z');
+    const before = (await pool.query('SELECT * FROM audit_entry WHERE actor = $1', [a])).rows;
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const response = await fetch(`${harness.baseUrl}/api/admin/audit`, { method, headers: { cookie: adminSide.cookie, 'content-type': 'application/json' }, body: method === 'DELETE' ? undefined : JSON.stringify({ result: 'failure' }) });
+      expect(response.status, method).toBe(404);
+    }
+    expect((await pool.query('SELECT * FROM audit_entry WHERE actor = $1', [a])).rows).toEqual(before);
+  });
+
+  it('SPEC-4/AC-53 alias mở nhật ký bị từ chối (403) và không nhận bản ghi nào', async () => {
+    const alias = await login('alias');
+    const response = await query(alias.cookie);
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain('actor');
+  });
+
   it('DSN-1/API-11 ngày theo múi giờ công ty, biên chính xác: 00:00 ngày 27/10 giờ Việt Nam (17:00 UTC ngày 26/10) thuộc ngày 27, không thuộc ngày 26', async () => {
     const adminSide = await login('admin');
     const x = unique('x');
