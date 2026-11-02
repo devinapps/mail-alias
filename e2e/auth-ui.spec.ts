@@ -277,3 +277,24 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-16') });
   });
 });
+
+// PLAN-8/TK-04: khối thông báo đặt lại mật khẩu (SPEC-7/R-05).
+test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, nền #f1f5fd, viền #e4ecfc, đúng 2 dòng, không có nút đóng', async ({ page }) => {
+  await mockAuth(page, {
+    resetNotices: [
+      { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
+      { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+    ],
+  });
+  await page.goto('/inbox');
+  const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
+  await expect(region).toBeVisible();
+  await expect(region.getByRole('listitem')).toHaveCount(2);
+  await expect(region.getByRole('button')).toHaveCount(0);
+  expect(await color(region, 'backgroundColor')).toBe('rgb(241, 245, 253)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(228, 236, 252)');
+  const [bar, box] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!];
+  expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: shot(page, 'SPEC-7-AC-17') });
+});

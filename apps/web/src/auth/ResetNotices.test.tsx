@@ -90,4 +90,16 @@ describe('thông báo đặt lại mật khẩu', () => {
     await screen.findByRole('heading', { name: strings.changePassword.title });
     expect(screen.queryByRole('region', { name: strings.resetNotices.label })).toBeNull();
   });
+
+  // PLAN-8/TK-04, SPEC-7/R-05: khối nằm ngay dưới thanh phiên, mỗi lần đặt lại một dòng, không có nút đóng.
+  it('SPEC-7/AC-17 phiên có 2 thông báo: khối mang lớp thông báo, nằm ngay dưới thanh phiên, đúng 2 dòng, không có nút đóng', async () => {
+    notices = [notice, { ...notice, adminAddress: 'b@inapps.net', text: 'b@inapps.net đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' }];
+    sessionStore.set({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: notices as never });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
+    const region = await screen.findByRole('region', { name: strings.resetNotices.label });
+    expect(region.className).toContain('reset-notices');
+    expect(document.querySelector('header.session-bar')!.nextElementSibling).toBe(region);
+    expect(within(region).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(region).queryAllByRole('button')).toHaveLength(0);
+  });
 });

@@ -1,4 +1,5 @@
 import { strings } from '../i18n/vi';
+import './reset-notices.css';
 import type { ResetNotice } from './session-store';
 
 // SPEC-1/R-15: mọi lần admin đặt lại mật khẩu trong 30 ngày hiện ở mỗi lần đăng nhập; câu do máy chủ dựng theo múi giờ công ty. Không có nút đóng,
@@ -6,7 +7,7 @@ import type { ResetNotice } from './session-store';
 export function ResetNotices({ notices }: { notices: readonly ResetNotice[] }) {
   if (notices.length === 0) return null;
   return (
-    <section aria-label={strings.resetNotices.label}>
+    <section aria-label={strings.resetNotices.label} className="reset-notices">
       <ul>
         {notices.map((notice, index) => (
           <li key={`${notice.at}-${index}`}>{notice.text}</li>

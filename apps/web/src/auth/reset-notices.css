@@ -1,0 +1,19 @@
+/* PLAN-8/TK-04, SPEC-7/R-05, R-06: khối thông báo đặt lại mật khẩu ngay dưới thanh phiên; mỗi lần đặt lại một dòng, không có nút đóng. */
+.reset-notices {
+  min-width: 0;
+  padding: var(--space-3) var(--gutter);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.reset-notices ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reset-notices li {
+  overflow-wrap: anywhere;
+}
