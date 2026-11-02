@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 1.0.0
+reviewed_hash: sha256:f9974936e5017b205f6f80b4
+---
+
 # Review SPEC-6 revision 1.0.0 (Giao diện quản trị)
 
 - Reviewer: subagent độc lập (Claude, chỉ đọc), theo skyline-guard:review
