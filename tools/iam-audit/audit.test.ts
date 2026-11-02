@@ -82,6 +82,26 @@ describe('kiểm danh tính có quyền trên hạ tầng', () => {
     expect(ok).toEqual([]);
   });
 
+  it.each([
+    ['aws configure set viết thường', 'run: aws configure set aws_access_key_id AKIA-DEMO'],
+    ['khóa bí mật viết thường', 'run: aws configure set aws_secret_access_key demo'],
+  ])('SPEC-4/AC-46 workflow đặt khóa AWS bằng CLI (%s) bị báo dù không có bước configure-aws-credentials', (_name, line) => {
+    const text = `jobs:\n  deploy:\n    steps:\n      - ${line}\n`;
+    expect(auditWorkflows([{ name: 'cli.yml', text }]).map((finding) => finding.kind)).toEqual(['workflow_static_credential']);
+  });
+
+  it.each(['""', "''", 'null', '~'])('SPEC-4/AC-46 role-to-assume có giá trị rỗng (%s) bị báo như thiếu role', (value) => {
+    const text = `jobs:\n  deploy:\n    steps:\n      - uses: aws-actions/configure-aws-credentials@v4\n        with:\n          role-to-assume: ${value}\n`;
+    expect(auditWorkflows([{ name: 'blank.yml', text }]).map((finding) => finding.kind)).toEqual(['workflow_no_oidc_role']);
+  });
+
+  it('SPEC-4/AC-46 with đứng trước uses trong cùng một bước vẫn được tính; role của bước khác không được tính', () => {
+    const before = 'jobs:\n  deploy:\n    steps:\n      - with:\n          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}\n        uses: aws-actions/configure-aws-credentials@v4\n';
+    expect(auditWorkflows([{ name: 'before.yml', text: before }])).toEqual([]);
+    const other = 'jobs:\n  deploy:\n    steps:\n      - uses: aws-actions/configure-aws-credentials@v4\n      - uses: other/action@v1\n        with:\n          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}\n';
+    expect(auditWorkflows([{ name: 'other.yml', text: other }]).map((finding) => finding.kind)).toEqual(['workflow_no_oidc_role']);
+  });
+
   it('SPEC-4/AC-46 CLI: bản xuất và workflow sạch thì exit 0; có khóa cá nhân thì exit 1 và in phát hiện', () => {
     const dir = mkdtempSync(join(tmpdir(), 'iam-audit-'));
     mkdirSync(join(dir, 'workflows'));

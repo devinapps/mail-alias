@@ -6,7 +6,8 @@ import { auditWorkflows } from '../../tools/iam-audit/audit.mjs';
 
 // PLAN-5/TK-22, SPEC-4/AC-46, R-16, DSN-1/RZ-92: các workflow thật của repo chỉ dùng role OIDC, không có thông tin đăng nhập cá nhân.
 const WORKFLOWS = resolve(__dirname, '../../.github/workflows');
-const files = readdirSync(WORKFLOWS).filter((name) => name.endsWith('.yml'));
+// GitHub chạy cả .yml lẫn .yaml: kiểm cả hai đuôi, nếu không workflow .yaml chứa khóa cá nhân lọt qua.
+const files = readdirSync(WORKFLOWS).filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'));
 
 describe('workflow của repo không dùng thông tin đăng nhập cá nhân', () => {
   it('SPEC-4/AC-46 mọi workflow thật qua kiểm: không khóa AWS tĩnh, mọi bước đăng nhập AWS có role-to-assume', () => {

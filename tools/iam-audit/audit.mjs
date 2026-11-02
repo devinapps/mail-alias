@@ -18,7 +18,7 @@ export function auditIamExport(data) {
 }
 
 // Tên biến hay khóa của thông tin đăng nhập AWS tĩnh; dùng trong cấu hình hay `secrets.` đều không đạt.
-const STATIC_CREDENTIAL = /\b(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AWS_PROFILE|aws-access-key-id|aws-secret-access-key|aws-session-token)\b/;
+const STATIC_CREDENTIAL = /\b(aws[-_]access[-_]key[-_]id|aws[-_]secret[-_]access[-_]key|aws[-_]session[-_]token|aws[-_]profile)\b/i;
 
 // Bỏ ghi chú nhưng giữ nguyên số dòng (để báo đúng dòng): dòng chỉ có ghi chú thành rỗng, ghi chú cuối dòng (sau khoảng trắng và #) bị cắt.
 const stripComments = (line) => (/^\s*#/.test(line) ? '' : line.replace(/\s#.*$/, ''));
@@ -31,17 +31,21 @@ export function auditWorkflows(files) {
     const lines = text.split('\n').map(stripComments);
     const match = STATIC_CREDENTIAL.exec(lines.join('\n'));
     if (match) findings.push({ kind: 'workflow_static_credential', subject: name, detail: match[1] });
-    // Từng bước đăng nhập AWS phải có role-to-assume không rỗng trong chính bước đó: bước mở đầu bằng `- uses:` (hoặc `uses:` trong bước) và kéo
-    // dài tới dòng kế tiếp thụt lề không sâu hơn mục `- ` của bước.
+    // Từng bước đăng nhập AWS phải có role-to-assume có giá trị trong chính bước đó. Bước là mục `- ` chứa dòng `uses:` (khóa `with` có thể đứng
+    // trước hoặc sau `uses`); bước kéo dài tới dòng kế tiếp thụt lề không sâu hơn dấu `-` của mục.
     lines.forEach((line, index) => {
       const login = LOGIN.exec(line);
       if (!login) return;
       const stepIndent = login[2] ? login[1].length : login[1].length - 2;
-      let hasRole = false;
-      for (let next = index + 1; next < lines.length; next++) {
-        if (lines[next].trim() !== '' && indentOf(lines[next]) <= stepIndent) break;
-        if (/^\s*role-to-assume:\s*\S/.test(lines[next])) hasRole = true;
-      }
+      let start = index;
+      if (!login[2]) while (start > 0 && (lines[start - 1].trim() === '' || indentOf(lines[start - 1]) > stepIndent)) start--;
+      if (!login[2] && start > 0 && indentOf(lines[start - 1]) === stepIndent) start--;
+      let end = index + 1;
+      while (end < lines.length && (lines[end].trim() === '' || indentOf(lines[end]) > stepIndent)) end++;
+      const hasRole = lines.slice(start, end).some((candidate) => {
+        const role = /^\s*(?:-\s+)?role-to-assume:\s*(.*)$/.exec(candidate);
+        return role !== null && !['', '""', "''", 'null', '~'].includes(role[1].trim());
+      });
       if (!hasRole) findings.push({ kind: 'workflow_no_oidc_role', subject: name, detail: `bước configure-aws-credentials ở dòng ${index + 1} không có role-to-assume` });
     });
   }
