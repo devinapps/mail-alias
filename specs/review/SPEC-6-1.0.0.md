@@ -62,6 +62,8 @@ Cách giải quyết (2026-11-02, trước khi gắn review-stamp). Đã kiểm 
 | RV-12 | Chờ owner: "tải" là số nào (marker ở R-09) |
 | RV-06 đến RV-11, RV-13 đến RV-15, RV-18, RV-19 | Chờ owner; nhiều mục biến mất nếu phạm vi chỉ là danh sách và thêm hub. Viết lại một lần sau khi có trả lời, rồi cho kiểm lại các mục đã đổi trước khi stamp |
 
+Cập nhật sau hai lượt review tiếp theo (`SPEC-6-1.0.0-pass2.md`: RV2-01..RV2-15, `SPEC-6-1.0.0-pass3.md`: RV3-01..RV3-15) và khi owner chọn phạm vi (a) ở SRC-33#L25: bản 1.0.0 đã viết lại theo phạm vi danh sách và thêm hub, nên RV-05, RV-06, RV-10, RV-13, RV-14 không còn áp dụng; RV-01..RV-04, RV-12, RV-16, RV-17, RV-21 và phần lớn RV2 đã xử lý trong bản này. Phát hiện lượt 3 đã sửa: nguồn L25 ở các dòng hub, ASM-03 không còn nói owner đồng ý từng chữ, thứ tự xét lỗi và lỗi 401 ở R-10, ASM-05 (hub tắt làm cả trang lỗi, tải lệch ô chọn tạo alias), ASM-06 (audit ghi cả lần bị từ chối), ASM-07 (lỗi mạng hoặc máy chủ chưa biết hub đã thêm hay chưa). Còn lại, chấp nhận làm rủi ro cho owner xem khi duyệt: AC yếu ở các ca đang gửi cộng Thử lại và ca hub không đọc được tải (RV3-09..RV3-12, RV3-15), "ghi chú" của hub tắt theo SPEC-2/R-13 (RV-07, RV2-10), `parent: []` như SPEC-5 và SPEC-7.
+
 Ba điểm hàng đầu theo reviewer:
 
 1. RV-01 + RV-02: nguồn không chống đỡ phạm vi. `SRC-33#L18` chỉ là "A1: theo đề xuất" cho "có làm màn hình hub", SRC-33 còn `draft`, và ghi chú MVP 01/11 chỉ giữ "thêm hub". Danh sách có tải, tắt, bật lại và sửa sức chứa (11 AC) là phần Claude thêm, đang trình bày như yêu cầu của owner (dòng 26). Đây là điều cần chốt trước nhất.
