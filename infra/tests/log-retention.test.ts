@@ -30,8 +30,9 @@ describe('giữ log 90 ngày cấu hình được', () => {
     expect(staging.retentionInDays).toBe(90);
     expect(production.retentionInDays).toBe(90);
     expect(new Set([staging.logGroupName, production.logGroupName]).size).toBe(2);
-    expect(staging.logGroupName).toContain('staging');
-    expect(production.logGroupName).toContain('production');
+    // Tên khớp mẫu chính sách IAM (infra/tests/iam-policies.test.ts) và luật --log-group của remote-deploy.sh: nằm dưới /<env>/.
+    expect(staging.logGroupName).toBe('/staging/mail-alias');
+    expect(production.logGroupName).toBe('/production/mail-alias');
   });
 
   it('SPEC-4/AC-83 không đặt khóa thì 90 (mặc định của schema); đổi khóa sang giá trị khác thì tệp sinh ra đổi theo, không đổi mã', () => {

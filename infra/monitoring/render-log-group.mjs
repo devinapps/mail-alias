@@ -12,7 +12,8 @@ const DAY_MS = 86_400_000;
 export function renderLogGroup(env, config) {
   const retention = config?.logging?.retention_days ?? DEFAULT_RETENTION_DAYS;
   if (!Number.isInteger(retention) || retention <= 0) throw new Error(`logging.retention_days phải là số nguyên dương, nhận ${JSON.stringify(retention)}`);
-  return { logGroupName: `/mail-alias/${env}`, retentionInDays: retention };
+  // Nằm dưới /<env>/ như luật --log-group của infra/scripts/remote-deploy.sh và mẫu chính sách IAM (infra/tests/iam-policies.test.ts).
+  return { logGroupName: `/${env}/mail-alias`, retentionInDays: retention };
 }
 
 // Dòng log tạo lúc `createdAt` còn được giữ khi `now` chưa tới createdAt + retentionDays ngày (hết hạn đúng lúc đó).
