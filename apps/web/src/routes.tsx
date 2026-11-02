@@ -1,6 +1,7 @@
 import { Link, type RouteObject } from 'react-router';
 import { AccountsPage } from './admin/accounts/AccountsPage';
 import { AdminLayout } from './admin/AdminLayout';
+import { HubsPage } from './admin/hubs/HubsPage';
 import { AuditPage } from './admin/AuditPage';
 import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
@@ -16,6 +17,9 @@ export const AdminPage = () => (
     <div className="admin-cards">
       <Link className="admin-card" to="/admin/accounts">
         {strings.admin.accountsLink}
+      </Link>
+      <Link className="admin-card" to="/admin/hubs">
+        {strings.admin.hubsLink}
       </Link>
       <Link className="admin-card" to="/admin/audit">
         {strings.admin.auditLink}
@@ -50,6 +54,7 @@ export const routes: RouteObject[] = [
           { path: '/admin', element: <AdminPage /> },
           { path: '/admin/audit', element: <AuditPage /> },
           { path: '/admin/accounts', element: <AccountsPage /> },
+          { path: '/admin/hubs', element: <HubsPage /> },
         ],
       },
     ],

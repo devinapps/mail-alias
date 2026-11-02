@@ -76,6 +76,16 @@ export const strings = {
     title: 'Quản trị',
     auditLink: 'Nhật ký audit',
     accountsLink: 'Tài khoản',
+    hubsLink: 'Hub',
+    // SPEC-6/R-09, R-10, ASM-03: chữ của trang Hub là đề xuất của Claude, owner xác nhận khi duyệt SPEC-6 1.0.0.
+    hubs: {
+      title: 'Hub',
+      empty: 'Chưa có hub nào.',
+      failed: 'Không tải được danh sách hub.',
+      retry: 'Thử lại',
+      columns: { address: 'Địa chỉ', state: 'Trạng thái', load: 'Tải' },
+      states: { enabled: 'Đang bật', disabled: 'Đã tắt' } as Record<string, string>,
+    },
     accounts: {
       title: 'Tài khoản',
       filter: 'Lọc theo địa chỉ hoặc tên hiển thị',

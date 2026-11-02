@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { account, auditEntry, mockAdmin } from './support/admin-mock';
+import { account, auditEntry, hubItem, mockAdmin } from './support/admin-mock';
 import { mockApi } from './support/mock-api';
 
 // PLAN-7: giao diện quản trị theo hai bề rộng (SPEC-6). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
@@ -11,39 +11,41 @@ const noHorizontalScroll = async (page: Page) => {
 
 // PLAN-7/TK-01: khung quản trị và điều hướng (SPEC-6/R-01).
 test.describe('khung quản trị', () => {
-  test('SPEC-6/AC-01 ở 1280: trang chủ admin có thanh phiên, tiêu đề "Quản trị" và hai thẻ lớn', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-01 ở 1280: trang chủ admin có thanh phiên, tiêu đề "Quản trị" và ba thẻ lớn "Tài khoản", "Hub", "Nhật ký audit"', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAdmin(page);
     await page.goto('/admin');
     await expect(page.locator('header.session-bar')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Quản trị' })).toBeVisible();
     const cards = page.locator('a.admin-card');
-    await expect(cards).toHaveText(['Tài khoản', 'Nhật ký audit']);
-    const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+    await expect(cards).toHaveText(['Tài khoản', 'Hub', 'Nhật ký audit']);
+    const [first, second, third] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!, (await cards.nth(2).boundingBox())!];
     expect(first.height).toBeGreaterThanOrEqual(60);
     expect(second.x).toBeGreaterThan(first.x + first.width - 1);
+    expect(third.x).toBeGreaterThan(second.x + second.width - 1);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-01') });
   });
 
-  test('SPEC-6/AC-02 ở 375: hai thẻ xếp dọc, mỗi thẻ rộng bằng vùng nội dung, trang không cuộn ngang', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-02 ở 375: ba thẻ xếp dọc, mỗi thẻ rộng bằng vùng nội dung, trang không cuộn ngang', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await mockAdmin(page);
     await page.goto('/admin');
     const cards = page.locator('a.admin-card');
-    await expect(cards).toHaveCount(2);
-    const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+    await expect(cards).toHaveCount(3);
+    const [first, second, third] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!, (await cards.nth(2).boundingBox())!];
     expect(second.y).toBeGreaterThan(first.y + first.height - 1);
+    expect(third.y).toBeGreaterThan(second.y + second.height - 1);
     expect(Math.abs(first.width - second.width)).toBeLessThanOrEqual(1);
     expect(first.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 1);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-02') });
   });
 
-  test('SPEC-6/AC-03 ở /admin/accounts điều hướng quản trị có "Tài khoản" đang là trang hiện tại', async ({ page }) => {
+  test('SPEC-6/AC-03 ở /admin/accounts điều hướng quản trị có "Tài khoản" đang là trang hiện tại, "Hub" và "Nhật ký audit"', async ({ page }) => {
     await mockAdmin(page);
     await page.goto('/admin/accounts');
     const nav = page.getByRole('navigation', { name: 'Quản trị' });
-    await expect(nav.getByRole('link')).toHaveText(['Tài khoản', 'Nhật ký audit']);
+    await expect(nav.getByRole('link')).toHaveText(['Tài khoản', 'Hub', 'Nhật ký audit']);
     await expect(nav.getByRole('link', { name: 'Tài khoản' })).toHaveAttribute('aria-current', 'page');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-03') });
   });
@@ -405,5 +407,107 @@ test.describe('nhật ký audit', () => {
     await expect(page.locator('tbody tr')).toHaveCount(2);
     await expect(page.locator('tbody tr').first()).toContainText('lan0@example.test');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-after') });
+  });
+});
+
+// PLAN-7/TK-06: trang Hub, danh sách (SPEC-6/R-09, R-06, R-01).
+test.describe('trang Hub', () => {
+  const BLUE = 'rgb(37, 99, 235)';
+  const GRAY = 'rgb(71, 85, 105)';
+  const hubs = (count: number) => Array.from({ length: count }, (_, index) => hubItem(index + 1));
+
+  test('SPEC-6/AC-26 API chậm: đúng 5 dòng skeleton rồi 3 hub theo thứ tự hub-1, hub-2, hub-3', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAdmin(page, { hubs: async () => (await gate, { items: hubs(3) }) });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-26-loading'), fullPage: true });
+    release();
+    await expect(page.locator('tbody tr td:first-child')).toHaveText(['hub-1@example.test', 'hub-2@example.test', 'hub-3@example.test']);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-26'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-27 0 hub: "Chưa có hub nào." không bảng, không nút Thử lại', async ({ page }) => {
+    await mockAdmin(page, { hubs: () => ({ items: [] }) });
+    await page.goto('/admin/hubs');
+    await expect(page.getByText('Chưa có hub nào.')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Thử lại' })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-27'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-28 lỗi ở lần tải đầu: banner có Thử lại, không bảng; bấm Thử lại thì skeleton rồi 3 hub', async ({ page }) => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAdmin(page, { hubs: async () => (++calls === 1 ? 500 : (await gate, { items: hubs(3) })) });
+    await page.goto('/admin/hubs');
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('Không tải được danh sách hub.');
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-28'), fullPage: true });
+    await alert.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    release();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('SPEC-6/AC-29 ở 1280: bảng ba cột; hub-1 "Đang bật" #2563eb 10/30, hub-2 "Đã tắt" #475569 0/30; hàng không có nút', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await mockAdmin(page, { hubs: () => ({ items: [hubItem(1, { load_google: 10, stored_load: 28 }), hubItem(2, { state: 'disabled' })] }) });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('thead th')).toHaveText(['Địa chỉ', 'Trạng thái', 'Tải']);
+    const rows = page.locator('tbody tr');
+    await expect(rows.nth(0).locator('td')).toHaveText(['hub-1@example.test', 'Đang bật', '10/30']);
+    await expect(rows.nth(1).locator('td')).toHaveText(['hub-2@example.test', 'Đã tắt', '0/30']);
+    const color = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).color);
+    expect(await color(rows.nth(0).locator('.hub-badge'))).toBe(BLUE);
+    expect(await color(rows.nth(1).locator('.hub-badge'))).toBe(GRAY);
+    await expect(page.locator('tbody').getByRole('button')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-29') });
+  });
+
+  test('SPEC-6/AC-30 địa chỉ hub 80 ký tự không dấu cách: trang không cuộn ngang; ở 1280 không đè cột Trạng thái; ở 375 mỗi hub là một thẻ đủ ba trường', async ({ page }, testInfo) => {
+    const long = `${'a'.repeat(66)}@example.test`;
+    await mockAdmin(page, { hubs: () => ({ items: [hubItem(1, { address: long })] }) });
+    await page.goto('/admin/hubs');
+    await expect(page.locator('tbody tr td:first-child')).toHaveText(long);
+    await noHorizontalScroll(page);
+    if (testInfo.project.name === 'w1280') {
+      const [address, state] = [(await page.locator('tbody td').nth(0).boundingBox())!, (await page.locator('tbody td').nth(1).boundingBox())!];
+      expect(address.x + address.width).toBeLessThanOrEqual(state.x + 1);
+    } else {
+      await expect(page.locator('thead')).toBeAttached();
+      expect((await page.locator('thead').boundingBox())!.width).toBeLessThanOrEqual(1);
+      for (const label of ['Địa chỉ', 'Trạng thái', 'Tải']) await expect(page.locator(`tbody td[data-label="${label}"]`)).toBeVisible();
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-30'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-40 điều hướng "Tài khoản", "Hub", "Nhật ký audit" trong khung nhìn; "Hub" là trang hiện tại', async ({ page }) => {
+    await mockAdmin(page);
+    await page.goto('/admin/hubs');
+    const nav = page.getByRole('navigation', { name: 'Quản trị' });
+    await expect(nav.getByRole('link')).toHaveText(['Tài khoản', 'Hub', 'Nhật ký audit']);
+    await expect(nav.getByRole('link', { name: 'Hub' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link', { name: 'Tài khoản' })).not.toHaveAttribute('aria-current', 'page');
+    const viewport = page.viewportSize()!.width;
+    for (const link of await nav.getByRole('link').all()) {
+      const box = (await link.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport);
+    }
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-40') });
+  });
+
+  test('SPEC-6/AC-41 phiên alias mở /admin/hubs bị từ chối: chuyển về /inbox, không có điều hướng quản trị', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/admin/hubs');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(page.locator('nav.admin-nav')).toHaveCount(0);
   });
 });

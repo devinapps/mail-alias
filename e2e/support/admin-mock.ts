@@ -19,6 +19,18 @@ export interface MockAuditEntry {
   result: string;
 }
 
+// PLAN-7/TK-06: hub như `GET /api/admin/hubs` trả (DSN-1/API-38).
+export interface MockHub {
+  id: string;
+  address: string;
+  state: 'enabled' | 'disabled';
+  retiring: boolean;
+  capacity: number;
+  load_google: number;
+  stored_load: number;
+  unreachable_since: string | null;
+}
+
 type Answer<T> = T | number | Promise<T | number>;
 
 export interface AdminMockOptions {
@@ -26,6 +38,7 @@ export interface AdminMockOptions {
   displayName?: string;
   accounts?: (url: URL) => Answer<{ items: MockAccount[]; total: number }>;
   audit?: (url: URL) => Answer<MockAuditEntry[]>;
+  hubs?: (url: URL) => Answer<{ items: MockHub[] }>;
 }
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -50,6 +63,18 @@ export const auditEntry = (index: number, overrides: Partial<MockAuditEntry> = {
   ...overrides,
 });
 
+export const hubItem = (index: number, overrides: Partial<MockHub> = {}): MockHub => ({
+  id: `h${index}`,
+  address: `hub-${index}@example.test`,
+  state: 'enabled',
+  retiring: false,
+  capacity: 30,
+  load_google: 0,
+  stored_load: 0,
+  unreachable_since: null,
+  ...overrides,
+});
+
 async function respond<T>(route: Route, answer: Answer<T>, empty: T) {
   const value = await answer;
   if (typeof value === 'number') return json(route, value, { code: 'MOCK_ERROR' });
@@ -67,5 +92,6 @@ export async function mockAdmin(page: Page, options: AdminMockOptions = {}): Pro
   await page.route('**/api/admin/hubs/selectable', (route) =>
     json(route, 200, { items: [{ id: 'h1', address: 'hub1@example.test', load: 42, capacity: 100 }], default_hub_id: 'h1' }),
   );
+  await page.route('**/api/admin/hubs', (route) => respond(route, options.hubs?.(new URL(route.request().url())) ?? { items: [] }, { items: [] }));
   await page.route('**/api/admin/audit?**', (route) => respond(route, options.audit?.(new URL(route.request().url())) ?? [], []));
 }

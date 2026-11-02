@@ -1,0 +1,81 @@
+/* PLAN-7/TK-06, SPEC-6/R-09, R-06, DF-02: danh sách hub. Từ 768px là bảng; dưới 768px mỗi hub là một thẻ. */
+.hubs-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.hubs-page h1 {
+  font-size: var(--font-size-heading);
+}
+
+.hubs-list {
+  min-width: 0;
+}
+.hubs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hubs-table th {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+.hubs-table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+/* Huy hiệu trạng thái hub: "Đang bật" màu #2563eb, "Đã tắt" màu #475569 (SPEC-6/R-09). */
+.hub-badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hub-badge[data-state='enabled'] {
+  color: var(--accent);
+}
+
+@media (max-width: 767px) {
+  .hubs-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .hubs-table,
+  .hubs-table tbody,
+  .hubs-table tr,
+  .hubs-table td {
+    display: block;
+  }
+  .hubs-table tr {
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .hubs-table td {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .hubs-table td:last-child {
+    border-bottom: 0;
+  }
+  .hubs-table td::before {
+    flex: none;
+    min-width: 96px;
+    color: var(--muted);
+    content: attr(data-label);
+  }
+}
