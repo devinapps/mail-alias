@@ -181,4 +181,72 @@ describe('màn hình đổi mật khẩu', () => {
     expect(shown[2]).toContain(strings.login.passwordUpdated);
     expect(strings.login.errors.notSetUp).toBe('Tài khoản chưa thiết lập đúng, liên hệ admin.');
   });
+
+  // PLAN-8/TK-02, SPEC-7/R-03: thẻ biểu mẫu, danh sách yêu cầu có dấu, banner lỗi và viền ô theo trường.
+  it('SPEC-7/AC-06 thẻ đổi mật khẩu: ba ô, bảy yêu cầu và nút chính nằm trong thẻ; thanh phiên ở đầu trang', () => {
+    open(alias);
+    const card = document.querySelector('main.auth-page > .auth-card')!;
+    expect(card).not.toBeNull();
+    expect(card.querySelector('h1')!.textContent).toBe(strings.changePassword.title);
+    expect(card.querySelectorAll('input')).toHaveLength(3);
+    expect(card.querySelectorAll('#password-rules li')).toHaveLength(7);
+    const submitButton = card.querySelector('button[type="submit"]')!;
+    expect(submitButton.getAttribute('data-variant')).toBe('primary');
+    expect(submitButton.className).toContain('auth-submit');
+    expect(card.querySelector('form')!.className).toContain('auth-form');
+    expect(document.querySelector('header.session-bar')).not.toBeNull();
+  });
+
+  it('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu chưa đạt có dấu ✗, năm yêu cầu còn lại có dấu ✓', () => {
+    open(alias);
+    type(strings.changePassword.next, 'Abcdef1');
+    const items = [...document.querySelectorAll('#password-rules li')];
+    const unmet = items.filter((item) => item.getAttribute('data-met') === 'false');
+    expect(unmet.map((item) => item.textContent)).toEqual([`${strings.changePassword.unmet} ${rules.too_short}`, `${strings.changePassword.unmet} ${rules.missing_special}`]);
+    const met = items.filter((item) => item.getAttribute('data-met') === 'true');
+    expect(met).toHaveLength(5);
+    for (const item of met) expect(item.textContent).toContain(strings.changePassword.met);
+  });
+
+  it('SPEC-7/AC-08 gõ "Abcdef1!" (đúng 8 ký tự): cả bảy yêu cầu có dấu ✓', () => {
+    open(alias);
+    type(strings.changePassword.next, 'Abcdef1!');
+    const items = [...document.querySelectorAll('#password-rules li')];
+    expect(items).toHaveLength(7);
+    for (const item of items) {
+      expect(item.getAttribute('data-met')).toBe('true');
+      expect(item.textContent).toContain(strings.changePassword.met);
+    }
+  });
+
+  it('SPEC-7/AC-09 nhập lại không khớp: banner lỗi, ô nhập lại có aria-invalid, không gửi request nào', async () => {
+    open(alias);
+    fill('Cu#12345', 'Abcdef1!', 'Abcdef1?');
+    await submit();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe(strings.changePassword.errors.mismatch);
+    expect(alert.className).toContain('ui-error-banner');
+    expect(screen.getByLabelText(strings.changePassword.confirm).getAttribute('aria-invalid')).toBe('true');
+    expect(posted('/api/auth/password')).toHaveLength(0);
+  });
+
+  it('SPEC-7/AC-10 PASSWORD_POLICY với hai yêu cầu vi phạm: banner có câu dẫn và đúng hai dòng yêu cầu', async () => {
+    passwordResponse = () => json({ code: 'PASSWORD_POLICY', details: { violations: ['too_short', 'missing_special'] } }, 400);
+    open(alias);
+    fill('Cu#12345', 'Abcdef1', 'Abcdef1');
+    await submit();
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toContain('ui-error-banner');
+    expect(within(alert).getByText(strings.changePassword.errors.policy)).toBeTruthy();
+    expect([...alert.querySelectorAll('li')].map((item) => item.textContent)).toEqual([rules.too_short, rules.missing_special]);
+  });
+
+  it('SPEC-7/AC-18 chưa đăng nhập mở /change-password: chuyển về /login, không có biểu mẫu đổi mật khẩu', async () => {
+    fetchMock.mockImplementation(async (input) => (String(input) === '/config.json' ? json({ supportContactEmail: 'it@example.test' }) : new Response(null, { status: 401 })));
+    const router = createMemoryRouter(routes, { initialEntries: ['/change-password'] });
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(screen.queryByLabelText(strings.changePassword.current)).toBeNull();
+    expect(screen.queryByRole('button', { name: strings.changePassword.submit })).toBeNull();
+  });
 });

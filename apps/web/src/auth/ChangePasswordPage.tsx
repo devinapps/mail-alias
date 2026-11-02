@@ -1,6 +1,9 @@
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { strings } from '../i18n/vi';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import './auth-form.css';
 import { PASSWORD_RULES, type PasswordRule, validatePasswordRules } from './password-rules';
 import { sessionStore } from './session-store';
 
@@ -68,44 +71,46 @@ export function ChangePasswordPage() {
   };
 
   return (
-    <main>
-      <h1>{strings.changePassword.title}</h1>
-      <form onSubmit={onSubmit}>
-        <label>
-          {strings.changePassword.current}
-          <input type="password" name="currentPassword" autoComplete="current-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'current' ? true : undefined} value={current} onChange={(event) => setCurrent(event.target.value)} />
-        </label>
-        <label>
-          {strings.changePassword.next}
-          <input type="password" name="newPassword" autoComplete="new-password" required aria-describedby="password-rules" value={next} onChange={(event) => setNext(event.target.value)} />
-        </label>
-        <ul id="password-rules" aria-label={strings.changePassword.rulesLabel}>
-          {PASSWORD_RULES.map((rule) => (
-            <li key={rule} data-met={!violated.includes(rule)}>
-              <span>{violated.includes(rule) ? strings.changePassword.unmet : strings.changePassword.met} </span>
-              {strings.changePassword.rules[rule]}
-            </li>
-          ))}
-        </ul>
-        <label>
-          {strings.changePassword.confirm}
-          <input type="password" name="confirmPassword" autoComplete="new-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'confirm' ? true : undefined} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
-        </label>
-        {failure?.kind === 'text' && <p role="alert">{failure.text}</p>}
-        {failure?.kind === 'rules' && (
-          <div role="alert">
-            <p>{strings.changePassword.errors.policy}</p>
-            <ul>
-              {failure.rules.map((rule) => (
-                <li key={rule}>{strings.changePassword.rules[rule]}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <button type="submit" disabled={pending}>
-          {pending ? strings.changePassword.submitting : strings.changePassword.submit}
-        </button>
-      </form>
+    <main className="auth-page">
+      <div className="auth-card">
+        <h1>{strings.changePassword.title}</h1>
+        <form onSubmit={onSubmit} className="auth-form">
+          <label>
+            {strings.changePassword.current}
+            <input type="password" name="currentPassword" autoComplete="current-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'current' ? true : undefined} value={current} onChange={(event) => setCurrent(event.target.value)} />
+          </label>
+          <label>
+            {strings.changePassword.next}
+            <input type="password" name="newPassword" autoComplete="new-password" required aria-describedby="password-rules" value={next} onChange={(event) => setNext(event.target.value)} />
+          </label>
+          <ul id="password-rules" className="auth-rules" aria-label={strings.changePassword.rulesLabel}>
+            {PASSWORD_RULES.map((rule) => (
+              <li key={rule} data-met={!violated.includes(rule)}>
+                <span>{violated.includes(rule) ? strings.changePassword.unmet : strings.changePassword.met} </span>
+                {strings.changePassword.rules[rule]}
+              </li>
+            ))}
+          </ul>
+          <label>
+            {strings.changePassword.confirm}
+            <input type="password" name="confirmPassword" autoComplete="new-password" required aria-invalid={failure?.kind === 'text' && failure.field === 'confirm' ? true : undefined} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+          </label>
+          {failure?.kind === 'text' && <ErrorBanner message={failure.text} />}
+          {failure?.kind === 'rules' && (
+            <div role="alert" className="ui-error-banner auth-policy">
+              <p>{strings.changePassword.errors.policy}</p>
+              <ul>
+                {failure.rules.map((rule) => (
+                  <li key={rule}>{strings.changePassword.rules[rule]}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Button type="submit" variant="primary" className="auth-submit" disabled={pending}>
+            {pending ? strings.changePassword.submitting : strings.changePassword.submit}
+          </Button>
+        </form>
+      </div>
     </main>
   );
 }
