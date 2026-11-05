@@ -84,6 +84,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #2563eb; khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút gửi nền #2563eb chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-39#L35, SRC-39#L44, SRC-39#L50, SRC-39#L52, SRC-39#L54, SRC-39#L57, SRC-39#L65 |
 | R-11 | Bấm vào bất kỳ chỗ nào của một dòng thư (người gửi, tiêu đề, snippet, thời gian) mở hội thoại của dòng đó (SRC-41#L17, SRC-42#L17); nút "Chuyển vào Trash" trên dòng chỉ làm việc của nó, không mở hội thoại (ASM-02); tiêu đề không có kiểu link, cùng màu chữ với dòng (SRC-42#L24); dòng nhận tiêu điểm bằng Tab và mở hội thoại khi nhấn Enter (ASM-02) | SRC-41#L17, SRC-42#L17, SRC-42#L24, SRC-42#L26 |
 | R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
+| R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #2563eb, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-39#L30, SRC-39#L40 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -160,6 +161,8 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-32 | Alias ở Inbox | Nhấn Enter trong ô "Tìm thư" khi ô rỗng, rồi khi ô chỉ có ba dấu cách | Không gọi API tìm; vẫn ở Inbox | R-12 |
 | AC-33 | Đang xem kết quả cho "kiem tra" | Bấm "Sent" ở điều hướng | Hiện view Sent; ô "Tìm thư" trống | R-12, F-03 |
 | AC-34 | API tìm trả lời chậm rồi trả 0 thư; lần khác trả lỗi | Tìm "zzz" | Hiện skeleton rồi câu giải thích không có kết quả; lần lỗi hiện banner lỗi có nút "Try again" | R-12, R-02, F-03 |
+| AC-35 | Hội thoại có một thư đang mở, màn hình rộng 1280 rồi 375 | Mở hội thoại | Ba nút "Reply", "Reply all", "Forward" nằm dưới phần nội dung thư, không còn liên kết chữ dưới dòng "Ngày:"; "Reply" nền #2563eb chữ #ffffff; ở 375 ba nút nằm trong khung nhìn | R-13, R-06 |
+| AC-36 | Hội thoại có thư id "m1" đang mở | Bấm "Reply", rồi quay lại và bấm "Reply all", rồi "Forward" | Lần lượt mở màn soạn thư của "m1" ở chế độ reply, replyAll, forward | R-13 |
 
 ## 9. Non-functional
 
@@ -193,4 +196,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
 | 0.4.0 | 2026-11-05 | Claude | Thêm giao diện màn soạn thư (T-07, R-10, AC-24 tới AC-27) theo SRC-40 và SRC-39; bỏ soạn thư khỏi Out of scope |
 | 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-39 (SRC-40) |
-| 0.5.0 | 2026-11-05 | Claude | Minor: bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề (R-11), ô Tìm thư nhập tại chỗ và màn kết quả (R-12, F-03), AC-28..AC-34, ASM-02; thu hẹp mục ngoài phạm vi; theo SRC-41#L17, SRC-42 |
+| 0.5.0 | 2026-11-05 | Claude | Minor: bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề (R-11), ô Tìm thư nhập tại chỗ và màn kết quả (R-12, F-03), AC-28..AC-34, ASM-02; ba nút Reply, Reply all, Forward ở cuối thư (R-13, AC-35, AC-36); thu hẹp mục ngoài phạm vi; theo SRC-41#L17, SRC-42, SRC-43#L22 |

@@ -59,6 +59,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | RZ-10 | SPEC-5/R-10 | CMP-03 | `compose.css` mới, lớp `compose-card` trên `<section>` của ComposeScreen: thẻ dùng token, nhãn `display: block` phía trên ô, ô `width: 100%` viền `--border` bo 8px `min-height: 40px`, textarea `min-height: 240px`, focus viền `--accent`, fieldset viền `--border` bo 8px, nút gửi dùng Button biến thể primary; giữ nguyên chữ và logic của ComposeScreen |
 | RZ-11 | SPEC-5/R-11 | CMP-02 | ThreadRow: cả `li` bắt sự kiện bấm và Enter, điều hướng tới hội thoại; `tabIndex=0`, vai trò link; nút "Chuyển vào Trash" chặn lan sự kiện; tiêu đề là `span` cùng màu #0f172a của dòng, không còn `Link` |
 | RZ-12 | SPEC-5/R-12 | CMP-02 | MailLayout: ô "Tìm thư" là `input type=search` trong `form role=search`; Enter với từ khóa đã cắt dấu cách khác rỗng thì điều hướng `/mail/search?q=`; SearchScreen đọc `q` từ URL, không còn form riêng, tiêu đề "Kết quả cho "<q>""; đổi view thì ô trống |
+| RZ-13 | SPEC-5/R-13 | CMP-02 | MessageCard: ba liên kết Reply, Reply all, Forward chuyển thành `Button` (Reply `variant=primary`) ở cuối `message-card-body`, điều hướng tới `/mail/compose/:id?mode=` như cũ |
 
 ## 6. Decisions
 
@@ -82,6 +83,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-09 | Đổi token viền thành #e2e8f0 và nền nhạt thành #f1f5f9 theo SRC-39#L37, SRC-39#L44 | SPEC-5/AC-20 | apps/web/src/styles/tokens.css, apps/web/src/styles/tokens.test.ts, e2e/mail-ui.spec.ts | TK-08 |
 | [x] | TK-10 | Giao diện màn soạn thư: thẻ, nhãn trên ô, ô rộng bằng form, focus, khối đính kèm, nút gửi; không cuộn ngang ở 375 | SPEC-5/AC-24, SPEC-5/AC-25, SPEC-5/AC-26, SPEC-5/AC-27 | apps/web/src/mail/ComposeScreen.tsx, apps/web/src/mail/compose.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-09 |
 | [ ] | TK-11 | Bấm cả dòng thư mở hội thoại, tiêu đề không còn kiểu link, Tab rồi Enter mở; ô "Tìm thư" nhập tại chỗ, Enter tìm, màn kết quả không có form thứ hai, đổi view thì ô trống (SPEC-5/R-11, SPEC-5/R-12) | SPEC-5/AC-28, SPEC-5/AC-29, SPEC-5/AC-30, SPEC-5/AC-31, SPEC-5/AC-32, SPEC-5/AC-33, SPEC-5/AC-34 | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/MailLayout.tsx, apps/web/src/mail/MailLayout.test.tsx, apps/web/src/mail/SearchScreen.tsx, apps/web/src/mail/SearchScreen.test.tsx, apps/web/src/mail/mail-layout.css, apps/web/src/mail/thread-row.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-10 |
+| [ ] | TK-12 | Ba nút Reply, Reply all, Forward ở cuối thư đang mở thay cho liên kết chữ (SPEC-5/R-13) | SPEC-5/AC-35, SPEC-5/AC-36 | apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-11 |
 
 ## 8. Notes
 
