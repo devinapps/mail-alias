@@ -1,0 +1,139 @@
+import ICAL from 'ical.js';
+
+export type OutgoingTime = { allDay: true; date: string } | { allDay: false; instant: string };
+
+export interface OutgoingAttendee {
+  email: string;
+  name?: string | null;
+  partstat?: string;
+}
+
+export interface OutgoingEvent {
+  uid: string;
+  sequence: number;
+  summary: string;
+  description?: string | null;
+  location?: string | null;
+  start: OutgoingTime;
+  end: OutgoingTime;
+  attendees: OutgoingAttendee[];
+  recurrenceId?: OutgoingTime;
+}
+
+export type ReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE';
+
+export type CalendarMessageInput =
+  // REQUEST, CANCEL: `organizer` là địa chỉ alias (SPEC-8/R-04).
+  | { method: 'REQUEST' | 'CANCEL'; organizer: string; event: OutgoingEvent; now?: Date }
+  // REPLY: `organizer` là người tổ chức của sự kiện đã nhận, `reply.attendee` là địa chỉ alias đang trả lời.
+  | { method: 'REPLY'; organizer: string; event: OutgoingEvent; reply: { attendee: string; partstat: ReplyPartstat }; now?: Date };
+
+export interface CalendarMessage {
+  subject: string;
+  text: string;
+  calendar: string;
+  calendarContentType: string;
+}
+
+const REPLY_PREFIX: Record<ReplyPartstat, string> = { ACCEPTED: 'Accepted:', DECLINED: 'Declined:', TENTATIVE: 'Tentative:' };
+
+// SPEC-8/R-06: tiền tố tiêu đề thư theo loại thư.
+function subjectPrefix(input: CalendarMessageInput): string {
+  if (input.method === 'REPLY') return REPLY_PREFIX[input.reply.partstat];
+  if (input.method === 'CANCEL') return 'Cancelled:';
+  return input.event.sequence > 0 ? 'Updated:' : 'Invitation:';
+}
+
+function toIcalTime(time: OutgoingTime): ICAL.Time {
+  if (time.allDay) return ICAL.Time.fromDateString(time.date);
+  return ICAL.Time.fromJSDate(new Date(time.instant), true);
+}
+
+function setTime(vevent: ICAL.Component, name: string, time: OutgoingTime): void {
+  vevent.addPropertyWithValue(name, toIcalTime(time));
+}
+
+function addPerson(vevent: ICAL.Component, name: 'organizer' | 'attendee', email: string, params: Record<string, string>): void {
+  const prop = new ICAL.Property(name, vevent);
+  prop.setValue(`mailto:${email}`);
+  for (const [key, value] of Object.entries(params)) prop.setParameter(key, value);
+  vevent.addProperty(prop);
+}
+
+// SPEC-8/R-06: không dòng nào quá 75 byte; gập theo byte UTF-8, không cắt giữa một ký tự (RFC 5545 §3.1).
+export function foldLine(line: string): string {
+  const out: string[] = [];
+  let current = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const size = Buffer.byteLength(ch, 'utf8');
+    if (bytes + size > 75) {
+      out.push(current);
+      current = ' ';
+      bytes = 1;
+    }
+    current += ch;
+    bytes += size;
+  }
+  out.push(current);
+  return out.join('\r\n');
+}
+
+function serialize(root: ICAL.Component): string {
+  const unfolded = root.toString().replace(/\r?\n[ \t]/g, '');
+  return `${unfolded
+    .split(/\r?\n/)
+    .map(foldLine)
+    .join('\r\n')}\r\n`;
+}
+
+function plainText(input: CalendarMessageInput, subject: string): string {
+  const { event } = input;
+  const when = (t: OutgoingTime): string => (t.allDay ? t.date : t.instant);
+  const lines = [subject, '', event.summary, `${when(event.start)} – ${when(event.end)}`];
+  if (event.location) lines.push(event.location);
+  if (event.description) lines.push('', event.description);
+  return lines.join('\n');
+}
+
+// SPEC-8/R-06, SPEC-8/R-04: lời mời, cập nhật, hủy và trả lời dạng iCalendar RFC 5545; ORGANIZER là địa chỉ alias (trừ REPLY: alias là ATTENDEE).
+export function buildCalendarMessage(input: CalendarMessageInput): CalendarMessage {
+  const { event, method } = input;
+  const root = new ICAL.Component(['vcalendar', [], []]);
+  root.addPropertyWithValue('prodid', '-//mailAlias//Calendar//EN');
+  root.addPropertyWithValue('version', '2.0');
+  root.addPropertyWithValue('calscale', 'GREGORIAN');
+  root.addPropertyWithValue('method', method);
+
+  const vevent = new ICAL.Component('vevent', root);
+  vevent.addPropertyWithValue('uid', event.uid);
+  vevent.addPropertyWithValue('dtstamp', ICAL.Time.fromJSDate(input.now ?? new Date(), true));
+  vevent.addPropertyWithValue('sequence', event.sequence);
+  if (event.recurrenceId) setTime(vevent, 'recurrence-id', event.recurrenceId);
+  setTime(vevent, 'dtstart', event.start);
+  setTime(vevent, 'dtend', event.end);
+  vevent.addPropertyWithValue('summary', event.summary);
+  if (event.description) vevent.addPropertyWithValue('description', event.description);
+  if (event.location) vevent.addPropertyWithValue('location', event.location);
+  vevent.addPropertyWithValue('status', method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED');
+  addPerson(vevent, 'organizer', input.organizer, {});
+
+  if (input.method === 'REPLY') {
+    addPerson(vevent, 'attendee', input.reply.attendee, { partstat: input.reply.partstat });
+  } else {
+    for (const guest of event.attendees) {
+      const params: Record<string, string> = { role: 'REQ-PARTICIPANT', partstat: guest.partstat ?? 'NEEDS-ACTION', rsvp: 'TRUE' };
+      if (guest.name) params.cn = guest.name;
+      addPerson(vevent, 'attendee', guest.email, params);
+    }
+  }
+  root.addSubcomponent(vevent);
+
+  const subject = `${subjectPrefix(input)} ${event.summary}`;
+  return {
+    subject,
+    text: plainText(input, subject),
+    calendar: serialize(root),
+    calendarContentType: `text/calendar; charset=UTF-8; method=${method}`,
+  };
+}

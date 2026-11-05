@@ -5,7 +5,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:isolation": "vitest run test/isolation",
-    "build":"nest build",
+    "build": "nest build",
     "start": "node dist/main.js"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "croner": "10.0.1",
+    "ical.js": "2.2.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "reflect-metadata": "0.2.2",
