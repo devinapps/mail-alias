@@ -2,15 +2,15 @@
 id: SRC-51
 title: Owner answers 2026-11-05 SPEC-8 review round
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-05
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:ffeb34fbfaa7cd5e67fb2fec
 ---
 Owner answers, clarify SPEC-8, 2026-11-05 (owner: HoaNguyen)
 

@@ -2,15 +2,15 @@
 id: SRC-49
 title: Owner answers 2026-11-05 SPEC-8 calendar screen states
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-05
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:6dce1ed55688e7898a822461
 ---
 Owner answers, clarify SPEC-8, 2026-11-05 (owner: HoaNguyen)
 
