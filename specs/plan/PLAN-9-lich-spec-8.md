@@ -88,7 +88,7 @@ Xây module Lịch của SPEC-8 theo DSN-2: backend `/api/calendar/*`, đồng b
 - Lỗi lịch theo hình dạng chung của bộ lọc lỗi (DSN-1/RZ-93): `code` ở gốc, câu riêng ở `details.message`; FE đọc `details.message`.
 - Chờ owner: câu báo thiếu tiêu đề, giờ bắt đầu, giờ kết thúc (TK-08 tạm dùng "Thiếu tiêu đề", "Thiếu giờ bắt đầu", "Thiếu giờ kết thúc"); dạng link quay số (TK-05); chữ trên màn hình lịch TK-18 tự chọn: banner "Không tải được lịch. Hãy thử lại.", nút "Trước"/"Sau", view "Ngày"/"Tuần"/"Tháng", tiêu đề dạng "2/11/2026 – 8/11/2026".
 - TK-09: khách mới thêm khi sửa nhận thư "Invitation:" (SEQUENCE 0); chuỗi lặp gửi thiếu RRULE tới khi TK-26 xong; location hay description null thì xóa trường.
-- TK-11: bản sửa lời mời không có bộ đếm riêng trong tóm tắt (SPEC-8/AC-28, AC-56 chỉ nêu mới, câu trả lời, đã hủy, lỗi, từ Spam); thư có RECURRENCE-ID chờ TK-13; FakeGmail chưa hiểu truy vấn tìm lời mời, test dùng lớp fetch cục bộ.
+- TK-11: bản sửa lời mời không có bộ đếm riêng trong tóm tắt (SPEC-8/AC-28, SPEC-8/AC-56 chỉ nêu mới, câu trả lời, đã hủy, lỗi, từ Spam); thư có RECURRENCE-ID chờ TK-13; FakeGmail chưa hiểu truy vấn tìm lời mời, test dùng lớp fetch cục bộ.
 - TK-19: chữ tự chọn chờ owner: hướng dẫn admin bật truy cập mở, "Khách không có tài khoản Google có thể phải được cho vào", "Link lấy từ nội dung lời mời", "Thêm Meet", dấu lưới aria "Có cuộc họp video" (biểu tượng chờ bộ icon của SRC-39).
 - TK-18: màn hình mở form bằng `?new=YYYY-MM-DDTHH:mm`, mở chi tiết bằng `?event=<id>` (TK-19 đọc); ảnh chụp và axe theo AC màn hình làm ở e2e TK-23; FullCalendar ghim 6.1.22 cả năm gói.
 - Gửi lại thư hủy lấy iCalUID và SEQUENCE bằng `events.get` theo event_id, vì sự kiện đã xóa vẫn đọc được dạng cancelled (SRC-1#L412); DSN-2/DM-15 không cần cột thêm.
