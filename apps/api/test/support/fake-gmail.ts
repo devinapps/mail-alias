@@ -195,6 +195,8 @@ const HISTORY_TYPE_KEY = {
 export class FakeMailbox {
   // Thư đã gửi qua messages.send, theo thứ tự gửi.
   readonly sent: FakeMessage[] = [];
+  // Như Gmail thật khi gửi qua API: bỏ Message-ID của người gọi và đặt Message-ID riêng (<id@mail.gmail.com>) cho bản đã gửi.
+  rewriteMessageIdOnSend = false;
   private readonly store = new Map<string, FakeMessage>();
   private readonly records: HistoryRecord[] = [];
   private sendAsEntries: SendAsEntry[] = [];
@@ -619,7 +621,8 @@ export class FakeGmail {
 
     const options = { ...(metadata.threadId ? { threadId: metadata.threadId } : {}) };
     if (operation === 'messages.send') {
-      const message = mailbox.add(raw, ['SENT'], options);
+      const sentRaw = mailbox.rewriteMessageIdOnSend ? `Message-ID: <${randomUUID()}@mail.gmail.com>\r\n${raw.replace(/^Message-ID:.*\r?\n/im, '')}` : raw;
+      const message = mailbox.add(sentRaw, ['SENT'], options);
       mailbox.sent.push(message);
       return { status: 200, body: { id: message.id, threadId: message.threadId, labelIds: message.labelIds } };
     }
