@@ -2,6 +2,8 @@
   "status": 429,
   "body": {
     "code": "MEET_RATE_LIMITED",
-    "message": "Chờ một phút rồi thử lại"
+    "details": {
+      "message": "Chờ một phút rồi thử lại"
+    }
   }
 }

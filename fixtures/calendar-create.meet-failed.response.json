@@ -2,6 +2,8 @@
   "status": 502,
   "body": {
     "code": "MEET_NO_LINK",
-    "message": "Không tạo được link Meet, chưa gửi lời mời. Thử lại?"
+    "details": {
+      "message": "Không tạo được link Meet, chưa gửi lời mời. Thử lại?"
+    }
   }
 }

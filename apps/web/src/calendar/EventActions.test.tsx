@@ -104,7 +104,7 @@ describe('EventActions', () => {
     serve({ ...detail, isOrganizer: false, isGuest: true, organizer: 'b@example.com' }, () => json(rsvpNotRecorded.status, rsvpNotRecorded.body));
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Maybe' }));
-    expect(await screen.findByText(rsvpNotRecorded.body.message)).toBeTruthy();
+    expect(await screen.findByText(rsvpNotRecorded.body.details.message)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Maybe' }).getAttribute('aria-pressed')).toBe('false');
   });
 
