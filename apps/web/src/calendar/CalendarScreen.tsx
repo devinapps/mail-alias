@@ -9,6 +9,8 @@ import { loadCompanyTimezone } from '../mail/company-config';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import { fetchEvents, type CalendarEvents, type CalendarEventSummary } from './api';
+import { EventDetail, MeetMarker } from './EventDetail';
+import { EventForm } from './EventForm';
 import './calendar.css';
 
 // Chuỗi giao diện của màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
@@ -78,6 +80,7 @@ const toInput = (event: CalendarEventSummary, timeZone: string): EventInput => (
   start: event.allDay ? event.start : wallClock(new Date(event.start), timeZone),
   end: event.allDay ? event.end : wallClock(new Date(event.end), timeZone),
   allDay: event.allDay,
+  extendedProps: { hasMeet: event.hasMeet },
 });
 
 // SPEC-8/R-26: khối skeleton ở vị trí sự kiện (giờ làm việc thứ Hai tới thứ Sáu) trong lúc API-01 đang chờ.
@@ -194,6 +197,21 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
   const headerOf = (arg: DayHeaderContentArg) =>
     arg.view.type === FC_VIEW.month ? WEEKDAY_SHORT[arg.date.getUTCDay()] : `${WEEKDAY_SHORT[arg.date.getUTCDay()]} ${dm(arg.date)}`;
 
+  const newStart = search.get('new');
+  const eventId = search.get('event');
+  const close = () =>
+    setSearch((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('new');
+      next.delete('event');
+      return next;
+    });
+  const saved = () => {
+    close();
+    setLoaded(null);
+    setAttempt((value) => value + 1);
+  };
+
   const retry = () => {
     if (failed === null) return;
     setFailed(null);
@@ -246,6 +264,14 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
           slotLabelFormat={TIME_FORMAT}
           eventTimeFormat={TIME_FORMAT}
           dayHeaderContent={headerOf}
+          // SPEC-8/R-21: sự kiện có Meet có dấu cuộc họp trên lưới.
+          eventContent={(arg) => (
+            <>
+              {arg.event.extendedProps.hasMeet === true && <MeetMarker />}
+              {arg.timeText !== '' && <span className="fc-event-time">{arg.timeText}</span>}
+              <span className="fc-event-title">{arg.event.title}</span>
+            </>
+          )}
           dayHeaderClassNames={(arg) => selected(arg.date)}
           dayCellClassNames={(arg) => selected(arg.date)}
           events={events}
@@ -261,6 +287,9 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
           }}
         />
       </div>
+      {/* PLAN-9/TK-19: form tạo đọc `new`, chi tiết đọc `event`. */}
+      {newStart !== null && <EventForm key={newStart} start={newStart} timeZone={timeZone} onClose={close} onSaved={saved} />}
+      {eventId !== null && <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} />}
     </section>
   );
 }
