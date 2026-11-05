@@ -1,7 +1,7 @@
 ---
 id: SPEC-7
 title: Giao diện đăng nhập và tài khoản cá nhân
-version: 0.2.0
+version: 0.2.1
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:1731e19e5b14bbd2b042486a
+approved_hash: sha256:685fe6ad4d737ec2dbbaa2c4
 ---
 
 # SPEC-7: Giao diện đăng nhập và tài khoản cá nhân
@@ -98,7 +98,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 ### F-03 Xem lịch sử bảo mật
 
-1. Người dùng bấm "Lịch sử bảo mật" ở thanh phiên; danh sách hiện skeleton (S-01, R-04).
+1. Người dùng mở menu tài khoản ở thanh phiên và bấm "Lịch sử bảo mật" (SPEC-5/R-09); danh sách hiện skeleton (S-01, R-04).
 2. Có bản ghi thì hiện bảng hoặc thẻ (X-01); không có thì hiện câu giải thích (X-02); lỗi thì hiện banner, bấm Thử lại (X-03, X-04).
 
 ## 8. Acceptance criteria
@@ -151,3 +151,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp full từ SRC-32 và SRC-25 |
 | 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
 | 0.2.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
+| 0.2.1 | 2026-11-05 | Claude | Patch: F-03 bước 1 mở menu tài khoản rồi bấm Lịch sử bảo mật, theo SPEC-5 1.0.0 (SRC-54#L20) |
+| 0.2.1 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (patch): F-03 theo menu tài khoản của SPEC-5 1.0.0 (SRC-54#L20) |
