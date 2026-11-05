@@ -1,8 +1,10 @@
-import { Controller, Get, Param, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { Matches } from 'class-validator';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
+import { CalendarWriteService, type CreateEventResult } from './calendar-write.service';
+import { CreateEventDto } from './dto/event.dto';
 
 // DSN-2/API-01: from, to bắt buộc dạng YYYY-MM-DD (thiếu, sai hay query lạ là 400 từ ValidationPipe); ngày có thật và khoảng do dịch vụ kiểm.
 export class CalendarEventsQueryDto {
@@ -17,7 +19,10 @@ export class CalendarEventsQueryDto {
 @Roles('alias')
 @Controller('api/calendar')
 export class CalendarController {
-  constructor(private readonly reads: CalendarReadService) {}
+  constructor(
+    private readonly reads: CalendarReadService,
+    private readonly writes: CalendarWriteService,
+  ) {}
 
   @Get('events')
   events(@Req() request: object, @Query() { from, to }: CalendarEventsQueryDto): Promise<{ timeZone: string; events: EventSummary[] }> {
@@ -31,5 +36,13 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.reads.detail(session.accountId, id);
+  }
+
+  // DSN-2/API-03.
+  @Post('events')
+  create(@Req() request: object, @Body() body: CreateEventDto): Promise<CreateEventResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.create(session.accountId, body);
   }
 }
