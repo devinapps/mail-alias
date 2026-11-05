@@ -1,18 +1,18 @@
 ---
 id: SPEC-6
 title: Giao diện quản trị
-version: 1.0.0
+version: 1.1.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-6-1.0.0.md
+review: specs/review/SPEC-6-1.1.0.md
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-02
-approved_hash: sha256:2c5241c703cc9c288116e77c
+approved_at: 2026-11-05
+approved_hash: sha256:1578f5b27f0a7e14fb9cd7cd
 ---
 
 # SPEC-6: Giao diện quản trị
@@ -30,7 +30,7 @@ Owner yêu cầu xem và làm giao diện phần admin (SRC-30#L16), theo design
 | T-01 | Trang quản trị | Một trong bốn trang của admin: trang chủ /admin, Tài khoản /admin/accounts, Hub /admin/hubs, Nhật ký audit /admin/audit | SRC-30#L16, SRC-33#L18 |
 | T-02 | Điều hướng quản trị | Thanh ba liên kết "Tài khoản", "Hub" và "Nhật ký audit", theo thứ tự đó, trên mọi trang quản trị | SRC-30#L16, SRC-33#L18 |
 | T-03 | Huy hiệu trạng thái | Chữ trạng thái của tài khoản hoặc hub đặt trong khung nhỏ, tô màu theo token | SRC-25#L34, SRC-25#L37, SRC-25#L38 |
-| T-04 | Hộp thoại | Lớp phủ giữa màn hình dùng cho hộp thoại xóa và hộp thoại chi tiết tài khoản | SRC-30#L16, SRC-31#L16 |
+| T-04 | Hộp thoại | Lớp phủ giữa màn hình dùng cho hộp thoại xóa, hộp thoại chi tiết tài khoản và form tạo alias | SRC-30#L16, SRC-31#L16, SRC-34#L17 |
 | T-05 | Skeleton, banner lỗi | Năm dòng giả khi tải; dải lỗi có nút Thử lại, như ở giao diện mail | SRC-25#L48, SRC-25#L50 |
 | T-06 | Hub | Hộp thư Workspace mà app mạo danh để giữ alias; có địa chỉ, trạng thái bật hoặc tắt, sức chứa và tải | SRC-33#L24, SRC-33#L25 |
 
@@ -91,7 +91,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-01 | Mọi trang quản trị có thanh phiên ở đầu, tiêu đề trang và điều hướng quản trị với ba liên kết "Tài khoản", "Hub" và "Nhật ký audit"; liên kết của trang đang mở được đánh dấu là trang hiện tại; trang chủ /admin hiện ba liên kết dạng thẻ lớn | SRC-30#L16, SRC-33#L18, SRC-25#L34 |
 | R-02 | Danh sách tài khoản hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu "Không có tài khoản nào." không có nút khi rỗng; banner lỗi "Không tải được danh sách tài khoản. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng khi có tài khoản | SRC-25#L48, SRC-25#L49, SRC-25#L50 |
 | R-03 | Ở bề rộng 1280 danh sách tài khoản là bảng sáu cột (Địa chỉ, Tên hiển thị, Hub, Vai trò, Trạng thái, Thao tác); ở bề rộng 375 mỗi tài khoản là một thẻ xếp dọc có đủ các trường và nút Chi tiết, Tắt hoặc Bật login, Xóa; trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #2563eb, "Đang chờ dọn" màu #dc2626, các trạng thái còn lại màu #475569 | SRC-25#L19, SRC-25#L37, SRC-25#L38, SRC-25#L36 |
-| R-04 | Form tạo alias, hộp thoại chi tiết tài khoản và hộp thoại xóa dùng token hướng A và Button chung; chi tiết tài khoản hiện dạng popup giữa màn hình trên lớp phủ như hộp thoại xóa (SRC-31#L16); nút gửi của form là nút chính (nền #2563eb, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #dc2626 và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-25#L34, SRC-25#L37, SRC-25#L38, SRC-25#L19 |
+| R-04 | Form tạo alias, hộp thoại chi tiết tài khoản và hộp thoại xóa dùng token hướng A và Button chung; chi tiết tài khoản hiện dạng popup giữa màn hình trên lớp phủ như hộp thoại xóa (SRC-31#L16); form tạo alias cũng hiện dạng popup giữa màn hình trên lớp phủ, tạo xong thì popup đóng (SRC-34#L17); popup tạo alias chỉ đóng bằng nút "Hủy" hoặc khi tạo xong, bấm ra lớp phủ hay nhấn Esc không đóng (SRC-35#L17); tạo lỗi thì popup vẫn mở, hiện dòng lỗi màu #dc2626 bên trong và giữ nội dung đã nhập (SRC-35#L18); tạo xong thì danh sách tải lại ở đúng trang và bộ lọc đang xem, không có thông báo thêm (SRC-35#L19); trong lúc chờ API nút "Tạo alias" bị khóa và hiện "Đang tạo…", chữ đã có của nút (SRC-35#L20, R-07); mỗi lần mở, form trống kể cả trường mật khẩu (SRC-35#L21); ở bề rộng 375 popup không vượt khung nhìn và nút "Tạo alias", "Hủy" bấm được (SRC-25#L19); nút gửi của form là nút chính (nền #2563eb, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #dc2626 và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-25#L34, SRC-25#L37, SRC-25#L38, SRC-25#L19, SRC-34#L17, SRC-35#L17, SRC-35#L18, SRC-35#L19, SRC-35#L20, SRC-35#L21, SRC-35#L25 |
 | R-05 | Trang Nhật ký audit có bộ lọc ba trường và bốn trạng thái như R-02: skeleton, "Không có bản ghi nào.", banner lỗi "Không tải được nhật ký audit. Hãy thử lại." có nút "Thử lại", bảng; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối; ở 375 mỗi bản ghi là một thẻ | SRC-25#L48, SRC-25#L49, SRC-25#L50, SRC-25#L19 |
 | R-06 | Mỗi trang quản trị dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
 | R-07 | Chữ nút, nhãn và thông báo của các màn hình quản trị đã có trước bản 1.0.0 (trang chủ, Tài khoản, Nhật ký audit) giữ nguyên như hiện có; chỉ cách trình bày đổi. Chữ của trang Hub là chữ mới, theo ASM-03 | SRC-30#L16 |
@@ -134,7 +134,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 ### F-02 Tạo và xóa tài khoản
 
-1. Admin bấm "Tạo alias"; form hiện ra (R-04).
+1. Admin bấm "Tạo alias"; form trống hiện dạng popup trên lớp phủ (R-04); tạo xong hoặc bấm "Hủy" thì popup đóng, tạo lỗi thì popup vẫn mở và hiện lỗi (R-04).
 2. Admin bấm "Xóa" ở một tài khoản; hộp thoại xóa hiện, nêu địa chỉ (R-04).
 3. Bấm "Hủy" thì đóng và không gọi API; bấm "Xác nhận xóa" thì tài khoản bị xóa theo SPEC-2.
 
@@ -165,7 +165,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-09 | Một tài khoản có địa chỉ 80 ký tự; màn hình rộng 375 | Mở /admin/accounts | Mỗi tài khoản là một thẻ; địa chỉ không làm trang cuộn ngang; nút "Chi tiết", "Tắt login" và "Xóa" nằm trong khung nhìn và bấm được | R-03, R-06 |
 | AC-10 | 51 tài khoản | Mở /admin/accounts rồi bấm "Trang sau" | Trang 1 có 50 tài khoản, dòng "Trang 1 (51 tài khoản)", "Trang trước" khóa và "Trang sau" bật; sau khi bấm có 1 tài khoản, "Trang sau" khóa | R-08, X-05 |
 | AC-11 | 50 tài khoản | Mở /admin/accounts | Có 50 tài khoản, cả "Trang trước" và "Trang sau" đều khóa | R-08 |
-| AC-12 | Danh sách có tài khoản | Bấm "Tạo alias" | Form hiện bốn trường (Địa chỉ alias, Tên hiển thị, Mật khẩu, Hub) với nút "Tạo alias" nền #2563eb chữ #ffffff và nút "Hủy" | R-04, F-02 |
+| AC-12 | Danh sách có tài khoản | Bấm "Tạo alias" | Popup nằm giữa màn hình trên lớp phủ, hiện form bốn trường (Địa chỉ alias, Tên hiển thị, Mật khẩu, Hub) với nút "Tạo alias" nền #2563eb chữ #ffffff và nút "Hủy" | R-04, F-02 |
 | AC-13 | Form tạo alias, API trả mã ACCOUNT_ADDRESS_EXISTS | Bấm "Tạo alias" | Hiện dòng "Địa chỉ này đã có tài khoản." màu #dc2626 và form vẫn giữ nội dung đã nhập | R-04, R-07 |
 | AC-14 | Danh sách có tài khoản "lan0@example.test" | Bấm "Xóa" ở tài khoản đó | Hộp thoại nằm giữa màn hình trên lớp phủ, nêu "lan0@example.test", nút "Xác nhận xóa" nền #dc2626 và nút "Hủy" | R-04, F-02 |
 | AC-15 | Hộp thoại xóa đang mở, màn hình rộng 375 | Bấm "Hủy" | Hộp thoại đóng, 0 lời gọi API xóa; lúc mở, chiều rộng hộp thoại không vượt chiều rộng khung nhìn | R-04, R-06, F-02 |
@@ -195,6 +195,12 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-39 | API thêm hub trả lời chậm | Nhập hub6 và bấm "Thêm hub" hai lần | Nút khóa cho tới khi API trả lời; chỉ có 1 lời gọi thêm hub | R-10 |
 | AC-40 | Admin, màn hình rộng 1280 rồi 375 | Mở /admin/hubs | Điều hướng quản trị theo thứ tự "Tài khoản", "Hub", "Nhật ký audit" nằm trong khung nhìn ở cả hai bề rộng; "Hub" là trang hiện tại, "Tài khoản" không phải | R-01, R-06 |
 | AC-41 | Phiên alias | Mở /admin/hubs | Bị từ chối: trang chuyển về /inbox; không có điều hướng quản trị và 0 lời gọi API hub | P-01, P-02 |
+| AC-42 | Danh sách đang ở trang 1 với bộ lọc "lan"; popup tạo alias đang mở với địa chỉ "lan1@example.test", tên "Lan", mật khẩu "Lan@12345" và một hub | Bấm "Tạo alias" và API trả thành công | Popup đóng; danh sách tải lại, vẫn ở trang 1 với bộ lọc "lan" và có "lan1@example.test"; không có thông báo nào khác hiện ra | R-04, F-02 |
+| AC-43 | Popup tạo alias đang mở, ô "Địa chỉ alias" đã nhập "lan2@example.test" | Bấm ra vùng lớp phủ ngoài popup, rồi nhấn Esc, rồi bấm "Hủy" | Sau khi bấm lớp phủ và nhấn Esc popup vẫn mở và ô còn "lan2@example.test"; sau khi bấm "Hủy" popup đóng; 0 lời gọi API tạo | R-04, F-02 |
+| AC-44 | Popup tạo alias đang mở với địa chỉ "lan0@example.test"; API trả mã ACCOUNT_ADDRESS_EXISTS | Bấm "Tạo alias" | Popup vẫn mở; bên trong popup hiện "Địa chỉ này đã có tài khoản." màu #dc2626; các ô giữ nội dung đã nhập | R-04, R-07, F-02 |
+| AC-45 | Popup tạo alias đang mở với nội dung hợp lệ; API chưa trả lời | Bấm "Tạo alias" hai lần liên tiếp | Sau lần bấm đầu nút "Tạo alias" bị khóa và hiện "Đang tạo…"; đúng 1 lời gọi API tạo | R-04 |
+| AC-46 | Popup tạo alias đã được nhập địa chỉ "lan0@example.test", tên "Lan" và mật khẩu "Lan@12345", bấm "Tạo alias" và API trả ACCOUNT_ADDRESS_EXISTS, rồi bấm "Hủy"; lần khác tạo xong "lan4@example.test" | Bấm "Tạo alias" ở trang Tài khoản để mở lại popup (sau mỗi trường hợp) | Ba ô Địa chỉ alias, Tên hiển thị, Mật khẩu trống; không còn dòng lỗi | R-04, F-02 |
+| AC-47 | Màn hình rộng 375, cao 640 | Mở popup tạo alias | Chiều rộng popup không vượt chiều rộng khung nhìn; trang không cuộn ngang; nút "Tạo alias" và "Hủy" thấy và bấm được | R-04, R-06 |
 
 ## 9. Non-functional
 
@@ -231,3 +237,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.1.1 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.0 (patch): chi tiết tài khoản hiện dạng popup theo yêu cầu của owner |
 | 1.0.0 | 2026-11-02 | Claude | Major: thêm trang Hub gồm danh sách và thêm hub (T-06, DF-02, S-09..S-12, X-15..X-21, R-09, R-10, P-02, F-04, AC-26..AC-41, ASM-03..ASM-07); đổi R-01, R-07, T-01, T-02, AC-01..AC-03 từ hai thành ba liên kết; thu hẹp mục ngoài phạm vi, theo SRC-33#L18, SRC-33#L24 và SRC-33#L25 |
 | 1.0.0 | 2026-11-02 | HoaNguyen | Approved revision of 0.1.1 (major): thêm trang Hub (danh sách hub và thêm hub) vào phạm vi MVP theo SRC-33#L25; đổi R-01, R-07, AC-01..AC-03 (ba liên kết) và mục ngoài phạm vi |
+| 1.1.0 | 2026-11-05 | Claude | Minor: form tạo alias dạng popup trên lớp phủ, tạo xong hoặc Hủy thì đóng (T-04, R-04, F-02, AC-12, thêm AC-42..AC-47) theo SRC-34#L17 và trả lời của owner SRC-35#L25 |
+| 1.1.0 | 2026-11-05 | HoaNguyen | Approved revision of 1.0.0 (minor): Form tạo alias dạng popup, tạo xong thì đóng (SRC-34#L17) |
