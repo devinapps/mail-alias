@@ -4,8 +4,10 @@ import { SafeLink } from '../security/SafeLink';
 import { SafeText } from '../security/SafeText';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
-import { CancelDialog, PartialResult, RsvpButtons, eventActionStrings } from './EventActions';
+import { CancelDialog, PartialResult, RsvpButtons, actionErrorText, eventActionStrings } from './EventActions';
 import { EventForm } from './EventForm';
+import { addMeet as putMeet, type MeetInfo } from './api';
+import { RemoveMeetDialog, SendUpdatePrompt, meetActionStrings } from './MeetActions';
 import { dialDigits, meetLink } from './meet-link';
 
 // Chữ của chi tiết sự kiện; "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
@@ -24,17 +26,10 @@ export const eventDetailStrings = {
   guests: 'Khách',
   close: 'Đóng',
   loadError: 'Không tải được sự kiện. Hãy thử lại.',
-  meetError: 'Không thêm được Meet. Hãy thử lại.',
   retry: 'Thử lại',
 } as const;
 
-interface Meet {
-  code: string;
-  joinUrl: string;
-  dialIn: string[];
-  pin: string | null;
-  source: 'conference' | 'text';
-}
+type Meet = MeetInfo;
 
 // DSN-2/API-02: hình dạng theo fixtures/calendar-event-detail.response.json.
 interface EventDetailData {
@@ -115,7 +110,8 @@ export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: Even
   const [mode, setMode] = useState<'view' | 'edit' | 'cancel' | 'cancel-partial'>('view');
   const [event, setEvent] = useState<EventDetailData | null>(null);
   const [failed, setFailed] = useState(false);
-  const [meetFailed, setMeetFailed] = useState(false);
+  const [meetError, setMeetError] = useState<string | null>(null);
+  const [meetDialog, setMeetDialog] = useState<'none' | 'remove' | 'removed'>('none');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -136,13 +132,16 @@ export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: Even
     };
   }, [id, attempt]);
 
-  // DSN-2/API-08: người tổ chức thêm Meet; server đọc lại và trả link.
+  // DSN-2/API-08: người tổ chức thêm Meet; server đọc lại và trả link. SPEC-8/R-20: 429 hiện câu chờ, sự kiện giữ nguyên.
   const addMeet = async () => {
-    setMeetFailed(false);
-    const response = await apiFetch(`/api/calendar/events/${encodeURIComponent(id)}/meet`, { method: 'PUT' });
-    if (!response.ok) return setMeetFailed(true);
-    const { meet } = (await response.json()) as { meet: Meet };
-    setEvent((current) => current && { ...current, meet });
+    setMeetError(null);
+    try {
+      const { meet } = await putMeet(id);
+      setMeetDialog('none');
+      setEvent((current) => current && { ...current, meet });
+    } catch (failure) {
+      setMeetError(actionErrorText(failure));
+    }
   };
 
   if (event !== null && mode === 'edit')
@@ -206,13 +205,31 @@ export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: Even
             </ul>
           )}
           {event.meet !== null ? (
-            <MeetSection meet={event.meet} />
+            <>
+              <MeetSection meet={event.meet} />
+              {/* SPEC-8/R-21: chỉ người tổ chức gỡ, và chỉ Meet tạo qua conferenceData. */}
+              {event.isOrganizer && event.meet.source === 'conference' && (
+                <Button onClick={() => setMeetDialog('remove')}>{meetActionStrings.removeMeet}</Button>
+              )}
+              {meetDialog === 'remove' && (
+                <RemoveMeetDialog
+                  eventId={event.id}
+                  onClose={() => setMeetDialog('none')}
+                  onRemoved={() => {
+                    setMeetDialog('removed');
+                    setEvent((current) => current && { ...current, meet: null });
+                  }}
+                />
+              )}
+            </>
           ) : (
             <div className="cal-meet">
               <p>{eventDetailStrings.noMeet}</p>
               {/* SPEC-8/R-21: không tạo cuộc họp cho sự kiện của người khác; nút thêm chỉ cho người tổ chức. */}
               {event.isOrganizer && <Button onClick={() => void addMeet()}>{eventDetailStrings.addMeet}</Button>}
-              {meetFailed && <ErrorBanner message={eventDetailStrings.meetError} />}
+              {meetError !== null && <ErrorBanner message={meetError} />}
+              {/* SPEC-8/R-20, F-05 bước 2: gỡ xong nhắc gửi cập nhật cho khách. */}
+              {meetDialog === 'removed' && <SendUpdatePrompt onSendUpdate={() => setMode('edit')} />}
             </div>
           )}
         </>

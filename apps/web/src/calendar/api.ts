@@ -82,3 +82,15 @@ export const rsvpEvent = (id: string, response: RsvpResponse) =>
 
 // DSN-2/API-07.
 export const resendEvent = (id: string) => send<{ outcome: SendOutcome }>(`${eventPath(id)}/resend`, 'POST');
+
+export interface MeetInfo {
+  code: string;
+  joinUrl: string;
+  dialIn: string[];
+  pin: string | null;
+  source: 'conference' | 'text';
+}
+
+// DSN-2/API-08: thêm trả link đã đọc lại; gỡ trả {meet: null}. 429, 502 mang câu ở details.message.
+export const addMeet = (id: string) => send<{ meet: MeetInfo }>(`${eventPath(id)}/meet`, 'PUT');
+export const removeMeet = (id: string) => send<{ meet: null }>(`${eventPath(id)}/meet`, 'DELETE');
