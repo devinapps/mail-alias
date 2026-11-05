@@ -4,7 +4,7 @@ title: Giao diện đăng nhập và tài khoản cá nhân (SPEC-7)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-7@0.1.0]
+parent: [SPEC-7@0.2.0]
 supersedes:
 approved_by:
 approved_at:
@@ -17,7 +17,7 @@ approved_hash:
 
 ## 1. Scope
 
-Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo mật và khối thông báo đặt lại mật khẩu theo design system hướng A (SRC-25), dùng lại token, Button, Skeleton, EmptyState và ErrorBanner của PLAN-6. Chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API, quyền hay chữ thông báo (SPEC-7/ASM-01).
+Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo mật và khối thông báo đặt lại mật khẩu theo design system hướng A (SRC-39), dùng lại token, Button, Skeleton, EmptyState và ErrorBanner của PLAN-6. Chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API, quyền hay chữ thông báo (SPEC-7/ASM-01).
 
 ## 2. Components
 
@@ -66,6 +66,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 | [x] | TK-02 | Trang đổi mật khẩu: thẻ ba ô, danh sách yêu cầu có dấu và màu, lỗi bằng banner và viền ô; chuyển về đăng nhập khi chưa có phiên | SPEC-7/AC-06, SPEC-7/AC-07, SPEC-7/AC-08, SPEC-7/AC-09, SPEC-7/AC-10, SPEC-7/AC-11, SPEC-7/AC-18 | apps/web/src/auth/ChangePasswordPage.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, apps/web/src/auth/auth-form.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-01 |
 | [x] | TK-03 | Trang lịch sử bảo mật: skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, Xem thêm | SPEC-7/AC-12, SPEC-7/AC-13, SPEC-7/AC-14, SPEC-7/AC-15, SPEC-7/AC-16 | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/security-history.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-02 |
 | [x] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
+| [ ] | TK-05 | Khối thông báo dùng nền #f1f5f9 và viền #e2e8f0 sau PLAN-6/TK-09 (SPEC-7/R-05) | SPEC-7/AC-17 | e2e/auth-ui.spec.ts | TK-04 |
 
 ## 8. Notes
 

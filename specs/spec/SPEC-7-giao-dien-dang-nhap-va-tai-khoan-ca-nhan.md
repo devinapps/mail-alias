@@ -1,7 +1,7 @@
 ---
 id: SPEC-7
 title: Giao diện đăng nhập và tài khoản cá nhân
-version: 0.1.0
+version: 0.2.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -11,8 +11,8 @@ review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-01
-approved_hash: sha256:3d54c8a4a172524330f8d152
+approved_at: 2026-11-05
+approved_hash: sha256:1731e19e5b14bbd2b042486a
 ---
 
 # SPEC-7: Giao diện đăng nhập và tài khoản cá nhân
@@ -21,22 +21,22 @@ approved_hash: sha256:3d54c8a4a172524330f8d152
 
 ## 1. Scope
 
-Owner yêu cầu làm tiếp phần giao diện còn lại của MVP (SRC-32#L16), theo design system hướng A đã duyệt (SRC-25#L15). SPEC này nói giao diện của bốn màn hình dùng chung cho alias và admin: đăng nhập, đổi mật khẩu, lịch sử bảo mật và khối thông báo đặt lại mật khẩu. Hành vi giữ theo SPEC-1; SPEC này không đổi API, quyền hay chữ thông báo đã có.
+Owner yêu cầu làm tiếp phần giao diện còn lại của MVP (SRC-32#L16), theo design system hướng A đã duyệt (SRC-39#L15). SPEC này nói giao diện của bốn màn hình dùng chung cho alias và admin: đăng nhập, đổi mật khẩu, lịch sử bảo mật và khối thông báo đặt lại mật khẩu. Hành vi giữ theo SPEC-1; SPEC này không đổi API, quyền hay chữ thông báo đã có.
 
 ## 2. Glossary
 
 | Code | Term | Definition | Source |
 | --- | --- | --- | --- |
-| T-01 | Thẻ biểu mẫu | Khối có viền và bo góc chứa tiêu đề và biểu mẫu của trang đăng nhập hoặc đổi mật khẩu | SRC-25#L34, SRC-25#L45 |
+| T-01 | Thẻ biểu mẫu | Khối có viền và bo góc chứa tiêu đề và biểu mẫu của trang đăng nhập hoặc đổi mật khẩu | SRC-39#L35, SRC-39#L50 |
 | T-02 | Danh sách yêu cầu mật khẩu | Danh sách bảy yêu cầu của mật khẩu mới, mỗi dòng có dấu ✓ khi đạt và ✗ khi chưa đạt | SRC-32#L16 |
 | T-03 | Thông báo đặt lại mật khẩu | Khối dưới thanh phiên liệt kê các lần admin đặt lại mật khẩu trong 30 ngày, không có nút đóng | SRC-32#L16 |
-| T-04 | Skeleton, banner lỗi | Năm dòng giả khi tải; dải lỗi có nút Thử lại, như ở các màn hình khác | SRC-25#L48, SRC-25#L50 |
+| T-04 | Skeleton, banner lỗi | Năm dòng giả khi tải; dải lỗi có nút Thử lại, như ở các màn hình khác | SRC-39#L61, SRC-39#L63 |
 
 ## 3. Data
 
 | Code | Field | Type | Required | Constraint | Source |
 | --- | --- | --- | --- | --- | --- |
-| DF-01 | Dòng lịch sử bảo mật.người thực hiện | text | yes | dài thì xuống dòng, không làm trang cuộn ngang (R-06) | SRC-25#L51, SRC-25#L19 |
+| DF-01 | Dòng lịch sử bảo mật.người thực hiện | text | yes | dài thì xuống dòng, không làm trang cuộn ngang (R-06) | SRC-39#L64, SRC-39#L19 |
 
 ## 4. States
 
@@ -60,12 +60,12 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Trang đăng nhập nằm giữa trang trong một thẻ biểu mẫu rộng tối đa 400px, không có thanh phiên, gồm tiêu đề "Đăng nhập", hai ô (địa chỉ, mật khẩu), nút chính "Đăng nhập" rộng bằng thẻ và dòng "Quên mật khẩu? Liên hệ admin" | SRC-32#L16, SRC-25#L34, SRC-25#L44 |
-| R-02 | Lỗi đăng nhập hiện bằng banner lỗi dưới các ô; câu "Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới." hiện bằng khối thông báo màu #2563eb; khi đang gửi nút "Đăng nhập" bị khóa và hiện "Đang đăng nhập…" | SRC-25#L37, SRC-25#L38, SRC-32#L16 |
-| R-03 | Trang đổi mật khẩu là thẻ biểu mẫu có ba ô (Mật khẩu hiện tại, Mật khẩu mới, Nhập lại mật khẩu mới), danh sách yêu cầu mật khẩu và nút chính "Đổi mật khẩu"; yêu cầu đạt có dấu ✓ màu #2563eb, chưa đạt có dấu ✗ màu #dc2626; lỗi hiện bằng banner lỗi và ô có lỗi theo trường có viền #dc2626 | SRC-25#L37, SRC-25#L38, SRC-32#L16 |
-| R-04 | Trang Lịch sử bảo mật hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; "Chưa có hoạt động nào." khi rỗng; banner lỗi "Không tải được lịch sử bảo mật. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng bốn cột (Loại, Người thực hiện, Thời điểm, Địa chỉ nguồn) khi có bản ghi, ở 375 mỗi bản ghi là một thẻ; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối | SRC-25#L48, SRC-25#L49, SRC-25#L50, SRC-25#L19 |
-| R-05 | Khối thông báo đặt lại mật khẩu nằm ngay dưới thanh phiên, mỗi lần đặt lại là một dòng trong khối nền #f1f5fd viền #e4ecfc, không có nút đóng | SRC-25#L34, SRC-25#L39, SRC-32#L16 |
-| R-06 | Mỗi trang trong SPEC này dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
+| R-01 | Trang đăng nhập nằm giữa trang trong một thẻ biểu mẫu rộng tối đa 400px, không có thanh phiên, gồm tiêu đề "Đăng nhập", hai ô (địa chỉ, mật khẩu), nút chính "Đăng nhập" rộng bằng thẻ và dòng "Quên mật khẩu? Liên hệ admin" | SRC-32#L16, SRC-39#L35, SRC-39#L49 |
+| R-02 | Lỗi đăng nhập hiện bằng banner lỗi dưới các ô; câu "Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới." hiện bằng khối thông báo màu #2563eb; khi đang gửi nút "Đăng nhập" bị khóa và hiện "Đang đăng nhập…" | SRC-39#L40, SRC-39#L42, SRC-32#L16 |
+| R-03 | Trang đổi mật khẩu là thẻ biểu mẫu có ba ô (Mật khẩu hiện tại, Mật khẩu mới, Nhập lại mật khẩu mới), danh sách yêu cầu mật khẩu và nút chính "Đổi mật khẩu"; yêu cầu đạt có dấu ✓ màu #2563eb, chưa đạt có dấu ✗ màu #dc2626; lỗi hiện bằng banner lỗi và ô có lỗi theo trường có viền #dc2626 | SRC-39#L40, SRC-39#L42, SRC-32#L16 |
+| R-04 | Trang Lịch sử bảo mật hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; "Chưa có hoạt động nào." khi rỗng; banner lỗi "Không tải được lịch sử bảo mật. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng bốn cột (Loại, Người thực hiện, Thời điểm, Địa chỉ nguồn) khi có bản ghi, ở 375 mỗi bản ghi là một thẻ; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối | SRC-39#L61, SRC-39#L62, SRC-39#L63, SRC-39#L19 |
+| R-05 | Khối thông báo đặt lại mật khẩu nằm ngay dưới thanh phiên, mỗi lần đặt lại là một dòng trong khối nền #f1f5f9 viền #e2e8f0, không có nút đóng | SRC-39#L37, SRC-39#L44, SRC-32#L16 |
+| R-06 | Mỗi trang trong SPEC này dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-39#L19 |
 | R-07 | Chữ nút, nhãn và thông báo của các màn hình này giữ nguyên như hiện có; chỉ cách trình bày đổi | SRC-32#L16 |
 
 <!-- decision: R-04 -->
@@ -121,15 +121,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-14 | API lịch sử trả lỗi, rồi hồi phục với 3 bản ghi | Mở /security-history rồi bấm "Thử lại" | Trước: banner "Không tải được lịch sử bảo mật. Hãy thử lại." có nút "Thử lại"; sau: skeleton rồi 3 bản ghi | R-04, X-03, X-04 |
 | AC-15 | API trả đủ 50 bản ghi ở trang đầu | Mở /security-history rồi bấm "Xem thêm" | Có 50 dòng và "Xem thêm" ở cuối; sau khi bấm và API trả 2 bản ghi, có 52 dòng và nút biến mất | R-04 |
 | AC-16 | 4 bản ghi, màn hình rộng 375 | Mở /security-history | Mỗi bản ghi là một thẻ có đủ bốn trường; trang không cuộn ngang | R-04, R-06 |
-| AC-17 | Phiên có 2 thông báo đặt lại mật khẩu | Mở /inbox | Khối thông báo nằm ngay dưới thanh phiên, nền #f1f5fd, viền #e4ecfc, đúng 2 dòng và không có nút đóng | R-05 |
+| AC-17 | Phiên có 2 thông báo đặt lại mật khẩu | Mở /inbox | Khối thông báo nằm ngay dưới thanh phiên, nền #f1f5f9, viền #e2e8f0, đúng 2 dòng và không có nút đóng | R-05 |
 | AC-18 | Chưa đăng nhập | Mở /change-password | Bị từ chối: trang chuyển về /login; không có form đổi mật khẩu | P-01 |
 
 ## 9. Non-functional
 
 | Code | Quality | Measure | Target | Source |
 | --- | --- | --- | --- | --- |
-| N-01 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-25#L19 |
-| N-02 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-25#L20 |
+| N-01 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-39#L19 |
+| N-02 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-39#L20 |
 
 ## 10. Assumptions
 
@@ -150,3 +150,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-01 | Claude | Bản nháp full từ SRC-32 và SRC-25 |
 | 0.1.0 | 2026-11-01 | HoaNguyen | Approved |
+| 0.2.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |

@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@0.2.0]
+parent: [SPEC-5@0.3.0]
 supersedes:
 approved_by:
 approved_at:
@@ -17,7 +17,7 @@ approved_hash:
 
 ## 1. Scope
 
-Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình hội thoại theo design system hướng A (SRC-25), chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API hay hành vi của SPEC-3 (SPEC-5/ASM-01).
+Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình hội thoại theo design system hướng A (SRC-39), chỉ đổi tệp giao diện trong `apps/web` và e2e; không đổi API hay hành vi của SPEC-3 (SPEC-5/ASM-01).
 
 ## 2. Components
 
@@ -76,6 +76,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-06 | Màn hình hội thoại: skeleton, banner lỗi, thư theo token | SPEC-5/AC-16 | apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-05 |
 | [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, .skyline/config.json | TK-06 |
 | [x] | TK-08 | Thanh phiên: tên ứng dụng, tên hiển thị cắt một dòng, liên kết, nút Đăng xuất; lỗi đăng xuất dưới thanh | SPEC-5/AC-20, SPEC-5/AC-21, SPEC-5/AC-22, SPEC-5/AC-23 | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/RequireSession.test.tsx, apps/web/src/auth/session-bar.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-07 |
+| [ ] | TK-09 | Đổi token viền thành #e2e8f0 và nền nhạt thành #f1f5f9 theo SRC-39#L37, SRC-39#L44 | SPEC-5/AC-20 | apps/web/src/styles/tokens.css, apps/web/src/styles/tokens.test.ts, e2e/mail-ui.spec.ts | TK-08 |
 
 ## 8. Notes
 

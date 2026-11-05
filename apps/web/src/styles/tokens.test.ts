@@ -41,6 +41,12 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
     expect(token('accent')).toBe('#2563eb');
   });
 
+  // PLAN-6/TK-09: viền và nền nhạt theo SRC-39#L37, SRC-39#L44.
+  it('SPEC-5/AC-20 token viền #e2e8f0 và nền nhạt #f1f5f9', () => {
+    expect(token('border')).toBe('#e2e8f0');
+    expect(token('surface-muted')).toBe('#f1f5f9');
+  });
+
   it('SPEC-5/AC-13 font Plus Jakarta Sans tải từ Google Fonts, có phương án dự phòng system-ui, cỡ chữ thân 14px', () => {
     expect(indexHtml).toContain('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans');
     expect(indexHtml).toContain('display=swap');

@@ -146,9 +146,9 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.locator('tbody tr')).toHaveCount(50);
     await expect(page.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeEnabled();
-    // Nút khóa vẫn đọc được: chữ #475569 trên nền #f1f5fd, tỷ lệ tương phản từ 4.5:1 trở lên (SPEC-6/N-02).
+    // Nút khóa vẫn đọc được: chữ #475569 trên nền #f1f5f9, tỷ lệ tương phản từ 4.5:1 trở lên (SPEC-6/N-02).
     const disabledColors = await page.getByRole('button', { name: 'Trang trước' }).evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).backgroundColor, getComputedStyle(element).opacity]);
-    expect(disabledColors).toEqual(['rgb(71, 85, 105)', 'rgb(241, 245, 253)', '1']);
+    expect(disabledColors).toEqual(['rgb(71, 85, 105)', 'rgb(241, 245, 249)', '1']);
     await page.getByText('Trang 1 (51 tài khoản)').scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-10') });
     await page.getByRole('button', { name: 'Trang sau' }).click();

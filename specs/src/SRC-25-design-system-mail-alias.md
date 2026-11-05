@@ -2,7 +2,7 @@
 id: SRC-25
 title: Design system Mail Alias
 version: 1.0.0
-status: approved
+status: superseded
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-01

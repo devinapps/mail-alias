@@ -285,7 +285,7 @@ test.describe('thanh phiên', () => {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   };
 
-  test('SPEC-5/AC-20 hàng trên cùng: chữ Mail Alias bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e4ecfc', async ({ page }) => {
+  test('SPEC-5/AC-20 hàng trên cùng: chữ Mail Alias bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const header = bar(page);
@@ -300,7 +300,7 @@ test.describe('thanh phiên', () => {
     const logout = (await header.getByRole('button', { name: 'Đăng xuất' }).boundingBox())!;
     expect(brand.x).toBeLessThan(logout.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
-    expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(228, 236, 252)' });
+    expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(226, 232, 240)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
   });
 

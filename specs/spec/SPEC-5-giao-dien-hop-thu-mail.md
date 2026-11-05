@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.2.0
+version: 0.3.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -11,8 +11,8 @@ review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-01
-approved_hash: sha256:c2942fb0baacd0560e1bb030
+approved_at: 2026-11-05
+approved_hash: sha256:4403baea0b7293eed663f4b4
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -21,24 +21,24 @@ approved_hash: sha256:c2942fb0baacd0560e1bb030
 
 ## 1. Scope
 
-Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-25#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19), cùng thanh phiên ở đầu mọi màn hình sau đăng nhập theo yêu cầu "cải tiến header" (SRC-29#L16). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
+Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-39#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19), cùng thanh phiên ở đầu mọi màn hình sau đăng nhập theo yêu cầu "cải tiến header" (SRC-29#L16). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
 
 ## 2. Glossary
 
 | Code | Term | Definition | Source |
 | --- | --- | --- | --- |
-| T-01 | View | Một trong năm danh sách thư: Inbox, Sent, Spam, Trash, Imported | SRC-25#L46 |
-| T-02 | Khung ứng dụng | Vùng điều hướng năm view, ô tìm kiếm và nút Soạn thư bao quanh nội dung của view | SRC-25#L46, SRC-25#L47 |
-| T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-25#L48 |
-| T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-25#L50 |
-| T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-25#L34 |
+| T-01 | View | Một trong năm danh sách thư: Inbox, Sent, Spam, Trash, Imported | SRC-39#L58 |
+| T-02 | Khung ứng dụng | Vùng điều hướng năm view, ô tìm kiếm và nút Soạn thư bao quanh nội dung của view | SRC-39#L58, SRC-39#L59 |
+| T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-39#L61 |
+| T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-39#L63 |
+| T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-39#L35 |
 | T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có tên ứng dụng, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất | SRC-29#L16 |
 
 ## 3. Data
 
 | Code | Field | Type | Required | Constraint | Source |
 | --- | --- | --- | --- | --- | --- |
-| DF-01 | Dòng thư.tiêu đề và snippet | text | yes | cắt một dòng (R-03) | SRC-25#L51 |
+| DF-01 | Dòng thư.tiêu đề và snippet | text | yes | cắt một dòng (R-03) | SRC-39#L64 |
 
 ## 4. States
 
@@ -69,15 +69,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Ở bề rộng 1280 khung ứng dụng có sidebar năm view và ô tìm kiếm trên cùng; ở bề rộng 375 có thanh dưới năm view và nút Soạn thư nổi | SRC-25#L46, SRC-25#L47, SRC-25#L19 |
-| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-25#L48, SRC-25#L49, SRC-25#L50 |
-| R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-25#L51, SRC-25#L22 |
-| R-04 | Giao diện dùng các token hướng A, chỉ chế độ sáng, font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-25#L34, SRC-25#L40, SRC-25#L42, SRC-25#L54, SRC-25#L55 |
-| R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-25#L20 |
-| R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
-| R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-25#L48, SRC-25#L50, SRC-27#L19 |
-| R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-25#L29 |
-| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện tên ứng dụng "Mail Alias", tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-25#L34, SRC-25#L19 |
+| R-01 | Ở bề rộng 1280 khung ứng dụng có sidebar năm view và ô tìm kiếm trên cùng; ở bề rộng 375 có thanh dưới năm view và nút Soạn thư nổi | SRC-39#L58, SRC-39#L59, SRC-39#L19 |
+| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-39#L61, SRC-39#L62, SRC-39#L63 |
+| R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-39#L64, SRC-39#L22 |
+| R-04 | Giao diện dùng các token hướng A, chỉ chế độ sáng, font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-39#L35, SRC-39#L45, SRC-39#L47, SRC-39#L68, SRC-39#L69 |
+| R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-39#L20 |
+| R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-39#L19 |
+| R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-39#L61, SRC-39#L63, SRC-27#L19 |
+| R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-39#L29 |
+| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện tên ứng dụng "Mail Alias", tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -133,7 +133,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
 | AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
 | AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
-| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái chữ "Mail Alias", bên phải tên "Nguyen An", liên kết "Lịch sử bảo mật" và nút "Đăng xuất"; nền #ffffff, viền dưới #e4ecfc | R-09, P-02, T-06 |
+| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái chữ "Mail Alias", bên phải tên "Nguyen An", liên kết "Lịch sử bảo mật" và nút "Đăng xuất"; nền #ffffff, viền dưới #e2e8f0 | R-09, P-02, T-06 |
 | AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 | Mở /inbox | Tên hiển thị bị cắt một dòng; liên kết "Lịch sử bảo mật" và nút "Đăng xuất" vẫn thấy được và bấm được; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
 | AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin | Cùng thanh phiên với tên "Quản trị", liên kết "Lịch sử bảo mật" và nút "Đăng xuất" | R-09, P-02 |
 | AC-23 | Alias đăng nhập, API đăng xuất trả 500 | Bấm "Đăng xuất" | Vẫn ở trang hiện tại; hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; nút "Đăng xuất" bật lại | R-09 |
@@ -142,8 +142,8 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Quality | Measure | Target | Source |
 | --- | --- | --- | --- | --- |
-| N-01 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-25#L20 |
-| N-02 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-25#L19 |
+| N-01 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-39#L20 |
+| N-02 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-39#L19 |
 
 ## 10. Assumptions
 
@@ -166,3 +166,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.1.1 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.0 (patch): AC-03 và AC-19 sai so với hành vi đã duyệt của SPEC-3: phiên admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403 |
 | 0.2.0 | 2026-11-01 | Claude | Thêm thanh phiên (T-06, R-09, P-02, AC-20 tới AC-23) theo SRC-29 |
 | 0.2.0 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.1 (minor): thêm thanh phiên (header) vào phạm vi giao diện theo yêu cầu của owner |
+| 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
