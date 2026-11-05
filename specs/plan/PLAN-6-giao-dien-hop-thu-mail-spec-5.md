@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@0.5.0]
+parent: [SPEC-5@0.6.0]
 supersedes:
 approved_by:
 approved_at:
@@ -60,6 +60,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | RZ-11 | SPEC-5/R-11 | CMP-02 | ThreadRow: cả `li` bắt sự kiện bấm và Enter, điều hướng tới hội thoại; `tabIndex=0`, vai trò link; nút "Chuyển vào Trash" chặn lan sự kiện; tiêu đề là `span` cùng màu #0f172a của dòng, không còn `Link` |
 | RZ-12 | SPEC-5/R-12 | CMP-02 | MailLayout: ô "Tìm thư" là `input type=search` trong `form role=search`; Enter với từ khóa đã cắt dấu cách khác rỗng thì điều hướng `/mail/search?q=`; SearchScreen đọc `q` từ URL, không còn form riêng, tiêu đề "Kết quả cho "<q>""; đổi view thì ô trống |
 | RZ-13 | SPEC-5/R-13 | CMP-02 | MessageCard: ba liên kết Reply, Reply all, Forward chuyển thành `Button` (Reply `variant=primary`) ở cuối `message-card-body`, điều hướng tới `/mail/compose/:id?mode=` như cũ |
+| RZ-14 | SPEC-5/R-14 | CMP-02 | MessageCard: lưới thẻ tệp dưới nội dung; bấm "Tải về" hay thẻ thì gọi `POST /api/mail/messages/:messageId/attachments/:attachmentId/link` (PLAN-4/TK-43) rồi điều hướng trình duyệt tới link trả về để tải; lỗi thì dòng lỗi trong thẻ |
 
 ## 6. Decisions
 
@@ -84,6 +85,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-10 | Giao diện màn soạn thư: thẻ, nhãn trên ô, ô rộng bằng form, focus, khối đính kèm, nút gửi; không cuộn ngang ở 375 | SPEC-5/AC-24, SPEC-5/AC-25, SPEC-5/AC-26, SPEC-5/AC-27 | apps/web/src/mail/ComposeScreen.tsx, apps/web/src/mail/compose.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-09 |
 | [x] | TK-11 | Bấm cả dòng thư mở hội thoại, tiêu đề không còn kiểu link, Tab rồi Enter mở; ô "Tìm thư" nhập tại chỗ, Enter tìm, màn kết quả không có form thứ hai, đổi view thì ô trống (SPEC-5/R-11, SPEC-5/R-12) | SPEC-5/AC-28, SPEC-5/AC-29, SPEC-5/AC-30, SPEC-5/AC-31, SPEC-5/AC-32, SPEC-5/AC-33, SPEC-5/AC-34 | apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/MailLayout.tsx, apps/web/src/mail/MailLayout.test.tsx, apps/web/src/mail/SearchScreen.tsx, apps/web/src/mail/SearchScreen.test.tsx, apps/web/src/mail/mail-layout.css, apps/web/src/mail/thread-row.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-10 |
 | [x] | TK-12 | Ba nút Reply, Reply all, Forward ở cuối thư đang mở thay cho liên kết chữ (SPEC-5/R-13) | SPEC-5/AC-35, SPEC-5/AC-36 | apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-11 |
+| [ ] | TK-13 | Thẻ tệp đính kèm có biểu tượng theo loại, tên, kích thước, nút "Tải về"; bấm nút hay thẻ thì tải qua link ký của PLAN-4/TK-43; lỗi thì báo trong thẻ (SPEC-5/R-14) | SPEC-5/AC-37, SPEC-5/AC-38, SPEC-5/AC-39 | apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/AttachmentCard.tsx, apps/web/src/mail/api.ts, apps/web/src/mail/conversation-state.ts, apps/web/src/mail/conversation.css, apps/web/src/mail/ConversationScreen.test.tsx, e2e/mail-ui.spec.ts | TK-12 |
 
 ## 8. Notes
 
