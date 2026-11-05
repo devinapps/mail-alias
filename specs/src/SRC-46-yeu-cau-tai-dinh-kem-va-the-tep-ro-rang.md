@@ -2,15 +2,15 @@
 id: SRC-46
 title: Yêu cầu tải đính kèm và thẻ tệp rõ ràng
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-05
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:e17d38f2042618ce136f9815
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-46#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Yêu cầu của owner, 2026-11-05 (HoaNguyen), nguyên văn, khi xem một thư có đính kèm (đính kèm hiện thành dòng chữ "Dặn dò trước khi khám.pdf, 261,5 KB, application/pdf", không bấm tải được):

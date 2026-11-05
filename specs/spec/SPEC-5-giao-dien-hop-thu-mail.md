@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.5.0
+version: 0.6.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:651e9cf9030f5842ff82a663
+approved_hash: sha256:eb7488d4f63e99c7bd13185a
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -83,6 +83,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-11 | Bấm vào bất kỳ chỗ nào của một dòng thư (người gửi, tiêu đề, snippet, thời gian) mở hội thoại của dòng đó (SRC-41#L17, SRC-42#L17); nút "Chuyển vào Trash" trên dòng chỉ làm việc của nó, không mở hội thoại (ASM-02); tiêu đề không có kiểu link, cùng màu chữ với dòng (SRC-42#L24); dòng nhận tiêu điểm bằng Tab và mở hội thoại khi nhấn Enter (ASM-02) | SRC-41#L17, SRC-42#L17, SRC-42#L24, SRC-42#L26 |
 | R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
 | R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #2563eb, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-39#L30, SRC-39#L40 |
+| R-14 | Đính kèm của thư đang mở hiện dưới nội dung, trên ba nút của R-13, với tiêu đề "Đính kèm (N)"; mỗi tệp là một thẻ viền #e2e8f0 bo góc 12px có biểu tượng theo loại tệp (PDF, ảnh, tài liệu, khác), tên tệp, kích thước và nút "Tải về"; bấm nút hay bấm cả thẻ đều tải tệp về theo SPEC-3/R-20; các thẻ xếp thành lưới và ở bề rộng 375 không vượt khung nhìn (SRC-46#L17, SRC-46#L19, SRC-46#L21); tải lỗi thì hiện "Không tải được tệp. Hãy thử lại." màu #dc2626 trong thẻ đó (ASM-03) | SRC-46#L17, SRC-46#L19, SRC-46#L21, SRC-39#L50 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -161,6 +162,9 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-34 | API tìm trả lời chậm rồi trả 0 thư; lần khác trả lỗi | Tìm "zzz" | Hiện skeleton rồi câu giải thích không có kết quả; lần lỗi hiện banner lỗi có nút "Try again" | R-12, R-02, F-03 |
 | AC-35 | Hội thoại có một thư đang mở, màn hình rộng 1280 rồi 375 | Mở hội thoại | Ba nút "Reply", "Reply all", "Forward" nằm dưới phần nội dung thư, không còn liên kết chữ dưới dòng "Ngày:"; "Reply" nền #2563eb chữ #ffffff; ở 375 ba nút nằm trong khung nhìn | R-13, R-06 |
 | AC-36 | Hội thoại có thư id "m1" đang mở | Bấm "Reply", rồi quay lại và bấm "Reply all", rồi "Forward" | Lần lượt mở màn soạn thư của "m1" ở chế độ reply, replyAll, forward | R-13 |
+| AC-37 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" 261,5 KB và "anh.png" 12 KB, màn hình rộng 1280 rồi 375 | Mở hội thoại | Dưới nội dung và trên nút "Reply" có tiêu đề "Đính kèm (2)" và hai thẻ: thẻ PDF có biểu tượng PDF, tên, "261,5 KB" và nút "Tải về"; thẻ ảnh có biểu tượng ảnh; ở 375 hai thẻ không vượt khung nhìn | R-14, R-06 |
+| AC-38 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" | Bấm "Tải về"; lần khác bấm vào tên tệp trên thẻ | Mỗi lần trình duyệt tải về tệp tên "Dặn dò trước khi khám.pdf" | R-14 |
+| AC-39 | Thư đang mở có một đính kèm; API cấp link tải trả lỗi | Bấm "Tải về" | Thẻ hiện "Không tải được tệp. Hãy thử lại." màu #dc2626; không có tệp nào được tải | R-14 |
 
 ## 9. Non-functional
 
@@ -175,6 +179,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- |
 | ASM-01 | Giao diện không đổi hành vi hay API đã duyệt của SPEC-3 | review diff của các task: chỉ đổi tệp giao diện |
 | ASM-02 | Nút "Chuyển vào Trash" không mở hội thoại, và cả dòng nhận tiêu điểm bằng Tab, nhấn Enter mở hội thoại: Claude đề xuất (SRC-42#L17, SRC-42#L26); owner trả lời "bor link nayf" cho phần kiểu link và "dong y" cho điểm 2 đến 5, chưa trả lời riêng hai ý này | owner xác nhận khi duyệt |
+| ASM-03 | Chữ "Đính kèm (N)", "Tải về" và "Không tải được tệp. Hãy thử lại.", cách chia bốn loại biểu tượng và việc hiện lỗi trong thẻ là đề xuất của Claude theo lựa chọn của owner ở SRC-46#L21 | owner xác nhận khi duyệt |
 
 ## 11. Out of scope
 
@@ -196,3 +201,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-39 (SRC-40) |
 | 0.5.0 | 2026-11-05 | Claude | Minor: bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề (R-11), ô Tìm thư nhập tại chỗ và màn kết quả (R-12, F-03), AC-28..AC-34, ASM-02; ba nút Reply, Reply all, Forward ở cuối thư (R-13, AC-35, AC-36); thu hẹp mục ngoài phạm vi; theo SRC-41#L17, SRC-42, SRC-43#L22 |
 | 0.5.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.4.0 (minor): Bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề, ô Tìm thư nhập tại chỗ (SRC-41#L17, SRC-42#L24, SRC-42#L29) |
+| 0.6.0 | 2026-11-05 | Claude | Minor: thẻ tệp đính kèm có nút Tải về (R-14, AC-37..AC-39, ASM-03) theo SRC-46#L21 |
+| 0.6.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.5.0 (minor): Thẻ tệp đính kèm có nút Tải về (SRC-46#L17, SRC-46#L21) |
