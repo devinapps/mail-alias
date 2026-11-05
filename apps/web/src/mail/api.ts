@@ -68,6 +68,15 @@ export async function trashThread(threadId: string, view: MailView): Promise<str
   return token;
 }
 
+// DSN-1/API-78, PLAN-4/TK-43: link ký tải một đính kèm (sống 5 phút); lỗi ném MailApiError.
+export async function attachmentLink(messageId: string, attachmentId: string): Promise<string> {
+  const response = await mailFetch(`/api/mail/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}/link`, { method: 'POST' });
+  const body: unknown = await response.json();
+  const url = typeof body === 'object' && body !== null ? (body as { url?: unknown }).url : undefined;
+  if (typeof url !== 'string' || url === '') throw new Error('Phản hồi link tải thiếu url');
+  return url;
+}
+
 // DSN-1/API-66, API-68, API-69: 204 không thân.
 export async function postThreadAction(threadId: string, action: 'restore' | 'not-spam'): Promise<void> {
   await mailFetch(`${threadPath(threadId)}/${action}`, { method: 'POST' });

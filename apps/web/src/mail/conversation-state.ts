@@ -22,6 +22,10 @@ export const conversationStrings = {
   cc: 'Cc:',
   date: 'Ngày:',
   attachments: 'Đính kèm',
+  // SPEC-5/R-14 (0.6.0), ASM-03.
+  attachmentsTitle: (count: number) => `Đính kèm (${count})`,
+  download: 'Tải về',
+  downloadError: 'Không tải được tệp. Hãy thử lại.',
 } as const;
 
 export interface AttachmentData {

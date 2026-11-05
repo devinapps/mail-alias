@@ -45,6 +45,7 @@ const detailFor = (focus: string | null) => {
 };
 
 interface Server {
+  linkStatus?: number;
   unread: boolean;
   readStatus: number;
   threadStatus: number;
@@ -92,6 +93,9 @@ describe('màn hình hội thoại', () => {
       if (focus !== null && !stored.some((m) => m.id === focus)) return json(404, { error: 'not found' });
       return server.threadStatus === 200 ? json(200, detailFor(focus)) : json(server.threadStatus);
     }
+    // PLAN-4/TK-43: link ký tải đính kèm.
+    const link = /^\/api\/mail\/messages\/([^/]+)\/attachments\/([^/]+)\/link$/.exec(url.pathname);
+    if (link && method === 'POST') return (server.linkStatus ?? 200) === 200 ? json(200, { url: `/api/files/tok-${link[1]}-${link[2]}` }) : json(server.linkStatus as number);
     const body = /^\/api\/mail\/messages\/([^/]+)\/body$/.exec(url.pathname);
     if (body) return bodies[body[1] as string] ? json(200, bodies[body[1] as string]) : json(404, { error: 'not found' });
     return json(404);
@@ -136,7 +140,11 @@ describe('màn hình hội thoại', () => {
     expect(within(third as HTMLElement).getByTestId('to').textContent).toContain('an@example.test');
     expect(within(third as HTMLElement).getByTestId('cc').textContent).toContain('cc@example.test');
     expect(within(third as HTMLElement).getByTestId('date').textContent).toContain('27 Oct 2026');
-    expect(within(third as HTMLElement).getByText(/hop-dong\.docx/).textContent).toBe('hop-dong.docx, 1,5 MB, application/msword');
+    // SPEC-5/R-14 (0.6.0): tên, kích thước và kiểu đính kèm (SPEC-3/R-20) nằm trên thẻ tệp; kiểu ở title của biểu tượng.
+    const file = within(third as HTMLElement).getByTestId('attachment-card');
+    expect(within(file).getByText('hop-dong.docx')).toBeTruthy();
+    expect(file.textContent).toContain('1,5 MB');
+    expect(file.querySelector('[title="application/msword"]')).not.toBeNull();
     // Thẻ thu gọn chỉ có người gửi, thời gian và snippet; chưa có nội dung.
     expect(within(first as HTMLElement).getByText('Đoạn trích thư 1')).toBeTruthy();
     expect(within(first as HTMLElement).getByTestId('time').textContent).toBe('5 giờ trước');
@@ -148,7 +156,10 @@ describe('màn hình hội thoại', () => {
       headerOf(first).click();
     });
     await within(first as HTMLElement).findByText('Nội dung thư 1');
-    expect(within(first as HTMLElement).getByText(/bao-gia\.pdf/).textContent).toBe('bao-gia.pdf, 2 KB, application/pdf');
+    const firstFile = within(first as HTMLElement).getByTestId('attachment-card');
+    expect(within(firstFile).getByText('bao-gia.pdf')).toBeTruthy();
+    expect(firstFile.textContent).toContain('2 KB');
+    expect(firstFile.querySelector('[title="application/pdf"]')).not.toBeNull();
     expect(headerOf(first).getAttribute('aria-expanded')).toBe('true');
     expect(headerOf(second).getAttribute('aria-expanded')).toBe('false');
     expect(callsOf('GET /api/mail/messages')).toEqual(['GET /api/mail/messages/m1/body']);
@@ -594,5 +605,49 @@ describe('màn hình hội thoại', () => {
     (within(alert).getByRole('button', { name: conversationStrings.tryAgain }) as HTMLButtonElement).click();
     expect(await cards()).toHaveLength(3);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // PLAN-6/TK-13, SPEC-5/R-14 (0.6.0): thẻ tệp đính kèm có nút Tải về.
+  it('SPEC-5/AC-37 thư đang mở có tiêu đề "Đính kèm (1)" và thẻ tệp có biểu tượng tài liệu, tên, "1,5 MB" và nút "Tải về", nằm sau nội dung và trước Reply', async () => {
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    const heading = card.getByText('Đính kèm (1)');
+    const file = card.getByTestId('attachment-card');
+    expect(file.textContent).toContain('hop-dong.docx');
+    expect(file.textContent).toContain('1,5 MB');
+    expect(file.querySelector('[data-kind="doc"]')).not.toBeNull();
+    expect(within(file).getByRole('button', { name: 'Tải về' })).toBeTruthy();
+    const content = card.getByTestId('content');
+    expect(content.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(file.compareDocumentPosition(card.getByRole('button', { name: 'Reply' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-38 bấm "Tải về" hay bấm tên tệp thì xin link ký rồi tải tệp về', async () => {
+    const clicked: string[] = [];
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(`${this.getAttribute('href')}|${this.hasAttribute('download')}`);
+    });
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const file = within(third as HTMLElement).getByTestId('attachment-card');
+    fireEvent.click(within(file).getByRole('button', { name: 'Tải về' }));
+    await waitFor(() => expect(clicked).toEqual(['/api/files/tok-m3-2|true']));
+    fireEvent.click(within(file).getByText('hop-dong.docx'));
+    await waitFor(() => expect(clicked).toHaveLength(2));
+    expect(server.calls.filter((call) => call.startsWith('POST /api/mail/messages/m3/attachments/2/link'))).toHaveLength(2);
+    spy.mockRestore();
+  });
+
+  it('SPEC-5/AC-39 API cấp link trả lỗi: thẻ hiện "Không tải được tệp. Hãy thử lại." và không tải gì', async () => {
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    server.linkStatus = 503;
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const file = within(third as HTMLElement).getByTestId('attachment-card');
+    fireEvent.click(within(file).getByRole('button', { name: 'Tải về' }));
+    await within(file).findByText('Không tải được tệp. Hãy thử lại.');
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

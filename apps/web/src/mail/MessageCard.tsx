@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router';
 import { Button } from '../ui/Button';
 import { composePath, composeStrings } from './compose-state';
-import { type Card, conversationStrings, formatSize } from './conversation-state';
+import { type Card, conversationStrings } from './conversation-state';
+import { AttachmentCard } from './AttachmentCard';
 import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -59,14 +60,17 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
             <>
               <MessageBody content={card.content ?? ''} contentType={card.contentType} />
               {attachments.length > 0 && (
-                // SPEC-3/R-20: mỗi đính kèm hiện tên, kích thước và kiểu (tải về thuộc TK-43).
-                <ul aria-label={conversationStrings.attachments}>
-                  {attachments.map((attachment) => (
-                    <li key={attachment.id}>
-                      {attachment.name}, {formatSize(attachment.size)}, {attachment.mimeType}
-                    </li>
-                  ))}
-                </ul>
+                // SPEC-3/R-20, SPEC-5/R-14: tiêu đề "Đính kèm (N)" và lưới thẻ tệp có nút Tải về.
+                <section className="attachments">
+                  <h3 className="attachments-title">{conversationStrings.attachmentsTitle(attachments.length)}</h3>
+                  <ul aria-label={conversationStrings.attachments} className="attachments-grid">
+                    {attachments.map((attachment) => (
+                      <li key={attachment.id}>
+                        <AttachmentCard messageId={card.id} attachment={attachment} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
             </>
           )}

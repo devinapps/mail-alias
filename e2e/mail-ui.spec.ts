@@ -266,6 +266,50 @@ test.describe('màn hình hội thoại', () => {
   });
 });
 
+// PLAN-6/TK-13, SPEC-5/R-14 (0.6.0): thẻ tệp đính kèm có nút Tải về.
+test.describe('đính kèm', () => {
+  const NAME = 'Dặn dò trước khi khám.pdf';
+  const setup = async (page: import('@playwright/test').Page) => {
+    await mockApi(page);
+    const open = {
+      id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'HR', address: 'hr@example.test' }, snippet: 'Dặn dò', expanded: true,
+      to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject: 'Khám sức khỏe', content: 'Xem tệp đính kèm',
+      attachments: [{ id: 'a1', name: NAME, size: 267_776, mimeType: 'application/pdf' }, { id: 'a2', name: 'anh.png', size: 12_288, mimeType: 'image/png' }],
+    };
+    await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', messages: [open] }) }));
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+    await page.route('**/api/mail/messages/m1/attachments/a1/link', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: '/api/files/tok-a1' }) }));
+    await page.route('**/api/files/tok-a1', (route) =>
+      route.fulfill({ status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(NAME)}` }, body: '%PDF-1.4 test' }),
+    );
+    await page.goto('/mail/thread/T1?view=inbox');
+  };
+
+  test('SPEC-5/AC-37 tiêu đề "Đính kèm (2)" và hai thẻ: PDF có biểu tượng, tên, "261,5 KB", nút Tải về; thẻ không vượt khung nhìn', async ({ page }) => {
+    await setup(page);
+    await expect(page.getByText('Đính kèm (2)')).toBeVisible();
+    const cards = page.getByTestId('attachment-card');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText(NAME);
+    await expect(cards.nth(0)).toContainText('261,5 KB');
+    await expect(cards.nth(0).locator('[data-kind="pdf"]')).toBeVisible();
+    await expect(cards.nth(1).locator('[data-kind="image"]')).toBeVisible();
+    const viewport = page.viewportSize()!;
+    for (const index of [0, 1]) {
+      const box = (await cards.nth(index).boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      await expect(cards.nth(index).getByRole('button', { name: 'Tải về' })).toBeVisible();
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-37'), fullPage: true });
+  });
+
+  test('SPEC-5/AC-38 bấm "Tải về" thì trình duyệt tải tệp "Dặn dò trước khi khám.pdf"', async ({ page }) => {
+    await setup(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('attachment-card').nth(0).getByRole('button', { name: 'Tải về' }).click()]);
+    expect(download.suggestedFilename()).toBe(NAME);
+  });
+});
+
 // PLAN-6/TK-11, SPEC-5/R-12 (0.5.0): ô "Tìm thư" nhập tại chỗ.
 test.describe('ô tìm thư', () => {
   test('SPEC-5/AC-31 gõ "kiem tra" vào ô Tìm thư rồi Enter: kết quả có tiêu đề, không có form thứ hai, ô giữ từ khóa', async ({ page }) => {

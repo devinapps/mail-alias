@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { Button } from '../ui/Button';
+import { attachmentLink } from './api';
+import { type AttachmentData, conversationStrings, formatSize } from './conversation-state';
+
+// SPEC-5/R-14: bốn loại biểu tượng (ASM-03) theo kiểu MIME; kiểu đầy đủ nằm trong title để vẫn đọc được (SPEC-3/R-20).
+type FileKind = 'pdf' | 'image' | 'doc' | 'other';
+const kindOf = (mimeType: string): FileKind => {
+  const type = mimeType.toLowerCase();
+  if (type === 'application/pdf') return 'pdf';
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('text/') || /word|excel|spreadsheet|presentation|powerpoint|opendocument|rtf|csv/.test(type)) return 'doc';
+  return 'other';
+};
+const KIND_LABEL: Record<FileKind, string> = { pdf: 'PDF', image: 'ẢNH', doc: 'TÀI LIỆU', other: 'TỆP' };
+
+// Trình duyệt tải qua link ký (Content-Disposition: attachment, PLAN-4/TK-43), không rời trang.
+function startDownload(url: string, name: string): void {
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
+// SPEC-5/R-14, SPEC-3/R-20: thẻ tệp; bấm "Tải về" hay bấm thẻ đều tải; lỗi thì dòng lỗi trong thẻ.
+export function AttachmentCard({ messageId, attachment }: { messageId: string; attachment: AttachmentData }) {
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const kind = kindOf(attachment.mimeType);
+  const download = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      startDownload(await attachmentLink(messageId, attachment.id), attachment.name);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="attachment-card" data-testid="attachment-card" onClick={() => void download()}>
+      <span className="attachment-icon" data-kind={kind} title={attachment.mimeType} aria-label={attachment.mimeType}>
+        {KIND_LABEL[kind]}
+      </span>
+      <span className="attachment-meta">
+        <span className="attachment-name">{attachment.name}</span>
+        <span className="attachment-size">{formatSize(attachment.size)}</span>
+      </span>
+      <Button
+        className="attachment-download"
+        disabled={busy}
+        onClick={(event) => {
+          event.stopPropagation();
+          void download();
+        }}
+      >
+        {conversationStrings.download}
+      </Button>
+      {failed && (
+        <p role="alert" className="attachment-error">
+          {conversationStrings.downloadError}
+        </p>
+      )}
+    </div>
+  );
+}
