@@ -47,14 +47,17 @@ function LogoutButton({ onFailed }: { onFailed: (failed: boolean) => void }) {
 }
 
 // SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập; thông báo đăng xuất lỗi nằm ngay dưới thanh.
-function SessionBar({ displayName }: { displayName: string }) {
+// SPEC-5/R-09 (0.8.0, SRC-50): logo InApps tải thẳng từ inapps.net, bấm về trang chủ của vai trò.
+const LOGO_URL = 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg';
+
+function SessionBar({ displayName, home }: { displayName: string; home: string }) {
   const [logoutFailed, setLogoutFailed] = useState(false);
   return (
     <>
       <header className="session-bar">
-        <span data-session-part="brand" className="session-bar-brand">
-          {strings.appName}
-        </span>
+        <Link data-session-part="brand" className="session-bar-brand" to={home}>
+          <img src={LOGO_URL} alt="InApps" height={24} />
+        </Link>
         <span data-session-part="name" className="session-bar-name" title={displayName}>
           {displayName}
         </span>
@@ -83,7 +86,7 @@ export function RequireSession({ role }: { role?: Role }) {
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
     <>
-      <SessionBar displayName={state.session.displayName} />
+      <SessionBar displayName={state.session.displayName} home={state.session.role === 'admin' ? '/admin' : '/inbox'} />
       <ResetNotices notices={state.session.resetNotices} />
       <Outlet />
     </>

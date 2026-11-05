@@ -407,23 +407,33 @@ test.describe('thanh phiên', () => {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   };
 
-  test('SPEC-5/AC-20 hàng trên cùng: chữ Mail Alias bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
+  test('SPEC-5/AC-20 hàng trên cùng: logo InApps bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const header = bar(page);
-    await expect(header.getByText('Mail Alias')).toBeVisible();
+    await expect(header.getByRole('link', { name: 'InApps' })).toBeVisible();
     await expect(header.getByText('Nguyen An')).toBeVisible();
     await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
     const box = (await header.boundingBox())!;
     expect(box.y).toBe(0);
     expect(box.height).toBeLessThanOrEqual(72);
-    const brand = (await header.getByText('Mail Alias').boundingBox())!;
+    const brand = (await header.getByRole('link', { name: 'InApps' }).boundingBox())!;
     const logout = (await header.getByRole('button', { name: 'Đăng xuất' }).boundingBox())!;
     expect(brand.x).toBeLessThan(logout.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
     expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(226, 232, 240)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
+  });
+
+  // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0).
+  test('SPEC-5/AC-44 alias ở /mail/sent bấm logo InApps thì về /inbox; ảnh logo trỏ tới inapps.net', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail/sent');
+    const logo = bar(page).getByRole('link', { name: 'InApps' });
+    await expect(logo.locator('img')).toHaveAttribute('src', 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg');
+    await logo.click();
+    await expect(page).toHaveURL(/\/inbox$/);
   });
 
   test('SPEC-5/AC-21 ở 375: tên hiển thị 80 ký tự bị cắt một dòng, liên kết và nút Đăng xuất vẫn bấm được, trang không cuộn ngang', async ({ page }, testInfo) => {

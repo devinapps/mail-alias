@@ -151,15 +151,30 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
   // PLAN-6/TK-08, SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập.
-  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng: chữ Mail Alias, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất theo đúng thứ tự', async () => {
+  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng: logo InApps (chữ thay thế InApps), tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất theo đúng thứ tự', async () => {
     sessionStore.set(alias);
     const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
     await screen.findByRole('heading', { name: strings.inbox.title });
     const bar = container.querySelector('header.session-bar')!;
     expect(bar).not.toBeNull();
     expect(container.firstElementChild).toBe(bar);
-    const parts = Array.from(bar.querySelectorAll('[data-session-part]')).map((element) => `${element.getAttribute('data-session-part')}:${element.textContent}`);
-    expect(parts).toEqual(['brand:Mail Alias', 'name:Nguyen An', `history:${strings.securityHistory.link}`, `logout:${strings.logout.button}`]);
+    const parts = Array.from(bar.querySelectorAll('[data-session-part]')).map(
+      (element) => `${element.getAttribute('data-session-part')}:${element.querySelector('img')?.getAttribute('alt') ?? element.textContent}`,
+    );
+    expect(parts).toEqual(['brand:InApps', 'name:Nguyen An', `history:${strings.securityHistory.link}`, `logout:${strings.logout.button}`]);
+  });
+
+  // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0): logo InApps bấm được.
+  it('SPEC-5/AC-44 bấm logo: alias về /inbox, admin về /admin; ảnh logo trỏ tới inapps.net', async () => {
+    for (const [session, home] of [[alias, '/inbox'], [admin, '/admin']] as const) {
+      sessionStore.set(session);
+      const router = open('/security-history');
+      const logo = await screen.findByRole('link', { name: 'InApps' });
+      expect(logo.querySelector('img')?.getAttribute('src')).toBe('https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg');
+      fireEvent.click(logo);
+      expect(router.state.location.pathname).toBe(home);
+      cleanup();
+    }
   });
 
   it('SPEC-5/AC-21 tên hiển thị 80 ký tự nằm trong phần tử cắt một dòng, có title là tên đầy đủ; liên kết và nút Đăng xuất vẫn có mặt', async () => {

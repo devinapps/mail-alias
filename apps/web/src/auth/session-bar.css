@@ -10,11 +10,16 @@
 }
 
 .session-bar-brand {
+  display: inline-flex;
   flex: none;
+  align-items: center;
   margin-right: auto;
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  color: var(--accent);
+}
+/* SPEC-5/R-09: logo cao 24px, giữ tỉ lệ. */
+.session-bar-brand img {
+  display: block;
+  width: auto;
+  height: 24px;
 }
 
 .session-bar-name {
