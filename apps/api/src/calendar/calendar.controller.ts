@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Optional, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Inject, Optional, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 import type { Pool } from 'pg';
@@ -12,6 +12,7 @@ import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
 import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type UpdateEventResult } from './calendar-write.service';
 import { CreateEventDto } from './dto/event.dto';
+import { MeetService, type MeetResult } from './meet.service';
 import { RsvpService, type RsvpResponse, type RsvpResult } from './rsvp.service';
 
 // DSN-2/API-01: from, to bắt buộc dạng YYYY-MM-DD (thiếu, sai hay query lạ là 400 từ ValidationPipe); ngày có thật và khoảng do dịch vụ kiểm.
@@ -93,9 +94,11 @@ export class CalendarController {
   ) {
     // RsvpService dựng tại đây (như TK-10 dựng ResendService trong dịch vụ) để không đổi calendar.module.ts.
     this.rsvps = new RsvpService(pool, reads, config, client, gmail);
+    this.meets = new MeetService(reads, config.company.timezone, client);
   }
 
   readonly rsvps: RsvpService;
+  readonly meets: MeetService;
 
   @Get('events')
   events(@Req() request: object, @Query() { from, to }: CalendarEventsQueryDto): Promise<{ timeZone: string; events: EventSummary[] }> {
@@ -151,5 +154,21 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return (await this.rsvps.resend(session.accountId, id)) ?? this.writes.resend(session.accountId, id);
+  }
+
+  // DSN-2/API-08. SPEC-8/R-20: thêm Meet, trả link sau khi đọc lại.
+  @Put('events/:id/meet')
+  addMeet(@Req() request: object, @Param('id') id: string): Promise<MeetResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.meets.add(session.accountId, id);
+  }
+
+  // DSN-2/API-08. SPEC-8/R-20: gỡ Meet; hộp xác nhận và lời nhắc gửi cập nhật ở web.
+  @Delete('events/:id/meet')
+  removeMeet(@Req() request: object, @Param('id') id: string): Promise<MeetResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.meets.remove(session.accountId, id);
   }
 }
