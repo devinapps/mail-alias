@@ -328,7 +328,7 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
       </div>
       {/* PLAN-9/TK-19: form tạo đọc `new`, chi tiết đọc `event`. */}
       {newStart !== null && <EventForm key={newStart} start={newStart} timeZone={timeZone} onClose={close} onSaved={saved} />}
-      {eventId !== null && <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} />}
+      {eventId !== null && <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} onChanged={saved} />}
     </section>
   );
 }

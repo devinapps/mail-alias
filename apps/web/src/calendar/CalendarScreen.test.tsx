@@ -7,6 +7,7 @@ import { CalendarScreen, calendarStrings } from './CalendarScreen';
 
 import emptyFixture from '../../../../fixtures/calendar-events.empty.response.json';
 import eventsFixture from '../../../../fixtures/calendar-events.response.json';
+import detailFixture from '../../../../fixtures/calendar-event-detail.response.json';
 const baseEvent = eventsFixture.body.events[0];
 // Sự kiện thêm cho AC-70/72/73 dựng theo đúng hình dạng phần tử của fixture.
 const derived = (id: string, title: string, start: string, end: string) => ({ ...baseEvent, id, title, start, end, hasMeet: false });
@@ -119,6 +120,27 @@ describe('CalendarScreen', () => {
       const line = column('2026-11-05').querySelector('.fc-timegrid-now-indicator-line') as HTMLElement;
       expect(line.style.top).toBe(`${timeTop('09:30')}px`);
     });
+  });
+
+  it('SPEC-8/AC-18: hủy từ chi tiết thì sự kiện biến khỏi lưới và chi tiết đóng', async () => {
+    let cancelled = false;
+    serve((url) => {
+      if (url.pathname === '/api/calendar/events') return json(200, cancelled ? emptyFixture.body : eventsFixture.body);
+      if (url.pathname === '/api/calendar/events/evt_9f2c') {
+        if (fetchMock.mock.calls.at(-1)?.[1]?.method === 'DELETE') {
+          cancelled = true;
+          return json(200, { outcome: 'sent' });
+        }
+        return json(200, detailFixture.body);
+      }
+      return json(409, { code: 'SYNC_IN_PROGRESS' });
+    });
+    open('/calendar?date=2026-11-12&event=evt_9f2c');
+    expect(await screen.findAllByText('Họp kế hoạch')).not.toHaveLength(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy sự kiện' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận hủy' }));
+    await waitFor(() => expect(screen.queryByText('Họp kế hoạch')).toBeNull());
+    expect(search().get('event')).toBeNull();
   });
 
   it('SPEC-8/AC-69: bấm ô trống 14:00 trên lưới tuần mở form tạo với start 14:00', async () => {
