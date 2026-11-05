@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@0.7.0]
+parent: [SPEC-5@0.8.0]
 supersedes:
 approved_by:
 approved_at:
@@ -63,6 +63,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | RZ-14 | SPEC-5/R-14 | CMP-02 | MessageCard: lưới thẻ tệp dưới nội dung; bấm "Tải về" hay thẻ thì gọi `POST /api/mail/messages/:messageId/attachments/:attachmentId/link` (PLAN-4/TK-43) rồi điều hướng trình duyệt tới link trả về để tải; lỗi thì dòng lỗi trong thẻ |
 | RZ-15 | SPEC-5/R-15 | CMP-02 | IconButton dùng Button với `aria-label` và `title` là tên nút, nội dung là SVG nội tuyến 18px `stroke="currentColor"` `stroke-width="2"` (MailIcon); ThreadRow và thanh trên ConversationScreen dùng IconButton |
 | RZ-16 | SPEC-5/R-16 | CMP-02 | `.message-card-footer` bọc phần đính kèm và hàng nút: `border-top: 1px solid var(--border)`, `margin-top` và `padding-top` 12px (tổng 24px), hàng nút `margin-top` 16px, `gap` 8px |
+| RZ-17 | SPEC-5/R-09 | CMP-02 | SessionBar: `Link` tới /inbox (alias) hay /admin (admin) bọc `img` src logo inapps.net, `alt="InApps"`, cao 24px |
 
 ## 6. Decisions
 
@@ -89,6 +90,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-12 | Ba nút Reply, Reply all, Forward ở cuối thư đang mở thay cho liên kết chữ (SPEC-5/R-13) | SPEC-5/AC-35, SPEC-5/AC-36 | apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/conversation.css, e2e/mail-ui.spec.ts | TK-11 |
 | [x] | TK-13 | Thẻ tệp đính kèm có biểu tượng theo loại, tên, kích thước, nút "Tải về"; bấm nút hay thẻ thì tải qua link ký của PLAN-4/TK-43; lỗi thì báo trong thẻ (SPEC-5/R-14) | SPEC-5/AC-37, SPEC-5/AC-38, SPEC-5/AC-39 | apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/AttachmentCard.tsx, apps/web/src/mail/api.ts, apps/web/src/mail/conversation-state.ts, apps/web/src/mail/conversation.css, apps/web/src/mail/ConversationScreen.test.tsx, e2e/mail-ui.spec.ts | TK-12 |
 | [x] | TK-14 | Nút thao tác dạng icon ở thanh trên hội thoại và dòng thư; đường kẻ và lề tách phần cuối thư (SPEC-5/R-15, SPEC-5/R-16) | SPEC-5/AC-40, SPEC-5/AC-41, SPEC-5/AC-42, SPEC-5/AC-43 | apps/web/src/ui/IconButton.tsx, apps/web/src/ui/ui.css, apps/web/src/mail/MailIcon.tsx, apps/web/src/mail/ThreadRow.tsx, apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/MessageCard.tsx, apps/web/src/mail/conversation.css, apps/web/src/mail/thread-row.css, apps/web/src/mail/ThreadRow.test.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/ThreadListScreen.test.tsx, e2e/mail-ui.spec.ts | TK-13 |
+| [ ] | TK-15 | Logo InApps ở thanh phiên thay chữ "Mail Alias"; bấm về /inbox hay /admin theo vai trò (SPEC-5/R-09) | SPEC-5/AC-20, SPEC-5/AC-44 | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/session-bar.css, apps/web/src/auth/RequireSession.test.tsx, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts, e2e/web-shell.spec.ts | TK-14 |
 
 ## 8. Notes
 
