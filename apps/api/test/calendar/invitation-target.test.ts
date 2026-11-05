@@ -77,6 +77,7 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
   let mailbox: FakeMailbox;
   let hubId: string;
   let n = 0;
+  let searchStatus = 200;
 
   beforeAll(async () => {
     await calendarFake.start();
@@ -84,6 +85,9 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith(gmailFake.baseUrl) && new URL(url).searchParams.has('q') && new URL(url).pathname.endsWith('/messages')) {
+        if (searchStatus !== 200) {
+          return new Response(JSON.stringify({ error: { code: searchStatus, message: 'denied', errors: [{ reason: 'forbidden' }] } }), { status: searchStatus, headers: JSON_HEADERS });
+        }
         const alias = /to:"([^"]+)"/.exec(new URL(url).searchParams.get('q')!)![1]!.toLowerCase();
         const messages = mailbox
           .messages()
@@ -112,6 +116,7 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     await harness.pool.query('TRUNCATE alias_message_state, message_index');
     calendarFake.reset();
     gmailFake.reset();
+    searchStatus = 200;
     n += 1;
     const hubAddress = testAddress(`hub-inv-${Date.now()}-${n}`);
     hubId = await seedHub(harness.pool, { address: hubAddress });
@@ -204,5 +209,27 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     const response = await thread(a.cookie);
     expect(response.status).toBe(200);
     expect(await response.json()).not.toHaveProperty('invitation');
+  });
+
+  it('DSN-2/RZ-11 Google từ chối quyền khi đồng bộ (401, 403): 502 CALENDAR_SYNC_DENIED như DSN-2/API-09', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    for (const status of [401, 403]) {
+      searchStatus = status;
+      const response = await target(a.cookie);
+      expect(response.status).toBe(502);
+      const body = (await response.json()) as { code: string; details?: { message: string } };
+      expect(body.code).toBe('CALENDAR_SYNC_DENIED');
+      expect(body.details?.message).toBe('Chưa đồng bộ được lời mời. Hãy bấm Làm mới.');
+    }
+  });
+
+  it('DSN-2/API-11 thư thu gọn mở sau (/messages/:id/body) cũng có invitation khớp fixture', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    const expected = fixture<{ body: { invitation: unknown } }>('mail-thread-invitation.response.json');
+    const response = await realFetch(`${harness.baseUrl}/api/mail/messages/${MESSAGE_ID}/body`, { headers: { cookie: a.cookie } });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { invitation: unknown }).invitation).toEqual(expected.body.invitation);
   });
 });

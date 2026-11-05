@@ -73,6 +73,7 @@ export interface ThreadDetail {
 
 export interface MessageBody {
   id: string;
+  invitation?: InvitationCard;
   content: string;
   contentType: MessageContent['contentType'];
   attachments: AttachmentInfo[];
@@ -260,7 +261,7 @@ export class ThreadDetailService {
 
   // DSN-1/API-62: nội dung một thư thu gọn khi bấm mở.
   async body(session: Session, messageId: string): Promise<MessageBody> {
-    requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
+    const alias = requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
     const { rows } = await this.pool.query<{ hub: string }>(
       `SELECT h.address AS hub
          FROM alias_message_state s
@@ -272,8 +273,11 @@ export class ThreadDetailService {
     if (!rows[0]) throw aliasObjectNotFound();
     if (!this.client) throw unavailable();
     try {
-      const full = await this.client.getMessageFull({ flow: GOOGLE_FLOW.hub, mailbox: rows[0].hub }, messageId);
-      return { id: messageId, ...selectContent(full), attachments: listAttachments(full.payload) };
+      const ref: GmailMailboxRef = { flow: GOOGLE_FLOW.hub, mailbox: rows[0].hub };
+      const full = await this.client.getMessageFull(ref, messageId);
+      // DSN-2/API-11: thư thu gọn mở sau cũng có thẻ lời mời.
+      const invitation = await this.invitation(ref, alias, full);
+      return { id: messageId, ...selectContent(full), attachments: listAttachments(full.payload), ...(invitation === null ? {} : { invitation }) };
     } catch (error) {
       logger.warn({ err: error }, 'Tải nội dung thư từ Google thất bại');
       throw unavailable();

@@ -10,6 +10,7 @@ import type { AliasCalendarRepository } from './alias-calendar/alias-calendar.re
 import type { AliasCalendarService } from './alias-calendar/alias-calendar.service';
 import { readInvitations, type InvitationEvent } from './ical/ical-reader';
 import type { InvitationSyncService } from './sync/invitation-sync.service';
+import { syncDenied } from './sync/sync.controller';
 
 // DSN-2/API-10: fixtures/calendar-invitation-target.response.json, fixtures/calendar-invitation-target.missing.response.json.
 export type InvitationTarget = { eventId: string } | { date: string; notOnCalendar: true };
@@ -78,7 +79,10 @@ export class InvitationTargetService {
         throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
       }
       try {
-        await this.sync.syncAlias(accountId);
+        // DSN-2/RZ-11: Google từ chối quyền → cùng 502 như DSN-2/API-09.
+        await this.sync.syncAlias(accountId).catch((error: unknown) => {
+          throw syncDenied(error);
+        });
       } finally {
         await connection.query("SELECT pg_advisory_unlock(hashtext('calsync:' || $1))", [accountId]);
       }
