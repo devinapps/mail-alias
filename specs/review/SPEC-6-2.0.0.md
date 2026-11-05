@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 2.0.0
+reviewed_hash: sha256:4574aa4344859a4090da9d1b
+---
+
 # Review SPEC-6 2.0.0 (revision major: đặt lại mật khẩu dạng popup, bỏ nút Chi tiết, bấm địa chỉ)
 
 - Reviewer: subagent Claude mới, chỉ đọc (không có lịch sử hội thoại)
