@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react';
+import { apiFetch } from '../api/client';
+import { SafeLink } from '../security/SafeLink';
+import { SafeText } from '../security/SafeText';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import { dialDigits, meetLink } from './meet-link';
+
+// Chữ của chi tiết sự kiện; "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
+export const eventDetailStrings = {
+  join: 'Join',
+  meetingCode: 'Mã cuộc họp',
+  dialIn: 'Số quay số',
+  pin: 'PIN',
+  noMeet: 'Không có cuộc họp video',
+  addMeet: 'Thêm Meet',
+  admitNote: 'Khách không có tài khoản Google có thể phải được cho vào',
+  fromText: 'Link lấy từ nội dung lời mời',
+  meetMarker: 'Có cuộc họp video',
+  location: 'Địa điểm',
+  organizer: 'Người tổ chức',
+  guests: 'Khách',
+  close: 'Đóng',
+  loadError: 'Không tải được sự kiện. Hãy thử lại.',
+  meetError: 'Không thêm được Meet. Hãy thử lại.',
+  retry: 'Thử lại',
+} as const;
+
+interface Meet {
+  code: string;
+  joinUrl: string;
+  dialIn: string[];
+  pin: string | null;
+  source: 'conference' | 'text';
+}
+
+// DSN-2/API-02: hình dạng theo fixtures/calendar-event-detail.response.json.
+interface EventDetailData {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string | null;
+  description: string | null;
+  organizer: string;
+  guests: { address: string; response: string }[];
+  isOrganizer: boolean;
+  meet: Meet | null;
+}
+
+// SPEC-8/R-21: dấu cuộc họp trên lưới cho sự kiện có Meet.
+export function MeetMarker() {
+  return (
+    <span role="img" aria-label={eventDetailStrings.meetMarker} className="cal-meet-marker">
+      ▶
+    </span>
+  );
+}
+
+function formatRange(event: EventDetailData, timeZone: string): string {
+  if (event.allDay) return event.start === event.end ? event.start : `${event.start} – ${event.end}`;
+  const format = new Intl.DateTimeFormat('vi-VN', {
+    timeZone,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+  return `${format.format(new Date(event.start))} – ${format.format(new Date(event.end))}`;
+}
+
+// SPEC-8/R-21, F-05 bước 3: phần Meet của chi tiết sự kiện.
+function MeetSection({ meet }: { meet: Meet }) {
+  const href = meetLink(meet.code);
+  const dial = meet.dialIn.map((number) => dialDigits(number, '').number).filter((number) => number !== '');
+  const pin = meet.pin === null ? '' : dialDigits('', meet.pin).pin;
+  return (
+    <div className="cal-meet">
+      {/* SPEC-8/R-21: Join mở tab mới rel="noopener noreferrer" (SafeLink); link dựng lại từ mã (SPEC-8/R-17). */}
+      {href !== null && <SafeLink href={href}>{eventDetailStrings.join}</SafeLink>}
+      {meet.source === 'text' && <p>{eventDetailStrings.fromText}</p>}
+      <p>
+        {eventDetailStrings.meetingCode}: <SafeText value={meet.code} />
+      </p>
+      {/* Dạng link quay số chưa chốt (PLAN-9 Notes): chỉ hiện chữ số, không có tel:. */}
+      {dial.map((number) => (
+        <p key={number}>
+          {eventDetailStrings.dialIn}: <span>{number}</span>
+        </p>
+      ))}
+      {pin !== '' && (
+        <p>
+          {eventDetailStrings.pin}: <span>{pin}</span>
+        </p>
+      )}
+      <p>{eventDetailStrings.admitNote}</p>
+    </div>
+  );
+}
+
+interface EventDetailProps {
+  id: string;
+  timeZone: string;
+  onClose: () => void;
+}
+
+// DSN-2/CMP-09: chi tiết sự kiện đọc DSN-2/API-02; mọi giá trị lời mời là text node (SPEC-8/R-16).
+export function EventDetail({ id, timeZone, onClose }: EventDetailProps) {
+  const [event, setEvent] = useState<EventDetailData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [meetFailed, setMeetFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/api/calendar/events/${encodeURIComponent(id)}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`API-02 ${response.status}`);
+        const body = (await response.json()) as Partial<EventDetailData> | null;
+        if (typeof body?.title !== 'string' || typeof body.start !== 'string' || typeof body.end !== 'string' || !Array.isArray(body.guests)) throw new Error('Phản hồi chi tiết sai hình dạng');
+        return body as EventDetailData;
+      })
+      .then(
+        (data) => alive && setEvent(data),
+        () => alive && setFailed(true),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [id, attempt]);
+
+  // DSN-2/API-08: người tổ chức thêm Meet; server đọc lại và trả link.
+  const addMeet = async () => {
+    setMeetFailed(false);
+    const response = await apiFetch(`/api/calendar/events/${encodeURIComponent(id)}/meet`, { method: 'PUT' });
+    if (!response.ok) return setMeetFailed(true);
+    const { meet } = (await response.json()) as { meet: Meet };
+    setEvent((current) => current && { ...current, meet });
+  };
+
+  return (
+    <aside className="cal-detail" aria-label={event?.title}>
+      <Button onClick={onClose}>{eventDetailStrings.close}</Button>
+      {failed && (
+        <ErrorBanner
+          message={eventDetailStrings.loadError}
+          retryLabel={eventDetailStrings.retry}
+          onRetry={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
+      {event !== null && (
+        <>
+          <h3>
+            <SafeText value={event.title} />
+          </h3>
+          <p>{formatRange(event, timeZone)}</p>
+          {event.location !== null && (
+            <p>
+              {eventDetailStrings.location}: <SafeText value={event.location} />
+            </p>
+          )}
+          {event.description !== null && <p className="cal-description">{event.description}</p>}
+          <p>
+            {eventDetailStrings.organizer}: <SafeText value={event.organizer} />
+          </p>
+          {event.guests.length > 0 && (
+            <ul aria-label={eventDetailStrings.guests}>
+              {event.guests.map((guest) => (
+                <li key={guest.address}>
+                  <SafeText value={guest.address} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {event.meet !== null ? (
+            <MeetSection meet={event.meet} />
+          ) : (
+            <div className="cal-meet">
+              <p>{eventDetailStrings.noMeet}</p>
+              {/* SPEC-8/R-21: không tạo cuộc họp cho sự kiện của người khác; nút thêm chỉ cho người tổ chức. */}
+              {event.isOrganizer && <Button onClick={() => void addMeet()}>{eventDetailStrings.addMeet}</Button>}
+              {meetFailed && <ErrorBanner message={eventDetailStrings.meetError} />}
+            </div>
+          )}
+        </>
+      )}
+    </aside>
+  );
+}
