@@ -303,6 +303,35 @@ test.describe('đính kèm', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-37'), fullPage: true });
   });
 
+  // PLAN-6/TK-14, SPEC-5/R-15, R-16 (0.7.0).
+  test('SPEC-5/AC-40 thanh trên có hai nút icon "Mark unread", "Chuyển vào Trash", icon cao 18px, title là tên', async ({ page }) => {
+    await setup(page);
+    for (const name of ['Mark unread', 'Chuyển vào Trash']) {
+      const button = page.locator('.conversation-toolbar').getByRole('button', { name, exact: true });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute('title', name);
+      await expect(button).toHaveText('');
+      const icon = (await button.locator('svg').boundingBox())!;
+      expect(Math.round(icon.height)).toBe(18);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-40') });
+  });
+
+  test('SPEC-5/AC-42 đường kẻ #e2e8f0 tách nội dung với đính kèm, cách nhau không dưới 24px; thẻ tệp và Reply cách nhau không dưới 16px; nút cách nhau 8px', async ({ page }) => {
+    await setup(page);
+    const footer = page.locator('.message-card-footer');
+    expect(await footer.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).borderTopColor])).toEqual(['1px', 'rgb(226, 232, 240)']);
+    const content = (await page.getByTestId('content').boundingBox())!;
+    const title = (await page.getByText('Đính kèm (2)').boundingBox())!;
+    expect(title.y - (content.y + content.height)).toBeGreaterThanOrEqual(24);
+    const grid = (await page.locator('.attachments-grid').boundingBox())!;
+    const reply = (await page.getByRole('button', { name: 'Reply', exact: true }).boundingBox())!;
+    expect(reply.y - (grid.y + grid.height)).toBeGreaterThanOrEqual(16);
+    const replyAll = (await page.getByRole('button', { name: 'Reply all' }).boundingBox())!;
+    if (Math.abs(replyAll.y - reply.y) < 1) expect(Math.round(replyAll.x - (reply.x + reply.width))).toBe(8);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-42'), fullPage: true });
+  });
+
   test('SPEC-5/AC-38 bấm "Tải về" thì trình duyệt tải tệp "Dặn dò trước khi khám.pdf"', async ({ page }) => {
     await setup(page);
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('attachment-card').nth(0).getByRole('button', { name: 'Tải về' }).click()]);

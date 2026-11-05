@@ -99,4 +99,26 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(router.state.location.pathname).toBe('/mail/thread/T9');
   });
+
+  // PLAN-6/TK-14, SPEC-5/R-15 (0.7.0): nút trên dòng thư là nút icon.
+  it('SPEC-5/AC-41 dòng ở Inbox có nút icon tên "Chuyển vào Trash"; ở Spam hai nút "Not spam" và "Chuyển vào Trash"; không có chữ hiển thị; bấm vẫn gọi thao tác và không mở hội thoại', () => {
+    const onAction = vi.fn();
+    const router = routed(onAction);
+    const trash = screen.getByRole('button', { name: 'Chuyển vào Trash' });
+    expect(trash.textContent?.trim()).toBe('');
+    expect(trash.querySelector('svg')).not.toBeNull();
+    fireEvent.click(trash);
+    expect(onAction).toHaveBeenCalledWith('trash', 'T9');
+    expect(router.state.location.pathname).toBe('/inbox');
+    cleanup();
+    render(
+      <MemoryRouter>
+        <ul>
+          <ThreadRow row={base} view="spam" now={NOW} timeZone="Asia/Ho_Chi_Minh" busy={false} onAction={vi.fn()} />
+        </ul>
+      </MemoryRouter>,
+    );
+    const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual(['Not spam', 'Chuyển vào Trash']);
+  });
 });

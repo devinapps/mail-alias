@@ -17,6 +17,8 @@ import { MessageCard } from './MessageCard';
 import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
 import { UndoBar } from './UndoBar';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
+import { MailIcon } from './MailIcon';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import { Skeleton } from '../ui/Skeleton';
 import './conversation.css';
@@ -116,15 +118,12 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
     <section className="conversation">
       <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
       <div className="conversation-toolbar">
-      <Button disabled={marking} onClick={markUnread}>
-        {conversationStrings.markUnread}
-      </Button>
+      {/* SPEC-5/R-15: thanh trên dùng nút icon. */}
+      <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
       {!trashed &&
         actionsForView[view].map((action) => (
-          <Button key={action} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)}>
-            {actionLabel(action)}
-          </Button>
+          <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
         ))}
       </div>
       {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}

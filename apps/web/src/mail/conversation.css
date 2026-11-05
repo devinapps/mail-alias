@@ -68,7 +68,7 @@
 
 /* PLAN-6/TK-13, SPEC-5/R-14: tiêu đề và lưới thẻ tệp đính kèm. */
 .attachments-title {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: 0 0 var(--space-2);
   font-size: 14px;
   font-weight: 600;
 }
@@ -131,4 +131,20 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--danger);
+}
+
+/* PLAN-6/TK-14, SPEC-5/R-16: đường kẻ #e2e8f0 tách nội dung với phần cuối; lề 12px trên và dưới đường kẻ (tổng 24px);
+   hàng nút cách đính kèm 16px; các nút cách nhau 8px. */
+.message-card-footer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.message-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.attachments + .message-card-actions {
+  margin-top: 16px;
 }

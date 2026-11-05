@@ -56,31 +56,30 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
           {card.body === 'error' && (
             <ErrorBanner message={conversationStrings.bodyError} retryLabel={conversationStrings.tryAgain} onRetry={onRetryBody} />
           )}
-          {card.body === 'ready' && (
-            <>
-              <MessageBody content={card.content ?? ''} contentType={card.contentType} />
-              {attachments.length > 0 && (
-                // SPEC-3/R-20, SPEC-5/R-14: tiêu đề "Đính kèm (N)" và lưới thẻ tệp có nút Tải về.
-                <section className="attachments">
-                  <h3 className="attachments-title">{conversationStrings.attachmentsTitle(attachments.length)}</h3>
-                  <ul aria-label={conversationStrings.attachments} className="attachments-grid">
-                    {attachments.map((attachment) => (
-                      <li key={attachment.id}>
-                        <AttachmentCard messageId={card.id} attachment={attachment} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
-          )}
-          {/* SPEC-3/R-13..R-15, SPEC-5/R-13: Reply (nút chính), Reply all, Forward của chính thư này, ở cuối nội dung. */}
-          <div className="message-card-actions">
-            <Button variant="primary" onClick={() => navigate(composePath(card.id, 'reply'))}>
-              {composeStrings.reply}
-            </Button>
-            <Button onClick={() => navigate(composePath(card.id, 'replyAll'))}>{composeStrings.replyAll}</Button>
-            <Button onClick={() => navigate(composePath(card.id, 'forward'))}>{composeStrings.forward}</Button>
+          {card.body === 'ready' && <MessageBody content={card.content ?? ''} contentType={card.contentType} />}
+          {/* SPEC-5/R-16: phần cuối (đính kèm rồi nút) tách khỏi nội dung bằng đường kẻ và lề. */}
+          <div className="message-card-footer">
+            {card.body === 'ready' && attachments.length > 0 && (
+              // SPEC-3/R-20, SPEC-5/R-14: tiêu đề "Đính kèm (N)" và lưới thẻ tệp có nút Tải về.
+              <section className="attachments">
+                <h3 className="attachments-title">{conversationStrings.attachmentsTitle(attachments.length)}</h3>
+                <ul aria-label={conversationStrings.attachments} className="attachments-grid">
+                  {attachments.map((attachment) => (
+                    <li key={attachment.id}>
+                      <AttachmentCard messageId={card.id} attachment={attachment} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {/* SPEC-3/R-13..R-15, SPEC-5/R-13: Reply (nút chính), Reply all, Forward của chính thư này, ở cuối thư. */}
+            <div className="message-card-actions">
+              <Button variant="primary" onClick={() => navigate(composePath(card.id, 'reply'))}>
+                {composeStrings.reply}
+              </Button>
+              <Button onClick={() => navigate(composePath(card.id, 'replyAll'))}>{composeStrings.replyAll}</Button>
+              <Button onClick={() => navigate(composePath(card.id, 'forward'))}>{composeStrings.forward}</Button>
+            </div>
           </div>
         </div>
       )}

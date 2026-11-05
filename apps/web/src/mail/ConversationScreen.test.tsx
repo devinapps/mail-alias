@@ -650,4 +650,43 @@ describe('màn hình hội thoại', () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
+
+  // PLAN-6/TK-14, SPEC-5/R-15, R-16 (0.7.0).
+  it('SPEC-5/AC-40 thanh trên hội thoại ở Inbox có hai nút icon tên "Mark unread" và "Chuyển vào Trash", không có chữ hiển thị, title là tên, icon 18px', async () => {
+    open(conversationPath(THREAD));
+    await cards();
+    const toolbar = document.querySelector('.conversation-toolbar') as HTMLElement;
+    const buttons = within(toolbar).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Chuyển vào Trash']);
+    for (const button of buttons) {
+      expect(button.textContent?.trim()).toBe('');
+      expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
+      const svg = button.querySelector('svg') as SVGElement;
+      expect(svg.getAttribute('width')).toBe('18');
+      expect(svg.getAttribute('stroke-width')).toBe('2');
+    }
+  });
+
+  it('SPEC-5/AC-42 phần cuối thư (tiêu đề đính kèm, thẻ tệp, nút Reply) nằm trong khối có đường kẻ trên, đứng sau nội dung', async () => {
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const footer = (third as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
+    expect(footer).not.toBeNull();
+    expect(within(footer).getByText('Đính kèm (1)')).toBeTruthy();
+    expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
+    const content = within(third as HTMLElement).getByTestId('content');
+    expect(content.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.contains(content)).toBe(false);
+  });
+
+  it('SPEC-5/AC-43 thư không có đính kèm: khối phần cuối chỉ có hàng nút Reply, đứng sau nội dung', async () => {
+    open(conversationPath(THREAD));
+    const [, second] = await cards();
+    await act(async () => within(second as HTMLElement).getByTestId('toggle').click());
+    await within(second as HTMLElement).findByText('Nội dung thư 2');
+    const footer = (second as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
+    expect(footer).not.toBeNull();
+    expect(footer.querySelector('.attachments')).toBeNull();
+    expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
+  });
 });

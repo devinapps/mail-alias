@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
+import { MailIcon } from './MailIcon';
 import { conversationPath } from './conversation-state';
 import { actionLabel, actionsForView, type ThreadAction } from './thread-actions-state';
 import { formatMailTime } from './time-format';
@@ -68,9 +69,8 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view (Trash không có xóa vĩnh viễn). */}
       <span className="thread-row-actions" onClick={(event: MouseEvent) => event.stopPropagation()}>
         {actionsForView[view].map((action) => (
-          <Button key={action} className="thread-row-action" disabled={busy} onClick={() => onAction(action, row.threadId)}>
-            {actionLabel(action)}
-          </Button>
+          // SPEC-5/R-15: nút icon, tên ở aria-label và title.
+          <IconButton key={action} className="thread-row-action" label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={busy} onClick={() => onAction(action, row.threadId)} />
         ))}
       </span>
     </li>
