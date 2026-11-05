@@ -35,18 +35,24 @@ describe('hai thư thử ready (PLAN-3/TK-14)', () => {
   let accountId: string;
   // Giả lập mạng: thư tới alias có đến hub hay không.
   let inboundArrives = true;
+  // Số thư thử tới alias bị mất trước khi địa chỉ nhận thư (Google chưa giao tới group vừa tạo, thư bị trả về).
+  let inboundLost = 0;
   const routed = new Set<string>();
 
   // Mỗi lần chờ: giao các thư vừa gửi. Hub gửi mà alias chưa là send-as thì Gmail đổi From thành địa chỉ hub (SPEC-2/AC-19).
   const deliverPending = (): void => {
     for (const message of probe.sent) {
-      if (routed.has(message.id) || !inboundArrives) continue;
-      routed.add(message.id);
+      if (routed.has(`probe:${message.id}`) || !inboundArrives) continue;
+      routed.add(`probe:${message.id}`);
+      if (inboundLost > 0) {
+        inboundLost -= 1;
+        continue;
+      }
       hub.deliver({ raw: message.raw });
     }
     for (const message of hub.sent) {
-      if (routed.has(message.id)) continue;
-      routed.add(message.id);
+      if (routed.has(`hub:${message.id}`)) continue;
+      routed.add(`hub:${message.id}`);
       const from = headerValue(message.raw, 'From')!;
       const hasSendAs = hub.sendAs().some((entry) => entry.sendAsEmail === from);
       probe.deliver({ raw: hasSendAs ? message.raw : message.raw.replace(/^From:.*$/im, `From: ${HUB}`) });
@@ -85,6 +91,7 @@ describe('hai thư thử ready (PLAN-3/TK-14)', () => {
     requests.length = 0;
     routed.clear();
     inboundArrives = true;
+    inboundLost = 0;
     hub = fake.addMailbox(HUB, { token: `token-${HUB}` });
     probe = fake.addMailbox(PROBE, { token: `token-${PROBE}` });
     hub.setSendAs([{ sendAsEmail: ALIAS, verificationStatus: 'accepted' }]);
@@ -112,6 +119,33 @@ describe('hai thư thử ready (PLAN-3/TK-14)', () => {
     expect(requests).toContainEqual({ flow: GOOGLE_FLOW.probe, mailbox: PROBE });
     expect(requests.filter((request) => request.mailbox === PROBE).every((request) => request.flow === GOOGLE_FLOW.probe)).toBe(true);
     expect(requests.filter((request) => request.mailbox === HUB).every((request) => request.flow === GOOGLE_FLOW.hub)).toBe(true);
+  });
+
+  it('SPEC-2/AC-12: Gmail đặt Message-ID riêng cho thư gửi qua API (như Gmail thật) thì hai thư thử vẫn được nhận ra và alias thành enabled', async () => {
+    hub.rewriteMessageIdOnSend = true;
+    probe.rewriteMessageIdOnSend = true;
+    const start = clock.now();
+
+    const result = await service.check(input());
+
+    expect(result).toMatchObject({ ready: true, state: 'enabled' });
+    expect(await stateOf()).toBe('enabled');
+    expect((await stepRows()).map((row) => [row.step, row.status])).toEqual([['probe_inbound', 'done'], ['probe_outbound', 'done']]);
+    expect(clock.now() - start).toBeLessThan(READ_BACK_LIMIT_MS);
+  });
+
+  it('SPEC-2/AC-12: thư thử đầu tiên tới alias bị mất (địa chỉ vừa tạo chưa nhận thư) thì thư thử được gửi lại trong 10 phút và alias thành enabled', async () => {
+    hub.rewriteMessageIdOnSend = true;
+    probe.rewriteMessageIdOnSend = true;
+    inboundLost = 1;
+    const start = clock.now();
+
+    const result = await service.check(input());
+
+    expect(result).toMatchObject({ ready: true, state: 'enabled' });
+    expect((await stepRows()).map((row) => [row.step, row.status])).toEqual([['probe_inbound', 'done'], ['probe_outbound', 'done']]);
+    expect(probe.sent.length).toBeGreaterThan(1);
+    expect(clock.now() - start).toBeLessThan(READ_BACK_LIMIT_MS);
   });
 
   it('SPEC-2/AC-19: thư thử từ alias tới nơi với From là địa chỉ hub thì alias không ready, vẫn setup incomplete, bước probe_outbound được nêu tên', async () => {

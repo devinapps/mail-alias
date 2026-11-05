@@ -4,7 +4,7 @@ import { GOOGLE_FLOW } from '../../google/google-flow';
 import { confirmWithReadBack } from '../../google/read-back';
 import { toStepFailure } from '../step-executor';
 import type { ProvisioningStep, ProvisioningStepContext, StepResult } from './group.step';
-import { PROBE_MAILBOX, bareMessageId, buildProbeMail, type ProbeMailClient } from './probe-inbound.step';
+import { PROBE_MAILBOX, buildProbeMail, findProbe, sendProbe, type ProbeMailClient } from './probe-inbound.step';
 
 export const PROBE_OUTBOUND_STEP_NAME = 'probe_outbound';
 
@@ -34,23 +34,20 @@ export class ProbeOutboundStep implements ProvisioningStep {
     const firstCallAt = ctx.firstCallAt ?? ctx.clock.now();
     const probeRef = { flow: GOOGLE_FLOW.probe, mailbox: this.probeMailbox };
     const mail = buildProbeMail({ from: ctx.address, to: this.probeMailbox, subject: 'Kiem tra thu di', domainOf: ctx.address });
+    const sentIds: string[] = [];
     try {
       await confirmWithReadBack(
         {
           name: this.name,
-          write: () => this.gmail.sendMessage({ flow: ctx.flow, mailbox: ctx.hubAddress }, mail.raw),
+          write: async () => {
+            sentIds.push(await sendProbe(this.gmail, { flow: ctx.flow, mailbox: ctx.hubAddress }, mail));
+          },
           read: async () => {
-            const page = await this.gmail.listMessages(probeRef, { labelIds: ['INBOX'], q: `rfc822msgid:${bareMessageId(mail.messageId)}` });
-            for (const ref of page.messages) {
-              const found = await this.gmail.getMessageMetadata(probeRef, ref.id, ['Message-ID', 'From']);
-              const headers = found.payload?.headers ?? [];
-              const value = (name: string) => headers.find((item) => item.name.toLowerCase() === name)?.value;
-              const id = value('message-id');
-              if (id === undefined || bareMessageId(id.trim()) !== bareMessageId(mail.messageId)) continue;
-              if (addressOf(value('from') ?? '') !== ctx.address.toLowerCase()) throw new ProbeFromMismatchError(this.name);
-              return true;
-            }
-            return false;
+            const headers = await findProbe(this.gmail, probeRef, sentIds, ['From']);
+            if (headers === undefined) return false;
+            const from = headers.find((item) => item.name.toLowerCase() === 'from')?.value ?? '';
+            if (addressOf(from) !== ctx.address.toLowerCase()) throw new ProbeFromMismatchError(this.name);
+            return true;
           },
         },
         firstCallAt,
