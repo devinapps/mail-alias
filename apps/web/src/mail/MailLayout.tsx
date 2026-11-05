@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { calendarStrings } from '../calendar/CalendarScreen';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
@@ -60,6 +61,8 @@ export function MailLayout() {
                 {mailStrings.viewLabels[view]}
               </NavLink>
             ))}
+            {/* SPEC-8/F-06: lối vào Lịch, cùng thanh bên (desktop) và thanh dưới (mobile) với năm view. */}
+            <NavLink to="/calendar">{calendarStrings.title}</NavLink>
           </nav>
           <Link to={composePath()} className="mail-compose">
             {strings.compose.link}
