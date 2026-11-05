@@ -28,13 +28,13 @@ const message = (payload: GmailPayload | undefined, snippet: string | null = SNI
 describe('chọn nội dung thư theo bảng quyết định R-21 (PLAN-4/TK-14)', () => {
   const VI = 'Xin chào anh Nguyễn Thị Ánh,\nĐây là thư tiếng Việt: ướt át, cường điệu, ơn Đức.\nTrân trọng';
 
-  it('SPEC-3/AC-47 thư có đính kèm, văn bản thuần và HTML lồng nhau bằng tiếng Việt hiện văn bản thuần không lỗi dấu', () => {
+  it('SPEC-3/AC-47 thư có đính kèm, văn bản thuần và HTML lồng nhau bằng tiếng Việt hiện bản HTML có định dạng, không lỗi dấu, không có mã', () => {
     const payload = multipart(
       'multipart/mixed',
-      multipart('multipart/alternative', plain(VI), multipart('multipart/related', html('<p>Ban HTML khong duoc dung</p>'))),
+      multipart('multipart/alternative', plain(VI), multipart('multipart/related', html('<p>Xin chào anh <b>Nguyễn Thị Ánh</b>, ướt át</p><style>p{}</style>'))),
       attachment('ghi-chu.txt', 'text/plain', 'NOI DUNG TEP DINH KEM'),
     );
-    expect(selectContent(message(payload))).toEqual({ contentType: 'text', content: VI });
+    expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '<p>Xin chào anh <b>Nguyễn Thị Ánh</b>, ướt át</p>' });
   });
 
   it('SPEC-3/AC-47 thư chỉ có HTML hiện văn bản có định dạng, không có mã HTML thô', () => {
@@ -77,9 +77,9 @@ describe('chọn nội dung thư theo bảng quyết định R-21 (PLAN-4/TK-14)
     expect(selectContent(message(plain(' \t\n')))).toEqual({ contentType: 'text', content: SNIPPET });
   });
 
-  it('SPEC-3/R-21 văn bản thuần ở bất kỳ đâu trong cấu trúc thắng HTML đứng trước nó', () => {
-    const payload = multipart('multipart/mixed', html('<p>HTML dung truoc</p>'), multipart('multipart/alternative', multipart('multipart/related', plain('van ban sau'))));
-    expect(selectContent(message(payload))).toEqual({ contentType: 'text', content: 'van ban sau' });
+  it('SPEC-3/R-21 HTML ở bất kỳ đâu trong cấu trúc thắng văn bản thuần đứng trước nó', () => {
+    const payload = multipart('multipart/mixed', plain('van ban truoc'), multipart('multipart/alternative', multipart('multipart/related', html('<p>HTML sau</p>'))));
+    expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '<p>HTML sau</p>' });
   });
 
   it('SPEC-3/R-21 văn bản thuần được giữ nguyên từng ký tự, kể cả mã trông như HTML (trình duyệt hiện dạng text)', () => {
@@ -87,12 +87,12 @@ describe('chọn nội dung thư theo bảng quyết định R-21 (PLAN-4/TK-14)
     expect(selectContent(message(plain(text)))).toEqual({ contentType: 'text', content: text });
   });
 
-  it('SPEC-3/R-21 HTML bị làm sạch hết chữ (chỉ ảnh, script) thì rơi xuống snippet, không trả HTML rỗng hay thô', () => {
-    const result = selectContent(message(html('<img src="https://tracker.test/p.gif"><script>alert(1)</script>')));
-    expect(result).toEqual({ contentType: 'text', content: SNIPPET });
+  it('SPEC-3/AC-141 phần HTML chỉ có ảnh ngoài không alt cùng văn bản thuần "Xin chào": hiện bản HTML (trắng), không hiện văn bản thuần, không trả HTML thô', () => {
+    const payload = multipart('multipart/alternative', plain('Xin chào'), html('<img src="https://tracker.test/p.gif"><script>alert(1)</script>'));
+    expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '' });
   });
 
-  it('SPEC-3/R-21 HTML đầu tiên rỗng sau khi làm sạch thì thử HTML kế tiếp', () => {
+  it('SPEC-3/AC-142 HTML đầu tiên rỗng sau khi làm sạch thì dùng HTML kế tiếp còn chữ', () => {
     const payload = multipart('multipart/mixed', html('<img src="x">'), html('<p>HTML thu hai</p>'));
     expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '<p>HTML thu hai</p>' });
   });
@@ -109,5 +109,38 @@ describe('chọn nội dung thư theo bảng quyết định R-21 (PLAN-4/TK-14)
     expect(selectContent(message(utf8)).content).toBe(VI);
     const unknown = plain(VI, { headers: [{ name: 'Content-Type', value: 'text/plain; charset=khong-co-that' }] });
     expect(selectContent(message(unknown)).content).toBe(VI);
+  });
+
+  // PLAN-4/TK-63, SPEC-3/R-21, R-22 1.0.0.
+  it('SPEC-3/AC-137 thư forward có cả văn bản thuần "FYI" và HTML có chữ đậm và bảng 2 cột: hiện bản HTML', () => {
+    const payload = multipart(
+      'multipart/alternative',
+      plain('FYI\n*Thời gian* 8:00'),
+      html('<div>FYI</div><p><b>Thời gian</b> 8:00</p><table><tr><td>STT</td><td>Họ tên</td></tr></table>'),
+    );
+    const result = selectContent(message(payload));
+    expect(result.contentType).toBe('html');
+    expect(result.content).toContain('<b>Thời gian</b>');
+    expect(result.content).toMatch(/<table>.*<td>STT<\/td><td>Họ tên<\/td>/s);
+    expect(result.content).not.toContain('*Thời gian*');
+  });
+
+  it('SPEC-3/AC-139 ảnh từ máy chủ ngoài thay bằng chữ alt "Logo công ty"; ảnh không alt không để lại gì; không còn thẻ img', () => {
+    const raw = '<p><img src="https://example.test/a.png" alt="  Logo công ty "></p><p>Nội dung</p><p><img src="https://example.test/b.png"></p>';
+    const result = selectContent(message(html(raw)));
+    expect(result).toEqual({ contentType: 'html', content: '<p>Logo công ty</p><p>Nội dung</p><p></p>' });
+    expect(result.content).not.toMatch(/<img|example\.test/);
+  });
+
+  it('SPEC-3/AC-140 thư có hai phần HTML còn chữ ở hai nhánh multipart: hiện phần đầu "Lời nhắn", không hiện "Thư gốc"', () => {
+    const payload = multipart('multipart/mixed', multipart('multipart/alternative', html('<p>Lời nhắn</p>')), multipart('multipart/alternative', html('<p>Thư gốc</p>')));
+    expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '<p>Lời nhắn</p>' });
+  });
+
+  it('SPEC-3/AC-142 phần HTML đầu chỉ có ảnh ngoài không alt, phần sau "Thư gốc": hiện "Thư gốc"; thư chỉ có tệp trang.html đính kèm hiện snippet', () => {
+    const payload = multipart('multipart/mixed', html('<img src="https://example.test/x.png">'), html('<p>Thư gốc</p>'));
+    expect(selectContent(message(payload))).toEqual({ contentType: 'html', content: '<p>Thư gốc</p>' });
+    const onlyFile = multipart('multipart/mixed', attachment('trang.html', 'text/html', '<p>HTML TEP</p>'));
+    expect(selectContent(message(onlyFile))).toEqual({ contentType: 'text', content: SNIPPET });
   });
 });
