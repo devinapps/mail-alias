@@ -2,15 +2,15 @@
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 risk: high
 review: specs/review/DSN-2-0.1.0.md
 parent: [SPEC-8@0.2.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:469cf0725875e9ce02ec1c8a
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -154,3 +154,4 @@ flowchart LR
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-05 | Claude | Bản nháp đầu từ SPEC-8 0.2.0 |
 | 0.1.0 | 2026-11-05 | Claude | Gộp review specs/review/DSN-2-0.1.0.md |
+| 0.1.0 | 2026-11-05 | HoaNguyen | Approved |

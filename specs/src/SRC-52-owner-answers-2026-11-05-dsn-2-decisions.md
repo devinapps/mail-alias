@@ -2,15 +2,15 @@
 id: SRC-52
 title: Owner answers 2026-11-05 DSN-2 decisions
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-05
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:eba08654e47436dccacfc300
 ---
 Owner answers, DSN-2 decisions, 2026-11-05 (owner: HoaNguyen)
 
