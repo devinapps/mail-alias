@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
-import { Matches } from 'class-validator';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, validateSync } from 'class-validator';
+import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
-import { CalendarWriteService, type CreateEventResult } from './calendar-write.service';
+import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type UpdateEventResult } from './calendar-write.service';
 import { CreateEventDto } from './dto/event.dto';
 
 // DSN-2/API-01: from, to bắt buộc dạng YYYY-MM-DD (thiếu, sai hay query lạ là 400 từ ValidationPipe); ngày có thật và khoảng do dịch vụ kiểm.
@@ -13,6 +15,56 @@ export class CalendarEventsQueryDto {
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   to!: string;
+}
+
+const TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2}))?$/;
+
+// DSN-2/API-04, API-05: scope=this|all; occurrence (API-05) là mốc bắt đầu gốc của lần lặp khi id là sự kiện gốc.
+export class CalendarScopeQueryDto {
+  @IsIn(['this', 'all'])
+  scope!: 'this' | 'all';
+
+  @IsOptional()
+  @Matches(TIME)
+  occurrence?: string;
+}
+
+// SPEC-8/R-03, DSN-2/RZ-03: PATCH chỉ nhận danh sách trường cố định; trường khác (organizer, câu trả lời của khách...) bị bỏ, không 400.
+export class UpdateEventDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @Matches(TIME)
+  start?: string;
+
+  @IsOptional()
+  @Matches(TIME)
+  end?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsEmail({}, { each: true })
+  guests?: string[];
+
+  @IsOptional()
+  @IsString()
+  location?: string | null;
+
+  @IsOptional()
+  @IsString()
+  description?: string | null;
+}
+
+const UPDATE_FIELDS = ['title', 'start', 'end', 'guests', 'location', 'description'] as const;
+
+function pickUpdate(body: unknown): UpdateEventDto {
+  const source = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  const picked = Object.fromEntries(UPDATE_FIELDS.filter((key) => key in source).map((key) => [key, source[key]]));
+  const dto = plainToInstance(UpdateEventDto, picked);
+  if (validateSync(dto).length > 0) throw new AppError(ErrorCode.BAD_REQUEST, 400);
+  return dto;
 }
 
 // DSN-2/CMP-01, RZ-02. SPEC-8/R-02: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
@@ -44,5 +96,21 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.writes.create(session.accountId, body);
+  }
+
+  // DSN-2/API-04. Thân nhận dạng thô (ValidationPipe bỏ qua) để bỏ trường lạ thay vì từ chối.
+  @Patch('events/:id')
+  update(@Req() request: object, @Param('id') id: string, @Query() { scope }: CalendarScopeQueryDto, @Body() body: unknown): Promise<UpdateEventResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.update(session.accountId, id, scope, pickUpdate(body));
+  }
+
+  // DSN-2/API-05. Hộp xác nhận ở web; API gửi hủy rồi xóa.
+  @Delete('events/:id')
+  cancel(@Req() request: object, @Param('id') id: string, @Query() { scope, occurrence }: CalendarScopeQueryDto): Promise<CancelEventResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.cancel(session.accountId, id, scope, occurrence);
   }
 }
