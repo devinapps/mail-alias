@@ -1,18 +1,18 @@
 ---
 id: SPEC-6
 title: Giao diện quản trị
-version: 1.1.0
+version: 2.0.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-6-1.1.0.md
+review: specs/review/SPEC-6-2.0.0.md
 parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:1578f5b27f0a7e14fb9cd7cd
+approved_hash: sha256:798008f0dfb3e874ed715b79
 ---
 
 # SPEC-6: Giao diện quản trị
@@ -21,7 +21,7 @@ approved_hash: sha256:1578f5b27f0a7e14fb9cd7cd
 
 ## 1. Scope
 
-Owner yêu cầu xem và làm giao diện phần admin (SRC-30#L16), theo design system hướng A đã duyệt (SRC-25#L15). SPEC này nói giao diện của trang chủ admin, trang Tài khoản (danh sách, lọc, phân trang, tạo alias, chi tiết, xóa, tắt hoặc bật login), trang Hub (danh sách hub với tải và sức chứa, thêm hub; theo yêu cầu của owner ở SRC-33#L18 và phạm vi owner chọn ở SRC-33#L24 và SRC-33#L25) và trang Nhật ký audit. Trang Hub chỉ có danh sách và thêm hub; tắt, bật lại và sửa sức chứa hub chưa nằm trong SPEC này (SRC-33#L24). Hành vi của các màn hình giữ theo SPEC-1 và SPEC-2; SPEC này không đổi API, quyền hay chữ thông báo đã có.
+Owner yêu cầu xem và làm giao diện phần admin (SRC-30#L16), theo design system hướng A đã duyệt (SRC-25#L15). SPEC này nói giao diện của trang chủ admin, trang Tài khoản (danh sách, lọc, phân trang, tạo alias, chi tiết, xóa, tắt hoặc bật login, đặt lại mật khẩu theo SRC-36#L17), trang Hub (danh sách hub với tải và sức chứa, thêm hub; theo yêu cầu của owner ở SRC-33#L18 và phạm vi owner chọn ở SRC-33#L24 và SRC-33#L25) và trang Nhật ký audit. Trang Hub chỉ có danh sách và thêm hub; tắt, bật lại và sửa sức chứa hub chưa nằm trong SPEC này (SRC-33#L24). Hành vi của các màn hình giữ theo SPEC-1 và SPEC-2; SPEC này không đổi API, quyền hay chữ thông báo đã có.
 
 ## 2. Glossary
 
@@ -90,14 +90,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- |
 | R-01 | Mọi trang quản trị có thanh phiên ở đầu, tiêu đề trang và điều hướng quản trị với ba liên kết "Tài khoản", "Hub" và "Nhật ký audit"; liên kết của trang đang mở được đánh dấu là trang hiện tại; trang chủ /admin hiện ba liên kết dạng thẻ lớn | SRC-30#L16, SRC-33#L18, SRC-25#L34 |
 | R-02 | Danh sách tài khoản hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu "Không có tài khoản nào." không có nút khi rỗng; banner lỗi "Không tải được danh sách tài khoản. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng khi có tài khoản | SRC-25#L48, SRC-25#L49, SRC-25#L50 |
-| R-03 | Ở bề rộng 1280 danh sách tài khoản là bảng sáu cột (Địa chỉ, Tên hiển thị, Hub, Vai trò, Trạng thái, Thao tác); ở bề rộng 375 mỗi tài khoản là một thẻ xếp dọc có đủ các trường và nút Chi tiết, Tắt hoặc Bật login, Xóa; trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #2563eb, "Đang chờ dọn" màu #dc2626, các trạng thái còn lại màu #475569 | SRC-25#L19, SRC-25#L37, SRC-25#L38, SRC-25#L36 |
+| R-03 | Ở bề rộng 1280 danh sách tài khoản là bảng sáu cột (Địa chỉ, Tên hiển thị, Hub, Vai trò, Trạng thái, Thao tác); ở bề rộng 375 mỗi tài khoản là một thẻ xếp dọc có đủ các trường và nút; nút thao tác là "Đặt lại mật khẩu", Tắt hoặc Bật login, Xóa, không có nút "Chi tiết" (SRC-36#L17, SRC-37#L17, SRC-37#L22); dòng hay thẻ của chính tài khoản đang đăng nhập không có nút "Đặt lại mật khẩu" (SRC-37#L21); địa chỉ tài khoản ở bảng và thẻ là một nút (ASM-08), bấm được bằng chuột và bàn phím, có kiểu chữ liên kết màu #2563eb, và mở popup chi tiết (SRC-36#L17, SRC-37#L22); trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #2563eb, "Đang chờ dọn" màu #dc2626, các trạng thái còn lại màu #475569 | SRC-25#L19, SRC-25#L37, SRC-25#L38, SRC-25#L36, SRC-36#L17, SRC-37#L17, SRC-37#L21, SRC-37#L22, SRC-37#L25 |
 | R-04 | Form tạo alias, hộp thoại chi tiết tài khoản và hộp thoại xóa dùng token hướng A và Button chung; chi tiết tài khoản hiện dạng popup giữa màn hình trên lớp phủ như hộp thoại xóa (SRC-31#L16); form tạo alias cũng hiện dạng popup giữa màn hình trên lớp phủ, tạo xong thì popup đóng (SRC-34#L17); popup tạo alias chỉ đóng bằng nút "Hủy" hoặc khi tạo xong, bấm ra lớp phủ hay nhấn Esc không đóng (SRC-35#L17); tạo lỗi thì popup vẫn mở, hiện dòng lỗi màu #dc2626 bên trong và giữ nội dung đã nhập (SRC-35#L18); tạo xong thì danh sách tải lại ở đúng trang và bộ lọc đang xem, không có thông báo thêm (SRC-35#L19); trong lúc chờ API nút "Tạo alias" bị khóa và hiện "Đang tạo…", chữ đã có của nút (SRC-35#L20, R-07); mỗi lần mở, form trống kể cả trường mật khẩu (SRC-35#L21); ở bề rộng 375 popup không vượt khung nhìn và nút "Tạo alias", "Hủy" bấm được (SRC-25#L19); nút gửi của form là nút chính (nền #2563eb, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #dc2626 và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-25#L34, SRC-25#L37, SRC-25#L38, SRC-25#L19, SRC-34#L17, SRC-35#L17, SRC-35#L18, SRC-35#L19, SRC-35#L20, SRC-35#L21, SRC-35#L25 |
 | R-05 | Trang Nhật ký audit có bộ lọc ba trường và bốn trạng thái như R-02: skeleton, "Không có bản ghi nào.", banner lỗi "Không tải được nhật ký audit. Hãy thử lại." có nút "Thử lại", bảng; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối; ở 375 mỗi bản ghi là một thẻ | SRC-25#L48, SRC-25#L49, SRC-25#L50, SRC-25#L19 |
 | R-06 | Mỗi trang quản trị dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-25#L19 |
-| R-07 | Chữ nút, nhãn và thông báo của các màn hình quản trị đã có trước bản 1.0.0 (trang chủ, Tài khoản, Nhật ký audit) giữ nguyên như hiện có; chỉ cách trình bày đổi. Chữ của trang Hub là chữ mới, theo ASM-03 | SRC-30#L16 |
+| R-07 | Chữ nút, nhãn và thông báo của các màn hình quản trị đã có trước bản 1.0.0 (trang chủ, Tài khoản, Nhật ký audit) giữ nguyên như hiện có; chỉ cách trình bày đổi; ngoại lệ: nút "Chi tiết" bị bỏ và nút "Đặt lại mật khẩu" được thêm theo R-03 (SRC-36#L17). Chữ của trang Hub là chữ mới, theo ASM-03; chữ của popup đặt lại mật khẩu là chữ mới, theo ASM-08 | SRC-30#L16, SRC-36#L17 |
 | R-08 | Danh sách tài khoản mỗi trang 50 tài khoản, có nút "Trang trước" và "Trang sau" cùng dòng "Trang N (T tài khoản)" ở cuối bảng; "Trang trước" khóa ở trang 1 và "Trang sau" khóa ở trang cuối | SRC-25#L29, SRC-30#L16 |
 | R-09 | Danh sách hub hiện đúng một trong bốn trạng thái như R-02: skeleton năm dòng khi đang tải; câu "Chưa có hub nào." không có nút khi rỗng; banner lỗi "Không tải được danh sách hub." có nút "Thử lại" khi lỗi; bảng khi có hub. Mọi hub đều có trong danh sách, kể cả hub đã tắt (hành vi theo SPEC-2/R-13), xếp theo thứ tự thêm (hub thêm trước đứng trước), không phân trang. Ở bề rộng 1280 bảng có ba cột (Địa chỉ, Trạng thái, Tải); cột Tải ghi "tải/sức chứa" với tải là số địa chỉ Google đang chuyển về hub (ví dụ 10/30); ở bề rộng 375 mỗi hub là một thẻ xếp dọc có đủ ba trường. Trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #2563eb, "Đã tắt" màu #475569. Mọi hàng không có nút | SRC-33#L24, SRC-33#L25, SRC-25#L48, SRC-25#L49, SRC-25#L50, SRC-25#L19, SRC-25#L37, SRC-25#L38, SRC-25#L36 |
 | R-10 | Trang Hub có form thêm hub một ô "Địa chỉ hub" và nút chính "Thêm hub" (nền #2563eb, chữ #ffffff); form hiện ở trạng thái có hub, rỗng và lỗi, không hiện khi đang tải. Nút "Thêm hub" bị khóa khi ô trống hoặc chỉ có dấu cách, và khi đang gửi. Địa chỉ gửi đi đã bỏ dấu cách đầu và cuối; form không kiểm định dạng email, danh sách hiện địa chỉ theo giá trị API trả. API trả thành công thì ô được xóa và danh sách quay về skeleton rồi hiện lại, hub mới đứng cuối với huy hiệu "Đang bật". Bị từ chối thì không hub nào được thêm, danh sách và nội dung ô giữ nguyên, và banner lỗi màu #dc2626 hiện ngay dưới form, trên danh sách; banner biến mất khi admin gõ vào ô, gửi lại hoặc thêm thành công, và có thể cùng lúc với banner lỗi tải danh sách. Chữ của banner theo lỗi: app chưa mạo danh được hộp thư thì nguyên văn lời giải thích mà API trả (xuống dòng mọi chuỗi dài, không làm trang cuộn ngang); thiếu lời giải thích thì "Không thêm được hub. Hãy kiểm tra địa chỉ rồi thử lại."; địa chỉ đã là hub thì "Địa chỉ này đã là hub."; là quản trị viên directory thì "Địa chỉ này là quản trị viên directory, không thể làm hub."; không phải người dùng Workspace có licence thì "Địa chỉ này không phải người dùng Workspace có licence."; lỗi máy chủ (mã 500 trở lên) hoặc lỗi mạng thì "Không thêm được hub. Hãy thử lại."; mọi lỗi 4xx khác thì "Không thêm được hub. Hãy kiểm tra địa chỉ rồi thử lại." Thứ tự xét: các mã lỗi đã nêu trước, rồi lỗi máy chủ hoặc mạng, rồi mọi lỗi 4xx khác; lỗi 401 kết thúc phiên theo SPEC-1 và không hiện banner thêm hub | SRC-33#L24, SRC-33#L25, SRC-25#L37, SRC-25#L38, SRC-25#L50 |
+| R-11 | "Đặt lại mật khẩu" mở popup giữa màn hình trên lớp phủ như hộp thoại xóa, nêu địa chỉ tài khoản, có một ô "Mật khẩu tạm" do admin nhập, ô che ký tự như ô Mật khẩu của form tạo alias (ASM-08), mỗi lần mở popup ô trống và không có dòng lỗi, ô rỗng hoàn toàn thì nút chính bị khóa (ASM-08), mật khẩu được gửi nguyên văn, không cắt dấu cách (SPEC-1/R-04), nút chính "Đặt lại mật khẩu" (nền #2563eb, chữ #ffffff) và nút "Hủy" (SRC-37#L18); đặt lại xong (theo SPEC-1/R-14) thì popup thay nội dung bằng dòng "Đã đặt mật khẩu tạm cho <địa chỉ>. Người dùng phải đổi mật khẩu ở lần đăng nhập sau." và nút "Đóng" (SRC-37#L19); lỗi thì popup vẫn mở, hiện dòng lỗi màu #dc2626 bên trong và ô giữ nội dung, mật khẩu không đạt chính sách (SPEC-1/R-04) thì mỗi luật vi phạm một dòng như form tạo alias; lỗi khác (tài khoản không còn, bị từ chối, lỗi mạng hay máy chủ) hiện một dòng "Không đặt lại được mật khẩu. Hãy thử lại." theo ASM-08; phiên hết hạn thì về trang đăng nhập như các thao tác quản trị khác; đặt lại xong danh sách không tải lại (ASM-08); trong lúc chờ API nút chính bị khóa và hiện "Đang đặt lại…"; popup chỉ đóng bằng "Hủy" hoặc "Đóng", bấm lớp phủ hay nhấn Esc không đóng (SRC-37#L20); ở bề rộng 375 popup không vượt khung nhìn (SRC-25#L19) | SRC-37#L18, SRC-37#L19, SRC-30#L16, SRC-37#L20, SRC-37#L25, SRC-25#L19, SRC-25#L37 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số tài khoản đã tải > 0 | A: Danh sách hiện |
@@ -121,6 +122,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- | --- |
 | P-01 | Thấy các trang quản trị | N | Y |
 | P-02 | Thấy danh sách hub và thêm hub trên trang Hub (hành vi theo SPEC-2/R-13 và SPEC-2/P-05) | N | Y |
+| P-03 | Đặt lại mật khẩu (mật khẩu tạm) cho tài khoản khác trên trang Tài khoản (hành vi theo SPEC-1/R-14 và SPEC-1/P-04) | N | Y |
 
 ## 7. Flows
 
@@ -137,6 +139,12 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 1. Admin bấm "Tạo alias"; form trống hiện dạng popup trên lớp phủ (R-04); tạo xong hoặc bấm "Hủy" thì popup đóng, tạo lỗi thì popup vẫn mở và hiện lỗi (R-04).
 2. Admin bấm "Xóa" ở một tài khoản; hộp thoại xóa hiện, nêu địa chỉ (R-04).
 3. Bấm "Hủy" thì đóng và không gọi API; bấm "Xác nhận xóa" thì tài khoản bị xóa theo SPEC-2.
+
+### F-05 Đặt lại mật khẩu
+
+1. Admin bấm "Đặt lại mật khẩu" ở một tài khoản khác; popup nêu địa chỉ hiện ra (R-11, P-03).
+2. Admin nhập mật khẩu tạm và bấm "Đặt lại mật khẩu"; lỗi thì popup vẫn mở và hiện lỗi (R-11).
+3. Đặt lại xong thì popup hiện dòng xác nhận và nút "Đóng"; bấm "Đóng" hay "Hủy" thì popup đóng (R-11).
 
 ### F-03 Xem nhật ký audit
 
@@ -162,14 +170,14 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-06 | API trả lỗi ở lần tải đầu | Mở /admin/accounts | Hiện banner "Không tải được danh sách tài khoản. Hãy thử lại." có nút "Thử lại", không có bảng | R-02, X-03 |
 | AC-07 | Đang ở trạng thái của AC-06, API đã hồi phục với 3 tài khoản | Bấm "Thử lại" | Hiện 5 dòng skeleton rồi 3 tài khoản; banner biến mất | R-02, X-04, F-01 |
 | AC-08 | 3 tài khoản với trạng thái Đang bật, Đang chờ dọn, Đã tắt; màn hình rộng 1280 | Mở /admin/accounts | Bảng sáu cột đúng thứ tự; huy hiệu "Đang bật" màu #2563eb, "Đang chờ dọn" màu #dc2626, "Đã tắt" màu #475569 | R-03 |
-| AC-09 | Một tài khoản có địa chỉ 80 ký tự; màn hình rộng 375 | Mở /admin/accounts | Mỗi tài khoản là một thẻ; địa chỉ không làm trang cuộn ngang; nút "Chi tiết", "Tắt login" và "Xóa" nằm trong khung nhìn và bấm được | R-03, R-06 |
+| AC-09 | Một tài khoản có địa chỉ 80 ký tự; màn hình rộng 375 | Mở /admin/accounts | Mỗi tài khoản là một thẻ; địa chỉ không làm trang cuộn ngang; không có nút "Chi tiết"; địa chỉ, nút "Đặt lại mật khẩu", "Tắt login" và "Xóa" nằm trong khung nhìn và bấm được | R-03, R-06 |
 | AC-10 | 51 tài khoản | Mở /admin/accounts rồi bấm "Trang sau" | Trang 1 có 50 tài khoản, dòng "Trang 1 (51 tài khoản)", "Trang trước" khóa và "Trang sau" bật; sau khi bấm có 1 tài khoản, "Trang sau" khóa | R-08, X-05 |
 | AC-11 | 50 tài khoản | Mở /admin/accounts | Có 50 tài khoản, cả "Trang trước" và "Trang sau" đều khóa | R-08 |
 | AC-12 | Danh sách có tài khoản | Bấm "Tạo alias" | Popup nằm giữa màn hình trên lớp phủ, hiện form bốn trường (Địa chỉ alias, Tên hiển thị, Mật khẩu, Hub) với nút "Tạo alias" nền #2563eb chữ #ffffff và nút "Hủy" | R-04, F-02 |
 | AC-13 | Form tạo alias, API trả mã ACCOUNT_ADDRESS_EXISTS | Bấm "Tạo alias" | Hiện dòng "Địa chỉ này đã có tài khoản." màu #dc2626 và form vẫn giữ nội dung đã nhập | R-04, R-07 |
 | AC-14 | Danh sách có tài khoản "lan0@example.test" | Bấm "Xóa" ở tài khoản đó | Hộp thoại nằm giữa màn hình trên lớp phủ, nêu "lan0@example.test", nút "Xác nhận xóa" nền #dc2626 và nút "Hủy" | R-04, F-02 |
 | AC-15 | Hộp thoại xóa đang mở, màn hình rộng 375 | Bấm "Hủy" | Hộp thoại đóng, 0 lời gọi API xóa; lúc mở, chiều rộng hộp thoại không vượt chiều rộng khung nhìn | R-04, R-06, F-02 |
-| AC-16 | Danh sách có tài khoản | Bấm "Chi tiết" | Popup nằm giữa màn hình trên lớp phủ, hiện địa chỉ, tên hiển thị, vai trò, hub (nếu có), trạng thái và nút "Đóng"; bấm "Đóng" thì popup đóng; ở bề rộng 375 popup không vượt khung nhìn | R-04, R-06 |
+| AC-16 | Danh sách có tài khoản | Bấm vào địa chỉ của tài khoản | Popup nằm giữa màn hình trên lớp phủ, hiện địa chỉ, tên hiển thị, vai trò, hub (nếu có), trạng thái và nút "Đóng"; bấm "Đóng" thì popup đóng; ở bề rộng 375 popup không vượt khung nhìn | R-04, R-06 |
 | AC-17 | API tắt login trả mã LAST_ADMIN | Bấm "Tắt login" ở admin cuối | Hiện "Không thực hiện được: đây là admin đang bật cuối cùng." màu #dc2626 gần bảng; trạng thái tài khoản không đổi | R-07 |
 | AC-18 | API audit trả lời chậm, có 3 bản ghi | Mở /admin/audit | Hiện đúng 5 dòng skeleton, rồi 3 bản ghi | R-05, X-08, F-03 |
 | AC-19 | 0 bản ghi | Mở /admin/audit | Hiện "Không có bản ghi nào." và không có bảng | R-05, X-09 |
@@ -201,6 +209,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-45 | Popup tạo alias đang mở với nội dung hợp lệ; API chưa trả lời | Bấm "Tạo alias" hai lần liên tiếp | Sau lần bấm đầu nút "Tạo alias" bị khóa và hiện "Đang tạo…"; đúng 1 lời gọi API tạo | R-04 |
 | AC-46 | Popup tạo alias đã được nhập địa chỉ "lan0@example.test", tên "Lan" và mật khẩu "Lan@12345", bấm "Tạo alias" và API trả ACCOUNT_ADDRESS_EXISTS, rồi bấm "Hủy"; lần khác tạo xong "lan4@example.test" | Bấm "Tạo alias" ở trang Tài khoản để mở lại popup (sau mỗi trường hợp) | Ba ô Địa chỉ alias, Tên hiển thị, Mật khẩu trống; không còn dòng lỗi | R-04, F-02 |
 | AC-47 | Màn hình rộng 375, cao 640 | Mở popup tạo alias | Chiều rộng popup không vượt chiều rộng khung nhìn; trang không cuộn ngang; nút "Tạo alias" và "Hủy" thấy và bấm được | R-04, R-06 |
+| AC-48 | Admin "an.admin@example.test" đăng nhập; danh sách có "an.admin@example.test", admin khác "binh.admin@example.test", alias "lan0@example.test" đang bật và alias "lan9@example.test" đã tắt; màn hình rộng 1280 rồi 375 | Mở /admin/accounts | Dòng và thẻ của "lan0@example.test", "lan9@example.test" và "binh.admin@example.test" có nút "Đặt lại mật khẩu"; dòng "lan0@example.test" có "Tắt login" và "Xóa"; dòng và thẻ của "an.admin@example.test" không có nút "Đặt lại mật khẩu"; không dòng hay thẻ nào có nút "Chi tiết" | R-03, P-03 |
+| AC-49 | Danh sách có alias "lan0@example.test" | Bấm "Đặt lại mật khẩu" ở tài khoản đó | Popup nằm giữa màn hình trên lớp phủ, nêu "lan0@example.test", có ô "Mật khẩu tạm" trống, nút "Đặt lại mật khẩu" nền #2563eb chữ #ffffff và nút "Hủy"; ở bề rộng 375, với một địa chỉ 80 ký tự, popup không vượt khung nhìn và địa chỉ không làm popup cuộn ngang; nút "Đặt lại mật khẩu" bị khóa khi ô trống | R-11, R-06, F-05 |
+| AC-50 | Popup đặt lại mật khẩu của "lan0@example.test" đang mở; API trả thành công | Nhập "Temp1234!" và bấm "Đặt lại mật khẩu", rồi bấm "Đóng" | Đúng 1 lời gọi đặt mật khẩu tạm cho "lan0@example.test" với mật khẩu "Temp1234!"; popup hiện "Đã đặt mật khẩu tạm cho lan0@example.test. Người dùng phải đổi mật khẩu ở lần đăng nhập sau." và nút "Đóng"; sau khi bấm "Đóng" popup đóng | R-11, F-05 |
+| AC-51 | Popup đặt lại mật khẩu đang mở | Nhập "temp1234" (thiếu chữ hoa và ký tự đặc biệt theo SPEC-1/R-04) và bấm "Đặt lại mật khẩu"; lần khác API trả 404 | Lần đầu popup vẫn mở, bên trong hiện đúng hai dòng màu #dc2626, mỗi dòng một luật vi phạm, ô vẫn là "temp1234"; lần sau popup vẫn mở và hiện "Không đặt lại được mật khẩu. Hãy thử lại." màu #dc2626 | R-11, F-05 |
+| AC-52 | Popup đặt lại mật khẩu đang mở với "Temp1234!"; API chưa trả lời | Bấm "Đặt lại mật khẩu" hai lần liên tiếp | Sau lần bấm đầu nút bị khóa và hiện "Đang đặt lại…"; đúng 1 lời gọi API | R-11 |
+| AC-53 | Popup đặt lại mật khẩu đang mở, ô đã nhập "Temp1234!" | Bấm ra vùng lớp phủ, rồi nhấn Esc, rồi bấm "Hủy" | Sau khi bấm lớp phủ và nhấn Esc popup vẫn mở và ô còn "Temp1234!"; sau khi bấm "Hủy" popup đóng; 0 lời gọi API | R-11, F-05 |
+| AC-54 | Danh sách có "lan0@example.test"; màn hình rộng 1280 rồi 375 | Bấm vào địa chỉ "lan0@example.test"; lần khác đưa tiêu điểm tới địa chỉ bằng phím Tab rồi nhấn Enter, lần khác nữa nhấn Space | Mỗi lần popup chi tiết của "lan0@example.test" mở; chữ địa chỉ màu #2563eb; địa chỉ có vai trò nút với trình đọc màn hình | R-03, R-04 |
+| AC-55 | Phiên alias | Mở /admin/accounts | Bị từ chối: trang chuyển về /inbox; không có nút "Đặt lại mật khẩu" hay popup đặt lại mật khẩu nào | P-03, P-01 |
+| AC-56 | Popup đặt lại mật khẩu của "lan0@example.test" đã nhập "Temp1234!" rồi bấm "Hủy"; lần khác đã đặt lại xong rồi bấm "Đóng" | Bấm "Đặt lại mật khẩu" ở "lan1@example.test" | Popup nêu "lan1@example.test", ô "Mật khẩu tạm" trống, không có dòng lỗi hay dòng xác nhận | R-11, F-05 |
 
 ## 9. Non-functional
 
@@ -220,10 +237,11 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | ASM-05 | Cột Tải dùng tải đọc từ Google (SPEC-2/R-12); khi API đọc tải của một hub lỗi thì cả danh sách hub ở trạng thái lỗi, vì API hiện trả danh sách hub trong một lần gọi; hub đã tắt cũng bị đọc tải, nên một hub tắt có hộp thư bị xóa hay delegation bị gỡ làm trang Hub lỗi cho tới khi hub đó được sửa hoặc gỡ, và nút Thử lại không vượt qua; ô chọn hub khi tạo alias dùng tải Google cộng chỗ giữ (SPEC-2/R-11) nên có thể ra số khác cột Tải | owner xác nhận khi duyệt |
 | ASM-06 | Thêm hub ghi một sự kiện audit mà trang Nhật ký audit hiện bằng nhãn "Sự kiện khác" ở MVP (SRC-33#L24); R-05 và R-07 không đổi; sự kiện được ghi cả khi thêm hub bị từ chối (SRC-33#L25) | owner xác nhận khi duyệt |
 | ASM-07 | Hai admin thêm cùng một hub cùng lúc: người sau nhận "Địa chỉ này đã là hub." và danh sách của họ chỉ cập nhật khi tải lại trang hoặc khi thêm hub khác thành công. Sau lỗi mạng hoặc lỗi máy chủ giao diện không biết hub đã được thêm hay chưa: banner "Hãy thử lại" có thể được theo sau bởi "Địa chỉ này đã là hub." khi thử lại, và danh sách chỉ có hub đó sau khi tải lại trang | owner xác nhận khi duyệt |
+| ASM-08 | Chữ "Đang đặt lại…", "Không đặt lại được mật khẩu. Hãy thử lại." và cách nêu từng luật mật khẩu trong popup đặt lại mật khẩu là đề xuất của Claude theo khuôn của form tạo alias (SRC-37#L20 chỉ nói "chữ đang gửi"); popup nêu địa chỉ theo khuôn hộp thoại xóa (R-04), không có trong SRC-37#L18; ô rỗng hoàn toàn thì khóa nút (ô chỉ có dấu cách vẫn gửi, vì SPEC-1/R-04 cho dùng dấu cách); ô che ký tự như ô Mật khẩu của form tạo alias; đặt lại xong danh sách không tải lại vì SPEC-1/R-14 không đổi trạng thái tài khoản; địa chỉ ở R-03 là nút (Enter và Space) thay vì liên kết | owner xác nhận khi duyệt |
 
 ## 11. Out of scope
 
-- Các hộp thoại AdminRoleDialog và TemporaryPasswordDialog, màn hình đăng nhập, đổi mật khẩu và lịch sử bảo mật: làm ở vòng sau (SRC-30#L16).
+- Hộp thoại AdminRoleDialog, màn hình đăng nhập, đổi mật khẩu và lịch sử bảo mật: làm ở vòng sau (SRC-30#L16). Popup đặt lại mật khẩu (TemporaryPasswordDialog) nằm trong SPEC này từ 2.0.0 (SRC-36#L17).
 - Tắt hub, bật lại hub, sửa sức chứa hub, chuyển hub, retire hub, đối soát hub, nhập hộp thư và thông báo toàn hệ thống: hoãn (SRC-33#L24, SRC-33#L25). Danh sách hub và thêm hub nằm trong SPEC này (SRC-33#L18, SRC-33#L25).
 - Chế độ tối (SRC-26#L18).
 
@@ -239,3 +257,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 1.0.0 | 2026-11-02 | HoaNguyen | Approved revision of 0.1.1 (major): thêm trang Hub (danh sách hub và thêm hub) vào phạm vi MVP theo SRC-33#L25; đổi R-01, R-07, AC-01..AC-03 (ba liên kết) và mục ngoài phạm vi |
 | 1.1.0 | 2026-11-05 | Claude | Minor: form tạo alias dạng popup trên lớp phủ, tạo xong hoặc Hủy thì đóng (T-04, R-04, F-02, AC-12, thêm AC-42..AC-47) theo SRC-34#L17 và trả lời của owner SRC-35#L25 |
 | 1.1.0 | 2026-11-05 | HoaNguyen | Approved revision of 1.0.0 (minor): Form tạo alias dạng popup, tạo xong thì đóng (SRC-34#L17) |
+| 2.0.0 | 2026-11-05 | Claude | Major: thêm đặt lại mật khẩu dạng popup (R-11, P-03, F-05, AC-48..AC-53, AC-55, AC-56, ASM-08; R-07 ngoại lệ), bỏ nút Chi tiết và bấm địa chỉ để xem chi tiết (R-03, AC-09, AC-16, AC-54); thu hẹp mục ngoài phạm vi; theo SRC-36#L17 và SRC-37#L25 |
+| 2.0.0 | 2026-11-05 | HoaNguyen | Approved revision of 1.1.0 (major): Thêm đặt lại mật khẩu dạng popup, bỏ nút Chi tiết, bấm địa chỉ để xem chi tiết (SRC-36#L17, SRC-37#L25) |
