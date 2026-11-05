@@ -1,0 +1,24 @@
+{
+  "rejected": [
+    "javascript:alert(1)//meet.google.com/abc-defg-hij",
+    "data:text/html,meet.google.com/abc-defg-hij",
+    "http://meet.google.com/abc-defg-hij",
+    "https://meet.google.com.evil.com/abc-defg-hij",
+    "https://evil.com/?next=https://meet.google.com/abc-defg-hij",
+    "https://evil.com/https://meet.google.com/abc-defg-hij",
+    "https://user@meet.google.com/abc-defg-hij",
+    "https://user:pass@meet.google.com/abc-defg-hij",
+    "https://meet.google.com/abc-defg-hij/extra",
+    "https://meet.google.com/ABC-DEFG-HIJ",
+    "abc-defg-hijk",
+    ""
+  ],
+  "accepted": [
+    { "input": "abc-defg-hij", "link": "https://meet.google.com/abc-defg-hij" },
+    { "input": "https://meet.google.com/abc-defg-hij", "link": "https://meet.google.com/abc-defg-hij" },
+    { "input": "https://meet.google.com/abc-defg-hij?authuser=1", "link": "https://meet.google.com/abc-defg-hij" }
+  ],
+  "dial": [
+    { "number": "+84 28 1234 abc", "pin": "12#3", "digits": { "number": "84281234", "pin": "123" } }
+  ]
+}
