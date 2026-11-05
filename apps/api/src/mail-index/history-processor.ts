@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG_POOL } from '../db/db.module';
 import { withTransaction } from '../db/transaction';
@@ -22,7 +22,14 @@ export interface HistoryResult {
 
 // Bcc không bao giờ được hỏi (DSN-1/RZ-45: Bcc không lưu).
 const HEADERS = ['From', 'To', 'Cc', 'Delivered-To'];
-const BATCH_SIZE = 100;
+// DSN-1/RSK-02: Gmail giới hạn tốc độ theo hộp thư; mẻ 100 lời gọi metadata vượt hạn mức và nhận 429. Mẻ nhỏ hơn, và phần tử lỗi tạm
+// (429, 5xx) được thử lại có giãn cách (theo Retry-After nếu có), để lần dựng chỉ mục toàn hub không hỏng vì một thư.
+const BATCH_SIZE = 25;
+const RETRY_LIMIT = 6;
+const RETRY_BASE_MS = 1_000;
+export const PROCESSOR_SLEEP = Symbol('PROCESSOR_SLEEP');
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const isTransient = (error: unknown): error is GmailApiError => error instanceof GmailApiError && (error.status === 429 || error.status >= 500);
 
 // DSN-1/CMP-07, DSN-1/RZ-45, DSN-1/RZ-50: đọc history Gmail của hub, lập chỉ mục metadata và dựng trạng thái đầu cho alias thỏa SPEC-3/R-01.
 @Injectable()
@@ -32,6 +39,7 @@ export class HistoryProcessor {
     @Inject(GmailMailClient) private readonly gmail: GmailMailClient,
     @Inject(MailIndexRepository) private readonly repository: MailIndexRepository,
     @Inject(StateWriter) private readonly states: StateWriter,
+    @Optional() @Inject(PROCESSOR_SLEEP) private readonly sleep: (ms: number) => Promise<void> = defaultSleep,
   ) {}
 
   // Thư mới (messageAdded) và label SPAM mới gắn (labelAdded) kể từ startHistoryId. Lỗi Gmail (kể cả historyId hết hạn, 404) ném nguyên vẹn để người gọi quyết định.
@@ -114,14 +122,28 @@ export class HistoryProcessor {
     const ref = { flow: GOOGLE_FLOW.hub, mailbox: hub.address };
     const indexed: IndexedMessage[] = [];
     for (let start = 0; start < ids.length; start += BATCH_SIZE) {
-      const items = await this.gmail.batchGetMetadata(ref, ids.slice(start, start + BATCH_SIZE), HEADERS);
-      const messages: IndexedMessage[] = [];
-      for (const item of items) {
-        if ('message' in item) messages.push(toIndexed(item.message));
-        else if (!(item.error instanceof GmailApiError && item.error.status === 404)) throw item.error;
+      let pending = ids.slice(start, start + BATCH_SIZE);
+      for (let attempt = 0; pending.length > 0; attempt += 1) {
+        const items = await this.gmail.batchGetMetadata(ref, pending, HEADERS);
+        const messages: IndexedMessage[] = [];
+        const retry: string[] = [];
+        let lastError: GmailApiError | undefined;
+        let waitMs = 0;
+        for (const item of items) {
+          if ('message' in item) messages.push(toIndexed(item.message));
+          else if (item.error instanceof GmailApiError && item.error.status === 404) continue;
+          else if (isTransient(item.error)) {
+            retry.push(item.id);
+            lastError = item.error;
+            waitMs = Math.max(waitMs, (item.error.retryAfterSeconds ?? 0) * 1_000);
+          } else throw item.error;
+        }
+        await this.store(hub, messages, arrivalSpam);
+        indexed.push(...messages);
+        if (retry.length > 0 && attempt + 1 >= RETRY_LIMIT) throw lastError;
+        if (retry.length > 0) await this.sleep(Math.max(waitMs, RETRY_BASE_MS * 2 ** attempt));
+        pending = retry;
       }
-      await this.store(hub, messages, arrivalSpam);
-      indexed.push(...messages);
     }
     return indexed;
   }

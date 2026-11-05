@@ -654,7 +654,9 @@ export class FakeGmail {
           body: '',
         };
         const { operation, user } = this.classify(inner);
-        reply = this.dispatch(inner, operation, user);
+        // failNext áp cả cho lời gọi con: Gmail trả 429 hay 503 cho từng phần tử của batch, phần còn lại vẫn đạt.
+        const failure = this.takeFailure(operation);
+        reply = failure ? errorReply(failure.status, failure) : this.dispatch(inner, operation, user);
       }
       return (
         `--${answerBoundary}\r\nContent-Type: application/http\r\nContent-ID: <response-${contentId}>\r\n\r\n` +
