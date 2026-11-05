@@ -4,7 +4,7 @@ title: Giao diện quản trị (SPEC-6)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-6@1.1.0]
+parent: [SPEC-6@2.0.0]
 supersedes:
 approved_by:
 approved_at:
@@ -57,6 +57,9 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | RZ-09 | SPEC-6/R-09 | CMP-06 | HubsPage đọc `GET /api/admin/hubs` (DSN-1/API-38, trường `items[].load_google`, `capacity`, `state`) và chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState hoặc bảng; thứ tự giữ nguyên như API trả (thứ tự thêm); dưới 768px `tr` thành thẻ bằng `data-label` |
 | RZ-10 | SPEC-6/R-10 | CMP-06 | AddHubForm gửi `POST /api/admin/hubs` (DSN-1/API-40) với địa chỉ đã trim; thành công thì HubsPage tải lại danh sách (về skeleton); lỗi đọc `code` và `details.explanation` của thân lỗi để chọn chữ; banner lỗi form là ErrorBanner dưới form, xóa khi gõ, gửi lại hoặc thành công |
 | RZ-11 | SPEC-6/P-02 | CMP-01, CMP-06 | Route `/admin/hubs` nằm dưới RequireSession role admin như các trang quản trị khác; alias bị đưa về /inbox; quyền thật do RolesGuard của API |
+| RZ-12 | SPEC-6/R-11 | CMP-03 | ResetPasswordDialog dùng chung `dialog-overlay` / `dialog-box`; gửi `POST /api/admin/accounts/:id/temporary-password` với `{temporaryPassword}` (DSN-1/API-08); 204 thì thay nội dung bằng dòng xác nhận và nút "Đóng"; 400 INVALID_ACCOUNT_INPUT hay lỗi chính sách thì mỗi luật một dòng; nút khóa khi đang gửi; không xử lý click lớp phủ hay Esc |
+| RZ-13 | SPEC-6/R-03 | CMP-03 | Cột Địa chỉ là nút có kiểu chữ liên kết mở AccountDetail; bỏ nút "Chi tiết"; nút "Đặt lại mật khẩu" ẩn khi `account.address` bằng địa chỉ của `sessionStore` |
+| RZ-14 | SPEC-6/P-03 | CMP-01, CMP-03 | Trang Tài khoản nằm sau cổng admin như SPEC-6/P-01; alias không tới được trang, vì vậy không thấy nút hay popup |
 
 ## 6. Decisions
 
@@ -76,6 +79,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | [x] | TK-06 | Trang Hub, danh sách: route /admin/hubs, liên kết "Hub" ở điều hướng và thẻ trang chủ, skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, huy hiệu, thứ tự thêm | SPEC-6/AC-01, SPEC-6/AC-02, SPEC-6/AC-03, SPEC-6/AC-26, SPEC-6/AC-27, SPEC-6/AC-28, SPEC-6/AC-29, SPEC-6/AC-30, SPEC-6/AC-40, SPEC-6/AC-41 | apps/web/src/admin/hubs/HubsPage.tsx, apps/web/src/admin/hubs/hubs.css, apps/web/src/admin/hubs/hubs.test.tsx, apps/web/src/admin/AdminLayout.tsx, apps/web/src/admin/admin-layout.css, apps/web/src/admin/AdminLayout.test.tsx, apps/web/src/routes.tsx, apps/web/src/i18n/vi.ts, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-05 |
 | [x] | TK-07 | Trang Hub, form thêm hub: ô địa chỉ, nút khóa khi trống hoặc đang gửi, thành công quay về skeleton, banner theo từng lỗi, banner xuống dòng ở 375 | SPEC-6/AC-31, SPEC-6/AC-32, SPEC-6/AC-33, SPEC-6/AC-34, SPEC-6/AC-35, SPEC-6/AC-36, SPEC-6/AC-37, SPEC-6/AC-38, SPEC-6/AC-39 | apps/web/src/admin/hubs/AddHubForm.tsx, apps/web/src/admin/hubs/HubsPage.tsx, apps/web/src/admin/hubs/hubs.css, apps/web/src/admin/hubs/hubs.test.tsx, apps/web/src/i18n/vi.ts, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-06 |
 | [x] | TK-08 | Form tạo alias dạng popup trên lớp phủ như hộp thoại xóa; chỉ đóng bằng Hủy hoặc khi tạo xong (danh sách tải lại đúng trang và bộ lọc), lỗi thì popup mở và giữ nội dung, khóa nút khi đang gửi, mở lại thì form trống, cuộn được ở 375 | SPEC-6/AC-12, SPEC-6/AC-42, SPEC-6/AC-43, SPEC-6/AC-44, SPEC-6/AC-45, SPEC-6/AC-46, SPEC-6/AC-47 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-03 |
+| [ ] | TK-09 | Đặt lại mật khẩu dạng popup (SPEC-6/R-11), bỏ nút "Chi tiết", bấm địa chỉ (chuột và bàn phím) để mở chi tiết, ẩn nút đặt lại ở dòng của chính mình (SPEC-6/R-03) | SPEC-6/AC-09, SPEC-6/AC-16, SPEC-6/AC-48, SPEC-6/AC-49, SPEC-6/AC-50, SPEC-6/AC-51, SPEC-6/AC-52, SPEC-6/AC-53, SPEC-6/AC-54, SPEC-6/AC-55, SPEC-6/AC-56 | apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/ResetPasswordDialog.tsx, apps/web/src/admin/accounts/accounts.css, apps/web/src/admin/api.ts, apps/web/src/i18n/vi.ts, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-08 |
 
 ## 8. Notes
 
