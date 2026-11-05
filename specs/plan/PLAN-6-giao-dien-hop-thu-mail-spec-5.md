@@ -78,7 +78,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, .skyline/config.json | TK-06 |
 | [x] | TK-08 | Thanh phiên: tên ứng dụng, tên hiển thị cắt một dòng, liên kết, nút Đăng xuất; lỗi đăng xuất dưới thanh | SPEC-5/AC-20, SPEC-5/AC-21, SPEC-5/AC-22, SPEC-5/AC-23 | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/RequireSession.test.tsx, apps/web/src/auth/session-bar.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-07 |
 | [x] | TK-09 | Đổi token viền thành #e2e8f0 và nền nhạt thành #f1f5f9 theo SRC-39#L37, SRC-39#L44 | SPEC-5/AC-20 | apps/web/src/styles/tokens.css, apps/web/src/styles/tokens.test.ts, e2e/mail-ui.spec.ts | TK-08 |
-| [ ] | TK-10 | Giao diện màn soạn thư: thẻ, nhãn trên ô, ô rộng bằng form, focus, khối đính kèm, nút gửi; không cuộn ngang ở 375 (đã chuẩn bị, chờ duyệt SPEC-5 0.4.0) | SPEC-5/AC-24, SPEC-5/AC-25, SPEC-5/AC-26, SPEC-5/AC-27 | apps/web/src/mail/ComposeScreen.tsx, apps/web/src/mail/compose.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-09 |
+| [x] | TK-10 | Giao diện màn soạn thư: thẻ, nhãn trên ô, ô rộng bằng form, focus, khối đính kèm, nút gửi; không cuộn ngang ở 375 | SPEC-5/AC-24, SPEC-5/AC-25, SPEC-5/AC-26, SPEC-5/AC-27 | apps/web/src/mail/ComposeScreen.tsx, apps/web/src/mail/compose.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-09 |
 
 ## 8. Notes
 
