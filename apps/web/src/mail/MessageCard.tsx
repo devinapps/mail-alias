@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
+import { Button } from '../ui/Button';
 import { composePath, composeStrings } from './compose-state';
 import { type Card, conversationStrings, formatSize } from './conversation-state';
 import { MessageBody } from './MessageBody';
@@ -18,6 +19,7 @@ interface MessageCardProps {
 // Nội dung do MessageBody hiện (TK-20): văn bản thuần chỉ là chuỗi (React tự thoát ký tự, không dựng HTML), HTML đã làm sạch qua DOMPurify lần hai.
 export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: MessageCardProps) {
   const attachments = card.attachments ?? [];
+  const navigate = useNavigate();
   return (
     <article className="message-card" data-open={card.open}>
       <button type="button" data-testid="toggle" className="message-card-toggle" aria-expanded={card.open} onClick={onToggle}>
@@ -49,11 +51,6 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
               {conversationStrings.date} {card.date}
             </p>
           )}
-          {/* SPEC-3/R-13..R-15: Reply, Reply all, Forward của chính thư này (TK-45). */}
-          <p>
-            <Link to={composePath(card.id, 'reply')}>{composeStrings.reply}</Link> <Link to={composePath(card.id, 'replyAll')}>{composeStrings.replyAll}</Link>{' '}
-            <Link to={composePath(card.id, 'forward')}>{composeStrings.forward}</Link>
-          </p>
           {card.body === 'loading' && <p>{conversationStrings.loading}</p>}
           {card.body === 'error' && (
             <ErrorBanner message={conversationStrings.bodyError} retryLabel={conversationStrings.tryAgain} onRetry={onRetryBody} />
@@ -73,6 +70,14 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody }: Mess
               )}
             </>
           )}
+          {/* SPEC-3/R-13..R-15, SPEC-5/R-13: Reply (nút chính), Reply all, Forward của chính thư này, ở cuối nội dung. */}
+          <div className="message-card-actions">
+            <Button variant="primary" onClick={() => navigate(composePath(card.id, 'reply'))}>
+              {composeStrings.reply}
+            </Button>
+            <Button onClick={() => navigate(composePath(card.id, 'replyAll'))}>{composeStrings.replyAll}</Button>
+            <Button onClick={() => navigate(composePath(card.id, 'forward'))}>{composeStrings.forward}</Button>
+          </div>
         </div>
       )}
     </article>

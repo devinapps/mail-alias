@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import { type KeyboardEvent, type MouseEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { Button } from '../ui/Button';
 import { conversationPath } from './conversation-state';
 import { actionLabel, actionsForView, type ThreadAction } from './thread-actions-state';
@@ -29,8 +30,15 @@ function participants(row: ThreadRowData, view: MailView): string {
 export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRowProps) {
   // SPEC-3/R-08: Sent không bao giờ có dấu chưa đọc.
   const showUnread = row.unread && view !== 'sent';
+  const navigate = useNavigate();
+  // SPEC-3/R-09, SPEC-5/R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong state
+  // để Mark unread quay về đúng danh sách. Nút thao tác chặn lan sự kiện nên không mở hội thoại.
+  const open = () => navigate(conversationPath(row.threadId, undefined, view), { state: { view } });
+  const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
+    if (event.key === 'Enter' && event.target === event.currentTarget) open();
+  };
   return (
-    <li className="thread-row" data-unread={showUnread}>
+    <li className="thread-row" data-unread={showUnread} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
       {showUnread ? (
         <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot">
           ●
@@ -42,11 +50,9 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
       <span data-testid="senders" className="thread-row-senders">
         {participants(row, view)}
       </span>
-      {/* SPEC-3/R-09: mở hội thoại; view đang xem đi kèm trong state để Mark unread quay về đúng danh sách. */}
+      {/* SPEC-5/R-11: tiêu đề không có kiểu link, cùng màu chữ với dòng. */}
       <span data-testid="subject" className="thread-row-subject">
-        <Link to={conversationPath(row.threadId, undefined, view)} state={{ view }}>
-          {row.subject}
-        </Link>
+        {row.subject}
       </span>
       {/* SPEC-5/R-03: tiêu đề và snippet cắt ở một dòng (thread-row.css). */}
       <span data-testid="snippet" className="thread-row-snippet">
@@ -60,7 +66,7 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
         {formatMailTime(row.internalDate, now, timeZone)}
       </time>
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view (Trash không có xóa vĩnh viễn). */}
-      <span className="thread-row-actions">
+      <span className="thread-row-actions" onClick={(event: MouseEvent) => event.stopPropagation()}>
         {actionsForView[view].map((action) => (
           <Button key={action} className="thread-row-action" disabled={busy} onClick={() => onAction(action, row.threadId)}>
             {actionLabel(action)}

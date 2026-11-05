@@ -270,6 +270,8 @@ export const strings = {
   mailSearch: {
     link: 'Tìm thư',
     title: 'Tìm thư',
+    // SPEC-5/R-12 (0.5.0).
+    resultsFor: (q: string) => `Kết quả cho "${q}"`,
     label: 'Từ khóa tìm',
     submit: 'Tìm',
     maxLength: 200,

@@ -89,3 +89,15 @@
     margin-top: var(--space-2);
   }
 }
+
+/* PLAN-6/TK-11, SPEC-5/R-11: cả dòng bấm được và nhận tiêu điểm. */
+.thread-row {
+  cursor: pointer;
+}
+.thread-row:hover {
+  background: var(--surface-muted, #f1f5f9);
+}
+.thread-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

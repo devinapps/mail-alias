@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -244,7 +244,7 @@ describe('màn hình hội thoại', () => {
     const router = open('/inbox');
     await screen.findByRole('img', { name: threadListStrings.unread });
     await act(async () => {
-      screen.getByRole('link', { name: 'Báo giá tháng 10' }).click();
+      screen.getByText('Báo giá tháng 10').click();
     });
     await cards();
     await waitFor(() => expect(server.unread).toBe(false));
@@ -261,7 +261,7 @@ describe('màn hình hội thoại', () => {
 
     // Mở lại, chọn Mark unread: gọi API-64, về danh sách đã mở hội thoại, dấu chưa đọc trở lại.
     await act(async () => {
-      screen.getByRole('link', { name: 'Báo giá tháng 10' }).click();
+      screen.getByText('Báo giá tháng 10').click();
     });
     await cards();
     await act(async () => {
@@ -283,7 +283,7 @@ describe('màn hình hội thoại', () => {
     open('/inbox');
     await screen.findByRole('img', { name: threadListStrings.unread });
     await act(async () => {
-      screen.getByRole('link', { name: 'Báo giá tháng 10' }).click();
+      screen.getByText('Báo giá tháng 10').click();
     });
     expect(await cards()).toHaveLength(3);
     await waitFor(() => expect(callsOf('POST /api/mail/threads/T1/read')).toHaveLength(1));
@@ -296,7 +296,7 @@ describe('màn hình hội thoại', () => {
 
     server.readStatus = 204;
     await act(async () => {
-      screen.getByRole('link', { name: 'Báo giá tháng 10' }).click();
+      screen.getByText('Báo giá tháng 10').click();
     });
     await cards();
     await waitFor(() => expect(server.unread).toBe(false));
@@ -324,7 +324,7 @@ describe('màn hình hội thoại', () => {
 
   it('SPEC-3/AC-30: Mark unread từ hội thoại mở ở view Spam đưa về view Spam, không về Inbox', async () => {
     const router = open('/mail/spam');
-    const link = await screen.findByRole('link', { name: 'Báo giá tháng 10' });
+    const link = await screen.findByText('Báo giá tháng 10');
     await act(async () => link.click());
     await cards();
     await act(async () => {
@@ -455,9 +455,9 @@ describe('màn hình hội thoại', () => {
     expect(third.querySelector('img, b')).toBeNull();
   });
 
-  it('SPEC-3/AC-18 (hành vi phụ, API-61): request chi tiết hội thoại luôn mang view; mở từ danh sách Spam gửi view=spam, link có view trong URL và tải lại trang giữ view', async () => {
+  it('SPEC-3/AC-18 (hành vi phụ, API-61): request chi tiết hội thoại luôn mang view; mở từ danh sách Spam gửi view=spam, bấm dòng có view trong URL và tải lại trang giữ view', async () => {
     const router = open('/mail/spam');
-    const link = await screen.findByRole('link', { name: 'Báo giá tháng 10' });
+    const link = await screen.findByText('Báo giá tháng 10');
     await act(async () => link.click());
     await cards();
     expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=spam']);
@@ -534,14 +534,38 @@ describe('màn hình hội thoại', () => {
     expect(screen.queryByRole('article')).toBeNull();
   });
 
-  it('SPEC-3/AC-26 (lối vào trả lời): thẻ thư mở rộng có Reply, Reply all, Forward trỏ tới màn hình soạn của đúng thư', async () => {
+  it('SPEC-3/AC-26 (lối vào trả lời): thẻ thư mở rộng có Reply, Reply all, Forward; thẻ thu gọn không có', async () => {
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const card = within(third as HTMLElement);
-    expect(card.getByRole('link', { name: 'Reply' }).getAttribute('href')).toBe('/mail/compose/m3?mode=reply');
-    expect(card.getByRole('link', { name: 'Reply all' }).getAttribute('href')).toBe('/mail/compose/m3?mode=replyAll');
-    expect(card.getByRole('link', { name: 'Forward' }).getAttribute('href')).toBe('/mail/compose/m3?mode=forward');
-    expect(within((await cards())[0] as HTMLElement).queryByRole('link', { name: 'Reply' })).toBeNull();
+    for (const name of ['Reply', 'Reply all', 'Forward']) expect(card.getByRole('button', { name })).toBeTruthy();
+    expect(within((await cards())[0] as HTMLElement).queryByRole('button', { name: 'Reply' })).toBeNull();
+  });
+
+  // PLAN-6/TK-12, SPEC-5/R-13 (0.5.0): ba nút ở cuối nội dung thư, thay cho liên kết chữ.
+  it('SPEC-5/AC-35 ba nút Reply, Reply all, Forward nằm sau nội dung thư, không còn liên kết chữ; Reply là nút chính', async () => {
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    const content = card.getByTestId('content');
+    const reply = card.getByRole('button', { name: 'Reply' });
+    for (const name of ['Reply', 'Reply all', 'Forward']) {
+      expect(content.compareDocumentPosition(card.getByRole('button', { name })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(card.queryByRole('link', { name })).toBeNull();
+    }
+    expect(reply.getAttribute('data-variant')).toBe('primary');
+    expect(card.getByRole('button', { name: 'Reply all' }).getAttribute('data-variant')).toBe('secondary');
+    expect(card.getByRole('button', { name: 'Forward' }).getAttribute('data-variant')).toBe('secondary');
+  });
+
+  it('SPEC-5/AC-36 Reply, Reply all, Forward mở màn soạn thư của m3 ở đúng chế độ', async () => {
+    for (const [name, mode] of [['Reply', 'reply'], ['Reply all', 'replyAll'], ['Forward', 'forward']] as const) {
+      const router = open(conversationPath(THREAD));
+      const [, , third] = await cards();
+      fireEvent.click(within(third as HTMLElement).getByRole('button', { name }));
+      await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(`/mail/compose/m3?mode=${mode}`));
+      cleanup();
+    }
   });
   // PLAN-6/TK-06, SPEC-5/R-07: hội thoại dùng cùng trạng thái tải và lỗi với danh sách.
   it('SPEC-5/AC-16 đang tải hiện skeleton; khi API trả lời hiện 3 thẻ thư dùng lớp thẻ của giao diện', async () => {

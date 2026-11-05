@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCompanyTimezone } from './company-config';
 import { ThreadListScreen } from './ThreadListScreen';
@@ -290,12 +291,22 @@ describe('ThreadListScreen', () => {
     expect(screen.getByText('Thư Sent')).toBeTruthy();
   });
 
-  it('SPEC-3/AC-69: tiêu đề mỗi dòng là link sang hội thoại của chính hội thoại đó, id được mã hóa, view của danh sách nằm trong URL', async () => {
+  it('SPEC-3/AC-69: bấm mỗi dòng mở hội thoại của chính hội thoại đó, id được mã hóa, view của danh sách nằm trong URL (SPEC-5/R-11: cả dòng thay cho link tiêu đề)', async () => {
     serve(() => json(200, { threads: [row('t1', { subject: 'Thư thứ nhất' }), row('@@', { subject: 'Thư id lạ' })], nextCursor: null }));
-    open('sent');
-    await screen.findByText('Thư thứ nhất');
-    expect(within(rowOf('Thư thứ nhất')).getByRole('link', { name: 'Thư thứ nhất' }).getAttribute('href')).toBe('/mail/thread/t1?view=sent');
-    expect(within(rowOf('Thư id lạ')).getByRole('link', { name: 'Thư id lạ' }).getAttribute('href')).toBe('/mail/thread/%40%40?view=sent');
+    for (const [subject, path] of [['Thư thứ nhất', '/mail/thread/t1?view=sent'], ['Thư id lạ', '/mail/thread/%40%40?view=sent']] as const) {
+      const router = createMemoryRouter(
+        [
+          { path: '/', element: <ThreadListScreen view="sent" now={() => NOW} /> },
+          { path: '/mail/thread/:id', element: <p>hội thoại</p> },
+        ],
+        { initialEntries: ['/'] },
+      );
+      render(<RouterProvider router={router} />);
+      await screen.findByText(subject);
+      fireEvent.click(rowOf(subject));
+      expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(path);
+      cleanup();
+    }
   });
   // PLAN-6/TK-04, SPEC-5/R-02, R-08: bốn trạng thái của danh sách và Load more.
   const skeletonRows = (container: HTMLElement) => container.querySelectorAll('[data-skeleton-row]').length;

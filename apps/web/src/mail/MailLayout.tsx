@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { type FormEvent, useEffect, useState, useSyncExternalStore } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
@@ -13,7 +13,19 @@ import './mail-layout.css';
 // thay cả khung; phiên alias thì đó là lỗi chung, giữ điều hướng và cho thử lại. Cả hai chỉ có hiệu lực tới khi đổi route.
 export function MailLayout() {
   const [forbidden, setForbidden] = useState(false);
-  const { key } = useLocation();
+  const { key, pathname, search } = useLocation();
+  const navigate = useNavigate();
+  // SPEC-5/R-12: ô tìm giữ từ khóa khi đang xem kết quả; sang view khác thì trống.
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    setQuery(pathname === '/mail/search' ? (new URLSearchParams(search).get('q') ?? '') : '');
+  }, [pathname, search]);
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = query.trim();
+    if (trimmed === '') return;
+    navigate(`/mail/search?${new URLSearchParams({ q: trimmed }).toString()}`);
+  };
   const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
   const isAdmin = state.kind === 'active' && state.session.role === 'admin';
 
@@ -31,10 +43,17 @@ export function MailLayout() {
         </p>
       ) : (
         <>
-          {/* SPEC-3/AC-53: lối vào màn hình tìm; đứng ngoài <nav> năm view (T-03). SPEC-5/R-01: dạng ô tìm kiếm ở trên cùng. */}
-          <Link to="/mail/search" className="mail-search" data-testid="mail-search">
-            {strings.mailSearch.link}
-          </Link>
+          {/* SPEC-3/AC-53: lối vào tìm thư; đứng ngoài <nav> năm view (T-03). SPEC-5/R-01, R-12: ô nhập ở trên cùng, Enter thì tìm. */}
+          <form role="search" className="mail-search" data-testid="mail-search" onSubmit={submitSearch}>
+            <input
+              type="search"
+              aria-label={strings.mailSearch.link}
+              placeholder={strings.mailSearch.link}
+              maxLength={strings.mailSearch.maxLength + 1}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </form>
           <nav aria-label={mailStrings.navLabel} className="mail-nav">
             {mailViews.map((view) => (
               <NavLink key={view} to={viewPath(view)} end>

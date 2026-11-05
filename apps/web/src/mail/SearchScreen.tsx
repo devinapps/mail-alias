@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { strings } from '../i18n/vi';
 import { searchMail } from './api';
@@ -13,16 +13,12 @@ const systemNow = () => new Date();
 // SPEC-3/AC-53, DSN-1/API-80: ô tìm, kết quả từng thư, Load more; `q` nằm trong URL (?q=) nên tải lại và nút Back giữ nguyên kết quả.
 // Mỗi kết quả mở trong màn hình hội thoại, focus vào đúng thư tìm thấy.
 export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const q = params.get('q') ?? '';
-  const [text, setText] = useState(q);
-  const [tooLong, setTooLong] = useState(false);
   const [state, dispatch] = useReducer(searchReducer, initialSearchState);
   const [timeZone, setTimeZone] = useState('');
   const [attempt, setAttempt] = useState(0);
   const generation = useRef(0);
-
-  useEffect(() => setText(q), [q]);
 
   useEffect(() => {
     const mine = ++generation.current;
@@ -44,16 +40,6 @@ export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
     };
   }, [q, attempt]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = text.trim();
-    // Quá 200 ký tự: báo ngay, không gửi (server trả 400).
-    setTooLong(trimmed.length > t.maxLength);
-    if (trimmed.length > t.maxLength) return;
-    if (trimmed === q) setAttempt((n) => n + 1);
-    else setParams(trimmed === '' ? {} : { q: trimmed });
-  };
-
   const loadMore = (cursor: string) => {
     const mine = generation.current;
     dispatch({ type: 'loadMoreStarted' });
@@ -69,14 +55,9 @@ export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
   const current = now();
   return (
     <section>
-      <h2>{t.title}</h2>
-      <form role="search" onSubmit={submit}>
-        <label>
-          {t.label} <input type="search" value={text} onChange={(event) => setText(event.target.value)} />
-        </label>{' '}
-        <button type="submit">{t.submit}</button>
-      </form>
-      {tooLong && <p role="alert">{t.tooLong}</p>}
+      {/* SPEC-5/R-12: không có form tìm thứ hai; từ khóa đến từ ô "Tìm thư" của khung (?q=). Quá 200 ký tự thì báo, không gọi API. */}
+      <h2>{q.trim() === '' ? t.title : t.resultsFor(q)}</h2>
+      {q.length > t.maxLength && <p role="alert">{t.tooLong}</p>}
       {searching && state.status === 'loading' && <p>{t.loading}</p>}
       {searching && state.status === 'error' && (
         <div role="alert">

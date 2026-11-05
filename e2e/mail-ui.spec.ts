@@ -240,6 +240,55 @@ test.describe('màn hình hội thoại', () => {
     await banner.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('article')).toHaveCount(3);
   });
+  // PLAN-6/TK-12, SPEC-5/R-13 (0.5.0).
+  test('SPEC-5/AC-35 thư đang mở có ba nút Reply, Reply all, Forward dưới nội dung, Reply nền #2563eb chữ #ffffff, nằm trong khung nhìn', async ({ page }) => {
+    await mockApi(page);
+    await page.route('**/api/mail/threads/T1?**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', messages: [message('m1', false), message('m3', true)] }) }),
+    );
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+    await page.goto('/mail/thread/T1?view=inbox');
+    const card = page.getByRole('article').nth(1);
+    const content = card.getByTestId('content');
+    await expect(content).toBeVisible();
+    const contentBox = (await content.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    for (const name of ['Reply', 'Reply all', 'Forward']) {
+      const button = card.getByRole('button', { name, exact: true });
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(contentBox.y + contentBox.height - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      await expect(card.getByRole('link', { name, exact: true })).toHaveCount(0);
+    }
+    expect(await card.getByRole('button', { name: 'Reply', exact: true }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(37, 99, 235)', 'rgb(255, 255, 255)']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-35'), fullPage: true });
+  });
+});
+
+// PLAN-6/TK-11, SPEC-5/R-12 (0.5.0): ô "Tìm thư" nhập tại chỗ.
+test.describe('ô tìm thư', () => {
+  test('SPEC-5/AC-31 gõ "kiem tra" vào ô Tìm thư rồi Enter: kết quả có tiêu đề, không có form thứ hai, ô giữ từ khóa', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/search?**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'm1', threadId: 'T1', internalDate: new Date().toISOString(), subject: 'Kiem tra thu den', snippet: 'Thu thu', from: 'Hoa' }], nextCursor: null }) }),
+    );
+    await page.goto('/inbox');
+    const box = page.getByRole('searchbox', { name: 'Tìm thư' });
+    await box.click();
+    await box.fill('kiem tra');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await box.press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Kết quả cho "kiem tra"' })).toBeVisible();
+    await expect(page.getByText('Kiem tra thu den')).toBeVisible();
+    await expect(page.getByLabel('Từ khóa tìm')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(1);
+    await expect(box).toHaveValue('kiem tra');
+    const viewport = page.viewportSize()!;
+    const boxRect = (await box.boundingBox())!;
+    expect(boxRect.x + boxRect.width).toBeLessThanOrEqual(viewport.width);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-31') });
+  });
 });
 
 // PLAN-6/TK-07: không cuộn ngang ở cả hai bề rộng trên mọi view (SPEC-5/R-06).

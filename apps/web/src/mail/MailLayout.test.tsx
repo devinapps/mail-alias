@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -87,14 +87,15 @@ describe('khung màn hình mail', () => {
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox }).getAttribute('aria-current')).toBeNull();
   });
 
-  it('SPEC-3/AC-53: khung có link tới màn hình tìm, đứng ngoài điều hướng năm view', async () => {
+  it('SPEC-3/AC-53: khung có ô tìm thư (SPEC-5/R-12) đứng ngoài điều hướng năm view; Enter mở kết quả tìm', async () => {
     const router = open('/inbox');
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    const link = screen.getByRole('link', { name: strings.mailSearch.link });
-    expect(nav.contains(link)).toBe(false);
-    await act(async () => link.click());
-    expect(router.state.location.pathname).toBe('/mail/search');
+    const box = screen.getByRole('searchbox', { name: strings.mailSearch.link });
+    expect(nav.contains(box)).toBe(false);
+    fireEvent.change(box, { target: { value: 'hopdong' } });
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/mail/search'));
   });
 
   it('client API tìm gọi API-80 với q và cursor, mã hóa q', async () => {
@@ -242,8 +243,7 @@ describe('khung màn hình mail', () => {
     expect(Array.from(nav.querySelectorAll('a')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
     const search = screen.getByTestId('mail-search');
-    expect(search.getAttribute('href')).toBe('/mail/search');
-    expect(search.textContent).toContain(strings.mailSearch.link);
+    expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
     expect(screen.getByRole('link', { name: strings.compose.link }).getAttribute('href')).toBe('/mail/compose');
     // Ô tìm kiếm đứng trước thanh điều hướng trong DOM để ở trên cùng khi bố cục một cột (375).
     expect(search.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

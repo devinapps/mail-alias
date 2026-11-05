@@ -1,5 +1,6 @@
-import { cleanup, render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThreadRow } from './ThreadRow';
 import type { ThreadRowData } from './thread-list-state';
@@ -57,5 +58,45 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
     expect(li.getAttribute('data-unread')).toBe('true');
     expect(li.querySelector('[style]')).toBeNull();
     expect(li.querySelector('[role="img"]')).not.toBeNull();
+  });
+
+  // PLAN-6/TK-11, SPEC-5/R-11 (0.5.0): bấm cả dòng mở hội thoại, tiêu đề không còn kiểu link.
+  const routed = (onAction = vi.fn()) => {
+    const router = createMemoryRouter(
+      [
+        { path: '/inbox', element: <ul><ThreadRow row={{ ...base, threadId: 'T9', subject: 'Re: Kiem tra thu den', senders: [{ name: 'Hoa', isSelf: false }], snippet: 'reply reply' }} view="inbox" now={NOW} timeZone="Asia/Ho_Chi_Minh" busy={false} onAction={onAction} /></ul> },
+        { path: '/mail/thread/:id', element: <p>hội thoại</p> },
+      ],
+      { initialEntries: ['/inbox'] },
+    );
+    render(<RouterProvider router={router} />);
+    return router;
+  };
+
+  it('SPEC-5/AC-28 bấm vào người gửi, snippet hay thời gian của dòng đều mở hội thoại của dòng đó', () => {
+    for (const testId of ['senders', 'snippet', 'time']) {
+      const router = routed();
+      fireEvent.click(screen.getByTestId(testId));
+      expect(router.state.location.pathname).toBe('/mail/thread/T9');
+      cleanup();
+    }
+  });
+
+  it('SPEC-5/AC-29 bấm "Chuyển vào Trash" trên dòng không mở hội thoại', () => {
+    const onAction = vi.fn();
+    const router = routed(onAction);
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển vào Trash' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe('/inbox');
+  });
+
+  it('SPEC-5/AC-30 tiêu đề không phải link; dòng nhận tiêu điểm và Enter mở hội thoại', () => {
+    const router = routed();
+    const subject = screen.getByTestId('subject');
+    expect(subject.querySelector('a')).toBeNull();
+    const row = subject.closest('li') as HTMLElement;
+    expect(row.tabIndex).toBe(0);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(router.state.location.pathname).toBe('/mail/thread/T9');
   });
 });

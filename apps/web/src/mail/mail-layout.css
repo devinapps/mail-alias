@@ -20,12 +20,23 @@
 .mail-search {
   grid-area: search;
   display: block;
+  margin: 0;
+}
+/* SPEC-5/R-12: ô "Tìm thư" là ô nhập thật, cùng hình dạng ô cũ. */
+.mail-search input {
+  box-sizing: border-box;
+  width: 100%;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-muted);
-  color: var(--muted);
-  text-decoration: none;
+  color: var(--text);
+  font: inherit;
+}
+.mail-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--surface);
 }
 
 .mail-content {
