@@ -1,5 +1,8 @@
 import { Global, Logger, Module } from '@nestjs/common';
+import { AliasCalendarRepository } from '../calendar/alias-calendar/alias-calendar.repository';
+import { AliasCalendarService } from '../calendar/alias-calendar/alias-calendar.service';
 import type { GoogleFlow } from '../google/google-flow';
+import { GoogleWorkspacePreparer } from './google-workspace-preparer';
 import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer.port';
 
 // PLAN-3/TK-54, SPEC-2/R-04, SPEC-2/AC-12: lịch và thư mục của alias nằm ngoài MVP (owner, 2026-11-01), nên hai bước `calendar` và `drive_folder` ghi `done`
@@ -23,11 +26,24 @@ export class DeferredWorkspacePreparer implements WorkspacePreparer {
   }
 }
 
-// Một chỗ duy nhất cấp WORKSPACE_PREPARER cho production: khi có bản gọi Google thật (Lịch và Drive), đổi `useFactory` ở đây (hay bỏ module này).
+// Một chỗ duy nhất cấp WORKSPACE_PREPARER cho production. PLAN-9/TK-03: có AliasCalendarService (CalendarModule toàn cục, Google thật) thì bước
+// `calendar` gọi Google qua GoogleWorkspacePreparer (DSN-2/RZ-01), `drive_folder` vẫn hoãn; không có thì cả hai bước hoãn như trước.
 // Module toàn cục để AccountsModule (AliasProvisioningService, AliasResendService) lấy được token qua DI như các client Google.
 @Global()
 @Module({
-  providers: [{ provide: WORKSPACE_PREPARER, useFactory: (): WorkspacePreparer => new DeferredWorkspacePreparer() }],
+  providers: [
+    {
+      provide: WORKSPACE_PREPARER,
+      inject: [
+        { token: AliasCalendarRepository, optional: true },
+        { token: AliasCalendarService, optional: true },
+      ],
+      useFactory: (repository?: AliasCalendarRepository, calendars?: AliasCalendarService): WorkspacePreparer =>
+        repository !== undefined && calendars !== undefined
+          ? new GoogleWorkspacePreparer(repository, calendars, new DeferredWorkspacePreparer())
+          : new DeferredWorkspacePreparer(),
+    },
+  ],
   exports: [WORKSPACE_PREPARER],
 })
 export class WorkspacePreparerModule {}

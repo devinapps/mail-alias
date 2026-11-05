@@ -12,7 +12,9 @@ export const GOOGLE_SCOPES = Object.freeze({
   gmail_modify: 'https://www.googleapis.com/auth/gmail.modify',
   gmail_settings_sharing: 'https://www.googleapis.com/auth/gmail.settings.sharing',
   gmail_send: 'https://www.googleapis.com/auth/gmail.send',
-  calendar_readonly: 'https://www.googleapis.com/auth/calendar.readonly',
+  // DSN-2/DEC-05, IC-07 (SRC-52#L28): scope ghi Calendar, chỉ CalendarClient (DSN-2/CMP-06) dùng; calendar_readonly giữ cho health check.
+  calendar: 'https://www.googleapis.com/auth/calendar',
+  calendar_readonly:'https://www.googleapis.com/auth/calendar.readonly',
   drive_readonly: 'https://www.googleapis.com/auth/drive.readonly',
 } as const);
 
