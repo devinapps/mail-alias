@@ -32,3 +32,53 @@ export async function fetchEvents(from: string, to: string): Promise<CalendarEve
   if (typeof body?.timeZone !== 'string' || !Array.isArray(body.events)) throw new Error('Phản hồi lịch sai hình dạng');
   return { timeZone: body.timeZone, events: body.events };
 }
+
+export type SendOutcome = 'sent' | 'partial' | 'no_guests' | 'already_cancelled';
+export type Scope = 'this' | 'all';
+export type RsvpResponse = 'accepted' | 'tentative' | 'declined';
+
+// Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`; vài fixture đặt ở `message`.
+export class CalendarActionError extends Error {
+  constructor(
+    readonly status: number,
+    readonly text: string | undefined,
+  ) {
+    super(`Calendar API trả ${status}`);
+    this.name = 'CalendarActionError';
+  }
+}
+
+async function send<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const response = await apiFetch(path, {
+    method,
+    ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const payload = (await response.json().catch(() => null)) as { message?: string; details?: { message?: string } } | null;
+  if (!response.ok) throw new CalendarActionError(response.status, payload?.details?.message ?? payload?.message);
+  return payload as T;
+}
+
+const eventPath = (id: string) => `/api/calendar/events/${encodeURIComponent(id)}`;
+
+export interface EventUpdate {
+  title: string;
+  start: string;
+  end: string;
+  guests: string[];
+  location: string;
+  description: string;
+}
+
+// DSN-2/API-04.
+export const updateEvent = (id: string, scope: Scope, body: EventUpdate) =>
+  send<{ event: CalendarEventSummary; outcome: SendOutcome }>(`${eventPath(id)}?${new URLSearchParams({ scope })}`, 'PATCH', body);
+
+// DSN-2/API-05.
+export const cancelEvent = (id: string, scope: Scope) => send<{ outcome: SendOutcome }>(`${eventPath(id)}?${new URLSearchParams({ scope })}`, 'DELETE');
+
+// DSN-2/API-06.
+export const rsvpEvent = (id: string, response: RsvpResponse) =>
+  send<{ myResponse: RsvpResponse; outcome: SendOutcome }>(`${eventPath(id)}/rsvp`, 'POST', { response });
+
+// DSN-2/API-07.
+export const resendEvent = (id: string) => send<{ outcome: SendOutcome }>(`${eventPath(id)}/resend`, 'POST');
