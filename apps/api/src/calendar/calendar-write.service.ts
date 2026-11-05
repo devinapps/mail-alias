@@ -14,6 +14,8 @@ import type { CreateEventDto } from './dto/event.dto';
 import { EventGuestRepository } from './event-guest.repository';
 import type { OutgoingEvent, OutgoingTime } from './ical/ical-writer';
 import { CalendarMailer, SendAsMissingError } from './mailer/calendar-mailer';
+import { PendingEmailRepository, type PendingEmail, type PendingEmailKind } from './mailer/pending-email.repository';
+import { ResendService, type ResendOutcome } from './mailer/resend.service';
 import { meetLink } from './meet-link';
 
 export interface CreateEventResult {
@@ -25,10 +27,17 @@ export interface CreateEventResult {
 export interface UpdateEventResult {
   event: EventSummary;
   outcome: 'sent' | 'partial' | 'no_guests';
+  message?: string;
 }
 
 export interface CancelEventResult {
   outcome: 'sent' | 'partial' | 'no_guests' | 'already_cancelled';
+  message?: string;
+}
+
+export interface ResendResult {
+  outcome: ResendOutcome;
+  message?: string;
 }
 
 export type EditScope = 'this' | 'all';
@@ -106,6 +115,8 @@ export class CalendarWriteService {
   meetPollMs = 500;
   private mailer?: CalendarMailer;
   private readonly guests: EventGuestRepository;
+  private readonly pending: PendingEmailRepository;
+  private readonly resender: ResendService;
 
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
@@ -118,6 +129,8 @@ export class CalendarWriteService {
   ) {
     this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail);
     this.guests = new EventGuestRepository(pool);
+    this.pending = new PendingEmailRepository(pool);
+    this.resender = new ResendService(this.pending);
   }
 
   async create(accountId: string, input: CreateEventDto): Promise<CreateEventResult> {
@@ -206,7 +219,8 @@ export class CalendarWriteService {
         },
       });
     } catch {
-      // SPEC-8/R-18: đã lưu mà thư lỗi là kết quả một phần (bảng gửi lại thuộc PLAN-9/TK-10).
+      // SPEC-8/R-18, DSN-2/RZ-18: đã lưu mà thư lỗi là kết quả một phần; khách được chụp lại để gửi lại.
+      await this.pending.add(accountId, id, 'request', guests);
       return { event, outcome: 'partial', message: PARTIAL_MESSAGE };
     }
     return { event, outcome: sent.length === 0 ? 'no_guests' : 'sent' };
@@ -269,15 +283,21 @@ export class CalendarWriteService {
     const sender = await this.sender(accountId, address);
     const send = async (guests: string[], method: 'REQUEST' | 'CANCEL', event: OutgoingEvent) =>
       (await mailer.send({ ref, alias: sender, calendarId, guests, message: { method, organizer: address, event } })).length;
+    // SPEC-8/R-06, R-07: bản sửa cho khách giữ lại; lời mời cho khách mới (SEQUENCE 0: lần đầu họ nhận sự kiện, tiêu đề "Invitation:"); hủy cho khách bị bỏ.
+    const groups: [PendingEmailKind, string[], 'REQUEST' | 'CANCEL', OutgoingEvent][] = [
+      ['update', kept, 'REQUEST', mail],
+      ['request', added, 'REQUEST', { ...mail, sequence: 0 }],
+      ['cancel', removed, 'CANCEL', { ...mail, attendees: removed.map((email) => ({ email })) }],
+    ];
     let delivered = 0;
-    try {
-      // SPEC-8/R-06, R-07: bản sửa cho khách giữ lại; lời mời cho khách mới (SEQUENCE 0: lần đầu họ nhận sự kiện, tiêu đề "Invitation:"); hủy cho khách bị bỏ.
-      delivered += await send(kept, 'REQUEST', mail);
-      delivered += await send(added, 'REQUEST', { ...mail, sequence: 0 });
-      delivered += await send(removed, 'CANCEL', { ...mail, attendees: removed.map((email) => ({ email })) });
-    } catch {
-      // SPEC-8/R-18: đã lưu mà thư lỗi là kết quả một phần (gửi lại thuộc PLAN-9/TK-10).
-      return { event: summary, outcome: 'partial' };
+    for (const [index, [, guests, method, event]] of groups.entries()) {
+      try {
+        delivered += await send(guests, method, event);
+      } catch {
+        // SPEC-8/R-18, DSN-2/RZ-18: đã lưu mà thư lỗi là kết quả một phần; nhóm lỗi và các nhóm chưa gửi chờ gửi lại.
+        for (const [kind, rest] of groups.slice(index)) await this.pending.add(accountId, target.id, kind, rest);
+        return { event: summary, outcome: 'partial', message: PARTIAL_MESSAGE };
+      }
     }
     return { event: summary, outcome: delivered === 0 ? 'no_guests' : 'sent' };
   }
@@ -304,24 +324,70 @@ export class CalendarWriteService {
     if (guests.length > 0) await this.assertCanSend(mailer, ref, address);
 
     let outcome: CancelEventResult['outcome'] = 'no_guests';
+    // Hủy thay mọi thư chờ cũ của sự kiện (SPEC-8/R-22: sự kiện đã hủy không gửi thư nào nữa).
+    await this.pending.clear(accountId, target.id);
     if (guests.length > 0) {
-      try {
-        // SPEC-8/R-06, X-01: gửi hủy cho mọi khách trước khi xóa; R-13: một lần lặp thì thư mang RECURRENCE-ID.
-        const sent = await mailer.send({
-          ref,
-          alias: await this.sender(accountId, address),
-          calendarId,
-          guests,
-          message: { method: 'CANCEL', organizer: address, event: { ...this.outgoingEvent(target, iCalUID, (target.sequence ?? 0) + 1, guests), ...this.recurrenceId(target) } },
-        });
-        outcome = sent.length === 0 ? 'no_guests' : 'sent';
-      } catch {
-        // SPEC-8/R-18: A đã xác nhận hủy; thư lỗi là kết quả một phần.
-        outcome = 'partial';
+      // SPEC-8/R-06, X-01: gửi hủy cho mọi khách trước khi xóa.
+      if (!(await this.sendCancel(accountId, own, target, iCalUID, guests))) {
+        // SPEC-8/R-18, SRC-1#L154: thư lỗi thì chưa xóa, giữ danh sách khách cho lần gửi lại; gửi lại đạt mới xóa.
+        await this.pending.add(accountId, target.id, 'cancel', guests);
+        return { outcome: 'partial', message: PARTIAL_MESSAGE };
       }
+      outcome = 'sent';
     }
     await client.deleteEvent(ref, calendarId, target.id);
     return { outcome };
+  }
+
+  // DSN-2/API-07: gửi lại các thư chờ của sự kiện, dựng lại nội dung từ sự kiện hiện tại và khách đã chụp.
+  async resend(accountId: string, eventId: string): Promise<ResendResult> {
+    const { client, mailer } = this.ready();
+    const outcome = await this.resender.resend(accountId, eventId, async (row: PendingEmail) => {
+      const own = await this.reads.loadOwnEvent(accountId, row.eventId);
+      const { event, calendarId, ref, address } = own;
+      const iCalUID = event.iCalUID ?? `${event.id}@google.com`;
+      const stored = await this.storedGuests(accountId, iCalUID);
+      if (row.kind === 'cancel' && row.recipients.every((guest) => stored.includes(guest))) {
+        // Hủy cả sự kiện (khách vẫn trong danh sách): gửi đạt rồi mới xóa.
+        if (!(await this.sendCancel(accountId, own, event, iCalUID, row.recipients))) return false;
+        await client.deleteEvent(ref, calendarId, event.id);
+        return true;
+      }
+      // RSVP (kind reply) chưa ghi dòng chờ ở task này.
+      if (row.kind === 'reply') throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
+      const current = event.sequence ?? 0;
+      const base: OutgoingEvent = { ...this.outgoingEvent(event, iCalUID, current, stored), ...this.recurrenceId(event) };
+      // request: lời mời lần đầu (SEQUENCE 0); update: bản sửa; cancel: hủy cho khách bị bỏ khi sửa.
+      const message =
+        row.kind === 'cancel'
+          ? { method: 'CANCEL' as const, event: { ...base, attendees: row.recipients.map((email) => ({ email })) } }
+          : { method: 'REQUEST' as const, event: row.kind === 'request' ? { ...base, sequence: 0 } : base };
+      try {
+        await mailer.send({ ref, alias: await this.sender(accountId, address), calendarId, guests: row.recipients, message: { ...message, organizer: address } });
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    // SPEC-8/R-18: vẫn lỗi thì giữ câu kết quả một phần.
+    return outcome === 'partial' ? { outcome, message: PARTIAL_MESSAGE } : { outcome };
+  }
+
+  // SPEC-8/R-06: thư hủy cả sự kiện cho `guests`; R-13: một lần lặp thì thư mang RECURRENCE-ID. Trả false khi gửi lỗi.
+  private async sendCancel(accountId: string, own: OwnEvent, target: CalendarEvent, iCalUID: string, guests: string[]): Promise<boolean> {
+    const { ref, calendarId, address } = own;
+    try {
+      await this.mailer!.send({
+        ref,
+        alias: await this.sender(accountId, address),
+        calendarId,
+        guests,
+        message: { method: 'CANCEL', organizer: address, event: { ...this.outgoingEvent(target, iCalUID, (target.sequence ?? 0) + 1, guests), ...this.recurrenceId(target) } },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // SPEC-8/R-13, DSN-2/RZ-13: "lần này" là chính lần lặp (hay sự kiện đơn); "mọi lần" là sự kiện gốc của chuỗi.
