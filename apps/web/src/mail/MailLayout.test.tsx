@@ -72,7 +72,9 @@ describe('khung màn hình mail', () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    fireEvent.click(within(nav).getByRole('link', { name: calendarStrings.title }));
+    const calendarLink = within(nav).getByRole('link', { name: 'Lịch' });
+    expect(calendarLink.getAttribute('href')).toBe('/calendar');
+    fireEvent.click(calendarLink);
     await screen.findByRole('button', { name: calendarStrings.today });
     expect(router.state.location.pathname).toBe('/calendar');
   });
@@ -89,7 +91,7 @@ describe('khung màn hình mail', () => {
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     expect(screen.getByRole('heading', { level: 1, name: strings.inbox.title })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a'), (a) => a.textContent)).toEqual([...Object.values(mailStrings.viewLabels), calendarStrings.title]);
+    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"])'), (a) => a.textContent)).toEqual(Object.values(mailStrings.viewLabels));
   });
 
   it('mỗi view trong năm view mở được bằng địa chỉ /mail/<view>', async () => {
@@ -252,7 +254,7 @@ describe('khung màn hình mail', () => {
   it('SPEC-5/AC-01 khung có năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported, ô tìm kiếm trên cùng và nút Soạn thư', async () => {
     open('/inbox');
     const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported', 'Lịch']);
+    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"])')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
     const search = screen.getByTestId('mail-search');
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
