@@ -7,7 +7,7 @@ import type { ThreadRowData } from './thread-list-state';
 const NOW = new Date('2026-10-27T10:00:00+07:00');
 const base: ThreadRowData = {
   threadId: 't1',
-  internalDate: '2026-10-27T09:30:00+07:00',
+  internalDate: Date.parse('2026-10-27T09:30:00+07:00'),
   subject: 'Tiêu đề',
   snippet: 'Nội dung',
   senders: [{ name: 'An', isSelf: false }],

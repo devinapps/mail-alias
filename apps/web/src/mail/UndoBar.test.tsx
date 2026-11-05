@@ -12,7 +12,7 @@ const json = (status: number, body?: unknown) =>
 
 const row = (threadId: string) => ({
   threadId,
-  internalDate: '2026-10-27T09:30:00+07:00',
+  internalDate: Date.parse('2026-10-27T09:30:00+07:00'),
   subject: `Tiêu đề ${threadId}`,
   snippet: `Nội dung ${threadId}`,
   senders: [{ name: 'X', isSelf: false }],

@@ -4,7 +4,8 @@ import { MailApiError } from './api';
 export interface SearchHit {
   id: string;
   threadId: string;
-  internalDate: string;
+  // Mili-giây từ epoch, như API tìm kiếm trả (search.service.ts).
+  internalDate: number;
   subject: string;
   snippet: string;
   from: string;
@@ -18,7 +19,10 @@ export interface SearchPage {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 const isHit = (value: unknown): value is SearchHit =>
-  isRecord(value) && ['id', 'threadId', 'internalDate', 'subject', 'snippet', 'from'].every((key) => typeof value[key] === 'string');
+  isRecord(value) &&
+  ['id', 'threadId', 'subject', 'snippet', 'from'].every((key) => typeof value[key] === 'string') &&
+  typeof value.internalDate === 'number' &&
+  Number.isFinite(value.internalDate);
 
 // Sai hình dạng thì ném để màn hình hiện lỗi chứ không hiện kết quả rỗng.
 export function parseSearchPage(body: unknown): SearchPage {

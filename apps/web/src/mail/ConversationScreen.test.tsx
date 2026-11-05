@@ -57,7 +57,7 @@ describe('màn hình hội thoại', () => {
 
   const listRow = () => ({
     threadId: THREAD,
-    internalDate: new Date().toISOString(),
+    internalDate: Date.now(),
     subject: 'Báo giá tháng 10',
     snippet: 'Đoạn trích thư 3',
     senders: [{ name: 'X', isSelf: false }],
