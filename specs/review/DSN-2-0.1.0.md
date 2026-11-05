@@ -1,3 +1,9 @@
+---
+review_of: DSN-2
+version: 0.1.0
+reviewed_hash: sha256:0063843ab45f6e48e0f7c4b8
+---
+
 # Review DSN-2 0.1.0
 
 - Reviewer: subagent (review độc lập, chỉ đọc)
