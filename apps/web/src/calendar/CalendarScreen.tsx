@@ -11,6 +11,7 @@ import { ErrorBanner } from '../ui/ErrorBanner';
 import { fetchEvents, type CalendarEvents, type CalendarEventSummary } from './api';
 import { EventDetail, MeetMarker } from './EventDetail';
 import { EventForm } from './EventForm';
+import { postSync, singleFlight, summaryLine, syncStrings, type SyncSummary } from './sync-trigger';
 import './calendar.css';
 
 // Chuỗi giao diện của màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
@@ -119,6 +120,28 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
   const [attempt, setAttempt] = useState(0);
   const lastGood = useRef<{ view: View; day: string } | null>(null);
   const calendarRef = useRef<FullCalendar>(null);
+  const [sync, setSync] = useState<{ summary: SyncSummary } | { failed: true } | null>(null);
+  const [triggerSync] = useState(() => singleFlight(postSync));
+
+  // SPEC-8/R-19, DSN-2/RZ-19: đồng bộ khi mở lịch, khi bấm Làm mới và khi tab hiện lại; đổi tuần không gọi. 409 thì bỏ qua.
+  const runSync = useRef(() => {});
+  runSync.current = () => {
+    void triggerSync().then(
+      (summary) => summary !== null && setSync({ summary }),
+      () => setSync({ failed: true }),
+    );
+  };
+  useEffect(() => {
+    let alive = true;
+    const start = () => alive && runSync.current();
+    start();
+    const onVisible = () => document.visibilityState === 'visible' && start();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -228,6 +251,7 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
           <Button onClick={() => go(view, shift(view, day, 1))}>{calendarStrings.next}</Button>
         </div>
         <h2 className="cal-title">{titleOf(view, day)}</h2>
+        <Button onClick={() => runSync.current()}>{syncStrings.refresh}</Button>
         <div className="cal-views" role="group">
           {VIEWS.map((option) => (
             <Button key={option} variant={option === view ? 'primary' : 'secondary'} aria-pressed={option === view} onClick={() => go(option, day)}>
@@ -237,6 +261,21 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
         </div>
       </header>
       {failed !== null && <ErrorBanner message={calendarStrings.loadError} retryLabel={calendarStrings.retry} onRetry={retry} />}
+      {sync !== null && (
+        <div className="cal-sync" aria-live="polite">
+          {'failed' in sync ? (
+            <p>{syncStrings.failed}</p>
+          ) : (
+            <>
+              <p>{summaryLine(sync.summary, timeZone)}</p>
+              {/* SPEC-8/R-09: có lời mời từ Spam thì nhắc xem thư mục Spam. */}
+              {sync.summary.fromSpam > 0 && <p>{syncStrings.spamPrompt}</p>}
+              {/* SPEC-8/R-19: Gmail lập chỉ mục chậm vài phút. */}
+              {sync.summary.indexLagNote && <p>{syncStrings.indexLag}</p>}
+            </>
+          )}
+        </div>
+      )}
       {pending && (
         <p role="status" className="ui-visually-hidden">
           {calendarStrings.loading}
