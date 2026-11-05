@@ -1,0 +1,266 @@
+import type { DayHeaderContentArg, EventInput } from '@fullcalendar/core';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import FullCalendar from '@fullcalendar/react';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { loadCompanyTimezone } from '../mail/company-config';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import { fetchEvents, type CalendarEvents, type CalendarEventSummary } from './api';
+import './calendar.css';
+
+// Chuỗi giao diện của màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
+export const calendarStrings = {
+  title: 'Lịch',
+  today: 'Hôm nay',
+  previous: 'Trước',
+  next: 'Sau',
+  views: { day: 'Ngày', week: 'Tuần', month: 'Tháng' },
+  allDay: 'Cả ngày',
+  loading: 'Đang tải lịch…',
+  loadError: 'Không tải được lịch. Hãy thử lại.',
+  retry: 'Thử lại',
+} as const;
+
+type View = 'day' | 'week' | 'month';
+const VIEWS: readonly View[] = ['day', 'week', 'month'];
+const FC_VIEW: Record<View, string> = { day: 'timeGridDay', week: 'timeGridWeek', month: 'dayGridMonth' };
+const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const WEEKDAY_LONG = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const DAY_MS = 86_400_000;
+
+// Ngày dạng YYYY-MM-DD tính trên UTC: FullCalendar chạy với timeZone 'UTC' và nhận giờ đã quy về múi giờ công ty.
+const parseDay = (day: string) => new Date(`${day}T00:00:00Z`);
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+const addDays = (day: string, days: number) => dayOf(new Date(parseDay(day).getTime() + days * DAY_MS));
+// SPEC-8/R-23: tuần bắt đầu thứ Hai.
+const mondayOf = (day: string) => addDays(day, -((parseDay(day).getUTCDay() + 6) % 7));
+const dm = (date: Date) => `${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
+const dmy = (day: string) => `${dm(parseDay(day))}/${day.slice(0, 4)}`;
+
+// DSN-2/API-01: khoảng ngày của view; tháng là 6 tuần (42 ngày) từ thứ Hai trước ngày 1.
+function rangeOf(view: View, day: string): { from: string; to: string } {
+  if (view === 'day') return { from: day, to: day };
+  const from = mondayOf(view === 'week' ? day : `${day.slice(0, 8)}01`);
+  return { from, to: addDays(from, view === 'week' ? 6 : 41) };
+}
+
+function shift(view: View, day: string, step: 1 | -1): string {
+  if (view === 'day') return addDays(day, step);
+  if (view === 'week') return addDays(day, 7 * step);
+  const date = parseDay(day);
+  return dayOf(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + step, 1)));
+}
+
+function titleOf(view: View, day: string): string {
+  if (view === 'day') return `${WEEKDAY_LONG[parseDay(day).getUTCDay()]} ${dmy(day)}`;
+  if (view === 'month') return `Tháng ${Number(day.slice(5, 7))}/${day.slice(0, 4)}`;
+  const { from, to } = rangeOf(view, day);
+  return `${dmy(from)} – ${dmy(to)}`;
+}
+
+// SPEC-8/R-14, DSN-2/RZ-14: giờ đồng hồ theo múi giờ công ty, không theo thiết bị (YYYY-MM-DDTHH:mm:ss).
+function wallClock(instant: Date, timeZone: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(instant)
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+const toInput = (event: CalendarEventSummary, timeZone: string): EventInput => ({
+  id: event.id,
+  // SPEC-8/R-16: tiêu đề đi vào FullCalendar dạng chuỗi, được vẽ thành text node, không bao giờ là markup.
+  title: event.title,
+  start: event.allDay ? event.start : wallClock(new Date(event.start), timeZone),
+  end: event.allDay ? event.end : wallClock(new Date(event.end), timeZone),
+  allDay: event.allDay,
+});
+
+// SPEC-8/R-26: khối skeleton ở vị trí sự kiện (giờ làm việc thứ Hai tới thứ Sáu) trong lúc API-01 đang chờ.
+function skeletonOf(view: View, day: string): EventInput[] {
+  const { from, to } = rangeOf(view, day);
+  const blocks: EventInput[] = [];
+  for (let current = from; current <= to; current = addDays(current, 1)) {
+    const weekday = parseDay(current).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    blocks.push(
+      { start: `${current}T09:00:00`, end: `${current}T10:00:00`, display: 'background', classNames: ['cal-skeleton'] },
+      { start: `${current}T14:00:00`, end: `${current}T15:00:00`, display: 'background', classNames: ['cal-skeleton'] },
+    );
+  }
+  return blocks;
+}
+
+const TIME_FORMAT = { hour: '2-digit', minute: '2-digit', hour12: false } as const;
+
+interface Loaded {
+  key: string;
+  data: CalendarEvents;
+}
+
+interface CalendarScreenProps {
+  now?: () => Date;
+}
+
+// DSN-2/CMP-09, SPEC-8/F-06: màn hình lịch ngày, tuần, tháng bằng FullCalendar (DSN-2/DEC-03).
+export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) {
+  const [search, setSearch] = useSearchParams();
+  const [companyTimeZone, setCompanyTimeZone] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<{ view: View; day: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const lastGood = useRef<{ view: View; day: string } | null>(null);
+  const calendarRef = useRef<FullCalendar>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadCompanyTimezone().then((timeZone) => alive && setCompanyTimeZone(timeZone));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Múi giờ của API-01 khi đã có, trước đó múi giờ công ty của /config.json.
+  const timeZone = loaded?.data.timeZone ?? companyTimeZone;
+  const viewParam = search.get('view');
+  const view: View = VIEWS.includes(viewParam as View) ? (viewParam as View) : 'week';
+  const dateParam = search.get('date');
+  const today = timeZone === null ? null : wallClock(now(), timeZone).slice(0, 10);
+  const day = dateParam !== null && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
+  const range = day === null ? null : rangeOf(view, day);
+  const key = range === null ? null : `${range.from}/${range.to}`;
+
+  // SPEC-8/R-23: đổi view hay ngày giữ ngày đang chọn trong URL.
+  const go = (nextView: View, nextDay: string, replace = false) => setSearch({ view: nextView, date: nextDay }, { replace });
+  const mark = (name: 'new' | 'event', value: string) =>
+    setSearch((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('new');
+      next.delete('event');
+      next.set(name, value);
+      return next;
+    });
+
+  useEffect(() => {
+    if (range === null || key === null || day === null) return;
+    if (loaded?.key === key) {
+      lastGood.current = { view, day };
+      return;
+    }
+    let alive = true;
+    setPending(true);
+    fetchEvents(range.from, range.to).then(
+      (data) => {
+        if (!alive) return;
+        lastGood.current = { view, day };
+        setLoaded({ key, data });
+        setFailed(null);
+        setPending(false);
+      },
+      () => {
+        if (!alive) return;
+        setPending(false);
+        setFailed({ view, day });
+        // F-06 bước 3 (SRC-39#L63): lỗi giữ dữ liệu đã tải, lịch quay về khoảng đã tải.
+        if (lastGood.current !== null) go(lastGood.current.view, lastGood.current.day, true);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+    // Chỉ tải lại khi khoảng ngày đổi hoặc người dùng bấm Thử lại.
+  }, [key, attempt]);
+
+  useEffect(() => {
+    if (day !== null) calendarRef.current?.getApi().changeView(FC_VIEW[view], day);
+  }, [view, day]);
+
+  if (timeZone === null || day === null) {
+    return (
+      <p role="status" className="ui-visually-hidden">
+        {calendarStrings.loading}
+      </p>
+    );
+  }
+
+  const showing = loaded !== null && loaded.key === key;
+  const events = showing ? loaded.data.events.map((event) => toInput(event, timeZone)) : pending ? skeletonOf(view, day) : [];
+  const selected = (date: Date) => (dayOf(date) === day ? ['cal-selected'] : []);
+  const headerOf = (arg: DayHeaderContentArg) =>
+    arg.view.type === FC_VIEW.month ? WEEKDAY_SHORT[arg.date.getUTCDay()] : `${WEEKDAY_SHORT[arg.date.getUTCDay()]} ${dm(arg.date)}`;
+
+  const retry = () => {
+    if (failed === null) return;
+    setFailed(null);
+    go(failed.view, failed.day);
+    setAttempt((value) => value + 1);
+  };
+
+  return (
+    <section className="cal-screen">
+      <header className="cal-toolbar">
+        <div className="cal-nav">
+          <Button onClick={() => go(view, today ?? day)}>{calendarStrings.today}</Button>
+          <Button onClick={() => go(view, shift(view, day, -1))}>{calendarStrings.previous}</Button>
+          <Button onClick={() => go(view, shift(view, day, 1))}>{calendarStrings.next}</Button>
+        </div>
+        <h2 className="cal-title">{titleOf(view, day)}</h2>
+        <div className="cal-views" role="group">
+          {VIEWS.map((option) => (
+            <Button key={option} variant={option === view ? 'primary' : 'secondary'} aria-pressed={option === view} onClick={() => go(option, day)}>
+              {calendarStrings.views[option]}
+            </Button>
+          ))}
+        </div>
+      </header>
+      {failed !== null && <ErrorBanner message={calendarStrings.loadError} retryLabel={calendarStrings.retry} onRetry={retry} />}
+      {pending && (
+        <p role="status" className="ui-visually-hidden">
+          {calendarStrings.loading}
+        </p>
+      )}
+      <div className="cal-grid">
+        <FullCalendar
+          ref={calendarRef}
+          plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
+          initialView={FC_VIEW[view]}
+          initialDate={day}
+          // SPEC-8/R-14: giờ đã quy về múi giờ công ty ở toInput; FullCalendar không được đổi theo thiết bị.
+          timeZone="UTC"
+          now={() => wallClock(now(), timeZone)}
+          // SPEC-8/R-23: thứ Hai đầu tuần, vạch giờ hiện tại, chồng nhau đặt cạnh nhau, sự kiện ngắn vẫn đủ cao để bấm, "+N more" ở ô tháng.
+          firstDay={1}
+          nowIndicator
+          slotEventOverlap={false}
+          eventMinHeight={24}
+          dayMaxEvents={3}
+          navLinks
+          headerToolbar={false}
+          height="auto"
+          allDayText={calendarStrings.allDay}
+          slotLabelFormat={TIME_FORMAT}
+          eventTimeFormat={TIME_FORMAT}
+          dayHeaderContent={headerOf}
+          dayHeaderClassNames={(arg) => selected(arg.date)}
+          dayCellClassNames={(arg) => selected(arg.date)}
+          events={events}
+          navLinkDayClick={(date) => go('day', dayOf(date))}
+          // SPEC-8/R-23, R-26: bấm ô trống (kể cả tuần rỗng) mở form tạo với giờ của ô; form do PLAN-9/TK-19 đọc `new`.
+          dateClick={(info) => {
+            if (info.view.type === FC_VIEW.month) go('day', dayOf(info.date));
+            else mark('new', info.allDay ? dayOf(info.date) : info.dateStr.slice(0, 16));
+          }}
+          eventClick={(info) => {
+            info.jsEvent.preventDefault();
+            if (info.event.id !== '') mark('event', info.event.id);
+          }}
+        />
+      </div>
+    </section>
+  );
+}
