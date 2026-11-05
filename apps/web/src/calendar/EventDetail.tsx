@@ -4,6 +4,8 @@ import { SafeLink } from '../security/SafeLink';
 import { SafeText } from '../security/SafeText';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
+import { CancelDialog, PartialResult, RsvpButtons, eventActionStrings } from './EventActions';
+import { EventForm } from './EventForm';
 import { dialDigits, meetLink } from './meet-link';
 
 // Chữ của chi tiết sự kiện; "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
@@ -46,6 +48,9 @@ interface EventDetailData {
   organizer: string;
   guests: { address: string; response: string }[];
   isOrganizer: boolean;
+  isGuest: boolean;
+  myResponse: string | null;
+  recurrence: string | null;
   meet: Meet | null;
 }
 
@@ -101,10 +106,13 @@ interface EventDetailProps {
   id: string;
   timeZone: string;
   onClose: () => void;
+  // Sự kiện đã sửa hay hủy: màn hình tải lại lưới; không truyền thì chỉ đóng.
+  onChanged?: () => void;
 }
 
 // DSN-2/CMP-09: chi tiết sự kiện đọc DSN-2/API-02; mọi giá trị lời mời là text node (SPEC-8/R-16).
-export function EventDetail({ id, timeZone, onClose }: EventDetailProps) {
+export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: EventDetailProps) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'cancel' | 'cancel-partial'>('view');
   const [event, setEvent] = useState<EventDetailData | null>(null);
   const [failed, setFailed] = useState(false);
   const [meetFailed, setMeetFailed] = useState(false);
@@ -137,6 +145,9 @@ export function EventDetail({ id, timeZone, onClose }: EventDetailProps) {
     setEvent((current) => current && { ...current, meet });
   };
 
+  if (event !== null && mode === 'edit')
+    return <EventForm start={event.start} timeZone={timeZone} event={event} onClose={() => setMode('view')} onSaved={onChanged} />;
+
   return (
     <aside className="cal-detail" aria-label={event?.title}>
       <Button onClick={onClose}>{eventDetailStrings.close}</Button>
@@ -156,6 +167,26 @@ export function EventDetail({ id, timeZone, onClose }: EventDetailProps) {
             <SafeText value={event.title} />
           </h3>
           <p>{formatRange(event, timeZone)}</p>
+          {/* SPEC-8/R-03: chỉ người tổ chức thấy nút sửa và hủy. */}
+          {event.isOrganizer && mode !== 'cancel-partial' && (
+            <div className="cal-form-actions">
+              <Button onClick={() => setMode('edit')}>{eventActionStrings.edit}</Button>
+              <Button onClick={() => setMode('cancel')}>{eventActionStrings.cancelEvent}</Button>
+            </div>
+          )}
+          {mode === 'cancel' && (
+            <CancelDialog
+              eventId={event.id}
+              guestCount={event.guests.length}
+              address={event.organizer}
+              recurring={event.recurrence !== null}
+              onClose={() => setMode('view')}
+              onCancelled={(partial) => (partial ? setMode('cancel-partial') : onChanged())}
+            />
+          )}
+          {mode === 'cancel-partial' && <PartialResult eventId={event.id} onResent={onChanged} />}
+          {/* SPEC-8/R-12 bảng quyết định: nút trả lời chỉ khi alias là khách và không là người tổ chức. */}
+          {event.isGuest && !event.isOrganizer && <RsvpButtons eventId={event.id} initial={event.myResponse} />}
           {event.location !== null && (
             <p>
               {eventDetailStrings.location}: <SafeText value={event.location} />
