@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "body": {
+    "meet": {
+      "code": "abc-defg-hij",
+      "joinUrl": "https://meet.google.com/abc-defg-hij",
+      "dialIn": [
+        "842812345678"
+      ],
+      "pin": "123",
+      "source": "conference"
+    }
+  }
+}

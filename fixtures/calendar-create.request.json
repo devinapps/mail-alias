@@ -1,0 +1,15 @@
+{
+  "body": {
+    "title": "Họp kế hoạch",
+    "start": "2026-11-12T10:00:00+07:00",
+    "end": "2026-11-12T11:00:00+07:00",
+    "allDay": false,
+    "guests": [
+      "khach@example.com"
+    ],
+    "location": "Phòng 3",
+    "description": "Chốt kế hoạch quý",
+    "recurrence": null,
+    "addMeet": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "status": 201,
+  "body": {
+    "event": {
+      "id": "evt_9f2c",
+      "title": "Họp kế hoạch",
+      "start": "2026-11-12T10:00:00+07:00",
+      "end": "2026-11-12T11:00:00+07:00",
+      "allDay": false,
+      "hasMeet": true,
+      "fromSpam": false,
+      "isOrganizer": true
+    },
+    "outcome": "partial",
+    "message": "Đã lưu, nhưng gửi lời mời lỗi"
+  }
+}

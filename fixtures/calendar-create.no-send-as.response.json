@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "body": {
+    "code": "NO_SEND_AS",
+    "message": "Alias chưa sẵn sàng gửi thư, liên hệ admin"
+  }
+}
