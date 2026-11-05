@@ -60,6 +60,8 @@ export function MailLayout() {
                 {mailStrings.viewLabels[view]}
               </NavLink>
             ))}
+            {/* SPEC-8/F-06: lối vào Lịch, cùng thanh bên (desktop) và thanh dưới (mobile) với năm view. */}
+            <NavLink to="/calendar">Lịch</NavLink>
           </nav>
           <Link to={composePath()} className="mail-compose">
             {strings.compose.link}

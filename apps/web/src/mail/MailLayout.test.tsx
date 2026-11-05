@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -6,6 +6,8 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
+import { calendarRoutes } from '../calendar/calendar-routes';
+import { calendarStrings } from '../calendar/CalendarScreen';
 import { routes } from '../routes';
 import { fetchThreads, MailApiError, searchMail } from './api';
 import { MailLayout } from './MailLayout';
@@ -65,6 +67,18 @@ describe('khung màn hình mail', () => {
     vi.unstubAllGlobals();
   });
 
+  it('SPEC-8/F-06: từ Inbox bấm "Lịch" mở màn hình lịch tuần hiện tại', async () => {
+    const router = createMemoryRouter([...mailRoutes, ...calendarRoutes, ...routes], { initialEntries: ['/inbox'] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
+    const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
+    const calendarLink = within(nav).getByRole('link', { name: 'Lịch' });
+    expect(calendarLink.getAttribute('href')).toBe('/calendar');
+    fireEvent.click(calendarLink);
+    await screen.findByRole('button', { name: calendarStrings.today });
+    expect(router.state.location.pathname).toBe('/calendar');
+  });
+
   it('SPEC-3/AC-07: alias đã đăng nhập mở view "abc" thì Inbox hiện ra', async () => {
     const router = open('/mail/abc');
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
@@ -77,7 +91,7 @@ describe('khung màn hình mail', () => {
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     expect(screen.getByRole('heading', { level: 1, name: strings.inbox.title })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a'), (a) => a.textContent)).toEqual(Object.values(mailStrings.viewLabels));
+    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"])'), (a) => a.textContent)).toEqual(Object.values(mailStrings.viewLabels));
   });
 
   it('mỗi view trong năm view mở được bằng địa chỉ /mail/<view>', async () => {
@@ -240,7 +254,7 @@ describe('khung màn hình mail', () => {
   it('SPEC-5/AC-01 khung có năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported, ô tìm kiếm trên cùng và nút Soạn thư', async () => {
     open('/inbox');
     const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
+    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"])')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
     const search = screen.getByTestId('mail-search');
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
