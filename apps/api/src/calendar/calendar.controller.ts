@@ -1,12 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Inject, Optional, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, validateSync } from 'class-validator';
+import type { Pool } from 'pg';
+import { CONFIG } from '../common/config/config.module';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
+import { PG_POOL } from '../db/db.module';
+import { CalendarClient } from '../google/calendar.client';
+import { GmailMailClient } from '../google/gmail-mail.client';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
 import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type UpdateEventResult } from './calendar-write.service';
 import { CreateEventDto } from './dto/event.dto';
+import { RsvpService, type RsvpResponse, type RsvpResult } from './rsvp.service';
 
 // DSN-2/API-01: from, to bắt buộc dạng YYYY-MM-DD (thiếu, sai hay query lạ là 400 từ ValidationPipe); ngày có thật và khoảng do dịch vụ kiểm.
 export class CalendarEventsQueryDto {
@@ -57,6 +63,12 @@ export class UpdateEventDto {
   description?: string | null;
 }
 
+// DSN-2/API-06: fixtures/calendar-rsvp.request.json.
+export class RsvpDto {
+  @IsIn(['accepted', 'tentative', 'declined'])
+  response!: RsvpResponse;
+}
+
 const UPDATE_FIELDS = ['title', 'start', 'end', 'guests', 'location', 'description'] as const;
 
 function pickUpdate(body: unknown): UpdateEventDto {
@@ -74,7 +86,16 @@ export class CalendarController {
   constructor(
     private readonly reads: CalendarReadService,
     private readonly writes: CalendarWriteService,
-  ) {}
+    @Inject(PG_POOL) pool: Pool,
+    @Inject(CONFIG) config: { company: { timezone: string } },
+    @Optional() @Inject(CalendarClient) client?: CalendarClient,
+    @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
+  ) {
+    // RsvpService dựng tại đây (như TK-10 dựng ResendService trong dịch vụ) để không đổi calendar.module.ts.
+    this.rsvps = new RsvpService(pool, reads, config, client, gmail);
+  }
+
+  readonly rsvps: RsvpService;
 
   @Get('events')
   events(@Req() request: object, @Query() { from, to }: CalendarEventsQueryDto): Promise<{ timeZone: string; events: EventSummary[] }> {
@@ -114,12 +135,21 @@ export class CalendarController {
     return this.writes.cancel(session.accountId, id, scope, occurrence);
   }
 
-  // DSN-2/API-07: gửi lại thư chờ; 409 khi đang gửi lại, 404 khi không có thư chờ.
-  @Post('events/:id/resend')
+  // DSN-2/API-06. SPEC-8/R-12: chỉ khách không phải người tổ chức; câu trả lời đọc lại trước khi báo.
+  @Post('events/:id/rsvp')
   @HttpCode(200)
-  resend(@Req() request: object, @Param('id') id: string): Promise<ResendResult> {
+  rsvp(@Req() request: object, @Param('id') id: string, @Body() { response }: RsvpDto): Promise<RsvpResult> {
     const session = getSession(request);
     if (!session) throw unauthorized();
-    return this.writes.resend(session.accountId, id);
+    return this.rsvps.respond(session.accountId, id, response);
+  }
+
+  // DSN-2/API-07: gửi lại thư chờ; 409 khi đang gửi lại, 404 khi không có thư chờ. Thư trả lời (kind reply) do RsvpService dựng lại.
+  @Post('events/:id/resend')
+  @HttpCode(200)
+  async resend(@Req() request: object, @Param('id') id: string): Promise<ResendResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return (await this.rsvps.resend(session.accountId, id)) ?? this.writes.resend(session.accountId, id);
   }
 }
