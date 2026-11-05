@@ -5,9 +5,11 @@ import type { GoogleFlow } from '../google/google-flow';
 // PLAN-3/TK-54: dấu ghi vào provisioning_step.error_text của bước `done` khi preparer chỉ hoãn (không gọi Google); bản Google thật lọc dòng mang dấu này để chạy bù.
 export const DEFERRED_NOTE = 'chưa thực hiện (hoãn cho MVP)';
 
+export type DeferrableStep = 'calendar' | 'drive_folder';
+
 export interface WorkspacePreparer {
-  // true: ensure*/has* không gọi Google; bước ghi done kèm DEFERRED_NOTE.
-  readonly deferred?: boolean;
+  // PLAN-9/TK-24: các bước mà ensure*/has* không gọi Google; bước có trong tập ghi done kèm DEFERRED_NOTE, bước khác không.
+  readonly deferredSteps?: ReadonlySet<DeferrableStep>;
   // ensure*: tạo nếu chưa có (idempotent); has*: đọc lại từ Google, true khi đã thấy.
   ensureCalendar(flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<void>;
   hasCalendar(flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<boolean>;

@@ -3,13 +3,15 @@ import { AliasCalendarRepository } from '../calendar/alias-calendar/alias-calend
 import { AliasCalendarService } from '../calendar/alias-calendar/alias-calendar.service';
 import type { GoogleFlow } from '../google/google-flow';
 import { GoogleWorkspacePreparer } from './google-workspace-preparer';
-import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer.port';
+import { WORKSPACE_PREPARER, type DeferrableStep, type WorkspacePreparer } from './workspace-preparer.port';
 
 // PLAN-3/TK-54, SPEC-2/R-04, SPEC-2/AC-12: lịch và thư mục của alias nằm ngoài MVP (owner, 2026-11-01), nên hai bước `calendar` và `drive_folder` ghi `done`
 // mà KHÔNG gọi Google. Lệch SPEC-2/AC-12 ("lịch và thư mục có trước lần đăng nhập đầu") là có chủ đích; mỗi lần bỏ qua có log warn "chưa thực hiện".
 // has* trả true vì bước dùng confirmWithReadBack: trả false thì bước chờ 10 phút rồi thất bại và alias không bao giờ lên enabled.
 export class DeferredWorkspacePreparer implements WorkspacePreparer {
+  // PLAN-9/TK-24: hoãn cả hai bước. `deferred` giữ cho mã đọc cờ cũ.
   readonly deferred = true;
+  readonly deferredSteps: ReadonlySet<DeferrableStep> = new Set<DeferrableStep>(['calendar', 'drive_folder']);
   private readonly logger = new Logger(DeferredWorkspacePreparer.name);
 
   async ensureCalendar(_flow: GoogleFlow, _target: { address: string; hubAddress: string }): Promise<void> {

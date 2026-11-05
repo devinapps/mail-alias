@@ -1,7 +1,7 @@
 import type { AliasCalendarRepository } from '../calendar/alias-calendar/alias-calendar.repository';
 import type { AliasCalendarService } from '../calendar/alias-calendar/alias-calendar.service';
 import type { GoogleFlow } from '../google/google-flow';
-import type { WorkspacePreparer } from './workspace-preparer.port';
+import type { DeferrableStep, WorkspacePreparer } from './workspace-preparer.port';
 
 export class AliasAccountMissingError extends Error {
   constructor() {
@@ -12,10 +12,9 @@ export class AliasAccountMissingError extends Error {
 
 // PLAN-9/TK-03, DSN-2/RZ-01: bước `calendar` của DSN-1/RZ-25 gọi Google thật qua AliasCalendarService (mạo danh hub, calendars.insert,
 // INSERT alias_calendar trong khóa `cal:<account_id>`); hasCalendar đọc lại bằng calendars.get. `drive_folder` vẫn hoãn (DeferredWorkspacePreparer, truyền vào).
-// `deferred` giữ true vì cổng chỉ có một cờ cho cả hai bước: bỏ cờ thì bước drive_folder mất DEFERRED_NOTE (dấu để chạy bù sau). Hệ quả: bước
-// calendar cũng mang dấu này dù đã gọi Google; chạy bù lịch là vô hại vì ensureCalendar idempotent. Tách cờ theo bước cần sửa calendar.step.ts.
+// PLAN-9/TK-24: chỉ `drive_folder` mang DEFERRED_NOTE (dấu để chạy bù sau); bước calendar đã gọi Google nên không mang.
 export class GoogleWorkspacePreparer implements WorkspacePreparer {
-  readonly deferred = true;
+  readonly deferredSteps: ReadonlySet<DeferrableStep> = new Set<DeferrableStep>(['drive_folder']);
 
   constructor(
     private readonly repository: AliasCalendarRepository,

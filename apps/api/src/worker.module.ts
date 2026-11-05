@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditJobsModule } from './audit/audit.module';
 import { AlertSenderModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { GoogleModule } from './google/google.module';
 import { DailyJobsModule } from './jobs/daily-jobs.module';
 import { JobsModule } from './jobs/jobs.module';
@@ -13,7 +14,8 @@ import { MailJobsModule } from './mail/mail-jobs.module';
 // Google dựng từ cấu hình, topic từ gmail_push.topic). PLAN của SPEC-4 thêm module job của chúng vào đây.
 // PLAN-3/TK-53: DailyJobsModule đăng ký slot-reservation-sweep, reconciliation, delegation-health. PLAN-4/TK-61: MailJobsModule đăng ký mail-purge. Module Google dựng một lần và toàn cục để mọi module
 // (đối soát, health check, hub) nhận client Google qua DI.
+// PLAN-9/TK-24: CalendarModule cấp AliasCalendarService để cấp phát từ worker gọi Google cho bước `calendar` thay vì hoãn.
 const google = { ...GoogleModule.registerFromConfig(), global: true };
 
-@Module({ imports: [AlertSenderModule.fromConfigFile(), JobsModule, AuthModule, AuditJobsModule, google, MailIndexModule.register(google, { topicFromConfig: true }), DailyJobsModule, MailJobsModule] })
+@Module({ imports: [AlertSenderModule.fromConfigFile(), JobsModule, AuthModule, AuditJobsModule, google, CalendarModule, MailIndexModule.register(google, { topicFromConfig: true }), DailyJobsModule, MailJobsModule] })
 export class WorkerModule {}
