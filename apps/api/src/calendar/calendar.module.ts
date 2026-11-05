@@ -6,6 +6,7 @@ import { AliasCalendarRepository } from './alias-calendar/alias-calendar.reposit
 import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
 import { CalendarController } from './calendar.controller';
 import { CalendarReadService } from './calendar-read.service';
+import { CalendarWriteService } from './calendar-write.service';
 
 // PLAN-9/TK-03, DSN-2/CMP-02, CMP-06: client Calendar, kho alias_calendar và AliasCalendarService. Toàn cục để WorkspacePreparerModule
 // (bước cấp phát `calendar`, DSN-1/RZ-25) lấy được AliasCalendarService. Không có GoogleAuthService (test thay Google bằng bản giả không cấp nó)
@@ -17,6 +18,7 @@ import { CalendarReadService } from './calendar-read.service';
   providers: [
     AliasCalendarRepository,
     CalendarReadService,
+    CalendarWriteService,
     {
       provide: CalendarClient,
       inject: [{ token: GoogleAuthService, optional: true }],
