@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.4.0
+version: 0.5.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:c1d627746849ff6795a31459
+approved_hash: sha256:651e9cf9030f5842ff82a663
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -80,6 +80,9 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-39#L29 |
 | R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện tên ứng dụng "Mail Alias", tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19 |
 | R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #2563eb; khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút gửi nền #2563eb chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-39#L35, SRC-39#L44, SRC-39#L50, SRC-39#L52, SRC-39#L54, SRC-39#L57, SRC-39#L65 |
+| R-11 | Bấm vào bất kỳ chỗ nào của một dòng thư (người gửi, tiêu đề, snippet, thời gian) mở hội thoại của dòng đó (SRC-41#L17, SRC-42#L17); nút "Chuyển vào Trash" trên dòng chỉ làm việc của nó, không mở hội thoại (ASM-02); tiêu đề không có kiểu link, cùng màu chữ với dòng (SRC-42#L24); dòng nhận tiêu điểm bằng Tab và mở hội thoại khi nhấn Enter (ASM-02) | SRC-41#L17, SRC-42#L17, SRC-42#L24, SRC-42#L26 |
+| R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
+| R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #2563eb, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-39#L30, SRC-39#L40 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -107,9 +110,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 5. Alias bấm view khác ở sidebar hoặc thanh dưới thì quay về bước 2 (X-05, X-06, X-10).
 6. Còn hơn 20 hội thoại thì alias bấm Load more ở cuối danh sách (R-08); lỗi khi tải thêm thì giữ các dòng đã tải và hiện banner lỗi, bấm Thử lại để tải tiếp (X-07, X-08); đổi view trong lúc đó thì quay về bước 2 (X-09).
 
+### F-03 Tìm thư
+
+1. Alias bấm vào ô "Tìm thư" ở trên cùng, gõ từ khóa và nhấn Enter (R-12).
+2. Vùng nội dung hiện "Kết quả cho "<từ khóa>"" và các thư tìm được, theo bốn trạng thái của R-02 (R-12).
+3. Alias bấm một view ở điều hướng thì về view đó và ô tìm trống (R-12).
+
 ### F-02 Mở một hội thoại
 
-1. Alias bấm một dòng thư; màn hình hội thoại hiện skeleton rồi các thư (R-07).
+1. Alias bấm vào bất kỳ chỗ nào của một dòng thư, hoặc nhấn Enter khi dòng đang có tiêu điểm (R-11); màn hình hội thoại hiện skeleton rồi các thư (R-07).
 2. Tải lỗi thì hiện banner lỗi có nút Thử lại (R-07).
 
 ## 8. Acceptance criteria
@@ -143,6 +152,15 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-25 | Alias ở /mail/compose, màn hình rộng 1280 | Bấm vào ô Tiêu đề | Viền ô thành #2563eb | R-10 |
 | AC-26 | Alias ở /mail/compose, màn hình rộng 1280 | Mở trang | Khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút "Send" nền #2563eb, chữ #ffffff, bo góc 8px, cao ít nhất 40px | R-10 |
 | AC-27 | Alias ở /mail/compose, màn hình rộng 375 | Mở trang | Các ô rộng bằng form; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-10, R-06, N-02 |
+| AC-28 | Inbox có hội thoại "Re: Kiem tra thu den" | Bấm vào chữ người gửi của dòng; lần khác bấm vào snippet; lần khác bấm vào thời gian | Mỗi lần màn hình hội thoại "Re: Kiem tra thu den" mở | R-11, F-02 |
+| AC-29 | Inbox có một hội thoại | Bấm "Chuyển vào Trash" trên dòng | Không mở hội thoại; vẫn ở Inbox | R-11 |
+| AC-30 | Inbox có một hội thoại, màn hình rộng 1280 | Xem tiêu đề dòng; rồi Tab tới dòng và nhấn Enter | Tiêu đề không gạch chân và cùng màu chữ #0f172a của dòng; nhấn Enter mở hội thoại | R-11, F-02 |
+| AC-31 | Alias ở Inbox, màn hình rộng 1280 rồi 375 | Bấm vào ô "Tìm thư" ở trên cùng và gõ "kiem tra" rồi nhấn Enter | Không chuyển trang trước khi nhấn Enter; sau Enter vùng nội dung hiện "Kết quả cho "kiem tra"" và các thư tìm được; không có ô "Từ khóa tìm" hay nút "Tìm" thứ hai; ô trên cùng vẫn là "kiem tra" | R-12, F-03 |
+| AC-32 | Alias ở Inbox | Nhấn Enter trong ô "Tìm thư" khi ô rỗng, rồi khi ô chỉ có ba dấu cách | Không gọi API tìm; vẫn ở Inbox | R-12 |
+| AC-33 | Đang xem kết quả cho "kiem tra" | Bấm "Sent" ở điều hướng | Hiện view Sent; ô "Tìm thư" trống | R-12, F-03 |
+| AC-34 | API tìm trả lời chậm rồi trả 0 thư; lần khác trả lỗi | Tìm "zzz" | Hiện skeleton rồi câu giải thích không có kết quả; lần lỗi hiện banner lỗi có nút "Try again" | R-12, R-02, F-03 |
+| AC-35 | Hội thoại có một thư đang mở, màn hình rộng 1280 rồi 375 | Mở hội thoại | Ba nút "Reply", "Reply all", "Forward" nằm dưới phần nội dung thư, không còn liên kết chữ dưới dòng "Ngày:"; "Reply" nền #2563eb chữ #ffffff; ở 375 ba nút nằm trong khung nhìn | R-13, R-06 |
+| AC-36 | Hội thoại có thư id "m1" đang mở | Bấm "Reply", rồi quay lại và bấm "Reply all", rồi "Forward" | Lần lượt mở màn soạn thư của "m1" ở chế độ reply, replyAll, forward | R-13 |
 
 ## 9. Non-functional
 
@@ -156,10 +174,11 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | Code | Assumption | Validate by |
 | --- | --- | --- |
 | ASM-01 | Giao diện không đổi hành vi hay API đã duyệt của SPEC-3 | review diff của các task: chỉ đổi tệp giao diện |
+| ASM-02 | Nút "Chuyển vào Trash" không mở hội thoại, và cả dòng nhận tiêu điểm bằng Tab, nhấn Enter mở hội thoại: Claude đề xuất (SRC-42#L17, SRC-42#L26); owner trả lời "bor link nayf" cho phần kiểu link và "dong y" cho điểm 2 đến 5, chưa trả lời riêng hai ý này | owner xác nhận khi duyệt |
 
 ## 11. Out of scope
 
-- Đăng nhập, đổi mật khẩu, tìm kiếm và màn hình admin: làm ở các vòng sau (SRC-27#L19); giao diện soạn thư đưa vào từ 0.4.0 (SRC-40#L16).
+- Đăng nhập, đổi mật khẩu và màn hình admin: làm ở các vòng sau (SRC-27#L19); giao diện soạn thư đưa vào từ 0.4.0 (SRC-40#L16); ô tìm thư và màn kết quả tìm đưa vào từ 0.5.0 (SRC-41#L17).
 - Chế độ tối (SRC-26#L18).
 
 ## Change log
@@ -175,3 +194,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
 | 0.4.0 | 2026-11-05 | Claude | Thêm giao diện màn soạn thư (T-07, R-10, AC-24 tới AC-27) theo SRC-40 và SRC-39; bỏ soạn thư khỏi Out of scope |
 | 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-39 (SRC-40) |
+| 0.5.0 | 2026-11-05 | Claude | Minor: bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề (R-11), ô Tìm thư nhập tại chỗ và màn kết quả (R-12, F-03), AC-28..AC-34, ASM-02; ba nút Reply, Reply all, Forward ở cuối thư (R-13, AC-35, AC-36); thu hẹp mục ngoài phạm vi; theo SRC-41#L17, SRC-42, SRC-43#L22 |
+| 0.5.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.4.0 (minor): Bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề, ô Tìm thư nhập tại chỗ (SRC-41#L17, SRC-42#L24, SRC-42#L29) |

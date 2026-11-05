@@ -2,15 +2,15 @@
 id: SRC-42
 title: Owner trả lời 2026-11-05 về dòng thư và ô tìm thư
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-05
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:bcf8856681b262d912b5225c
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-42#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Câu hỏi Claude gửi owner, 2026-11-05, về SRC-41 (nguyên văn phần đề xuất):
