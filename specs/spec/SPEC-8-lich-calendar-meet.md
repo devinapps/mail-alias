@@ -2,7 +2,7 @@
 id: SPEC-8
 title: Lịch (Calendar & Meet)
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: project
 depth: outline
@@ -10,9 +10,9 @@ risk: high
 review:
 parent: [BRIEF-1@1.0.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-05
+approved_hash: sha256:3f651f27acbc15d3f49af30e
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -81,7 +81,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Mỗi alias có đúng một lịch alias trên hub của nó; app không bao giờ đọc hay ghi lịch riêng của hộp thư hub. [CLARIFY: SRC-1#L148 nói lịch được tạo lần đầu alias dùng Calendar, còn SPEC-2/R-04 (đã duyệt) nói lịch có trước lần đăng nhập đầu. Giữ cách nào, và alias có sẵn từ app cũ đã có lịch thì sao?] | SRC-1#L148 |
+| R-01 | Mỗi alias có đúng một lịch alias trên hub của nó, tạo lúc cấp phát alias (SPEC-2/R-04); lần đầu alias mở Calendar mà chưa có lịch thì app tạo bù; app không bao giờ đọc hay ghi lịch riêng của hộp thư hub | SRC-1#L148, SRC-48#L20 |
 | R-02 | Chỉ alias đã đăng nhập dùng được chức năng lịch; admin bị từ chối; server tự chọn lịch theo alias đăng nhập, không theo bất cứ gì trình duyệt gửi; đối tượng không thuộc alias trả 404 như không tồn tại | SRC-1#L271, SRC-1#L318 |
 | R-03 | Chỉ alias tổ chức sự kiện được sửa, hủy hay đổi link Meet của nó; sửa chỉ đổi tiêu đề, thời gian, khách, địa điểm, mô tả, link Meet | SRC-1#L272 |
 | R-04 | Khách thấy alias là người tổ chức, người gửi và địa chỉ trả lời, không bao giờ thấy hộp thư hub | SRC-1#L43, SRC-1#L157 |
@@ -99,11 +99,13 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | R-16 | Mọi giá trị đến từ lời mời (tiêu đề, địa điểm, mô tả, tên và địa chỉ người tổ chức và khách) hiển thị dạng văn bản thuần, không bao giờ là markup | SRC-1#L274 |
 | R-17 | Link họp và link quay số từ dữ liệu sự kiện không bao giờ dùng nguyên: chỉ nhận mã cuộc họp từ link https có host đúng meet.google.com hoặc mã trần, dựng link mới từ mã; link quay số chỉ từ chữ số | SRC-1#L275 |
 | R-18 | Thay đổi sự kiện hay RSVP đã lưu mà thư gửi lỗi thì báo kết quả một phần, khác thành công, và cho người dùng gửi lại thư đó | SRC-1#L158 |
-| R-19 | Đồng bộ lời mời chạy khi alias mở lịch, khi bấm Refresh và khi tab lịch hiện lại, rồi hiện tóm tắt ngắn; chuyển tuần chỉ đọc lịch, không đồng bộ. [CLARIFY: đồng bộ nền định kỳ (SRC-1#L163, mức Could, sự kiện tới lịch trong 15 phút khi alias không đăng nhập) có thuộc pha này không?] | SRC-1#L161, SRC-1#L163, SRC-1#L415 |
+| R-19 | Đồng bộ lời mời chạy khi alias mở lịch, khi bấm Refresh và khi tab lịch hiện lại, rồi hiện tóm tắt ngắn; chuyển tuần chỉ đọc lịch, không đồng bộ. Đồng bộ nền định kỳ không thuộc pha này. | SRC-1#L161, SRC-1#L415, SRC-48#L22 |
 | R-20 | Alias tổ chức thêm được link Meet khi tạo sự kiện (lấy link trước khi gửi lời mời), thêm vào sự kiện có sẵn hoặc gỡ sau khi xác nhận; kết quả được đọc lại; sự kiện đã có link thì trả lại link đó; Google từ chối tạo thì báo chờ rồi thử lại và để sự kiện nguyên; không gửi thư khi link còn đang chờ | SRC-1#L170, SRC-1#L171, SRC-1#L419, SRC-1#L420 |
 | R-21 | Lời mời nhận được giữ link Meet của người tổ chức; app không tạo cuộc họp riêng cho sự kiện của người khác; sự kiện có Meet hiện nút Join, mã cuộc họp, số quay số và PIN khi có, và ghi chú khách không có tài khoản Google có thể phải được cho vào | SRC-1#L172, SRC-1#L173, SRC-1#L418 |
 | R-22 | Sự kiện đã hủy coi như không tồn tại ở mọi nơi: không hiện, không sửa, không gửi thư cho khách lần nữa | SRC-1#L154, SRC-1#L412 |
 | R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
+| R-24 | Tùy chọn họp Meet truy cập mở được ẩn; app hiện hướng dẫn các bước admin cần làm | SRC-1#L174, SRC-48#L26 |
+| R-25 | Thư lời mời trong màn hình mail hiện thẻ "Đây là lời mời họp" kèm link mở sự kiện trên lịch; trả lời Yes, Maybe, No làm ở lịch | SRC-48#L28 |
 
 ## 6. Permissions
 
@@ -174,12 +176,13 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 ## 11. Out of scope
 
 - Tạo địa chỉ alias dạng group và chuyển plain alias sang group: SPEC-2/R-05 và module chuyển đổi (SRC-1#L167, SRC-1#L360).
-- Họp Meet truy cập mở cần Workspace admin bật Meet API (SRC-1#L174): [CLARIFY: CAL-035 (Should) có thuộc pha này không, hay chỉ ẩn tùy chọn và hiện hướng dẫn cho admin?]
-- [CLARIFY: các mục mức Should (sự kiện lặp R-13, link Meet R-20 và R-21, SRC-1#L50, SRC-1#L51) vào cùng pha với các mục Must, hay để pha sau?]
-- Lời mời họp hiện trong màn hình mail: SPEC-3 đã đẩy sang module này (SPEC-3 mục Out of scope); [CLARIFY: thư lời mời trong hộp thư có cần nút trả lời ngay trong mail, hay chỉ trả lời trên lịch?]
+- Đồng bộ lời mời nền định kỳ (SRC-1#L163): pha sau (SRC-48#L22).
+- Họp Meet truy cập mở (SRC-1#L174): pha sau; pha này ẩn tùy chọn và hiện hướng dẫn cho admin (R-24, SRC-48#L26).
+- Trả lời lời mời ngay trong màn hình mail: không làm; mail chỉ hiện thẻ lời mời dẫn tới lịch (R-25, SRC-48#L28).
 
 ## Change log
 
 | Version | Date | By | Change |
 | --- | --- | --- | --- |
-| 0.1.0 | 2026-11-05 | Claude | Outline từ BRIEF-1 và SRC-1 |
+| 0.1.0 | 2026-11-05 | Claude | Outline từ BRIEF-1 và SRC-1; áp câu trả lời SRC-48 (sự kiện lặp và Meet thuộc pha này, SRC-48#L24) |
+| 0.1.0 | 2026-11-05 | HoaNguyen | Approved as an outline (scope baseline) |
