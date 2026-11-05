@@ -31,13 +31,20 @@
   font-weight: 600;
 }
 
-.session-bar-link {
-  flex: none;
-  white-space: nowrap;
+.session-bar-name {
+  max-width: min(40vw, 280px);
 }
 
-.session-bar-logout {
-  flex: none;
+/* PLAN-6/TK-16, SPEC-5/R-09 (1.0.0): nút menu tài khoản và menu thả xuống. */
+.account-menu {
+  position: relative;
+  min-width: 0;
+}
+.account-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
   min-height: 36px;
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border);
@@ -45,10 +52,46 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
-.session-bar-logout:disabled {
+.account-menu-trigger:focus-visible,
+.account-menu-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.account-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: calc(100vw - 2 * var(--gutter));
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
+}
+.account-menu-list button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.account-menu-list button:hover {
+  background: var(--surface-muted);
+}
+/* Đăng xuất chữ danger, đường kẻ border phía trên. */
+.account-menu-list .account-menu-danger {
+  border-top: 1px solid var(--border);
+  color: var(--danger);
+}
+.account-menu-list button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }

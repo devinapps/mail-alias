@@ -13,6 +13,9 @@ const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'ali
 const mustChange = { ...alias, mustChangePassword: true, resetNotices: [] } as const;
 const rules = strings.changePassword.rules;
 
+// SPEC-5/R-09 (1.0.0): Lịch sử bảo mật, Đổi mật khẩu, Đăng xuất nằm trong menu tài khoản; mở menu trước khi bấm mục.
+const openAccountMenu = () => fireEvent.click(document.querySelector('[data-session-part="menu"]') as HTMLElement);
+
 describe('màn hình đổi mật khẩu', () => {
   const fetchMock = vi.fn<typeof fetch>();
   let passwordResponse: () => Response = () => new Response(null, { status: 204 });
@@ -144,7 +147,8 @@ describe('màn hình đổi mật khẩu', () => {
       });
       await waitFor(() => expect(router.state.location.pathname).toBe('/change-password'));
     }
-    expect(screen.getByRole('button', { name: strings.logout.button })).toBeTruthy();
+    openAccountMenu();
+    expect(screen.getByRole('menuitem', { name: strings.logout.button })).toBeTruthy();
   });
 
   it('SPEC-1/AC-72 mật khẩu tạm của admin đặt cho tài khoản bị khóa: đăng nhập xong dẫn tới màn hình đổi mật khẩu', async () => {
