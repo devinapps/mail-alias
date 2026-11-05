@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 1.1.0
+reviewed_hash: sha256:6f7db8eae2c9579c8ee6ac34
+---
+
 # Review SPEC-6 1.1.0 (revision minor: form tạo alias dạng popup)
 
 - Reviewer: subagent Claude mới, chỉ đọc (không có lịch sử hội thoại)
