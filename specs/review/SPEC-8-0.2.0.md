@@ -1,3 +1,9 @@
+---
+review_of: SPEC-8
+version: 0.2.0
+reviewed_hash: sha256:2c31eb02bee401f1517a03ae
+---
+
 # Review SPEC-8 0.2.0 (Lịch — Calendar & Meet)
 
 - Reviewer: subagent (đọc độc lập)
