@@ -17,6 +17,7 @@ import './calendar.css';
 // Chuỗi giao diện của màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
 export const calendarStrings = {
   title: 'Lịch',
+  invitationMissing: 'Lời mời chưa có trên lịch',
   today: 'Hôm nay',
   previous: 'Trước',
   next: 'Sau',
@@ -260,6 +261,8 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
           ))}
         </div>
       </header>
+      {/* SPEC-8/R-25: thẻ lời mời trong mail mở ngày của lời mời khi không tìm thấy sự kiện (PLAN-9/TK-21). */}
+      {search.get('notice') === 'missing' && <p role="status">{calendarStrings.invitationMissing}</p>}
       {failed !== null && <ErrorBanner message={calendarStrings.loadError} retryLabel={calendarStrings.retry} onRetry={retry} />}
       {sync !== null && (
         <div className="cal-sync" aria-live="polite">

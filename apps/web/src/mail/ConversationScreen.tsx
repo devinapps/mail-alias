@@ -13,6 +13,7 @@ import {
   parseMessageBody,
   parseThreadDetail,
 } from './conversation-state';
+import { InvitationCard, invitationOf, type Invitation } from './InvitationCard';
 import { MessageCard } from './MessageCard';
 import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
 import { UndoBar } from './UndoBar';
@@ -43,6 +44,12 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
   const [attempt, setAttempt] = useState(0);
   const [unreadFailed, setUnreadFailed] = useState(false);
   const [marking, setMarking] = useState(false);
+  // SPEC-8/R-25, DSN-2/API-11: lời mời theo id thư, từ chi tiết hội thoại hay nội dung thư mở sau.
+  const [invitations, setInvitations] = useState<Record<string, Invitation>>({});
+  const addInvitation = (raw: unknown) => {
+    const found = invitationOf(raw);
+    if (found !== undefined) setInvitations((current) => ({ ...current, [found.messageId]: found }));
+  };
   const navigate = useNavigate();
   const [trashed, setTrashed] = useState(false);
   const actions = useThreadActions(view, {
@@ -59,9 +66,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
     const mine = ++generation.current;
     dispatch({ type: 'retry' });
     setUnreadFailed(false);
-    Promise.all([fetchThreadDetail(threadId, view, focus).then(parseThreadDetail), loadCompanyTimezone()]).then(
-      ([detail, zone]) => {
+    setInvitations({});
+    Promise.all([fetchThreadDetail(threadId, view, focus).then((raw) => ({ raw, detail: parseThreadDetail(raw) })), loadCompanyTimezone()]).then(
+      ([{ raw, detail }, zone]) => {
         if (generation.current !== mine) return;
+        addInvitation(raw);
         setTimeZone(zone);
         dispatch({ type: 'loaded', detail });
         // SPEC-3/R-16: lỗi ghi bị bỏ qua, hội thoại vẫn hiện và lần mở sau gọi lại.
@@ -81,7 +90,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
   const loadBody = (id: string) => {
     const mine = generation.current;
     fetchMessageBody(id)
-      .then(parseMessageBody)
+      .then((raw) => {
+        const body = parseMessageBody(raw);
+        if (generation.current === mine) addInvitation(raw);
+        return body;
+      })
       .then(
         (body) => generation.current === mine && dispatch({ type: 'bodyLoaded', body }),
         () => generation.current === mine && dispatch({ type: 'bodyFailed', id }),
@@ -130,6 +143,7 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       {actions.error !== undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {state.cards.map((card) => (
+        <div key={card.id}>
         <MessageCard
           key={card.id}
           card={card}
@@ -144,6 +158,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
             loadBody(card.id);
           }}
         />
+        {card.open && invitations[card.id] !== undefined && <InvitationCard invitation={invitations[card.id]} timeZone={timeZone ?? ''} />}
+        </div>
       ))}
     </section>
   );
