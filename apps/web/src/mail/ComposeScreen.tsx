@@ -16,7 +16,9 @@ import {
   validateRecipients,
 } from './compose-state';
 import { formatSize } from './conversation-state';
+import { Button } from '../ui/Button';
 import { RecipientField } from './RecipientField';
+import './compose.css';
 import { createDraft, createUpload, deleteUpload, fetchUploadOffset, sendChunks } from './upload-client';
 import { UploadList } from './UploadList';
 import { viewPath } from './view-route';
@@ -216,7 +218,7 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
     );
   }
   return (
-    <section>
+    <section className="compose-card">
       <h2>{t.title}</h2>
       <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown}>
         <RecipientField label={t.to} value={to} error={errors.to} onChange={setTo} />
@@ -255,9 +257,9 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
           <UploadList items={items} onRemove={removeItem} onResume={(key) => void runUpload(key)} />
         </fieldset>
         {sendError !== undefined && <p role="alert">{sendError}</p>}
-        <button type="submit" disabled={phase === 'sending'} aria-busy={phase === 'sending'}>
+        <Button type="submit" variant="primary" disabled={phase === 'sending'} aria-busy={phase === 'sending'}>
           {phase === 'failed' ? t.retry : t.send}
-        </button>
+        </Button>
       </form>
     </section>
   );

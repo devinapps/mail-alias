@@ -355,3 +355,64 @@ test.describe('thanh phiên', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-23') });
   });
 });
+
+// PLAN-6/TK-10: giao diện màn soạn thư (SPEC-5/R-10).
+test.describe('màn soạn thư', () => {
+  const css = (locator: ReturnType<Page['locator']>, props: string[]) =>
+    locator.evaluate((element, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(element).getPropertyValue(name)])), props);
+  const open = async (page: Page) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail/compose');
+    await expect(page.getByLabel('Tiêu đề')).toBeVisible();
+  };
+  const fields = ['To', 'Cc', 'Bcc', 'Tiêu đề', 'Nội dung'];
+
+  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e2e8f0 bo 12px, nhãn trên ô, ô rộng bằng form, viền #e2e8f0 bo 8px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await open(page);
+    const card = page.locator('section.compose-card');
+    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '12px' });
+    const form = (await card.locator('form').boundingBox())!;
+    for (const name of fields) {
+      const field = page.getByLabel(name, { exact: true });
+      const label = page.locator('label', { hasText: new RegExp(`^${name}$`) });
+      const [f, l] = [(await field.boundingBox())!, (await label.boundingBox())!];
+      expect(l.y + l.height).toBeLessThanOrEqual(f.y);
+      expect(f.width).toBeGreaterThanOrEqual(form.width - 1);
+      expect(f.height).toBeGreaterThanOrEqual(name === 'Nội dung' ? 240 : 40);
+      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '8px' });
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-24') });
+  });
+
+  test('SPEC-5/AC-25 ở 1280: bấm vào ô Tiêu đề thì viền thành #2563eb', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await open(page);
+    const subject = page.getByLabel('Tiêu đề');
+    await subject.click();
+    // Viền đổi có hiệu ứng 150ms (SRC-39#L53) nên đợi tới màu cuối.
+    await expect.poll(() => css(subject, ['border-top-color'])).toEqual({ 'border-top-color': 'rgb(37, 99, 235)' });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-25') });
+  });
+
+  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e2e8f0 bo 8px; nút Send nền #2563eb chữ #ffffff bo 8px cao từ 40px', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await open(page);
+    const uploads = page.locator('section.compose-card fieldset').last();
+    expect(await css(uploads, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '8px' });
+    const send = page.getByRole('button', { name: 'Send' });
+    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(37, 99, 235)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '8px' });
+    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-26') });
+  });
+
+  test('SPEC-5/AC-27 ở 375: các ô rộng bằng form, không cuộn ngang', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+    await open(page);
+    const form = (await page.locator('section.compose-card form').boundingBox())!;
+    for (const name of fields) expect((await page.getByLabel(name, { exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(form.width - 1);
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-27') });
+  });
+});

@@ -1,0 +1,75 @@
+/* PLAN-6/TK-10, SPEC-5/R-10: màn soạn thư theo token SRC-39; chỉ đổi cách hiển thị. */
+.compose-card {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.compose-card h2 {
+  margin-bottom: var(--space-4);
+  font-size: var(--font-size-title);
+}
+.compose-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.compose-card label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-weight: 600;
+}
+.compose-card input[type='text'],
+.compose-card textarea {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.compose-card textarea {
+  min-height: 240px;
+  resize: vertical;
+}
+.compose-card input[type='text']:focus,
+.compose-card textarea:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 20%);
+}
+.compose-card fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.compose-card fieldset label {
+  font-weight: 400;
+}
+.compose-card legend {
+  padding: 0 var(--space-1);
+  color: var(--muted);
+  font-weight: 600;
+}
+.compose-card [role='alert'] {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+}
+.compose-card .ui-button[type='submit'] {
+  align-self: flex-start;
+}
+
+@media (max-width: 767px) {
+  .compose-card {
+    padding: var(--space-4);
+  }
+}

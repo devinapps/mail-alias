@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.3.0
+version: 0.4.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:4403baea0b7293eed663f4b4
+approved_hash: sha256:c1d627746849ff6795a31459
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -33,6 +33,7 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 | T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-39#L63 |
 | T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-39#L35 |
 | T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có tên ứng dụng, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất | SRC-29#L16 |
+| T-07 | Màn hình soạn thư | Form ở /mail/compose gồm To, Cc, Bcc, Tiêu đề, Nội dung, khối tệp đính kèm và nút gửi; hành vi theo SPEC-3/R-10 | SRC-40#L15, SRC-40#L16 |
 
 ## 3. Data
 
@@ -78,6 +79,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-39#L61, SRC-39#L63, SRC-27#L19 |
 | R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-39#L29 |
 | R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện tên ứng dụng "Mail Alias", tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19 |
+| R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #2563eb; khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút gửi nền #2563eb chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-39#L35, SRC-39#L44, SRC-39#L50, SRC-39#L52, SRC-39#L54, SRC-39#L57, SRC-39#L65 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -137,6 +139,10 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 | Mở /inbox | Tên hiển thị bị cắt một dòng; liên kết "Lịch sử bảo mật" và nút "Đăng xuất" vẫn thấy được và bấm được; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
 | AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin | Cùng thanh phiên với tên "Quản trị", liên kết "Lịch sử bảo mật" và nút "Đăng xuất" | R-09, P-02 |
 | AC-23 | Alias đăng nhập, API đăng xuất trả 500 | Bấm "Đăng xuất" | Vẫn ở trang hiện tại; hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; nút "Đăng xuất" bật lại | R-09 |
+| AC-24 | Alias đăng nhập, màn hình rộng 1280 | Mở /mail/compose | Form nằm trong thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn To, Cc, Bcc, Tiêu đề, Nội dung nằm phía trên ô của nó; các ô rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px; ô Nội dung cao ít nhất 240px | R-10, T-07 |
+| AC-25 | Alias ở /mail/compose, màn hình rộng 1280 | Bấm vào ô Tiêu đề | Viền ô thành #2563eb | R-10 |
+| AC-26 | Alias ở /mail/compose, màn hình rộng 1280 | Mở trang | Khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút "Send" nền #2563eb, chữ #ffffff, bo góc 8px, cao ít nhất 40px | R-10 |
+| AC-27 | Alias ở /mail/compose, màn hình rộng 375 | Mở trang | Các ô rộng bằng form; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-10, R-06, N-02 |
 
 ## 9. Non-functional
 
@@ -153,7 +159,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 ## 11. Out of scope
 
-- Đăng nhập, đổi mật khẩu, soạn thư, tìm kiếm và màn hình admin: làm ở các vòng sau (SRC-27#L19).
+- Đăng nhập, đổi mật khẩu, tìm kiếm và màn hình admin: làm ở các vòng sau (SRC-27#L19); giao diện soạn thư đưa vào từ 0.4.0 (SRC-40#L16).
 - Chế độ tối (SRC-26#L18).
 
 ## Change log
@@ -167,3 +173,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.2.0 | 2026-11-01 | Claude | Thêm thanh phiên (T-06, R-09, P-02, AC-20 tới AC-23) theo SRC-29 |
 | 0.2.0 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.1 (minor): thêm thanh phiên (header) vào phạm vi giao diện theo yêu cầu của owner |
 | 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
+| 0.4.0 | 2026-11-05 | Claude | Thêm giao diện màn soạn thư (T-07, R-10, AC-24 tới AC-27) theo SRC-40 và SRC-39; bỏ soạn thư khỏi Out of scope |
+| 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-39 (SRC-40) |

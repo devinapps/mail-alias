@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@0.3.0]
+parent: [SPEC-5@0.4.0]
 supersedes:
 approved_by:
 approved_at:
@@ -56,6 +56,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | RZ-07 | SPEC-5/R-07 | CMP-02, CMP-06 | ConversationScreen dùng Skeleton, ErrorBanner và token của CMP-01 |
 | RZ-08 | SPEC-5/R-08 | CMP-04 | Nút Load more đặt cuối danh sách, dùng Button của CMP-02 |
 | RZ-09 | SPEC-5/R-09 | CMP-08 | RequireSession dựng `<header className="session-bar">` với tên ứng dụng (`strings.appName`), tên hiển thị cắt một dòng, liên kết Lịch sử bảo mật và LogoutButton; CSS dùng token, `min-width: 0` cho tên, hàng không xuống dòng ở 375; thông báo lỗi đăng xuất nằm dưới thanh |
+| RZ-10 | SPEC-5/R-10 | CMP-03 | `compose.css` mới, lớp `compose-card` trên `<section>` của ComposeScreen: thẻ dùng token, nhãn `display: block` phía trên ô, ô `width: 100%` viền `--border` bo 8px `min-height: 40px`, textarea `min-height: 240px`, focus viền `--accent`, fieldset viền `--border` bo 8px, nút gửi dùng Button biến thể primary; giữ nguyên chữ và logic của ComposeScreen |
 
 ## 6. Decisions
 
@@ -77,6 +78,7 @@ Dựng giao diện cho khung ứng dụng mail, danh sách thư và màn hình h
 | [x] | TK-07 | Kiểm không cuộn ngang ở 375 và 1280 trên mọi view | SPEC-5/AC-15 | e2e/mail-ui.spec.ts, e2e/support/mock-api.ts, .skyline/config.json | TK-06 |
 | [x] | TK-08 | Thanh phiên: tên ứng dụng, tên hiển thị cắt một dòng, liên kết, nút Đăng xuất; lỗi đăng xuất dưới thanh | SPEC-5/AC-20, SPEC-5/AC-21, SPEC-5/AC-22, SPEC-5/AC-23 | apps/web/src/auth/RequireSession.tsx, apps/web/src/auth/RequireSession.test.tsx, apps/web/src/auth/session-bar.css, apps/web/src/i18n/vi.ts, e2e/mail-ui.spec.ts | TK-07 |
 | [x] | TK-09 | Đổi token viền thành #e2e8f0 và nền nhạt thành #f1f5f9 theo SRC-39#L37, SRC-39#L44 | SPEC-5/AC-20 | apps/web/src/styles/tokens.css, apps/web/src/styles/tokens.test.ts, e2e/mail-ui.spec.ts | TK-08 |
+| [ ] | TK-10 | Giao diện màn soạn thư: thẻ, nhãn trên ô, ô rộng bằng form, focus, khối đính kèm, nút gửi; không cuộn ngang ở 375 (đã chuẩn bị, chờ duyệt SPEC-5 0.4.0) | SPEC-5/AC-24, SPEC-5/AC-25, SPEC-5/AC-26, SPEC-5/AC-27 | apps/web/src/mail/ComposeScreen.tsx, apps/web/src/mail/compose.css, e2e/mail-ui.spec.ts, e2e/support/mock-api.ts | TK-09 |
 
 ## 8. Notes
 
