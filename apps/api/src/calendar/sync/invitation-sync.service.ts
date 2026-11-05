@@ -56,7 +56,7 @@ export class InvitationSyncService {
   private readonly guests: EventGuestRepository;
 
   constructor(
-    @Inject(PG_POOL) pool: Pool,
+    @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(AliasCalendarRepository) private readonly repository: AliasCalendarRepository,
     @Inject(CONFIG) private readonly config: { company: { timezone: string } },
     @Inject(AliasCalendarService) private readonly calendars: AliasCalendarService,
@@ -65,6 +65,22 @@ export class InvitationSyncService {
   ) {
     this.applied = new AppliedInvitationRepository(pool);
     this.guests = new EventGuestRepository(pool);
+  }
+
+  // SPEC-8/R-19, DSN-2/RZ-19: một lượt mỗi alias; khóa advisory của PostgreSQL đang bị giữ → null (API trả 409).
+  async syncOnce(accountId: string): Promise<InvitationSyncSummary | null> {
+    const connection = await this.pool.connect();
+    try {
+      const { rows } = await connection.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(hashtext('calsync:' || $1)) AS locked", [accountId]);
+      if (!rows[0]?.locked) return null;
+      try {
+        return await this.syncAlias(accountId);
+      } finally {
+        await connection.query("SELECT pg_advisory_unlock(hashtext('calsync:' || $1))", [accountId]);
+      }
+    } finally {
+      connection.release();
+    }
   }
 
   async syncAlias(accountId: string): Promise<InvitationSyncSummary> {
