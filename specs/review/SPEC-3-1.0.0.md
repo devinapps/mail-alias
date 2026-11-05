@@ -1,3 +1,9 @@
+---
+review_of: SPEC-3
+version: 1.0.0
+reviewed_hash: sha256:03b9d50cac87d667ecf17844
+---
+
 # Review SPEC-3 1.0.0 (revision major: R-21 ưu tiên HTML đã làm sạch)
 
 - Reviewer: subagent Claude mới, chỉ đọc (không có lịch sử hội thoại); review cùng bộ với DSN-1 1.0.0
