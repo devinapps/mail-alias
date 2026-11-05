@@ -1,18 +1,18 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.8.0
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
-risk: normal
-review:
+risk: high
+review: specs/review/SPEC-5-1.0.0.md
 parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:d72c1382e038a53b45eadb1e
+approved_hash: sha256:1762fd614bac849bee07b52c
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -32,7 +32,7 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 | T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-39#L61 |
 | T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-39#L63 |
 | T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-39#L35 |
-| T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có tên ứng dụng, tên hiển thị, liên kết Lịch sử bảo mật và nút Đăng xuất | SRC-29#L16 |
+| T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có logo InApps và nút menu tài khoản (tên hiển thị và "▾") mở menu Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất | SRC-29#L16, SRC-50#L17, SRC-53#L17, SRC-53#L19, SRC-53#L21 |
 | T-07 | Màn hình soạn thư | Form ở /mail/compose gồm To, Cc, Bcc, Tiêu đề, Nội dung, khối tệp đính kèm và nút gửi; hành vi theo SPEC-3/R-10 | SRC-40#L15, SRC-40#L16 |
 
 ## 3. Data
@@ -78,7 +78,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-39#L19 |
 | R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-39#L61, SRC-39#L63, SRC-27#L19 |
 | R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-39#L29 |
-| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện logo InApps (ảnh tải thẳng từ https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg, chữ thay thế "InApps") thay cho chữ "Mail Alias" (SRC-50#L17, SRC-50#L21); bấm logo thì phiên alias về /inbox, phiên admin về /admin (SRC-50#L18, SRC-50#L24); rồi tên hiển thị, liên kết "Lịch sử bảo mật" và nút "Đăng xuất", dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19, SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24 |
+| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện logo InApps (ảnh tải thẳng từ https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg, chữ thay thế "InApps") thay cho chữ "Mail Alias" (SRC-50#L17, SRC-50#L21); bấm logo thì phiên alias về /inbox, phiên admin về /admin (SRC-50#L18, SRC-50#L24); rồi nút menu tài khoản gồm tên hiển thị và mũi tên "▾"; bấm nút thì mở menu thả xuống có ba mục theo thứ tự "Đổi mật khẩu" (tới /change-password), "Lịch sử bảo mật", "Đăng xuất" (chữ #dc2626 theo token danger, có đường kẻ #e2e8f0 theo token border phía trên); bấm ra ngoài, nhấn Esc hay chọn một mục thì menu đóng; nút và các mục dùng được bằng bàn phím: Tab tới nút, Enter mở menu, Tab tới từng mục, Enter chọn mục (SRC-53#L17, SRC-53#L19, SRC-53#L21); trong lúc yêu cầu đăng xuất đang chờ, "Đăng xuất" bị khóa; phiên đang phải đổi mật khẩu (SPEC-1/R-14) vẫn có thanh phiên và menu ba mục, qua đó vẫn xem được lịch sử bảo mật và đăng xuất (SPEC-1/AC-60); dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19, SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24, SRC-53#L17, SRC-53#L19, SRC-53#L21, SRC-39#L42, SRC-39#L44 |
 | R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #2563eb; khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút gửi nền #2563eb chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-39#L35, SRC-39#L44, SRC-39#L50, SRC-39#L52, SRC-39#L54, SRC-39#L57, SRC-39#L65 |
 | R-11 | Bấm vào bất kỳ chỗ nào của một dòng thư (người gửi, tiêu đề, snippet, thời gian) mở hội thoại của dòng đó (SRC-41#L17, SRC-42#L17); nút "Chuyển vào Trash" trên dòng chỉ làm việc của nó, không mở hội thoại (ASM-02); tiêu đề không có kiểu link, cùng màu chữ với dòng (SRC-42#L24); dòng nhận tiêu điểm bằng Tab và mở hội thoại khi nhấn Enter (ASM-02) | SRC-41#L17, SRC-42#L17, SRC-42#L24, SRC-42#L26 |
 | R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
@@ -147,10 +147,10 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
 | AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
 | AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
-| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái logo InApps có chữ thay thế "InApps", bên phải tên "Nguyen An", liên kết "Lịch sử bảo mật" và nút "Đăng xuất"; nền #ffffff, viền dưới #e2e8f0 | R-09, P-02, T-06 |
-| AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 | Mở /inbox | Tên hiển thị bị cắt một dòng; liên kết "Lịch sử bảo mật" và nút "Đăng xuất" vẫn thấy được và bấm được; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
-| AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin | Cùng thanh phiên với tên "Quản trị", liên kết "Lịch sử bảo mật" và nút "Đăng xuất" | R-09, P-02 |
-| AC-23 | Alias đăng nhập, API đăng xuất trả 500 | Bấm "Đăng xuất" | Vẫn ở trang hiện tại; hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; nút "Đăng xuất" bật lại | R-09 |
+| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái logo InApps có chữ thay thế "InApps", bên phải nút "Nguyen An ▾"; không có liên kết "Lịch sử bảo mật" hay nút "Đăng xuất" hiện trực tiếp trên thanh; nền #ffffff, viền dưới #e2e8f0 | R-09, P-02, T-06 |
+| AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 rồi 1280 | Mở /inbox rồi bấm nút menu tài khoản | Tên hiển thị trên nút bị cắt một dòng và "▾" vẫn nằm trong thanh; menu mở, ba mục thấy được và bấm được, không vượt khung nhìn; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
+| AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin rồi bấm nút menu tài khoản | Cùng thanh phiên với nút "Quản trị ▾"; menu có đúng ba mục theo thứ tự "Đổi mật khẩu", "Lịch sử bảo mật", "Đăng xuất", cùng màu và cùng đích như của alias (AC-45) | R-09, P-02 |
+| AC-23 | Alias đăng nhập; API đăng xuất trả lời chậm rồi trả 500 | Mở menu tài khoản, bấm "Đăng xuất"; trong lúc chờ mở lại menu | Trong lúc chờ, "Đăng xuất" trong menu bị khóa; sau khi API trả 500 vẫn ở trang hiện tại, menu đóng, hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; mở lại menu thì "Đăng xuất" bấm được | R-09 |
 | AC-24 | Alias đăng nhập, màn hình rộng 1280 | Mở /mail/compose | Form nằm trong thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn To, Cc, Bcc, Tiêu đề, Nội dung nằm phía trên ô của nó; các ô rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px; ô Nội dung cao ít nhất 240px | R-10, T-07 |
 | AC-25 | Alias ở /mail/compose, màn hình rộng 1280 | Bấm vào ô Tiêu đề | Viền ô thành #2563eb | R-10 |
 | AC-26 | Alias ở /mail/compose, màn hình rộng 1280 | Mở trang | Khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút "Send" nền #2563eb, chữ #ffffff, bo góc 8px, cao ít nhất 40px | R-10 |
@@ -172,6 +172,9 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-42 | Thư đang mở có nội dung và một đính kèm | Mở hội thoại | Giữa nội dung và tiêu đề "Đính kèm (1)" có đường kẻ màu #e2e8f0 và hai phần cách nhau không dưới 24px; thẻ tệp và nút "Reply" cách nhau không dưới 16px; "Reply", "Reply all", "Forward" cách nhau 8px | R-16 |
 | AC-43 | Thư đang mở không có đính kèm | Mở hội thoại | Đường kẻ nằm giữa nội dung và hàng nút "Reply", hai phần cách nhau không dưới 24px | R-16 |
 | AC-44 | Alias đang ở /mail/sent; lần khác phiên admin đang ở /admin/hubs | Bấm logo InApps ở thanh phiên | Alias về /inbox; admin về /admin; ảnh logo có nguồn https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg | R-09 |
+| AC-45 | Alias đăng nhập ở /inbox | Bấm nút menu tài khoản | Menu mở với đúng ba mục theo thứ tự "Đổi mật khẩu", "Lịch sử bảo mật", "Đăng xuất"; "Đăng xuất" chữ #dc2626 và có đường kẻ #e2e8f0 phía trên; bấm "Đổi mật khẩu" thì tới /change-password và menu đóng; mở lại và bấm "Lịch sử bảo mật" thì tới /security-history và menu đóng | R-09 |
+| AC-46 | Menu tài khoản đang mở | Bấm ra vùng ngoài menu; mở lại rồi nhấn Esc; dùng Tab tới nút menu, nhấn Enter, Tab tới "Đăng xuất" rồi nhấn Enter | Sau khi bấm ra ngoài menu đóng; sau Esc menu đóng; Enter trên nút thì menu mở; Enter trên "Đăng xuất" thì gọi đăng xuất | R-09 |
+| AC-47 | Alias có mật khẩu tạm vừa đăng nhập, đang ở /change-password (SPEC-1/R-14) | Mở menu tài khoản, bấm "Lịch sử bảo mật"; mở menu, bấm "Đăng xuất" | Menu có ba mục; "Lịch sử bảo mật" tới /security-history; "Đăng xuất" đưa về trang đăng nhập | R-09 |
 
 ## 9. Non-functional
 
@@ -214,3 +217,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.7.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.6.0 (minor): Nút thao tác dạng icon, tách phần cuối thư (SRC-47#L17, SRC-47#L21, SRC-47#L24, SRC-47#L27) |
 | 0.8.0 | 2026-11-05 | Claude | Minor: logo InApps thay chữ "Mail Alias" ở thanh phiên, bấm về /inbox hay /admin (R-09, AC-20, AC-44) theo SRC-50 |
 | 0.8.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.7.0 (minor): Logo InApps ở thanh phiên, bấm về Inbox hay trang chủ admin (SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24) |
+| 1.0.0 | 2026-11-05 | Claude | Major: gom Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất vào menu thả xuống ở thanh phiên (R-09, AC-20..AC-23 đổi, thêm AC-45..AC-47, T-06) theo SRC-53 |
+| 1.0.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.8.0 (major): Gom Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất vào menu thả xuống (SRC-53#L17, SRC-53#L21) |
