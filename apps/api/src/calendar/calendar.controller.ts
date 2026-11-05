@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
-import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type UpdateEventResult } from './calendar-write.service';
+import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type UpdateEventResult } from './calendar-write.service';
 import { CreateEventDto } from './dto/event.dto';
 
 // DSN-2/API-01: from, to bắt buộc dạng YYYY-MM-DD (thiếu, sai hay query lạ là 400 từ ValidationPipe); ngày có thật và khoảng do dịch vụ kiểm.
@@ -112,5 +112,14 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.writes.cancel(session.accountId, id, scope, occurrence);
+  }
+
+  // DSN-2/API-07: gửi lại thư chờ; 409 khi đang gửi lại, 404 khi không có thư chờ.
+  @Post('events/:id/resend')
+  @HttpCode(200)
+  resend(@Req() request: object, @Param('id') id: string): Promise<ResendResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.resend(session.accountId, id);
   }
 }

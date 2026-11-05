@@ -216,7 +216,7 @@ describe('sửa và hủy sự kiện: PATCH, DELETE /api/calendar/events/:id (P
     expect((await fetch(`${harness.baseUrl}/api/calendar/events/${id}`, { headers: { cookie: a.cookie } })).status).toBe(404);
   });
 
-  it('DSN-2/API-05 gửi thư hủy lỗi: trả partial, sự kiện vẫn bị gỡ như A đã xác nhận', async () => {
+  it('DSN-2/API-05 gửi thư hủy lỗi: trả partial, sự kiện chưa bị gỡ (giữ khách cho lần gửi lại, PLAN-9/TK-10)', async () => {
     const id = await create({ guests: [K1] });
     gmailFake.failNext('messages.send', { status: 400 });
 
@@ -224,7 +224,7 @@ describe('sửa và hủy sự kiện: PATCH, DELETE /api/calendar/events/:id (P
 
     expect(response.status).toBe(200);
     expect(((await response.json()) as { outcome: string }).outcome).toBe('partial');
-    expect(calendarFake.callCount('events.delete')).toBe(1);
+    expect(calendarFake.callCount('events.delete')).toBe(0);
   });
 
   it('SPEC-8/AC-19 sự kiện đã hủy; A gửi hủy lần nữa: trả thành công, không thư nào được gửi', async () => {
