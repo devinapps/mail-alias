@@ -11,6 +11,7 @@ import { EventGuestRepository } from '../event-guest.repository';
 import { type EventTime, type InvitationEvent, readInvitations } from '../ical/ical-reader';
 import { AppliedInvitationRepository } from './applied-invitation.repository';
 import { searchInvitations } from './invitation-search';
+import { matchingOccurrence, seriesRecurrence } from './occurrence-apply';
 
 // Tóm tắt một lượt đồng bộ (DSN-2/API-09).
 export interface InvitationSyncSummary {
@@ -48,7 +49,7 @@ const responseOf = (partstat: string): CalendarAttendee['responseStatus'] => RES
 // Giờ có múi giờ gửi dạng thời điểm UTC: client đóng timeZone công ty lên mọi mốc (DSN-2/IC-01), thời điểm tuyệt đối giữ đúng giờ.
 const timeOf = (time: EventTime): CalendarEventTime => (time.allDay ? { date: time.date } : { dateTime: time.instant });
 
-// DSN-2/CMP-03: đồng bộ lời mời của một alias. Lần lặp (R-13) là PLAN-9/TK-13.
+// DSN-2/CMP-03: đồng bộ lời mời của một alias, kể cả chuỗi lặp và một lần lặp (SPEC-8/R-13).
 @Injectable()
 export class InvitationSyncService {
   private readonly applied: AppliedInvitationRepository;
@@ -76,37 +77,56 @@ export class InvitationSyncService {
     if (found.length === 0) return summary;
     const { calendarId, timeZone } = await this.calendars.ensure(accountId);
     const target: Target = { ref, calendarId, timeZone, accountId };
-    for (const { message, fromSpam } of found) {
+    const waiting: typeof found = [];
+    for (const item of found) {
       // SPEC-8/R-10: bản ghi theo alias và thư; thư đã áp thì không import lại.
-      if (await this.applied.isSettled(accountId, message.id)) continue;
-      // SPEC-8/R-11: mỗi thư trong try riêng; một thư lỗi không dừng lượt.
-      try {
-        await this.applyMessage(target, message, fromSpam, summary);
-      } catch (error) {
-        const failure = failureOf(error);
-        if (failure === null) throw error;
-        await this.applied.markFailed(accountId, message.id, failure === 'discarded' ? 'discarded' : 'temporary');
-        // SPEC-8/R-11: thư lỗi báo trong tóm tắt một lần, lượt sau không báo lại.
-        if (await this.applied.markReported(accountId, message.id)) summary.failed += 1;
-        // DSN-2/RZ-11: 401, 403 là lỗi quyền mức hub: dừng lượt, lỗi đi lên người gọi để phân loại.
-        if (failure === 'stop') throw error;
-      }
+      if (await this.applied.isSettled(accountId, item.message.id)) continue;
+      if (!(await this.attempt(target, item.message, item.fromSpam, summary))) waiting.push(item);
     }
+    // SPEC-8/R-13: lần lặp tới trước chuỗi của nó trong cùng lượt → thử lại một lần sau khi mọi thư khác đã áp.
+    for (const item of waiting) await this.attempt(target, item.message, item.fromSpam, summary);
     return summary;
   }
 
-  private async applyMessage(target: Target, message: GmailMessage, fromSpam: boolean, summary: InvitationSyncSummary): Promise<void> {
+  // Trả false khi thư chờ chuỗi lặp chưa có (đã ghi lỗi tạm).
+  private async attempt(target: Target, message: GmailMessage, fromSpam: boolean, summary: InvitationSyncSummary): Promise<boolean> {
+    const accountId = target.accountId;
+    // SPEC-8/R-11: mỗi thư trong try riêng; một thư lỗi không dừng lượt.
+    try {
+      return await this.applyMessage(target, message, fromSpam, summary);
+    } catch (error) {
+      const failure = failureOf(error);
+      if (failure === null) throw error;
+      await this.applied.markFailed(accountId, message.id, failure === 'discarded' ? 'discarded' : 'temporary');
+      // SPEC-8/R-11: thư lỗi báo trong tóm tắt một lần, lượt sau không báo lại.
+      if (await this.applied.markReported(accountId, message.id)) summary.failed += 1;
+      // DSN-2/RZ-11: 401, 403 là lỗi quyền mức hub: dừng lượt, lỗi đi lên người gọi để phân loại.
+      if (failure === 'stop') throw error;
+      return true;
+    }
+  }
+
+  private async applyMessage(target: Target, message: GmailMessage, fromSpam: boolean, summary: InvitationSyncSummary): Promise<boolean> {
     const load = async (attachmentId: string) => (await this.gmail.getAttachment(target.ref, message.id, attachmentId)).toString('base64url');
     const events = await readInvitations(message.payload ?? {}, load, this.config.company.timezone).catch((error: unknown) => {
       if (error instanceof CalendarApiError || error instanceof GmailApiError) throw error;
       // SPEC-8/R-11: dữ liệu lịch không đọc được → để riêng.
       throw new UnusableInvitationError('Dữ liệu lịch không đọc được');
     });
-    // Lần lặp riêng (RECURRENCE-ID) thuộc PLAN-9/TK-13: thư đó chưa được áp và chưa ghi bản ghi.
-    if (events.some((event) => event.recurrenceId !== null)) return;
-    for (const event of events) {
-      if (event.method === 'REQUEST') {
-        if (await this.importRequest(target, event, fromSpam)) summary.created += 1;
+    // SPEC-8/R-13: chuỗi import kèm RRULE; lần lặp riêng (RECURRENCE-ID) áp sau chuỗi cùng thư, vào đúng lần đó.
+    const recurrence = await seriesRecurrence(message.payload ?? {}, load);
+    const ordered = [...events.filter((event) => event.recurrenceId === null), ...events.filter((event) => event.recurrenceId !== null)];
+    for (const event of ordered) {
+      if (event.recurrenceId !== null && event.method !== 'REPLY') {
+        const outcome = await this.applyOccurrence(target, event);
+        // SPEC-8/R-13: chuỗi chưa có → lỗi tạm, không đếm vào failed; lượt sau áp lại khi chuỗi đã nhập.
+        if (outcome === 'noSeries') {
+          await this.applied.markFailed(target.accountId, message.id, 'temporary');
+          return false;
+        }
+        if (outcome === 'applied' && event.method === 'CANCEL') summary.cancelled += 1;
+      } else if (event.method === 'REQUEST') {
+        if (await this.importRequest(target, event, fromSpam, recurrence.get(event.uid))) summary.created += 1;
       } else if (event.method === 'REPLY') {
         if (await this.applyReply(target, event)) summary.updatedAnswers += 1;
       } else if (await this.cancel(target, event)) summary.cancelled += 1;
@@ -114,6 +134,7 @@ export class InvitationSyncService {
     // SPEC-8/R-09: lời mời từ Spam vẫn áp và được đếm cho dòng tóm tắt.
     if (fromSpam && events.some((event) => event.method === 'REQUEST')) summary.fromSpam += 1;
     await this.applied.markApplied(target.accountId, message.id);
+    return true;
   }
 
   private async byUid(target: Target, uid: string): Promise<CalendarEvent[]> {
@@ -121,7 +142,7 @@ export class InvitationSyncService {
   }
 
   // SPEC-8/R-08: lời mời mới hay bản sửa → events.import (cùng iCalUID là cập nhật, DSN-2/DM-09); trả true khi sự kiện mới.
-  private async importRequest(target: Target, event: InvitationEvent, fromSpam: boolean): Promise<boolean> {
+  private async importRequest(target: Target, event: InvitationEvent, fromSpam: boolean, recurrence?: string[]): Promise<boolean> {
     const existing = (await this.byUid(target, event.uid))[0];
     // SPEC-8/R-11: lời mời cũ hơn SEQUENCE đang có không bao giờ áp được.
     if (existing !== undefined && (existing.sequence ?? 0) > event.sequence) throw new UnusableInvitationError('Lời mời cũ hơn bản đang có');
@@ -142,6 +163,8 @@ export class InvitationSyncService {
         ...(event.location === null ? {} : { location: event.location }),
         start: timeOf(event.start),
         end: timeOf(event.end),
+        // SPEC-8/R-13: chuỗi lặp giữ RRULE để hiện ở mọi ngày diễn ra.
+        ...(recurrence === undefined ? {} : { recurrence }),
         organizer: { email: event.organizer.email, ...(event.organizer.name ? { displayName: event.organizer.name } : {}) },
         attendees,
         // DSN-2/DM-12: đánh dấu lời mời tìm thấy trong Spam.
@@ -166,6 +189,35 @@ export class InvitationSyncService {
     const attendees = [...others, { ...current.find((attendee) => attendee.email.toLowerCase() === answer.email), email: answer.email, responseStatus: responseOf(answer.partstat) }];
     await this.client.patchEvent(target.ref, target.calendarId, existing.id, { attendees }, { timeZone: target.timeZone });
     return true;
+  }
+
+  // SPEC-8/R-13: Google không import riêng một lần lặp (SRC-1#L417): tìm lần khớp UID + RECURRENCE-ID trong chuỗi có sẵn (DSN-2/RZ-13),
+  // REQUEST patch lần đó, CANCEL xóa riêng lần đó. Chưa có chuỗi → 'noSeries'; có chuỗi mà không có lần khớp → không có gì để áp.
+  private async applyOccurrence(target: Target, event: InvitationEvent): Promise<'applied' | 'none' | 'noSeries'> {
+    const instances = (await this.client.listEvents(target.ref, target.calendarId, { iCalUID: event.uid, singleEvents: true })).items;
+    if (instances.length === 0) return 'noSeries';
+    const occurrence = matchingOccurrence(instances, event);
+    if (occurrence === undefined) return 'none';
+    if (event.method === 'CANCEL') {
+      await this.client.deleteEvent(target.ref, target.calendarId, occurrence.id);
+      return 'applied';
+    }
+    if ((occurrence.sequence ?? 0) > event.sequence) throw new UnusableInvitationError('Lời mời cũ hơn bản đang có');
+    await this.client.patchEvent(
+      target.ref,
+      target.calendarId,
+      occurrence.id,
+      {
+        sequence: event.sequence,
+        summary: event.summary,
+        ...(event.description === null ? {} : { description: event.description }),
+        ...(event.location === null ? {} : { location: event.location }),
+        start: timeOf(event.start),
+        end: timeOf(event.end),
+      },
+      { timeZone: target.timeZone },
+    );
+    return 'applied';
   }
 
   // SPEC-8/R-08: lệnh hủy gỡ sự kiện khớp iCalUID.
