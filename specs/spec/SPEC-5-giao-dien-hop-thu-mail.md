@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 0.6.0
+version: 0.7.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-05
-approved_hash: sha256:eb7488d4f63e99c7bd13185a
+approved_hash: sha256:1d441b6b16b1bb6d838d47f0
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -84,6 +84,8 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
 | R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #2563eb, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-39#L30, SRC-39#L40 |
 | R-14 | Đính kèm của thư đang mở hiện dưới nội dung, trên ba nút của R-13, với tiêu đề "Đính kèm (N)"; mỗi tệp là một thẻ viền #e2e8f0 bo góc 12px có biểu tượng theo loại tệp (PDF, ảnh, tài liệu, khác), tên tệp, kích thước và nút "Tải về"; bấm nút hay bấm cả thẻ đều tải tệp về theo SPEC-3/R-20; các thẻ xếp thành lưới và ở bề rộng 375 không vượt khung nhìn (SRC-46#L17, SRC-46#L19, SRC-46#L21); tải lỗi thì hiện "Không tải được tệp. Hãy thử lại." màu #dc2626 trong thẻ đó (ASM-03) | SRC-46#L17, SRC-46#L19, SRC-46#L21, SRC-39#L50 |
+| R-15 | Các nút thao tác ở thanh trên màn hội thoại (Mark unread, Chuyển vào Trash, Restore, Not spam, Chuyển về Inbox) và trên dòng thư là nút icon: chỉ có icon SVG nội tuyến, nét 2px, cỡ 18px, cùng màu chữ, không thêm thư viện; di chuột hiện tên nút và trình đọc màn hình đọc tên nút (SRC-47#L17, SRC-47#L21, SRC-47#L27); nút "Reply", "Reply all", "Forward" giữ chữ như R-13 (SRC-47#L21) | SRC-47#L17, SRC-47#L21, SRC-47#L27 |
+| R-16 | Trong thư đang mở, một đường kẻ mảnh #e2e8f0 tách nội dung thư với phần cuối (đính kèm của R-14 rồi nút của R-13), phần cuối cách nội dung 24px; hàng nút cách phần đính kèm 16px; các nút cách nhau 8px (SRC-47#L18, SRC-47#L24) | SRC-47#L18, SRC-47#L24 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -165,6 +167,10 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-37 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" 261,5 KB và "anh.png" 12 KB, màn hình rộng 1280 rồi 375 | Mở hội thoại | Dưới nội dung và trên nút "Reply" có tiêu đề "Đính kèm (2)" và hai thẻ: thẻ PDF có biểu tượng PDF, tên, "261,5 KB" và nút "Tải về"; thẻ ảnh có biểu tượng ảnh; ở 375 hai thẻ không vượt khung nhìn | R-14, R-06 |
 | AC-38 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" | Bấm "Tải về"; lần khác bấm vào tên tệp trên thẻ | Mỗi lần trình duyệt tải về tệp tên "Dặn dò trước khi khám.pdf" | R-14 |
 | AC-39 | Thư đang mở có một đính kèm; API cấp link tải trả lỗi | Bấm "Tải về" | Thẻ hiện "Không tải được tệp. Hãy thử lại." màu #dc2626; không có tệp nào được tải | R-14 |
+| AC-40 | Màn hội thoại ở view Inbox, màn hình rộng 1280 rồi 375 | Mở hội thoại; di chuột lên nút đầu của thanh trên | Thanh trên có hai nút icon, mỗi nút có tên truy cập "Mark unread" và "Chuyển vào Trash", không có chữ hiển thị trên nút; di chuột hiện "Mark unread"; icon cao 18px | R-15 |
+| AC-41 | Inbox có một hội thoại; Spam có một hội thoại | Mở Inbox rồi Spam | Mỗi dòng có nút icon thay cho chữ: ở Inbox nút tên "Chuyển vào Trash"; ở Spam hai nút tên "Not spam" và "Chuyển vào Trash"; bấm nút vẫn làm đúng thao tác cũ và không mở hội thoại | R-15, R-11 |
+| AC-42 | Thư đang mở có nội dung và một đính kèm | Mở hội thoại | Giữa nội dung và tiêu đề "Đính kèm (1)" có đường kẻ màu #e2e8f0 và hai phần cách nhau không dưới 24px; thẻ tệp và nút "Reply" cách nhau không dưới 16px; "Reply", "Reply all", "Forward" cách nhau 8px | R-16 |
+| AC-43 | Thư đang mở không có đính kèm | Mở hội thoại | Đường kẻ nằm giữa nội dung và hàng nút "Reply", hai phần cách nhau không dưới 24px | R-16 |
 
 ## 9. Non-functional
 
@@ -203,3 +209,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.5.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.4.0 (minor): Bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề, ô Tìm thư nhập tại chỗ (SRC-41#L17, SRC-42#L24, SRC-42#L29) |
 | 0.6.0 | 2026-11-05 | Claude | Minor: thẻ tệp đính kèm có nút Tải về (R-14, AC-37..AC-39, ASM-03) theo SRC-46#L21 |
 | 0.6.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.5.0 (minor): Thẻ tệp đính kèm có nút Tải về (SRC-46#L17, SRC-46#L21) |
+| 0.7.0 | 2026-11-05 | Claude | Minor: nút thao tác dạng icon (R-15), tách phần cuối thư (R-16), AC-40..AC-43 theo SRC-47 |
+| 0.7.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.6.0 (minor): Nút thao tác dạng icon, tách phần cuối thư (SRC-47#L17, SRC-47#L21, SRC-47#L24, SRC-47#L27) |
