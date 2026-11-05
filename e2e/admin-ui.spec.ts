@@ -223,7 +223,33 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await expect(submit).toBeEnabled();
     expect(await submit.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(37, 99, 235)', 'rgb(255, 255, 255)']);
     await expect(form.getByRole('button', { name: 'Hủy' })).toBeVisible();
+    // SPEC-6 1.1.0: form nằm trong popup giữa màn hình trên lớp phủ.
+    const popup = page.getByRole('dialog', { name: 'Tạo alias' });
+    expect(await page.locator('.dialog-overlay').evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    const box = (await popup.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(2);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-12') });
+  });
+
+  test('SPEC-6/AC-47 popup tạo alias ở 375x640: không vượt khung nhìn, trang không cuộn ngang, nút "Tạo alias" và "Hủy" thấy và bấm được', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 640 });
+    await mockAdmin(page, { accounts: () => ({ items: accounts(2), total: 2 }) });
+    await page.goto('/admin/accounts');
+    await page.getByRole('button', { name: 'Tạo alias' }).click();
+    const popup = page.getByRole('dialog', { name: 'Tạo alias' });
+    const box = (await popup.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    await noHorizontalScroll(page);
+    for (const name of ['Tạo alias', 'Hủy']) {
+      const button = popup.getByRole('button', { name });
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport();
+    }
+    await expect(popup.getByRole('button', { name: 'Tạo alias' })).toBeEnabled();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-47') });
+    await popup.getByRole('button', { name: 'Hủy' }).click();
+    await expect(popup).toHaveCount(0);
   });
 
   test('SPEC-6/AC-13 địa chỉ đã có: dòng lỗi màu #dc2626 và form giữ nội dung đã nhập', async ({ page }) => {

@@ -35,10 +35,6 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.admin-form p[role='status'] {
-  margin: 0;
-  color: var(--accent);
-}
 
 .admin-detail dl {
   display: grid;

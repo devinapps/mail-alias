@@ -42,7 +42,6 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
-  const [result, setResult] = useState<string>();
 
   useEffect(() => {
     listSelectableHubs().then(
@@ -57,11 +56,9 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setErrors([]);
-    setResult(undefined);
     setPending(true);
     try {
-      const created = await createAlias({ address, display_name: displayName, hub_id: hubId, password });
-      setResult(text.result(strings.admin.accounts.states[created.state] ?? strings.admin.accounts.otherState));
+      await createAlias({ address, display_name: displayName, hub_id: hubId, password });
       setPassword('');
       onCreated();
     } catch (failure) {
@@ -71,7 +68,10 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
     }
   };
 
+  // SPEC-6/R-04 (1.1.0): popup trên lớp phủ như hộp thoại xóa; chỉ đóng bằng "Hủy" hoặc khi tạo xong (lớp phủ và Esc không đóng).
   return (
+    <div className="dialog-overlay">
+      <section role="dialog" aria-modal="true" aria-label={text.title} className="dialog-box">
     <form aria-label={text.title} className="admin-form" onSubmit={(event) => void onSubmit(event)}>
       <h2>{text.title}</h2>
       <label>
@@ -101,7 +101,6 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
       {errors.map((line) => (
         <ErrorBanner key={line} message={line} />
       ))}
-      {result !== undefined && <p role="status">{result}</p>}
       <div className="admin-form-actions">
         <Button type="submit" variant="primary" disabled={pending || hubId === ''}>
           {pending ? text.submitting : text.submit}
@@ -109,5 +108,7 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
         <Button onClick={onCancel}>{text.cancel}</Button>
       </div>
     </form>
+      </section>
+    </div>
   );
 }

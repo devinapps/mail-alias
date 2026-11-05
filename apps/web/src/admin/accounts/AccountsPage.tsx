@@ -101,7 +101,16 @@ export function AccountsPage() {
           </Button>
         )}
       </div>
-      {creating && <CreateAliasForm onCreated={() => void reload()} onCancel={() => setCreating(false)} />}
+      {/* SPEC-6/R-04 (1.1.0): tạo xong thì popup đóng và danh sách tải lại ở trang và bộ lọc đang xem. */}
+      {creating && (
+        <CreateAliasForm
+          onCreated={() => {
+            setCreating(false);
+            void reload();
+          }}
+          onCancel={() => setCreating(false)}
+        />
+      )}
       {rowError !== undefined && <ErrorBanner message={rowError} />}
       <div className="accounts-list">
         {!loaded && !failed && <Skeleton label={strings.loadingSession} />}

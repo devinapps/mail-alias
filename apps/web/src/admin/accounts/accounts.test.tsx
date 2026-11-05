@@ -129,7 +129,8 @@ describe('màn hình admin tài khoản', () => {
     fireEvent.change(screen.getByLabelText(text.create.password), { target: { value: 'Mat-khau-1!' } });
     fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
 
-    expect((await screen.findByRole('status')).textContent).toContain(text.states.enabled);
+    // SPEC-6/R-04 (1.1.0): tạo xong thì popup đóng, không có thông báo thêm.
+    await waitFor(() => expect(screen.queryByRole('form', { name: text.create.title })).toBeNull());
     expect(JSON.parse(writes()[0]!.init!.body as string)).toEqual({ address: 'moi@example.test', display_name: 'Moi', hub_id: 'hub-b-id', password: 'Mat-khau-1!' });
   });
 
@@ -350,6 +351,118 @@ describe('màn hình admin tài khoản', () => {
     expect(alert.className).toContain('ui-error-banner');
     expect((screen.getByLabelText(text.create.address) as HTMLInputElement).value).toBe('trung@example.test');
     expect((screen.getByLabelText(text.create.displayName) as HTMLInputElement).value).toBe('Trung');
+  });
+
+  // PLAN-7/TK-08, SPEC-6/R-04 (1.1.0): form tạo alias dạng popup trên lớp phủ.
+  const openCreate = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: text.actions.createAlias }));
+    await screen.findByLabelText(text.create.hub);
+    return screen.getByRole('form', { name: text.create.title });
+  };
+  const fillCreate = (address: string, name: string, password: string) => {
+    fireEvent.change(screen.getByLabelText(text.create.address), { target: { value: address } });
+    fireEvent.change(screen.getByLabelText(text.create.displayName), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText(text.create.password), { target: { value: password } });
+  };
+  const posts = () => calls.filter((call) => call.init?.method === 'POST' && call.url === '/api/admin/aliases');
+
+  it('SPEC-6/AC-12 bấm Tạo alias: popup giữa màn hình nằm trên lớp phủ chứa form bốn trường', async () => {
+    routes = hubsRoute(() => json({ items: [], total: 0 }));
+    render(<AccountsPage />);
+    const form = await openCreate();
+    const dialog = form.closest('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.className).toContain('dialog-box');
+    expect(dialog.closest('.dialog-overlay')).not.toBeNull();
+  });
+
+  it('SPEC-6/AC-42 tạo xong: popup đóng, danh sách tải lại đúng trang 1 với bộ lọc "lan" và có lan1@example.test, không có thông báo khác', async () => {
+    let created = false;
+    routes = hubsRoute((url, init) => {
+      if (init?.method === 'POST') {
+        created = true;
+        return json({ state: 'enabled' }, 202);
+      }
+      return json({ items: created ? [{ ...DUNG, id: 'lan1-id', address: 'lan1@example.test', display_name: 'Lan' }] : [], total: created ? 1 : 0 });
+    });
+    render(<AccountsPage />);
+    fireEvent.change(await screen.findByLabelText(text.filter), { target: { value: 'lan' } });
+    fireEvent.click(screen.getByRole('button', { name: text.apply }));
+    await openCreate();
+    fillCreate('lan1@example.test', 'Lan', 'Lan@12345');
+    fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
+    await screen.findByText('lan1@example.test');
+    await waitFor(() => expect(screen.queryByRole('form', { name: text.create.title })).toBeNull());
+    const lastList = calls.filter((call) => call.url.startsWith('/api/admin/accounts')).at(-1)!.url;
+    expect(lastList).toContain('page=1');
+    expect(lastList).toContain('lan');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('SPEC-6/AC-43 bấm lớp phủ hay nhấn Esc không đóng popup và giữ nội dung; bấm Hủy thì đóng, không gọi API tạo', async () => {
+    routes = hubsRoute(() => json({ items: [], total: 0 }));
+    render(<AccountsPage />);
+    const form = await openCreate();
+    fireEvent.change(screen.getByLabelText(text.create.address), { target: { value: 'lan2@example.test' } });
+    fireEvent.click(form.closest('.dialog-overlay') as HTMLElement);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.keyDown(form, { key: 'Escape' });
+    expect(screen.getByRole('form', { name: text.create.title })).toBeTruthy();
+    expect((screen.getByLabelText(text.create.address) as HTMLInputElement).value).toBe('lan2@example.test');
+    fireEvent.click(screen.getByRole('button', { name: text.create.cancel }));
+    expect(screen.queryByRole('form', { name: text.create.title })).toBeNull();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-44 ACCOUNT_ADDRESS_EXISTS: popup vẫn mở, lỗi hiện bên trong popup và các ô giữ nội dung', async () => {
+    routes = hubsRoute((_url, init) => (init?.method === 'POST' ? json({ code: 'ACCOUNT_ADDRESS_EXISTS' }, 409) : json({ items: [], total: 0 })));
+    render(<AccountsPage />);
+    await openCreate();
+    fillCreate('lan0@example.test', 'Lan', 'Lan@12345');
+    fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(text.create.errors.exists);
+    expect(alert.closest('[role="dialog"]')).not.toBeNull();
+    expect((screen.getByLabelText(text.create.address) as HTMLInputElement).value).toBe('lan0@example.test');
+  });
+
+  it('SPEC-6/AC-45 bấm Tạo alias hai lần khi API chưa trả lời: nút khóa, hiện "Đang tạo…", đúng 1 lời gọi API tạo', async () => {
+    let release: (response: Response) => void = () => {};
+    routes = hubsRoute((_url, init) => (init?.method === 'POST' ? (new Promise<Response>((resolve) => (release = resolve)) as unknown as Response) : json({ items: [], total: 0 })));
+    render(<AccountsPage />);
+    await openCreate();
+    fillCreate('lan5@example.test', 'Lan', 'Lan@12345');
+    const submit = screen.getByRole('button', { name: text.create.submit });
+    fireEvent.click(submit);
+    await waitFor(() => expect(submit.textContent).toBe(text.create.submitting));
+    expect(text.create.submitting).toBe('Đang tạo…');
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(posts()).toHaveLength(1);
+    release(json({ state: 'enabled' }, 202));
+  });
+
+  it('SPEC-6/AC-46 mở lại popup sau lỗi rồi Hủy, và sau khi tạo xong: ba ô trống, không còn dòng lỗi', async () => {
+    let fail = true;
+    routes = hubsRoute((_url, init) => (init?.method === 'POST' ? (fail ? json({ code: 'ACCOUNT_ADDRESS_EXISTS' }, 409) : json({ state: 'enabled' }, 202)) : json({ items: [], total: 0 })));
+    render(<AccountsPage />);
+    const expectEmpty = () => {
+      for (const label of [text.create.address, text.create.displayName, text.create.password]) expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    };
+    await openCreate();
+    fillCreate('lan0@example.test', 'Lan', 'Lan@12345');
+    fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: text.create.cancel }));
+    await openCreate();
+    expectEmpty();
+    fail = false;
+    fillCreate('lan4@example.test', 'Lan', 'Lan@12345');
+    fireEvent.click(screen.getByRole('button', { name: text.create.submit }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: text.create.title })).toBeNull());
+    await openCreate();
+    expectEmpty();
   });
 
   it('SPEC-6/AC-14 bấm Xóa: hộp thoại nằm trong lớp phủ, nêu địa chỉ, nút xác nhận mang lớp nút nguy hiểm và có nút Hủy', async () => {
