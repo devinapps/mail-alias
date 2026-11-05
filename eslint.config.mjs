@@ -22,4 +22,17 @@ export default [
     plugins: { local: { rules: { 'no-email-literal': noEmailLiteral } } },
     rules: { 'local/no-email-literal': 'error' },
   },
+  {
+    // SPEC-8/R-16, DSN-2/RZ-16: giá trị lời mời chỉ hiện qua text node của React.
+    files: ['apps/web/src/calendar/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'SPEC-8/R-16: không dùng dangerouslySetInnerHTML trong apps/web/src/calendar; giá trị lời mời chỉ hiện dạng văn bản.',
+        },
+      ],
+    },
+  },
 ];
