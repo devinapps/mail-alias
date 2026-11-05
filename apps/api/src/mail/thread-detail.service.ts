@@ -1,6 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository } from '../accounts/account.repository';
+import { readMessageInvitation } from '../calendar/invitation-target.service';
+import { CONFIG } from '../common/config/config.module';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { aliasObjectNotFound } from '../common/guards/alias-isolation.guard';
 import type { Session } from '../common/guards/session.guard';
@@ -9,7 +11,7 @@ import { PG_POOL } from '../db/db.module';
 import { GmailApiError, GmailMailClient } from '../google/gmail-mail.client';
 import type { GmailMailboxRef, GmailMessage, GmailPayload } from '../google/gmail-mail.types';
 import { GOOGLE_FLOW } from '../google/google-flow';
-import { parseAddressList } from '../mail-index/address';
+import { parseAddressList, sameAddress } from '../mail-index/address';
 import { requireAliasAddress } from './mail-alias';
 import type { MailView } from './mail-view';
 import { isAttachment, selectContent, type MessageContent } from './message-content';
@@ -56,9 +58,17 @@ export interface ThreadMessage {
   attachments?: AttachmentInfo[];
 }
 
+// DSN-2/API-11: thẻ lời mời của thư mở rộng; title, start null khi dữ liệu lịch không đọc được.
+export interface InvitationCard {
+  title: string | null;
+  start: string | null;
+  messageId: string;
+}
+
 export interface ThreadDetail {
   threadId: string;
   messages: ThreadMessage[];
+  invitation?: InvitationCard;
 }
 
 export interface MessageBody {
@@ -107,6 +117,25 @@ export function listAttachments(payload: GmailPayload | undefined, path = ''): A
   return [...own, ...(payload.parts ?? []).flatMap((part, index) => listAttachments(part, path === '' ? `${index}` : `${path}.${index}`))];
 }
 
+const CALENDAR_TYPES = new Set(['text/calendar', 'application/ics']);
+const hasCalendarPart = (part: GmailPayload | undefined): boolean =>
+  part !== undefined &&
+  (CALENDAR_TYPES.has((part.mimeType ?? '').toLowerCase()) || (part.filename ?? '').toLowerCase().endsWith('.ics') || (part.parts ?? []).some(hasCalendarPart));
+
+// Thời điểm ISO theo múi giờ `timeZone`, dạng RFC 3339 kèm độ lệch (2026-11-12T10:00:00+07:00).
+function zoned(timeZone: string, iso: string): string {
+  const ms = Date.parse(iso);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(new Date(ms))
+      .map((part) => [part.type, part.value]),
+  );
+  const local = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+  const offset = Math.round((Date.parse(`${local}Z`) - Math.floor(ms / 1000) * 1000) / 60_000);
+  const abs = Math.abs(offset);
+  return `${local}${offset < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+}
+
 // DSN-1/CMP-06, API-61, API-62. Quyền sở hữu của id đã được AliasIsolationGuard tra trước handler (DSN-1/RZ-48); dịch vụ vẫn chỉ đọc thư có
 // dòng trạng thái của chính alias nên không đường nào lộ thư của alias khác.
 @Injectable()
@@ -115,6 +144,7 @@ export class ThreadDetailService {
   constructor(
     private readonly accounts: AccountRepository,
     @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(CONFIG) private readonly config: { company: { timezone: string } },
     @Optional() private readonly client?: GmailMailClient,
   ) {}
 
@@ -123,7 +153,7 @@ export class ThreadDetailService {
   // (active và sent_by_alias, chủ dự án quyết, SPEC-3/AC-18: thư gửi xen vào hội thoại Inbox với nhãn Sent); số thư của dòng danh sách Inbox không đổi.
   async thread(session: Session, threadId: string, view: MailView, focus?: string): Promise<ThreadDetail> {
     // SPEC-3/R-03: địa chỉ alias rỗng thì lỗi trước mọi truy vấn và lời gọi Google.
-    requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
+    const alias = requireAliasAddress((await this.accounts.findById(session.accountId))?.address);
     const { rows } = await this.pool.query<StateRow>(
       `SELECT m.id, m.internal_date, s.sent_by_alias, h.address AS hub
          FROM alias_message_state s
@@ -154,8 +184,10 @@ export class ThreadDetailService {
     const { open, full, summary, orphans } = loaded;
     // Một dòng tổng, chỉ mang số lượng và id thư (không địa chỉ).
     if (orphans.size > 0) logger.warn({ orphanCount: orphans.size, messageIds: [...orphans].slice(0, MAX_LOGGED_ORPHAN_IDS) }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
+    const invitation = await this.invitation(ref, alias, full);
     return {
       threadId,
+      ...(invitation === null ? {} : { invitation }),
       messages: rows
         .filter((row) => !orphans.has(row.id))
         .map((row): ThreadMessage => {
@@ -179,6 +211,16 @@ export class ThreadDetailService {
           return { ...base, expanded: false, sender: sender(message), snippet: message.snippet ?? '' };
         }),
     };
+  }
+
+  // SPEC-8/R-25, DSN-2/API-11, CMP-10: thư mở rộng gửi tới alias (To, Cc) có phần text/calendar → thẻ lời mời.
+  private async invitation(ref: GmailMailboxRef, alias: string, full: GmailMessage): Promise<InvitationCard | null> {
+    const recipients = [...addressesOf(full, 'To'), ...addressesOf(full, 'Cc')];
+    if (!hasCalendarPart(full.payload) || !recipients.some((address) => sameAddress(address, alias))) return null;
+    const event = await readMessageInvitation(this.client!, ref, full, this.config.company.timezone);
+    if (event === null) return { title: null, start: null, messageId: full.id };
+    const start = event.start.allDay ? event.start.date : zoned(this.config.company.timezone, event.start.instant);
+    return { title: event.summary, start, messageId: full.id };
   }
 
   // DSN-1/RZ-74: một messages.get format=full cho thư mở rộng và một lệnh batch metadata cho các thư thu gọn, chạy song song. Thư mồ côi (chỉ mục còn,

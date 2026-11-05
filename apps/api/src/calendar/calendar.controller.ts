@@ -11,7 +11,11 @@ import { GmailMailClient } from '../google/gmail-mail.client';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
 import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type UpdateEventResult } from './calendar-write.service';
+import { AliasCalendarRepository } from './alias-calendar/alias-calendar.repository';
+import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
 import { CreateEventDto } from './dto/event.dto';
+import { InvitationTargetService, type InvitationTarget } from './invitation-target.service';
+import { InvitationSyncService } from './sync/invitation-sync.service';
 import { MeetService, type MeetResult } from './meet.service';
 import { RsvpService, type RsvpResponse, type RsvpResult } from './rsvp.service';
 
@@ -70,6 +74,12 @@ export class RsvpDto {
   response!: RsvpResponse;
 }
 
+// DSN-2/API-10: fixtures/calendar-invitation-target.request.json.
+export class InvitationTargetQueryDto {
+  @IsString()
+  messageId!: string;
+}
+
 const UPDATE_FIELDS = ['title', 'start', 'end', 'guests', 'location', 'description'] as const;
 
 function pickUpdate(body: unknown): UpdateEventDto {
@@ -91,11 +101,19 @@ export class CalendarController {
     @Inject(CONFIG) config: { company: { timezone: string } },
     @Optional() @Inject(CalendarClient) client?: CalendarClient,
     @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
+    @Optional() @Inject(InvitationSyncService) sync?: InvitationSyncService,
+    @Optional() @Inject(AliasCalendarRepository) repository?: AliasCalendarRepository,
+    @Optional() @Inject(AliasCalendarService) calendars?: AliasCalendarService,
   ) {
     // RsvpService dựng tại đây (như TK-10 dựng ResendService trong dịch vụ) để không đổi calendar.module.ts.
     this.rsvps = new RsvpService(pool, reads, config, client, gmail);
     this.meets = new MeetService(reads, config.company.timezone, client);
+    // PLAN-9/TK-17: không có Google thì undefined (API trả 503).
+    this.invitations =
+      sync && repository && calendars && client && gmail ? new InvitationTargetService(pool, config.company.timezone, sync, repository, calendars, client, gmail) : undefined;
   }
+
+  readonly invitations: InvitationTargetService | undefined;
 
   readonly rsvps: RsvpService;
   readonly meets: MeetService;
@@ -170,5 +188,14 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.meets.remove(session.accountId, id);
+  }
+
+  // DSN-2/API-10. SPEC-8/R-25: link trên thẻ lời mời.
+  @Get('invitation-target')
+  invitationTarget(@Req() request: object, @Query() { messageId }: InvitationTargetQueryDto): Promise<InvitationTarget> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    if (this.invitations === undefined) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
+    return this.invitations.target(session.accountId, messageId);
   }
 }
