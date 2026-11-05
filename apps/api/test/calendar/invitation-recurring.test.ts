@@ -198,4 +198,19 @@ describe('lời mời lặp (PLAN-9/TK-13)', () => {
     expect(summary).toEqual({ created: 0, updatedAnswers: 0, cancelled: 1, failed: 0, fromSpam: 0 });
     expect(await occurrences()).toEqual(SIX_WEEKS.filter((_, index) => index !== 1));
   });
+
+  it('SPEC-8/AC-41 lần thứ 3 dời tới trước chuỗi; A đồng bộ: chưa áp, ghi lỗi tạm; chuỗi tới, A đồng bộ: chuỗi nhập và lần thứ 3 ở giờ mới', async () => {
+    const moved = deliver(ics('REQUEST', a.address, [{ start: '20261119T150000', end: '20261119T160000', sequence: 1, recurrenceId: '20261119T100000' }]));
+    const first = await sync.syncAlias(a.id);
+    expect(first).toEqual({ created: 0, updatedAnswers: 0, cancelled: 0, failed: 0, fromSpam: 0 });
+    expect(await occurrences()).toEqual([]);
+    const status = await pool.query<{ status: string }>('SELECT status FROM calendar_applied_invitation WHERE account_id = $1 AND gmail_message_id = $2', [a.id, moved.id]);
+    expect(status.rows).toEqual([{ status: 'temporary' }]);
+    series();
+    const second = await sync.syncAlias(a.id);
+    expect(second).toEqual({ created: 1, updatedAnswers: 0, cancelled: 0, failed: 0, fromSpam: 0 });
+    const expected = [...SIX_WEEKS];
+    expected[2] = '2026-11-19T08:00:00.000Z';
+    expect(await occurrences()).toEqual(expected);
+  });
 });
