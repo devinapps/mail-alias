@@ -18,7 +18,7 @@ class MailProbe {
 @Roles('alias')
 @Controller('api/calendar')
 class CalendarProbe {
-  @Get('events')
+  @Get('probe')
   events() {
     return { secret: 'lich' };
   }

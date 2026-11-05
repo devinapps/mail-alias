@@ -29,7 +29,7 @@ describe('khóa vai trò ở máy chủ (SPEC-1/R-16, DSN-1/RZ-16, API-15, API-1
   };
   const get = (path: string, cookie: string) => fetch(`${harness.baseUrl}${path}`, { headers: { cookie } });
   const body = async (response: Response) => (await response.json()) as { code: string; details?: { reason?: string } };
-  const MAILBOX_PATHS = ['/api/mail/inbox', '/api/mail/messages/abc', '/api/calendar/events', '/api/files', '/api/docs', '/api/sso/launch'];
+  const MAILBOX_PATHS = ['/api/mail/inbox', '/api/mail/messages/abc', '/api/calendar/probe', '/api/files', '/api/docs', '/api/sso/launch'];
 
   it('SPEC-1/AC-31 admin gọi Inbox, mở thư, lịch, Drive, tài liệu và SSO: mỗi lần 403 với lý do "login admin không có hộp thư", không nội dung nào được trả', async () => {
     const { cookie } = await login('admin');
