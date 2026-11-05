@@ -29,6 +29,10 @@ function zoned(timeZone: string, ms: number): string {
 // DSN-2/RZ-11: Google từ chối quyền (401, 403) dừng lượt; người dùng nhận mã và câu báo thay cho 500.
 const denied = (error: unknown): boolean => (error instanceof CalendarApiError || error instanceof GmailApiError) && (error.status === 401 || error.status === 403);
 
+// DSN-2/RZ-11: lỗi quyền thành 502 CALENDAR_SYNC_DENIED; lỗi khác giữ nguyên. Dùng chung với DSN-2/API-10.
+export const syncDenied = (error: unknown): unknown =>
+  denied(error) ? new AppError('CALENDAR_SYNC_DENIED', 502, { message: 'Chưa đồng bộ được lời mời. Hãy bấm Làm mới.' }) : error;
+
 // DSN-2/CMP-03. SPEC-8/R-02: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
 @Roles('alias')
 @Controller('api/calendar')
@@ -45,8 +49,7 @@ export class SyncController {
     if (!session) throw unauthorized();
     if (this.sync === undefined) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
     const summary = await this.sync.syncOnce(session.accountId).catch((error: unknown) => {
-      if (denied(error)) throw new AppError('CALENDAR_SYNC_DENIED', 502, { message: 'Chưa đồng bộ được lời mời. Hãy bấm Làm mới.' });
-      throw error;
+      throw syncDenied(error);
     });
     // SPEC-8/R-19, DSN-2/RZ-19: lượt của alias đang chạy → 409, web bỏ qua.
     if (summary === null) throw new AppError(ErrorCode.CONFLICT, 409);

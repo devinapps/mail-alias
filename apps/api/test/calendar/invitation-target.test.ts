@@ -1,0 +1,235 @@
+import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Global, Module } from '@nestjs/common';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MIGRATIONS_DIR } from '../../src/db/migrate';
+import { DEFAULT_CALENDAR_BASE_URL } from '../../src/google/calendar.client';
+import { GOOGLE_RUNTIME_OVERRIDES } from '../../src/google/google-runtime';
+import { seedAccount, seedHub, testAddress } from '../support/accounts';
+import { startHarness, type Harness } from '../support/app-harness';
+import { FakeCalendar } from '../support/fake-calendar';
+import { FakeGmail, type FakeMailbox } from '../support/fake-gmail';
+
+vi.setConfig({ testTimeout: 120_000 });
+
+// PLAN-9/TK-17, DSN-2/API-10, API-11, RZ-25: thẻ lời mời trong chi tiết thư và đích mở lịch, trên AppModule thật; token, Gmail và Calendar giả.
+// Phần tìm kiếm của messages.list (q=...) do lớp fetch dưới đây trả: thư trong hộp hub có alias ở To.
+const PASSWORD = 'Aa1!aaaa';
+const JSON_HEADERS = { 'content-type': 'application/json' };
+const fixture = <T>(name: string): T => JSON.parse(readFileSync(join(__dirname, '../../../../fixtures', name), 'utf8')) as T;
+const tokenFetch: typeof fetch = async (input) =>
+  String(input).includes(':signJwt')
+    ? new Response(JSON.stringify({ signedJwt: 'jwt' }), { status: 200, headers: JSON_HEADERS })
+    : new Response(JSON.stringify({ access_token: 'google-access-token', expires_in: 3600 }), { status: 200, headers: JSON_HEADERS });
+
+const MESSAGE_ID = fixture<{ query: { messageId: string } }>('calendar-invitation-target.request.json').query.messageId;
+const THREAD_ID = fixture<{ params: { id: string } }>('mail-thread-invitation.request.json').params.id;
+
+const ics = (lines: string[]): string =>
+  ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT', ...lines, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+
+// "Họp kế hoạch" 10:00 ngày 12/11 (SPEC-8/AC-66, AC-93).
+const PLAN_ICS = ics([
+  'UID:hop-ke-hoach@example.com',
+  'SEQUENCE:0',
+  'DTSTAMP:20261101T000000Z',
+  'DTSTART;TZID=Asia/Ho_Chi_Minh:20261112T100000',
+  'DTEND;TZID=Asia/Ho_Chi_Minh:20261112T110000',
+  'SUMMARY:Họp kế hoạch',
+  'ORGANIZER:mailto:nguoi-to-chuc@example.com',
+]);
+// SPEC-8/AC-94: dữ liệu lịch không đọc được (VEVENT thiếu DTSTART).
+const BROKEN_ICS = ics(['UID:hong@example.com', 'SUMMARY:Họp kế hoạch']);
+
+const mailRaw = (to: string, date: string, calendar: string | null): string =>
+  [
+    'From: nguoi-to-chuc@example.com',
+    `To: ${to}`,
+    'Subject: Loi moi',
+    `Date: ${date}`,
+    'MIME-Version: 1.0',
+    ...(calendar === null
+      ? ['Content-Type: text/plain; charset=UTF-8', '', 'Noi dung', '']
+      : [
+          'Content-Type: multipart/mixed; boundary="b1"',
+          '',
+          '--b1',
+          'Content-Type: text/plain; charset=UTF-8',
+          '',
+          'Moi ban',
+          '--b1',
+          'Content-Type: text/calendar; method=REQUEST; name="invite.ics"',
+          'Content-Disposition: attachment; filename="invite.ics"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          Buffer.from(calendar, 'utf8').toString('base64'),
+          '--b1--',
+          '',
+        ]),
+  ].join('\r\n');
+
+describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-target (PLAN-9/TK-17)', () => {
+  const realFetch = globalThis.fetch;
+  const calendarFake = new FakeCalendar();
+  const gmailFake = new FakeGmail();
+  let harness: Harness;
+  let mailbox: FakeMailbox;
+  let hubId: string;
+  let n = 0;
+  let searchStatus = 200;
+
+  beforeAll(async () => {
+    await calendarFake.start();
+    await gmailFake.start();
+    vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith(gmailFake.baseUrl) && new URL(url).searchParams.has('q') && new URL(url).pathname.endsWith('/messages')) {
+        if (searchStatus !== 200) {
+          return new Response(JSON.stringify({ error: { code: searchStatus, message: 'denied', errors: [{ reason: 'forbidden' }] } }), { status: searchStatus, headers: JSON_HEADERS });
+        }
+        const alias = /to:"([^"]+)"/.exec(new URL(url).searchParams.get('q')!)![1]!.toLowerCase();
+        const messages = mailbox
+          .messages()
+          .filter((message) => message.raw.toLowerCase().includes(`to: ${alias}`))
+          .map((message) => ({ id: message.id, threadId: message.threadId }));
+        return new Response(JSON.stringify({ messages }), { status: 200, headers: JSON_HEADERS });
+      }
+      return realFetch(url.startsWith(`${DEFAULT_CALENDAR_BASE_URL}/calendar/`) ? calendarFake.baseUrl + url.slice(DEFAULT_CALENDAR_BASE_URL.length) : input, init);
+    });
+    @Global()
+    @Module({
+      providers: [{ provide: GOOGLE_RUNTIME_OVERRIDES, useValue: { federatedToken: async () => 'federated', fetch: tokenFetch, gmailBaseUrl: gmailFake.baseUrl } }],
+      exports: [GOOGLE_RUNTIME_OVERRIDES],
+    })
+    class OverridesModule {}
+    harness = await startHarness([OverridesModule]);
+    for (const file of ['0006_import_staged.sql', '0007_mail.sql', '0041_calendar.sql']) await harness.pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+  }, 240_000);
+  afterAll(async () => {
+    await harness?.close();
+    vi.stubGlobal('fetch', realFetch);
+    await calendarFake.stop();
+    await gmailFake.stop();
+  });
+  beforeEach(async () => {
+    await harness.pool.query('TRUNCATE alias_message_state, message_index');
+    calendarFake.reset();
+    gmailFake.reset();
+    searchStatus = 200;
+    n += 1;
+    const hubAddress = testAddress(`hub-inv-${Date.now()}-${n}`);
+    hubId = await seedHub(harness.pool, { address: hubAddress });
+    mailbox = gmailFake.addMailbox(hubAddress);
+  });
+
+  async function login(): Promise<{ id: string; address: string; cookie: string }> {
+    const { account } = await seedAccount(harness.pool, { hubId, address: testAddress(`alias-inv-${Date.now()}-${(n += 1)}`), password: PASSWORD });
+    const response = await realFetch(`${harness.baseUrl}/api/auth/login`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ address: account.address, password: PASSWORD }) });
+    return { id: account.id, address: account.address, cookie: (response.headers.get('set-cookie') ?? '').split(';')[0]! };
+  }
+
+  // Thư có trong hộp hub giả, chỉ mục và dòng trạng thái của alias sở hữu.
+  async function mail(owner: { id: string; address: string }, calendar: string | null, date = 'Thu, 12 Nov 2026 01:00:00 +0000'): Promise<void> {
+    const internalDate = 1_800_000_000_000;
+    mailbox.deliver({ raw: mailRaw(owner.address, date, calendar), id: MESSAGE_ID, threadId: THREAD_ID, internalDate });
+    await harness.pool.query('INSERT INTO message_index (hub_id, id, thread_id, internal_date) VALUES ($1, $2, $3, $4)', [hubId, MESSAGE_ID, THREAD_ID, internalDate]);
+    await harness.pool.query(
+      `INSERT INTO alias_message_state (alias_id, gmail_message_id, read, sent_by_alias, view, entered_view_at) VALUES ($1, $2, true, false, 'active', to_timestamp($3 / 1000.0))`,
+      [owner.id, MESSAGE_ID, internalDate],
+    );
+  }
+
+  const target = (cookie: string, messageId = MESSAGE_ID): Promise<Response> =>
+    realFetch(`${harness.baseUrl}/api/calendar/invitation-target?messageId=${encodeURIComponent(messageId)}`, { headers: { cookie } });
+  const thread = (cookie: string): Promise<Response> => realFetch(`${harness.baseUrl}/api/mail/threads/${THREAD_ID}?view=inbox`, { headers: { cookie } });
+
+  it('SPEC-8/AC-93 lời mời "Họp kế hoạch" ngày 12/11 chưa đồng bộ vào lịch A; A bấm link: app đồng bộ rồi trả đúng sự kiện', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    expect(calendarFake.callCount('events.import')).toBe(0);
+    const response = await target(a.cookie);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { eventId: string };
+    const calendarId = (await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id])).rows[0]!.calendar_id;
+    const event = (await (await realFetch(`${calendarFake.baseUrl}/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(body.eventId)}`, { headers: { authorization: 'Bearer t' } })).json()) as { summary: string };
+    expect(event.summary).toBe('Họp kế hoạch');
+  });
+
+  it('SPEC-8/AC-94 lời mời ngày 12/11 có dữ liệu lịch không đọc được; A bấm link: mở ngày 12/11 kèm notOnCalendar', async () => {
+    const a = await login();
+    // Header Date 20:00 UTC ngày 11/11 là 03:00 ngày 12/11 theo giờ công ty.
+    await mail(a, BROKEN_ICS, 'Wed, 11 Nov 2026 20:00:00 +0000');
+    const response = await target(a.cookie);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(fixture<{ body: unknown }>('calendar-invitation-target.missing.response.json').body);
+  });
+
+  it('DSN-2/API-10 phản hồi khớp fixtures/calendar-invitation-target.response.json; lượt đồng bộ đang chạy thì chờ nó xong', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    const expected = fixture<{ status: number; body: Record<string, unknown> }>('calendar-invitation-target.response.json');
+    const holder = await harness.pool.connect();
+    await holder.query("SELECT pg_advisory_lock(hashtext('calsync:' || $1))", [a.id]);
+    let settled = false;
+    const pending = target(a.cookie).then((response) => ((settled = true), response));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+    await holder.query("SELECT pg_advisory_unlock(hashtext('calsync:' || $1))", [a.id]);
+    holder.release();
+    const response = await pending;
+    expect(response.status).toBe(expected.status);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(Object.keys(expected.body).sort());
+    for (const key of Object.keys(expected.body)) expect(typeof body[key], key).toBe(typeof expected.body[key]);
+  });
+
+  it('DSN-2/API-10 thư không thuộc alias: 404, không gọi Google', async () => {
+    const a = await login();
+    const b = await login();
+    await mail(b, PLAN_ICS);
+    const before = gmailFake.callCount();
+    expect((await target(a.cookie)).status).toBe(404);
+    expect((await target(a.cookie, 'khong-co')).status).toBe(404);
+    expect(gmailFake.callCount()).toBe(before);
+  });
+
+  it('DSN-2/API-11 chi tiết thư lời mời gửi tới alias có invitation khớp fixtures/mail-thread-invitation.response.json', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    const expected = fixture<{ status: number; body: { invitation: unknown } }>('mail-thread-invitation.response.json');
+    const response = await thread(a.cookie);
+    expect(response.status).toBe(expected.status);
+    expect(((await response.json()) as { invitation: unknown }).invitation).toEqual(expected.body.invitation);
+  });
+
+  it('DSN-2/API-11 chi tiết thư không có dữ liệu lịch: không có trường invitation', async () => {
+    const a = await login();
+    await mail(a, null);
+    const response = await thread(a.cookie);
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty('invitation');
+  });
+
+  it('DSN-2/RZ-11 Google từ chối quyền khi đồng bộ (401, 403): 502 CALENDAR_SYNC_DENIED như DSN-2/API-09', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    for (const status of [401, 403]) {
+      searchStatus = status;
+      const response = await target(a.cookie);
+      expect(response.status).toBe(502);
+      const body = (await response.json()) as { code: string; details?: { message: string } };
+      expect(body.code).toBe('CALENDAR_SYNC_DENIED');
+      expect(body.details?.message).toBe('Chưa đồng bộ được lời mời. Hãy bấm Làm mới.');
+    }
+  });
+
+  it('DSN-2/API-11 thư thu gọn mở sau (/messages/:id/body) cũng có invitation khớp fixture', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS);
+    const expected = fixture<{ body: { invitation: unknown } }>('mail-thread-invitation.response.json');
+    const response = await realFetch(`${harness.baseUrl}/api/mail/messages/${MESSAGE_ID}/body`, { headers: { cookie: a.cookie } });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { invitation: unknown }).invitation).toEqual(expected.body.invitation);
+  });
+});
