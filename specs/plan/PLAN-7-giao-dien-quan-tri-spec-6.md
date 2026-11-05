@@ -4,7 +4,7 @@ title: Giao diện quản trị (SPEC-6)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-6@1.0.0]
+parent: [SPEC-6@1.1.0]
 supersedes:
 approved_by:
 approved_at:
@@ -49,7 +49,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | RZ-01 | SPEC-6/R-01 | CMP-01 | AdminLayout dựng điều hướng ba liên kết (Tài khoản, Hub, Nhật ký audit) bằng NavLink (aria-current) bọc quanh các trang con trong routes.tsx; AdminPage dựng ba thẻ lớn |
 | RZ-02 | SPEC-6/R-02 | CMP-02 | AccountsPage chọn đúng một nhánh theo bảng quyết định: Skeleton, ErrorBanner có Thử lại, EmptyState, hoặc bảng |
 | RZ-03 | SPEC-6/R-03 | CMP-02 | CSS: từ 768px `<table>` giữ bố cục bảng; dưới 768px `tr` thành thẻ, `td` hiện nhãn từ `data-label`; huy hiệu bằng `data-state` và token màu |
-| RZ-04 | SPEC-6/R-04 | CMP-03 | Form dùng Button; hộp thoại xóa và popup chi tiết (SPEC-6 0.1.1) dùng chung lớp phủ cố định, nền #dc2626 cho nút xác nhận xóa; `max-width: calc(100vw - 32px)` |
+| RZ-04 | SPEC-6/R-04 | CMP-03 | Form dùng Button; hộp thoại xóa, popup chi tiết (SPEC-6 0.1.1) và popup form tạo alias (SPEC-6 1.1.0, tạo xong hoặc Hủy thì đóng) dùng chung lớp phủ cố định, nền #dc2626 cho nút xác nhận xóa; `max-width: calc(100vw - 32px)` |
 | RZ-05 | SPEC-6/R-05 | CMP-04 | AuditPage dùng cùng bốn nhánh như RZ-02; dưới 768px dòng thành thẻ |
 | RZ-06 | SPEC-6/R-06 | CMP-01, CMP-02, CMP-04 | `min-width: 0`, `overflow-wrap: anywhere`; e2e đo `scrollWidth` |
 | RZ-07 | SPEC-6/R-07 | CMP-02, CMP-03, CMP-04 | Không đổi chuỗi hiện có trong `i18n/vi.ts`; chuỗi của trang Hub là mục mới `admin.hubs` (SPEC-6/ASM-03); test hiện có tiếp tục xanh |
@@ -75,6 +75,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | [x] | TK-05 | Chi tiết tài khoản dạng popup trên lớp phủ như hộp thoại xóa | SPEC-6/AC-16 | apps/web/src/admin/accounts/AccountDetail.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/ui/ui.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-04 |
 | [x] | TK-06 | Trang Hub, danh sách: route /admin/hubs, liên kết "Hub" ở điều hướng và thẻ trang chủ, skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, huy hiệu, thứ tự thêm | SPEC-6/AC-01, SPEC-6/AC-02, SPEC-6/AC-03, SPEC-6/AC-26, SPEC-6/AC-27, SPEC-6/AC-28, SPEC-6/AC-29, SPEC-6/AC-30, SPEC-6/AC-40, SPEC-6/AC-41 | apps/web/src/admin/hubs/HubsPage.tsx, apps/web/src/admin/hubs/hubs.css, apps/web/src/admin/hubs/hubs.test.tsx, apps/web/src/admin/AdminLayout.tsx, apps/web/src/admin/admin-layout.css, apps/web/src/admin/AdminLayout.test.tsx, apps/web/src/routes.tsx, apps/web/src/i18n/vi.ts, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-05 |
 | [x] | TK-07 | Trang Hub, form thêm hub: ô địa chỉ, nút khóa khi trống hoặc đang gửi, thành công quay về skeleton, banner theo từng lỗi, banner xuống dòng ở 375 | SPEC-6/AC-31, SPEC-6/AC-32, SPEC-6/AC-33, SPEC-6/AC-34, SPEC-6/AC-35, SPEC-6/AC-36, SPEC-6/AC-37, SPEC-6/AC-38, SPEC-6/AC-39 | apps/web/src/admin/hubs/AddHubForm.tsx, apps/web/src/admin/hubs/HubsPage.tsx, apps/web/src/admin/hubs/hubs.css, apps/web/src/admin/hubs/hubs.test.tsx, apps/web/src/i18n/vi.ts, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-06 |
+| [ ] | TK-08 | Form tạo alias dạng popup trên lớp phủ như hộp thoại xóa; chỉ đóng bằng Hủy hoặc khi tạo xong (danh sách tải lại đúng trang và bộ lọc), lỗi thì popup mở và giữ nội dung, khóa nút khi đang gửi, mở lại thì form trống, cuộn được ở 375 | SPEC-6/AC-12, SPEC-6/AC-42, SPEC-6/AC-43, SPEC-6/AC-44, SPEC-6/AC-45, SPEC-6/AC-46, SPEC-6/AC-47 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-03 |
 
 ## 8. Notes
 
