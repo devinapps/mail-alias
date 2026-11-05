@@ -2,6 +2,8 @@
   "status": 422,
   "body": {
     "code": "INVALID_EVENT",
-    "message": "Giờ kết thúc trước giờ bắt đầu"
+    "details": {
+      "message": "Giờ kết thúc trước giờ bắt đầu"
+    }
   }
 }

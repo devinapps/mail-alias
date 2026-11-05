@@ -18,6 +18,10 @@ export interface OutgoingEvent {
   end: OutgoingTime;
   attendees: OutgoingAttendee[];
   recurrenceId?: OutgoingTime;
+  // SPEC-8/R-13: quy tắc lặp của chuỗi, cùng chuỗi API dùng ('RRULE:FREQ=…;COUNT=n' hay 'RRULE:FREQ=…;UNTIL=…').
+  rrule?: string | null;
+  // SPEC-8/R-20: link Meet, gửi như thuộc tính hội nghị để client hiện nút Join.
+  meetUrl?: string | null;
 }
 
 export type ReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE';
@@ -87,8 +91,14 @@ function serialize(root: ICAL.Component): string {
     .join('\r\n')}\r\n`;
 }
 
+// SPEC-8/R-20: link Meet đúng một lần trong mô tả.
+function withMeet(event: OutgoingEvent): string | null {
+  if (!event.meetUrl || event.description?.includes(event.meetUrl)) return event.description ?? null;
+  return [event.description, event.meetUrl].filter((part): part is string => !!part).join('\n\n');
+}
+
 function plainText(input: CalendarMessageInput, subject: string): string {
-  const { event } = input;
+  const event = { ...input.event, description: withMeet(input.event) };
   const when = (t: OutgoingTime): string => (t.allDay ? t.date : t.instant);
   const lines = [subject, '', event.summary, `${when(event.start)} – ${when(event.end)}`];
   if (event.location) lines.push(event.location);
@@ -98,7 +108,8 @@ function plainText(input: CalendarMessageInput, subject: string): string {
 
 // SPEC-8/R-06, SPEC-8/R-04: lời mời, cập nhật, hủy và trả lời dạng iCalendar RFC 5545; ORGANIZER là địa chỉ alias (trừ REPLY: alias là ATTENDEE).
 export function buildCalendarMessage(input: CalendarMessageInput): CalendarMessage {
-  const { event, method } = input;
+  const { method } = input;
+  const event = { ...input.event, description: withMeet(input.event) };
   const root = new ICAL.Component(['vcalendar', [], []]);
   root.addPropertyWithValue('prodid', '-//mailAlias//Calendar//EN');
   root.addPropertyWithValue('version', '2.0');
@@ -112,9 +123,21 @@ export function buildCalendarMessage(input: CalendarMessageInput): CalendarMessa
   if (event.recurrenceId) setTime(vevent, 'recurrence-id', event.recurrenceId);
   setTime(vevent, 'dtstart', event.start);
   setTime(vevent, 'dtend', event.end);
+  // SPEC-8/R-13: một lời mời cho cả chuỗi mang RRULE; thư cho một lần lặp dùng RECURRENCE-ID ở trên.
+  if (event.rrule && !event.recurrenceId) vevent.addPropertyWithValue('rrule', ICAL.Recur.fromString(event.rrule.replace(/^RRULE:/, '')));
   vevent.addPropertyWithValue('summary', event.summary);
   if (event.description) vevent.addPropertyWithValue('description', event.description);
   if (event.location) vevent.addPropertyWithValue('location', event.location);
+  if (event.meetUrl) {
+    // SPEC-8/R-20: RFC 7986 CONFERENCE và X-GOOGLE-CONFERENCE cho nút Join.
+    const conference = new ICAL.Property('conference', vevent);
+    conference.setParameter('value', 'URI');
+    conference.setParameter('feature', 'VIDEO');
+    conference.setParameter('label', 'Google Meet');
+    conference.setValue(event.meetUrl);
+    vevent.addProperty(conference);
+    vevent.addPropertyWithValue('x-google-conference', event.meetUrl);
+  }
   vevent.addPropertyWithValue('status', method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED');
   addPerson(vevent, 'organizer', input.organizer, {});
 

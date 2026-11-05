@@ -86,4 +86,29 @@ describe('iCalendar writer', () => {
     expect(message.calendar).toContain('\r\nDTSTART;VALUE=DATE:20260812\r\n');
     expect(message.calendar).toContain('\r\nDTEND;VALUE=DATE:20260814\r\n');
   });
+
+  it('SPEC-8/AC-43 A tạo sự kiện hằng tuần 4 lần có 1 khách, lưu: khách nhận 1 lời mời cho cả chuỗi (RRULE:FREQ=WEEKLY;COUNT=4 trong VEVENT)', () => {
+    const message = buildCalendarMessage({ method: 'REQUEST', organizer: ALIAS, event: event({ rrule: 'RRULE:FREQ=WEEKLY;COUNT=4' }), now: NOW });
+    const unfolded = message.calendar.replace(/\r\n[ \t]/g, '');
+    expect(unfolded.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(unfolded).toContain('\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\n');
+    expect(unfolded).not.toContain('RECURRENCE-ID');
+  });
+
+  it('SPEC-8/AC-57 A tạo sự kiện có chọn Meet và 1 khách, lưu: lời mời có nút Join (thuộc tính hội nghị) và link đúng một lần trong mô tả', () => {
+    const url = 'https://meet.google.com/abc-defg-hij';
+    const message = buildCalendarMessage({
+      method: 'REQUEST',
+      organizer: ALIAS,
+      event: event({ description: `Mô tả cuộc họp\n\n${url}`, meetUrl: url }),
+      now: NOW,
+    });
+    for (const line of lines(message.calendar)) expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(75);
+    const unfolded = message.calendar.replace(/\r\n[ \t]/g, '');
+    expect(unfolded).toContain(`\r\nCONFERENCE;VALUE=URI;FEATURE=VIDEO;LABEL=Google Meet:${url}\r\n`);
+    expect(unfolded).toContain(`\r\nX-GOOGLE-CONFERENCE:${url}\r\n`);
+    const description = unfolded.split('\r\n').find((line) => line.startsWith('DESCRIPTION:'))!;
+    expect(description.split(url)).toHaveLength(2);
+    expect(message.text.split(url)).toHaveLength(2);
+  });
 });

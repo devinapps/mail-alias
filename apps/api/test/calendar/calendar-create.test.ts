@@ -43,7 +43,7 @@ const expectError = async (response: Response, expected: Fixture) => {
   expect(response.status).toBe(expected.status);
   const body = (await response.json()) as { code: string; details?: { message?: string } };
   expect(body.code).toBe(expected.body.code);
-  expect(body.details?.message).toBe(expected.body.message);
+  expect(body.details?.message).toBe((expected.body.details as { message?: string } | undefined)?.message);
 };
 
 // Phần text/calendar (base64 đã giải, dòng đã mở gập) của một thư đã gửi.

@@ -215,7 +215,7 @@ export class CalendarWriteService {
         message: {
           method: 'REQUEST',
           organizer: owner.address,
-          event: { uid: iCalUID, sequence: 0, summary: title, description: description || null, location: input.location ?? null, start: instant(start), end: instant(end), attendees: guests.map((email) => ({ email })) },
+          event: { uid: iCalUID, sequence: 0, summary: title, description: description || null, location: input.location ?? null, start: instant(start), end: instant(end), attendees: guests.map((email) => ({ email })), rrule: input.recurrence ?? null, meetUrl: link },
         },
       });
     } catch {
@@ -412,6 +412,9 @@ export class CalendarWriteService {
       start: outgoing(event.start),
       end: outgoing(event.end),
       attendees: guests.map((email) => ({ email })),
+      // SPEC-8/R-13: sự kiện gốc của chuỗi mang RRULE; R-20: link Meet cho nút Join.
+      rrule: event.recurrence?.find((rule) => rule.startsWith('RRULE:')) ?? null,
+      meetUrl: linkOf(event),
     };
   }
 

@@ -2,6 +2,8 @@
   "status": 502,
   "body": {
     "code": "RSVP_NOT_RECORDED",
-    "message": "Không ghi được câu trả lời"
+    "details": {
+      "message": "Không ghi được câu trả lời"
+    }
   }
 }
