@@ -4,6 +4,8 @@ import { strings } from '../../i18n/vi';
 import { AccountDetail } from './AccountDetail';
 import { CreateAliasForm } from './CreateAliasForm';
 import { DeleteDialog } from './DeleteDialog';
+import { ResetPasswordDialog } from './ResetPasswordDialog';
+import { sessionStore } from '../../auth/session-store';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { ErrorBanner } from '../../ui/ErrorBanner';
@@ -34,6 +36,10 @@ export function AccountsPage() {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AccountItem>();
   const [viewing, setViewing] = useState<AccountItem>();
+  const [resetting, setResetting] = useState<AccountItem>();
+  // SPEC-6/R-03: dòng của chính tài khoản đang đăng nhập không có nút "Đặt lại mật khẩu" (SPEC-1/R-14).
+  const session = sessionStore.get();
+  const myAddress = session.kind === 'active' ? session.session.address : undefined;
   const [rowError, setRowError] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
 
@@ -132,7 +138,10 @@ export function AccountsPage() {
               {items.map((account) => (
                 <tr key={account.id}>
                   <td data-label={text.columns.address} className="account-address">
-                    {account.address}
+                    {/* SPEC-6/R-03 (2.0.0): địa chỉ là nút mở chi tiết, thay cho nút "Chi tiết". */}
+                    <button type="button" className="account-address-link" onClick={() => setViewing(account)}>
+                      {account.address}
+                    </button>
                   </td>
                   <td data-label={text.columns.displayName}>{account.display_name}</td>
                   <td data-label={text.columns.hub}>{account.hub?.address ?? text.noHub}</td>
@@ -143,7 +152,7 @@ export function AccountsPage() {
                     </span>
                   </td>
                   <td data-label={text.columns.actions} className="account-actions">
-                    <Button onClick={() => setViewing(account)}>{text.actions.details}</Button>
+                    {account.address !== myAddress && <Button onClick={() => setResetting(account)}>{text.actions.resetPassword}</Button>}
                     {(account.state === 'enabled' || account.state === 'disabled') && (
                       <Button disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
                         {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
@@ -169,6 +178,7 @@ export function AccountsPage() {
         </nav>
       )}
       {viewing !== undefined && <AccountDetail account={viewing} onClose={() => setViewing(undefined)} />}
+      {resetting !== undefined && <ResetPasswordDialog key={resetting.id} account={resetting} onClose={() => setResetting(undefined)} />}
       {deleting !== undefined && <DeleteDialog account={deleting} onClose={() => setDeleting(undefined)} onChanged={() => void reload()} />}
     </main>
   );

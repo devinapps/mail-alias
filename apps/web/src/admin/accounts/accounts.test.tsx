@@ -5,6 +5,7 @@ import { strings } from '../../i18n/vi';
 import { AccountDetail } from './AccountDetail';
 import { AdminPage } from '../../routes';
 import { AccountsPage } from './AccountsPage';
+import { sessionStore } from '../../auth/session-store';
 
 const text = strings.admin.accounts;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -487,18 +488,165 @@ describe('màn hình admin tài khoản', () => {
     expect(writes().filter((call) => call.init?.method === 'DELETE')).toHaveLength(0);
   });
 
-  it('SPEC-6/AC-16 bấm Chi tiết: popup trên lớp phủ hiện địa chỉ, tên, vai trò, hub (nếu có), trạng thái và nút Đóng; Đóng thì popup đóng; không hub thì không có dòng hub', async () => {
+  it('SPEC-6/AC-16 bấm vào địa chỉ: popup trên lớp phủ hiện địa chỉ, tên, vai trò, hub (nếu có), trạng thái và nút Đóng; Đóng thì popup đóng; không hub thì không có dòng hub', async () => {
     routes = () => json({ items: [person(1), person(2, { hub: null })], total: 2 });
     render(<AccountsPage />);
-    fireEvent.click((await rowOf('nguoi1@example.test')).getByRole('button', { name: text.actions.details }));
+    fireEvent.click(await screen.findByRole('button', { name: 'nguoi1@example.test' }));
     const popup = await screen.findByRole('dialog', { name: text.detail.title });
     expect(popup.closest('.dialog-overlay')).not.toBeNull();
     expect(popup.className).toContain('dialog-box');
     expect(Array.from(popup.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.hub, text.detail.state]);
     fireEvent.click(within(popup).getByRole('button', { name: text.detail.close }));
     expect(screen.queryByRole('dialog', { name: text.detail.title })).toBeNull();
-    fireEvent.click((await rowOf('nguoi2@example.test')).getByRole('button', { name: text.actions.details }));
+    fireEvent.click(await screen.findByRole('button', { name: 'nguoi2@example.test' }));
     const second = await screen.findByRole('dialog', { name: text.detail.title });
     expect(Array.from(second.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([text.detail.address, text.detail.displayName, text.detail.role, text.detail.state]);
+  });
+
+  // PLAN-7/TK-09, SPEC-6/R-03, R-11 (2.0.0): đặt lại mật khẩu dạng popup, bỏ nút Chi tiết, bấm địa chỉ.
+  const ME = { ...AN };
+  const BINH = { ...AN, id: '6f1c2d3e-0000-4000-8000-0000000000b1', address: 'binh.admin@example.test', display_name: 'Binh' };
+  const LAN0 = { ...DUNG, id: '6f1c2d3e-0000-4000-8000-0000000000c0', address: 'lan0@example.test', display_name: 'Lan' };
+  const LAN1 = { ...DUNG, id: '6f1c2d3e-0000-4000-8000-0000000000c1', address: 'lan1@example.test', display_name: 'Lan 1' };
+  const LAN9 = { ...DUNG, id: '6f1c2d3e-0000-4000-8000-0000000000c9', address: 'lan9@example.test', display_name: 'Lan 9', state: 'disabled' };
+  const signIn = () => sessionStore.set({ address: ME.address, displayName: ME.display_name, role: 'admin', mustChangePassword: false, resetNotices: [] });
+  const resetText = () => text.reset;
+  const tempPosts = () => calls.filter((call) => call.init?.method === 'POST' && call.url.endsWith('/temporary-password'));
+  const openReset = async (address: string) => {
+    fireEvent.click((await rowOf(address)).getByRole('button', { name: text.actions.resetPassword }));
+    return screen.findByRole('dialog', { name: resetText().title });
+  };
+
+  it('SPEC-6/AC-48 nút Đặt lại mật khẩu ở dòng khác (alias đang bật, alias đã tắt, admin khác), không ở dòng của chính mình; không dòng nào có nút Chi tiết', async () => {
+    signIn();
+    routes = () => json({ items: [ME, BINH, LAN0, LAN9], total: 4 });
+    render(<AccountsPage />);
+    for (const address of [LAN0.address, LAN9.address, BINH.address]) expect((await rowOf(address)).getByRole('button', { name: text.actions.resetPassword })).toBeTruthy();
+    expect((await rowOf(LAN0.address)).getByRole('button', { name: text.actions.disable })).toBeTruthy();
+    expect((await rowOf(LAN0.address)).getByRole('button', { name: text.actions.delete })).toBeTruthy();
+    expect((await rowOf(ME.address)).queryByRole('button', { name: text.actions.resetPassword })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Chi tiết' })).toBeNull();
+  });
+
+  it('SPEC-6/AC-49 bấm Đặt lại mật khẩu: popup trên lớp phủ nêu lan0@example.test, ô Mật khẩu tạm trống và che ký tự, nút chính khóa khi ô rỗng và có nút Hủy', async () => {
+    signIn();
+    routes = () => json({ items: [LAN0], total: 1 });
+    render(<AccountsPage />);
+    const popup = await openReset(LAN0.address);
+    expect(popup.closest('.dialog-overlay')).not.toBeNull();
+    expect(popup.className).toContain('dialog-box');
+    expect(popup.textContent).toContain(LAN0.address);
+    const input = within(popup).getByLabelText(resetText().password) as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(input.type).toBe('password');
+    const submit = within(popup).getByRole('button', { name: resetText().submit }) as HTMLButtonElement;
+    expect(submit.getAttribute('data-variant')).toBe('primary');
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: ' ' } });
+    expect(submit.disabled).toBe(false);
+    expect(within(popup).getByRole('button', { name: resetText().cancel })).toBeTruthy();
+  });
+
+  it('SPEC-6/AC-50 đặt lại "Temp1234!" cho lan0: đúng 1 lời gọi với mật khẩu nguyên văn, popup hiện dòng xác nhận và nút Đóng; Đóng thì popup đóng', async () => {
+    signIn();
+    routes = (url, init) => (init?.method === 'POST' ? new Response(null, { status: 204 }) : json({ items: [LAN0], total: 1 }));
+    render(<AccountsPage />);
+    const popup = await openReset(LAN0.address);
+    fireEvent.change(within(popup).getByLabelText(resetText().password), { target: { value: 'Temp1234!' } });
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().submit }));
+    await within(popup).findByText(resetText().done(LAN0.address));
+    expect(resetText().done(LAN0.address)).toBe('Đã đặt mật khẩu tạm cho lan0@example.test. Người dùng phải đổi mật khẩu ở lần đăng nhập sau.');
+    expect(tempPosts()).toHaveLength(1);
+    expect(tempPosts()[0]!.url).toBe(`/api/admin/accounts/${LAN0.id}/temporary-password`);
+    expect(JSON.parse(tempPosts()[0]!.init!.body as string)).toEqual({ temporaryPassword: 'Temp1234!' });
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().close }));
+    expect(screen.queryByRole('dialog', { name: resetText().title })).toBeNull();
+  });
+
+  it('SPEC-6/AC-51 "temp1234" bị từ chối hai luật: popup vẫn mở, hai dòng lỗi, ô giữ "temp1234"; 404 thì một dòng "Không đặt lại được mật khẩu. Hãy thử lại."', async () => {
+    signIn();
+    let notFound = false;
+    routes = (_url, init) =>
+      init?.method === 'POST'
+        ? notFound
+          ? json({ code: 'NOT_FOUND' }, 404)
+          : json({ code: 'PASSWORD_POLICY_VIOLATED', details: { violations: ['missing_uppercase', 'missing_special'] } }, 400)
+        : json({ items: [LAN0], total: 1 });
+    render(<AccountsPage />);
+    const popup = await openReset(LAN0.address);
+    const input = within(popup).getByLabelText(resetText().password) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'temp1234' } });
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().submit }));
+    await waitFor(() => expect(within(popup).getAllByRole('alert')).toHaveLength(2));
+    expect(input.value).toBe('temp1234');
+    notFound = true;
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().submit }));
+    await waitFor(() => expect(within(popup).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Không đặt lại được mật khẩu. Hãy thử lại.']));
+    expect(screen.getByRole('dialog', { name: resetText().title })).toBeTruthy();
+  });
+
+  it('SPEC-6/AC-52 bấm Đặt lại hai lần khi API chưa trả lời: nút khóa, hiện "Đang đặt lại…", đúng 1 lời gọi', async () => {
+    signIn();
+    let release: (response: Response) => void = () => {};
+    routes = (_url, init) => (init?.method === 'POST' ? (new Promise<Response>((resolve) => (release = resolve)) as unknown as Response) : json({ items: [LAN0], total: 1 }));
+    render(<AccountsPage />);
+    const popup = await openReset(LAN0.address);
+    fireEvent.change(within(popup).getByLabelText(resetText().password), { target: { value: 'Temp1234!' } });
+    const submit = within(popup).getByRole('button', { name: resetText().submit });
+    fireEvent.click(submit);
+    await waitFor(() => expect(submit.textContent).toBe('Đang đặt lại…'));
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(tempPosts()).toHaveLength(1);
+    release(new Response(null, { status: 204 }));
+  });
+
+  it('SPEC-6/AC-53 bấm lớp phủ hay nhấn Esc không đóng popup đặt lại và giữ "Temp1234!"; Hủy thì đóng, 0 lời gọi', async () => {
+    signIn();
+    routes = () => json({ items: [LAN0], total: 1 });
+    render(<AccountsPage />);
+    const popup = await openReset(LAN0.address);
+    fireEvent.change(within(popup).getByLabelText(resetText().password), { target: { value: 'Temp1234!' } });
+    fireEvent.click(popup.closest('.dialog-overlay') as HTMLElement);
+    fireEvent.keyDown(popup, { key: 'Escape' });
+    expect((within(screen.getByRole('dialog', { name: resetText().title })).getByLabelText(resetText().password) as HTMLInputElement).value).toBe('Temp1234!');
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().cancel }));
+    expect(screen.queryByRole('dialog', { name: resetText().title })).toBeNull();
+    expect(tempPosts()).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-54 địa chỉ là nút mở popup chi tiết của tài khoản đó', async () => {
+    signIn();
+    routes = () => json({ items: [LAN0], total: 1 });
+    render(<AccountsPage />);
+    const address = await screen.findByRole('button', { name: LAN0.address });
+    expect(address.tagName).toBe('BUTTON');
+    fireEvent.click(address);
+    const popup = await screen.findByRole('dialog', { name: text.detail.title });
+    expect(popup.textContent).toContain(LAN0.address);
+  });
+
+  it('SPEC-6/AC-56 mở lại popup đặt lại sau Hủy và sau khi đặt lại xong: nêu lan1, ô trống, không có dòng lỗi hay xác nhận', async () => {
+    signIn();
+    routes = (_url, init) => (init?.method === 'POST' ? new Response(null, { status: 204 }) : json({ items: [LAN0, LAN1], total: 2 }));
+    render(<AccountsPage />);
+    const expectFresh = async () => {
+      const popup = await openReset(LAN1.address);
+      expect(popup.textContent).toContain(LAN1.address);
+      expect((within(popup).getByLabelText(resetText().password) as HTMLInputElement).value).toBe('');
+      expect(within(popup).queryByRole('alert')).toBeNull();
+      expect(within(popup).queryByText(resetText().done(LAN0.address))).toBeNull();
+      fireEvent.click(within(popup).getByRole('button', { name: resetText().cancel }));
+    };
+    let popup = await openReset(LAN0.address);
+    fireEvent.change(within(popup).getByLabelText(resetText().password), { target: { value: 'Temp1234!' } });
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().cancel }));
+    await expectFresh();
+    popup = await openReset(LAN0.address);
+    fireEvent.change(within(popup).getByLabelText(resetText().password), { target: { value: 'Temp1234!' } });
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().submit }));
+    await within(popup).findByText(resetText().done(LAN0.address));
+    fireEvent.click(within(popup).getByRole('button', { name: resetText().close }));
+    await expectFresh();
   });
 });

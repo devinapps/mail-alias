@@ -120,7 +120,7 @@ test.describe('danh sách tài khoản', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-08') });
   });
 
-  test('SPEC-6/AC-09 ở 375: mỗi tài khoản là một thẻ, địa chỉ 80 ký tự không làm trang cuộn ngang, ba nút trong khung nhìn', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-09 ở 375: mỗi tài khoản là một thẻ, địa chỉ 80 ký tự không làm trang cuộn ngang, địa chỉ và ba nút trong khung nhìn, không có nút Chi tiết', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     const longAddress = `${'d'.repeat(66)}@example.test`;
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress }), account(2)], total: 2 }) });
@@ -129,10 +129,11 @@ test.describe('danh sách tài khoản', () => {
     expect(await page.locator('tbody tr').first().evaluate((row) => getComputedStyle(row).display)).toBe('block');
     await noHorizontalScroll(page);
     const viewport = page.viewportSize()!;
-    for (const name of ['Chi tiết', 'Tắt login', 'Xóa']) {
+    for (const name of [longAddress, 'Đặt lại mật khẩu', 'Tắt login', 'Xóa']) {
       const box = (await page.locator('tbody tr').first().getByRole('button', { name }).boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     }
+    await expect(page.getByRole('button', { name: 'Chi tiết' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-09') });
   });
 
@@ -307,10 +308,10 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-15-closed') });
   });
 
-  test('SPEC-6/AC-16 Chi tiết: popup giữa màn hình trên lớp phủ, không vượt khung nhìn, có địa chỉ, tên, vai trò, hub, trạng thái; "Đóng" thì popup đóng', async ({ page }) => {
+  test('SPEC-6/AC-16 bấm địa chỉ: popup giữa màn hình trên lớp phủ, không vượt khung nhìn, có địa chỉ, tên, vai trò, hub, trạng thái; "Đóng" thì popup đóng', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1)], total: 1 }) });
     await page.goto('/admin/accounts');
-    await page.getByRole('button', { name: 'Chi tiết' }).click();
+    await page.locator('tbody tr').first().locator('.account-address-link').click();
     const popup = page.getByRole('dialog', { name: 'Chi tiết tài khoản' });
     await expect(popup.locator('dt')).toHaveText(['Địa chỉ', 'Tên hiển thị', 'Vai trò', 'Hub', 'Trạng thái']);
     expect(await page.locator('.dialog-overlay').evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
@@ -730,5 +731,58 @@ test.describe('trang Hub, thêm hub', () => {
     await expect(page.getByRole('alert')).toHaveText('Địa chỉ này đã là hub.');
     await expect(button).toBeEnabled();
     expect(calls).toBe(1);
+  });
+});
+
+// PLAN-7/TK-09: đặt lại mật khẩu dạng popup và địa chỉ là nút (SPEC-6/R-03, R-11, 2.0.0).
+test.describe('đặt lại mật khẩu và địa chỉ', () => {
+  test('SPEC-6/AC-49 popup đặt lại mật khẩu: giữa màn hình trên lớp phủ, nêu địa chỉ, nút chính #2563eb khóa khi ô trống; ở 375 với địa chỉ 80 ký tự không vượt khung nhìn', async ({ page }) => {
+    const longAddress = `${'d'.repeat(66)}@example.test`;
+    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress })], total: 1 }) });
+    await page.goto('/admin/accounts');
+    await page.getByRole('button', { name: 'Đặt lại mật khẩu' }).click();
+    const popup = page.getByRole('dialog', { name: 'Đặt lại mật khẩu' });
+    await expect(popup).toContainText(longAddress);
+    expect(await page.locator('.dialog-overlay').evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    const submit = popup.getByRole('button', { name: 'Đặt lại mật khẩu' });
+    await expect(submit).toBeDisabled();
+    await popup.getByLabel('Mật khẩu tạm').fill('Temp1234!');
+    await expect(submit).toBeEnabled();
+    expect(await submit.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(37, 99, 235)', 'rgb(255, 255, 255)']);
+    const viewport = page.viewportSize()!;
+    const box = (await popup.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(await popup.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-49') });
+  });
+
+  test('SPEC-6/AC-54 địa chỉ là nút: bấm chuột, Tab rồi Enter, Tab rồi Space đều mở chi tiết; chữ màu #2563eb', async ({ page }) => {
+    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: 'lan0@example.test' })], total: 1 }) });
+    await page.goto('/admin/accounts');
+    const address = page.getByRole('button', { name: 'lan0@example.test' });
+    expect(await address.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(37, 99, 235)');
+    const detail = page.getByRole('dialog', { name: 'Chi tiết tài khoản' });
+    await address.click();
+    await expect(detail).toContainText('lan0@example.test');
+    await detail.getByRole('button', { name: 'Đóng' }).click();
+    for (const key of ['Enter', 'Space']) {
+      await address.focus();
+      await page.keyboard.press(key);
+      await expect(detail).toContainText('lan0@example.test');
+      await detail.getByRole('button', { name: 'Đóng' }).click();
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-54') });
+  });
+
+  test('SPEC-6/AC-55 phiên alias mở /admin/accounts bị từ chối: chuyển về /inbox, không có nút hay popup đặt lại mật khẩu', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/admin/accounts');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(page.getByRole('button', { name: 'Đặt lại mật khẩu' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Đặt lại mật khẩu' })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-55'), fullPage: true });
   });
 });

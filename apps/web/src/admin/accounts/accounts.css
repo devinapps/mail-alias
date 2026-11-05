@@ -133,3 +133,22 @@
     display: none;
   }
 }
+
+/* PLAN-7/TK-09, SPEC-6/R-03 (2.0.0): địa chỉ là nút mở chi tiết, kiểu chữ liên kết màu chính. */
+.account-address-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.account-address-link:hover {
+  text-decoration: underline;
+}
+.account-address-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

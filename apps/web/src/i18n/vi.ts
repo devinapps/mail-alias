@@ -112,7 +112,18 @@ export const strings = {
       roles: { alias: 'Alias', admin: 'Admin' } as Record<string, string>,
       states: { enabled: 'Đang bật', disabled: 'Đã tắt', setup_incomplete: 'Thiết lập chưa xong', cleanup_pending: 'Đang chờ dọn' } as Record<string, string>,
       otherState: 'Trạng thái khác',
-      actions: { delete: 'Xóa', disable: 'Tắt login', enable: 'Bật login', details: 'Chi tiết', createAlias: 'Tạo alias' },
+      actions: { delete: 'Xóa', disable: 'Tắt login', enable: 'Bật login', resetPassword: 'Đặt lại mật khẩu', createAlias: 'Tạo alias' },
+      // SPEC-6/R-11 (2.0.0, SRC-37); "Đang đặt lại…" và chữ lỗi chung theo ASM-08.
+      reset: {
+        title: 'Đặt lại mật khẩu',
+        password: 'Mật khẩu tạm',
+        submit: 'Đặt lại mật khẩu',
+        submitting: 'Đang đặt lại…',
+        cancel: 'Hủy',
+        close: 'Đóng',
+        done: (address: string) => `Đã đặt mật khẩu tạm cho ${address}. Người dùng phải đổi mật khẩu ở lần đăng nhập sau.`,
+        failed: 'Không đặt lại được mật khẩu. Hãy thử lại.',
+      },
       stateErrors: {
         notEnabled: 'Không tắt được: tài khoản không ở trạng thái đang bật.',
         notDisabled: 'Không bật được: tài khoản không ở trạng thái đã tắt.',

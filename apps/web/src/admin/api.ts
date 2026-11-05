@@ -64,6 +64,12 @@ export async function deleteAccount(id: string, address: string): Promise<Delete
 }
 
 // DSN-1/API-35, API-36.
+// DSN-1/API-08: 204 khi đặt xong; 400 PASSWORD_POLICY_VIOLATED kèm details.violations.
+export async function setTemporaryPassword(id: string, temporaryPassword: string): Promise<void> {
+  const response = await apiFetch(`/api/admin/accounts/${id}/temporary-password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ temporaryPassword }) });
+  if (!response.ok) throw await readFailure(response);
+}
+
 export async function setLogin(id: string, action: 'disable' | 'enable'): Promise<void> {
   const response = await apiFetch(`/api/admin/accounts/${id}/${action}`, { method: 'POST' });
   if (!response.ok) throw await readFailure(response);
