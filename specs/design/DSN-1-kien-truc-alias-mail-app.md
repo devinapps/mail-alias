@@ -1,16 +1,16 @@
 ---
 id: DSN-1
 title: Kiến trúc Alias Mail App
-version: 0.1.2
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-1-0.1.2.md
-parent: [SPEC-1@0.2.2, SPEC-2@0.2.0, SPEC-3@0.2.1, SPEC-4@0.1.1]
+review: specs/review/DSN-1-1.0.0.md
+parent: [SPEC-1@0.2.2, SPEC-2@0.2.0, SPEC-3@1.0.0, SPEC-4@0.1.1]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-10-28
-approved_hash: sha256:8006236f6a4dd5497e784bc6
+approved_at: 2026-11-05
+approved_hash: sha256:c5e7f401a6c497ff939ba6c0
 ---
 
 # DSN-1: Kiến trúc Alias Mail App
@@ -257,8 +257,8 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | RZ-62 | SPEC-3/R-18 | CMP-06 | View Spam đọc view = spam; Not spam đặt view active và gỡ label SPAM chung; CMP-01 hiện thông báo tự xóa sau 30 ngày; job CMP-13 chuyển spam quá 30 ngày theo entered_view_at sang purged |
 | RZ-63 | SPEC-3/R-19 | CMP-12 | Upload tiếp tục được theo offset (API-72..74); server đếm byte thực khi nhận, trong giao dịch khóa dòng tài khoản alias kiểm tổng thư ≤ 26 214 400 và tổng chưa gửi ≤ 52 428 800, vượt thì xóa phần đã nhận và trả 413; đính kèm gốc khi forward không tính vào 50 MB; gỡ tệp hoặc đóng bản soạn xóa bản tạm và trả hạn mức ngay; send từ chối khi còn upload chưa xong; CMP-01 kiểm trước khi tải và hiện "Attachments are still uploading." |
 | RZ-64 | SPEC-3/R-20 | CMP-12 | `staged_file` và link chỉ hợp lệ với alias tạo ra (khác alias trả 404); link ký HMAC chứa alias_id, file_id, hạn = tạo + 300 s, so `now < hạn`; trả Content-Disposition: attachment, X-Content-Type-Options: nosniff; xóa ngay sau gửi thành công; job dọn của CMP-13 chạy mỗi 1 phút và xóa bản có `last_used_at < now() - interval '59 minutes'` (DEC-07, DEC-21, SRC-21#L19, SRC-21#L24), vì vậy tệp sống tối đa 59 + 1 = 60 phút tính từ lần dùng cuối, không vượt SPEC-3/N-05 (≤ 1 giờ); Retry và mọi lần đọc bản tạm kiểm cùng điều kiện ngay lúc gọi (`last_used_at >= now() - interval '59 minutes'` thì dùng được, ngược lại coi như không còn và alias tải lại đính kèm), để lượt dọn chạy trễ trong chu kỳ 1 phút không kéo dài lời hứa Retry 59 phút của SPEC-3/R-20; test với đồng hồ giả lập: Retry lúc t + 58 phút 59 giây gửi thư không tải lại, lúc t + 59 phút 1 giây bản tạm không còn (SPEC-3/AC-136), và các mốc của SPEC-3/AC-110 và SPEC-3/AC-46; CMP-06 liệt kê đính kèm bằng duyệt đệ quy mọi part có filename hoặc attachmentId |
-| RZ-65 | SPEC-3/R-21 | CMP-06 | Duyệt đệ quy cấu trúc thư lấy part text/plain đầu tiên không phải đính kèm có nội dung sau trim; không có thì text/html qua RZ-66; không có nữa thì snippet; không bao giờ trả part đính kèm hay HTML thô |
-| RZ-66 | SPEC-3/R-22 | CMP-06 | Làm sạch HTML ở server bằng thư viện allowlist (đoạn, tiêu đề, danh sách, bảng, nhấn mạnh, a); gỡ script, style, frame, object, form, svg, img nguồn từ xa và mọi thuộc tính event, style, class, id; href chỉ giữ http, https, mailto, thêm target=_blank rel="noopener noreferrer"; CMP-01 hiện mọi trường khác dạng text, không dùng dangerouslySetInnerHTML ngoài nội dung đã làm sạch |
+| RZ-65 | SPEC-3/R-21 | CMP-06 | Duyệt đệ quy cấu trúc thư, làm sạch mọi part text/html không phải đính kèm qua RZ-66 và lấy part đầu tiên còn chữ sau khi làm sạch; không part nào còn chữ thì lấy part text/html đầu tiên dù trắng; không có part text/html thì part text/plain đầu tiên không phải đính kèm có nội dung sau trim; không có nữa thì snippet; không bao giờ trả part đính kèm hay HTML thô |
+| RZ-66 | SPEC-3/R-22 | CMP-06 | Làm sạch HTML ở server bằng thư viện allowlist (đoạn, tiêu đề, danh sách, bảng, nhấn mạnh, a); gỡ script, style, frame, object, form, svg; img nguồn từ xa được thay bằng nút văn bản chứa giá trị alt đã cắt dấu cách (không có alt thì không để lại gì); gỡ mọi thuộc tính event, style, class, id; href chỉ giữ http, https, mailto, thêm target=_blank rel="noopener noreferrer"; CMP-01 hiện mọi trường khác dạng text, không dùng dangerouslySetInnerHTML ngoài nội dung đã làm sạch |
 | RZ-67 | SPEC-3/R-23 | CMP-06 | Trước khi làm sạch, đổi inline style đậm, nghiêng, gạch chân, gạch ngang thành thẻ tương ứng và chuẩn hóa xuống dòng trong mã HTML thành dấu cách; CMP-01 tự link http(s) trong văn bản thuần, cắt dấu câu, nháy, ngoặc ở cuối ra ngoài link mà giữ trong văn bản; link có host google.com hoặc subdomain trỏ Drive, Docs, Sheets mở trong trình xem Drive của app |
 | RZ-68 | SPEC-3/R-24 | CMP-06 | Validator từ chối ký tự điều khiển (trừ tab) trong người nhận, tiêu đề, tham chiếu trả lời; bộ dựng MIME transfer-encode nội dung, gấp header dưới 998 ký tự, làm sạch tên tệp (bỏ ký tự điều khiển, đường dẫn), kiểu tệp theo bảng đã biết, dự phòng application/octet-stream |
 | RZ-69 | SPEC-3/R-25 | CMP-06 | Chuỗi tìm của người dùng được gửi tới Gmail messages.list của hub dạng từ khóa đã escape (bọc trong ngoặc kép, không dịch toán tử); mọi kết quả lọc lại qua `alias_message_state` view ∈ {active, imported}, sắp mới nhất trước, keyset 20 thư; không bao giờ chuyển toán tử của người dùng thành ràng buộc phạm vi |
@@ -367,3 +367,5 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | 0.1.0 | 2026-10-28 | HoaNguyen | Approved; review skipped: Các thay đổi cuối theo câu trả lời owner (SRC-18..SRC-21), đã qua review độc lập ở các vòng trước; phát hiện còn lại ghi ở docs/phat-hien-chuyen-sang-dsn.md |
 | 0.1.1 | 2026-10-28 | HoaNguyen | Approved revision of 0.1.0 (patch): IAM: quyền kéo ảnh ECR cho role EC2, ssm:GetCommandInvocation cho role OIDC, đăng nhập DB bằng mật khẩu SSM thay cho rds-db:connect; RZ-86 theo SPEC-4/R-10 (SRC-23) |
 | 0.1.2 | 2026-10-28 | HoaNguyen | Approved revision of 0.1.1 (patch): Bổ sung khóa và cột còn thiếu cho DM-20, DM-21, DM-22, DM-46 để viết migration 0005 và 0009 |
+| 1.0.0 | 2026-11-05 | Claude | Major: RZ-65 lấy text/html đầu tiên trước text/plain, dùng cả khi làm sạch xong không còn chữ; RZ-66 thay img nguồn từ xa bằng chữ alt; theo SPEC-3/R-21, R-22 1.0.0 (SRC-44#L25, SRC-45) |
+| 1.0.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.2 (major): RZ-65 theo SPEC-3/R-21 1.0.0: ưu tiên HTML đã làm sạch (SRC-44#L25) |

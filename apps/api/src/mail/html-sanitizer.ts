@@ -22,8 +22,27 @@ const NESTING_LIMIT = 100;
 const SAFE_HREF = /^(?:https?:|mailto:)/i;
 const LINK_ATTRIBUTES = { target: '_blank', rel: 'noopener noreferrer' };
 
+// SPEC-3/R-22 (1.0.0, SRC-45#L20), DSN-1/RZ-66: ảnh nguồn từ xa (http, https hay giao thức tương đối) được thay bằng chữ alt đã cắt dấu cách,
+// đã thoát ký tự HTML; không có alt thì không để lại gì. Ảnh khác (cid:, data:) vẫn bị gỡ như mọi phần tử không được phép.
+const REMOTE_IMG = /<img\b[^>]*>/gi;
+const ATTRIBUTE = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+const escapeText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const decodeEntities = (text: string): string =>
+  text.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+function remoteImagesToAlt(html: string): string {
+  return html.replace(REMOTE_IMG, (tag) => {
+    const value = (name: string): string | undefined => {
+      const match = ATTRIBUTE(name).exec(tag);
+      return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
+    };
+    const src = (value('src') ?? '').trim();
+    if (!/^(?:https?:)?\/\//i.test(src)) return tag;
+    return escapeText(decodeEntities(value('alt') ?? '').trim());
+  });
+}
+
 export function sanitizeHtml(html: string): string {
-  return sanitize(normalizeHtml(html), {
+  return sanitize(remoteImagesToAlt(normalizeHtml(html)), {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: { a: ['href', 'target', 'rel'] },
     allowedSchemes: ['http', 'https', 'mailto'],

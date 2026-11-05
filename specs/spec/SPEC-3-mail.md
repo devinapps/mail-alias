@@ -1,18 +1,18 @@
 ---
 id: SPEC-3
 title: Mail
-version: 0.2.1
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-3-1.0.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-10-28
-approved_hash: sha256:7ab395655ae14f96eb810dff
+approved_at: 2026-11-05
+approved_hash: sha256:facb6735a5dc6a95f29a8b5c
 ---
 
 # SPEC-3: Mail
@@ -108,8 +108,8 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | R-18 | View Spam hiện thư của alias mà Google xếp vào spam, không hiện chúng trong Inbox, với cùng thao tác đọc, trả lời, xóa như Inbox; Not spam chuyển hội thoại về Inbox; view Spam hiện thông báo spam tự xóa sau 30 ngày; thư ở Spam của alias quá 30 ngày rời view của alias đó (cách đếm theo marker của R-17) | SRC-1#L137, SRC-1#L394 |
 | R-19 | Đính kèm: chọn nhiều tệp khi soạn, trả lời, chuyển tiếp, mỗi tệp hiện tên, kích thước, tiến độ và nút gỡ; gửi khi còn tệp đang tải hoặc lỗi bị chặn với "Attachments are still uploading."; tải 25 MB bị ngắt thì tiếp tục được mà không bắt đầu lại; gửi lỗi thì Retry không phải tải lại; giới hạn theo bảng quyết định R-19, kiểm ở trình duyệt trước khi tải và ở server khi nhận byte, kể cả khi client bỏ qua trình duyệt và khi hai tệp tải song song; 1 MB là 1 048 576 byte, vì vậy 25 MB là 26 214 400 byte và 50 MB là 52 428 800 byte; đính kèm gốc khi chuyển tiếp không tính vào 50 MB tệp chưa gửi; gỡ tệp hay đóng bản soạn trả lại hạn mức ngay và xóa bản tạm; phần tệp server đã nhận khi từ chối giữa chừng bị xóa ngay; alias được mở nhiều bản soạn cùng lúc | SRC-1#L138, SRC-1#L139, SRC-7#L35, SRC-7#L45, SRC-8#L57, SRC-8#L80 |
 | R-20 | Mọi đính kèm của thư được liệt kê với tên, kích thước và kiểu dù nằm ở đâu trong cấu trúc thư, tải về đúng tên gốc và đúng từng byte qua mọi lần mở thư; tệp tải lên và tải về chỉ alias tạo ra liệt kê, đọc, tải tiếp hay đính kèm được (alias khác nhận 404 "not found"); link tải không sống quá 5 phút; tệp luôn được giao dạng tải về và không bao giờ hiển thị trong trình duyệt; bản tạm bị xóa ngay sau khi gửi thành công và trong mọi trường hợp không quá 1 giờ, kể cả khi không ai dùng app; link tải sống đúng 5 phút: còn dùng được tới 4 phút 59 giây, hết hạn ở 5 phút 0 giây; 1 giờ của bản tạm tính từ lần dùng cuối; Retry trong vòng 59 phút sau lần gửi lỗi không phải tải lại, 59 phút tính từ lần dùng cuối của bản tạm, để không bản tạm nào sống quá 1 giờ (N-05 giữ nguyên) | SRC-1#L140, SRC-1#L268, SRC-1#L315, SRC-1#L397, SRC-8#L58, SRC-8#L80, SRC-21#L19, SRC-21#L24 |
-| R-21 | Nội dung thư chọn theo bảng quyết định R-21: bản văn bản thuần nếu có (ở bất kỳ đâu trong cấu trúc thư), không có thì bản HTML đã làm sạch (R-22), không có nữa thì snippet của Google; không bao giờ hiện nội dung đính kèm hay mã HTML thô làm nội dung; phần văn bản thuần rỗng hoặc chỉ có ký tự trắng tính là không có, vì vậy app hiện bản HTML | SRC-1#L141, SRC-8#L59, SRC-8#L80 |
-| R-22 | HTML chỉ hiển thị qua danh sách cho phép phần tử vô hại (đoạn, tiêu đề, danh sách, bảng, nhấn mạnh, link); script, style, frame, object, form, SVG và ảnh từ xa bị gỡ; không thuộc tính event, style, class hay id nào còn; link chỉ giữ http, https hoặc mailto và mở tab mới mà trang đích không truy cập ngược được trang app; mọi giá trị người gửi kiểm soát ngoài nội dung (tên, địa chỉ, tiêu đề, snippet, tên tệp) và giá trị đưa vào soạn thư từ link luôn hiện dạng văn bản thuần | SRC-1#L269, SRC-1#L270 |
+| R-21 | Nội dung thư chọn theo bảng quyết định R-21: bản HTML đã làm sạch (R-22) nếu thư có phần HTML không phải đính kèm (ở bất kỳ đâu trong cấu trúc thư) (SRC-44#L20, SRC-44#L25); thư có nhiều phần HTML thì dùng phần đầu tiên còn chữ sau khi làm sạch, không phần nào còn chữ thì vẫn dùng phần HTML đầu tiên dù trắng (SRC-45#L18, SRC-45#L22, SRC-45#L25); không có HTML thì phần văn bản thuần đầu tiên không phải đính kèm có chữ, phần văn bản thuần rỗng hoặc chỉ có ký tự trắng tính là không có (SRC-8#L59, SRC-45#L24, SRC-45#L25); không có nữa thì snippet của Google; không bao giờ hiện nội dung đính kèm hay mã HTML thô làm nội dung (SRC-1#L141, phần thứ tự của dòng này được SRC-44#L25 thay); không có nút chuyển sang bản văn bản thuần (SRC-44#L22) | SRC-1#L141, SRC-8#L59, SRC-8#L80, SRC-44#L20, SRC-44#L22, SRC-44#L25, SRC-45#L18, SRC-45#L22, SRC-45#L24, SRC-45#L25 |
+| R-22 | HTML chỉ hiển thị qua danh sách cho phép phần tử vô hại (đoạn, tiêu đề, danh sách, bảng, nhấn mạnh, link); script, style, frame, object, form, SVG và ảnh từ xa bị gỡ, ở chỗ ảnh từ xa hiện chữ alt của ảnh nếu người gửi có đặt (SRC-45#L20); không thuộc tính event, style, class hay id nào còn; link chỉ giữ http, https hoặc mailto và mở tab mới mà trang đích không truy cập ngược được trang app; mọi giá trị người gửi kiểm soát ngoài nội dung (tên, địa chỉ, tiêu đề, snippet, tên tệp) và giá trị đưa vào soạn thư từ link luôn hiện dạng văn bản thuần | SRC-1#L269, SRC-1#L270, SRC-45#L20 |
 | R-23 | HTML giữ xuống dòng (phần tử khối bắt đầu dòng mới) và nhấn mạnh (đậm, nghiêng, gạch chân, gạch ngang, kể cả khi viết bằng inline style), xuống dòng trong mã HTML không thành dòng trống; địa chỉ http và https trong thư văn bản thuần thành link bấm được, bỏ dấu câu, dấu nháy và dấu ngoặc bao ở cuối, không mất ký tự nào của nội dung; link tới file Google Drive, Docs hoặc Sheets (chỉ trên google.com và subdomain của nó) mở trong trình xem Drive của app, trong thư văn bản thuần và HTML như nhau | SRC-1#L142, SRC-1#L143 |
 | R-24 | Từ chối gửi khi người nhận, tiêu đề hoặc tham chiếu trả lời chứa ký tự điều khiển (T-08; tab được phép); mọi thư gửi đi đúng định dạng: nội dung được transfer-encode, header gấp dòng dưới 998 ký tự, tên tệp đính kèm bỏ ký tự điều khiển và đường dẫn thư mục (tên chứa CR LF tới trên một dòng), kiểu tệp giới hạn ở giá trị đã biết với kiểu chung dự phòng | SRC-1#L267, SRC-1#L399 |
 | R-25 | Alias tìm thư của mình theo người gửi, người nhận, tiêu đề và từ trong thư; kết quả là từng thư, chỉ gồm thư qua được R-01 dù người dùng gõ gì (kể cả chuỗi rỗng, dấu ngoặc, toán tử tìm kiếm Gmail nêu alias cùng hub hay label); mỗi kết quả mở trong màn hình hội thoại; kết quả xếp mới nhất trước, mỗi trang 20, và mọi trang trừ trang cuối có đúng 20 thư của alias; tìm kiếm chỉ trong Inbox, Sent và Imported, không trong Spam và Trash | SRC-1#L147, SRC-7#L36, SRC-7#L45, SRC-8#L60, SRC-8#L80 |
@@ -154,10 +154,10 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | Y | Y | Y | nhận tệp |
 
 <!-- decision: R-21 -->
-| C: Có phần văn bản thuần không rỗng và không chỉ có ký tự trắng | C: Có phần HTML | A: Nội dung hiển thị |
+| C: Có phần HTML không phải đính kèm | C: Có phần văn bản thuần không phải đính kèm, không rỗng và không chỉ có ký tự trắng | A: Nội dung hiển thị |
 | --- | --- | --- |
-| Y | - | văn bản thuần |
-| N | Y | HTML đã làm sạch theo R-22 |
+| Y | - | HTML đã làm sạch theo R-22 |
+| N | Y | văn bản thuần |
 | N | N | snippet của Google |
 
 <!-- decision: R-17 -->
@@ -312,7 +312,7 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | AC-43 | Thư có PDF cạnh nội dung văn bản thuần và HTML lồng nhau; thư văn bản thuần không đính kèm | Mở từng thư và tải PDF 25 MB, rồi mở lại thư và tải lần nữa | PDF được liệt kê và nội dung vẫn hiện; hai lần tải về giống nhau từng byte và đúng tên gốc; thư văn bản thuần không có danh sách đính kèm | R-20, F-09 |
 | AC-44 | Tham chiếu tải của alias A | Alias B dùng tham chiếu đó | Trả 404 | R-20, F-09 |
 | AC-46 | Đính kèm tên "a.html" và "b.svg"; bản tạm tạo lúc t, không ai dùng app | Tải từng tệp; kiểm lúc t + 1 giờ 1 phút | Hai tệp được tải về, không mở thành trang; bản tạm không còn | R-20, N-05 |
-| AC-47 | Thư có đính kèm và nội dung văn bản thuần, HTML lồng nhau bằng tiếng Việt; thư chỉ có HTML; thư chỉ có đính kèm | Mở từng thư | Thư đầu hiện văn bản thuần không lỗi dấu; thư HTML hiện văn bản có định dạng, không có mã; thư chỉ có đính kèm hiện snippet, không hiện nội dung tệp | R-21 |
+| AC-47 | Thư có đính kèm và nội dung văn bản thuần, HTML lồng nhau bằng tiếng Việt; thư chỉ có HTML; thư chỉ có đính kèm | Mở từng thư | Thư đầu hiện bản HTML có định dạng, không lỗi dấu và không có mã; thư HTML hiện văn bản có định dạng, không có mã; thư chỉ có đính kèm hiện snippet, không hiện nội dung tệp | R-21 |
 | AC-48 | Thư có img onerror, svg onload, iframe onload, link "javascript:", link "java<TAB>script:", link "data:", ảnh từ xa, phần tử có class và id, và một link https; tên người gửi chứa "<script>" | Mở thư trên danh sách, hội thoại và soạn trả lời; bấm link https | Không handler nào chạy, không phần tử payload nào còn, không class hay id nào còn; hai link "java<TAB>script:" và "data:" hiện dạng văn bản; 0 request tới máy chủ ảnh; tên người gửi hiện dạng văn bản; link https mở tab mới mà trang đích không đổi được địa chỉ của trang app | R-22 |
 | AC-49 | Thư HTML có chữ ký bằng các div liên tiếp và chữ font-weight 700; thư văn bản thuần có "See https://x.com/a.", "<https://x.com>", "?q=(a)" | Mở thư | Mỗi div một dòng; chữ đậm không còn thuộc tính style; link là https://x.com/a, https://x.com và giữ ")"; không ký tự nào bị mất | R-23 |
 | AC-50 | Thư có link docs.google.com/document/d/abc và docs.google.com.evil.test/x | Bấm từng link | Link đầu mở trình xem Drive của app; link sau mở như link ngoài | R-23 |
@@ -400,6 +400,11 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | AC-134 | Hộp thư nhân viên có thư s1 gắn SPAM và thư t1 gắn TRASH | Admin chạy thật; kiểm lúc 31 ngày sau | s1 và t1 ở Imported của alias, không có label SPAM hay TRASH; lúc 31 ngày sau cả hai vẫn ở Imported | R-26, X-09 |
 | AC-135 | Thư m1 từ X thuộc lan@ và B cùng hub, đã đọc với lan@; lan@ đã xóa m1, B chưa xóa nên m1 không có label TRASH và ở Inbox của B | Admin đưa lan@ về hộp thư thật | m1 ở Trash của hộp thư thật lan@, không ở Inbox, và đã đọc; m1 vẫn ở Inbox của B trên hub | R-32, R-06, F-11 |
 | AC-136 | Tệp tải lên lúc t; lần gửi lỗi lúc t (lần dùng cuối của bản tạm); thư khác cùng điều kiện | Bấm Retry lúc t + 58 phút 59 giây; bấm Retry thư khác lúc t + 59 phút 1 giây | Retry lúc t + 58 phút 59 giây gửi thư mà không tải lại đính kèm; lúc t + 59 phút 1 giây bản tạm không còn, alias phải tải lại đính kèm; không bản tạm nào còn sau t + 1 giờ | R-20, N-05, F-03 |
+| AC-137 | Thư forward có cả phần văn bản thuần "FYI ..." và phần HTML có chữ đậm "Thời gian" và một bảng 2 cột | Mở thư | Hiện bản HTML: "Thời gian" in đậm, bảng có 2 cột; không hiện dấu "*" bao quanh chữ như bản văn bản thuần; không có nút chuyển sang bản văn bản thuần | R-21, R-22 |
+| AC-139 | Thư HTML có ảnh tải từ máy chủ ngoài https://example.test/a.png với alt "Logo công ty", một ảnh ngoài khác không có alt, và một đoạn "Nội dung" | Mở thư | Hiện "Nội dung" và chữ "Logo công ty" ở chỗ ảnh thứ nhất; ảnh thứ hai không để lại chữ nào; không có phần tử ảnh nào và trình duyệt không gửi request tới example.test | R-21, R-22 |
+| AC-140 | Thư forward có hai phần HTML ở hai nhánh multipart: phần đầu có "Lời nhắn", phần sau có "Thư gốc" | Mở thư | Hiện "Lời nhắn"; không hiện "Thư gốc" | R-21 |
+| AC-141 | Thư có phần HTML chỉ gồm một ảnh ngoài không có alt, cùng phần văn bản thuần "Xin chào" | Mở thư | Hiện bản HTML (không có chữ nào), không hiện "Xin chào" | R-21, R-22 |
+| AC-142 | Thư forward có hai phần HTML: phần đầu chỉ có một ảnh ngoài không alt, phần sau có "Thư gốc"; thư khác chỉ có một tệp đính kèm "trang.html" | Mở từng thư | Thư đầu hiện "Thư gốc"; thư sau hiện snippet, không hiện nội dung tệp "trang.html" | R-21 |
 
 ## 9. Non-functional
 
@@ -438,3 +443,5 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | 0.2.1 | 2026-10-27 | Claude | Áp SRC-21 Q1 (SRC-21#L19, SRC-21#L24): R-20 viết Retry trong vòng 59 phút không phải tải lại, 59 phút tính từ lần dùng cuối của bản tạm, để việc dọn mỗi 1 phút xóa bản không dùng quá 59 phút và không bản tạm nào sống quá 1 giờ; N-05 giữ nguyên; thêm AC-136 cho biên 58 phút 59 giây và 59 phút 1 giây; tổng 133 acceptance criteria |
 | 0.2.0 | 2026-10-27 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full; review skipped: Các phát hiện còn lại là đường lỗi, đồng thời và biên; chuyển sang DSN hoặc revision sau, xem docs/phat-hien-chuyen-sang-dsn.md |
 | 0.2.1 | 2026-10-28 | HoaNguyen | Approved revision of 0.2.0 (patch): R-20: Retry trong vòng 59 phút không phải tải lại (SRC-21 Q1); review skipped: Các thay đổi cuối theo câu trả lời owner (SRC-18..SRC-21), đã qua review độc lập ở các vòng trước; phát hiện còn lại ghi ở docs/phat-hien-chuyen-sang-dsn.md |
+| 1.0.0 | 2026-11-05 | Claude | Major: R-21 ưu tiên HTML đã làm sạch hơn văn bản thuần, không có nút chuyển bản; đảo bảng quyết định R-21; AC-47 thư đầu hiện HTML; R-22 chữ alt thay ảnh từ xa; thêm AC-137, AC-139..AC-142; theo SRC-44#L20, SRC-44#L22, SRC-44#L25, SRC-45#L18, SRC-45#L20, SRC-45#L22 |
+| 1.0.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.1 (major): Ưu tiên HTML đã làm sạch hơn văn bản thuần (SRC-44#L20, SRC-44#L25) |
