@@ -1,3 +1,9 @@
+---
+review_of: SPEC-9
+version: 0.2.0
+reviewed_hash: sha256:730160ebe0517db0eb515ec4
+---
+
 # Review SPEC-9 0.2.0 (Drive của alias)
 
 - Reviewer: subagent (độc lập, chỉ đọc)
