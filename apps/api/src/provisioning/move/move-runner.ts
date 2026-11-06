@@ -5,12 +5,12 @@ import type { SessionRepository } from '../../auth/session.repository';
 import type { DirectoryClient } from '../../google/directory.client';
 import { GoogleNotFoundError } from '../../google/google-errors';
 import { GOOGLE_FLOW } from '../../google/google-flow';
-import { confirmWithReadBack, systemClock, type ReadBackClock } from '../../google/read-back';
+import { confirmWithReadBack, retryWithBackoff, systemClock, type ReadBackClock } from '../../google/read-back';
 import type { AdminJobRepository, ItemOutcome } from '../admin-job.repository';
 import type { AddressLock } from '../address-lock';
 import type { HubRow } from '../hub.repository';
 import type { SlotReservationService } from '../slot-reservation.service';
-import type { ProvisioningStep, ProvisioningStepContext } from '../steps/group.step';
+import type { ProvisioningStep, ProvisioningStepContext, StepFailure, StepResult } from '../steps/group.step';
 import { toStepFailure } from '../step-executor';
 import type { CopyPort } from './copy.port';
 
@@ -28,7 +28,7 @@ export interface MoveRunnerDeps {
   addressLock: Pick<AddressLock, 'run'>;
   slots: Pick<SlotReservationService, 'reserveExisting' | 'holdMoveSource' | 'releaseMoveTarget' | 'releaseMoveSource'>;
   sessions: Pick<SessionRepository, 'revokeAll'>;
-  directory: Pick<DirectoryClient, 'deleteGroup' | 'getGroup'>;
+  directory: Pick<DirectoryClient, 'deleteGroup' | 'getGroup' | 'listMembers'>;
   // Bước `group` (DSN-1/RZ-26) và `send_as` của cấp phát, chạy với hub đích; hai thư thử của SPEC-2/R-07.
   group: ProvisioningStep;
   sendAs: ProvisioningStep;
@@ -48,6 +48,25 @@ interface AccountRow {
 }
 
 class ItemFailure extends Error {}
+
+// SPEC-2/R-06, R-19, DSN-1/RZ-27, RZ-40: bước thêm địa chỉ vào hub đích của lần chuyển. Xung đột vì hub cũ chưa nhả địa chỉ thì thử lại lệnh thêm
+// (vẫn tới hub đích) với back-off tới khi bước đọc lại thấy hub đích giữ địa chỉ, tối đa 10 phút từ lần gọi đầu; xung đột khác thất bại ngay.
+// Chỉ bước này được thử lại; đường cấp phát alias mới không đi qua đây nên xung đột của nó thất bại ngay nêu bên giữ (SPEC-2/AC-155).
+export async function addOnTargetHub(step: ProvisioningStep, ctx: ProvisioningStepContext, heldByOldHub: (failure: StepFailure) => Promise<boolean>): Promise<StepResult> {
+  const onTarget = { ...ctx, firstCallAt: ctx.firstCallAt ?? ctx.clock.now() };
+  let result: StepResult = await step.run(onTarget);
+  let first = true;
+  await retryWithBackoff(
+    async () => {
+      if (!first) result = await step.run(onTarget);
+      first = false;
+      return result.status === 'failed' && result.failure.kind === 'conflict' && (await heldByOldHub(result.failure));
+    },
+    onTarget.firstCallAt,
+    { clock: ctx.clock },
+  );
+  return result;
+}
 
 // DSN-1/RZ-40: chuyển từng alias một, đường thành công. Lớp không dùng decorator DI, như AliasResendService: module dựng bằng factory.
 export class MoveRunner {
@@ -107,7 +126,8 @@ export class MoveRunner {
     // SPEC-2/R-19, SPEC-2/AC-123: xóa địa chỉ ở hub cũ rồi mới thêm ở hub đích, không bao giờ tạo trước.
     await this.removeFromOldHub(account.address);
     const onTarget: ProvisioningStepContext = { flow, address: account.address, hubAddress: target.address, clock: this.clock };
-    await this.step(this.deps.group, onTarget);
+    const added = await addOnTargetHub(this.deps.group, onTarget, (failure) => this.heldByOldHub(account.address, account.hub_address, failure));
+    if (added.status === 'failed') throw new ItemFailure(added.failure.message);
     // SPEC-2/N-02, DSN-1/RZ-40: downtime từ lệnh xóa tới khi đọc lại thấy hub đích giữ địa chỉ.
     const downtimeMs = Math.round(this.clock.now() - startedAt);
     await this.step(this.deps.sendAs, onTarget);
@@ -161,6 +181,19 @@ export class MoveRunner {
       );
     } catch (error) {
       throw new ItemFailure(toStepFailure('remove_old_hub', error).message);
+    }
+  }
+
+  // Bên giữ sau xung đột là hub cũ: không tra ra bên giữ (group vừa xóa ở hub cũ, Google chưa nhả địa chỉ), hoặc group của địa chỉ còn có hub cũ là thành viên.
+  private async heldByOldHub(address: string, oldHubAddress: string, failure: StepFailure): Promise<boolean> {
+    if (failure.holder === undefined) return true;
+    if (failure.holder !== 'group') return false;
+    try {
+      const members = await this.deps.directory.listMembers(GOOGLE_FLOW.hub, address);
+      return members.some((member) => member.email.trim().toLowerCase() === oldHubAddress.trim().toLowerCase());
+    } catch (error) {
+      if (error instanceof GoogleNotFoundError) return true;
+      throw error;
     }
   }
 

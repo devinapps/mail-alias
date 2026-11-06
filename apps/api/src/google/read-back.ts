@@ -104,6 +104,20 @@ export async function confirmWithReadBack(step: ReadBackStep, firstCallAt: numbe
   }
 }
 
+// PLAN-3/TK-40, DSN-1/RZ-27 (SPEC-2/R-06): thử lại một lệnh với back-off theo cùng lịch đọc lại, tới first_call_at + 600 s (đúng hạn vẫn thử).
+// `attempt` trả true khi cần thử lại; hàm dừng khi `attempt` trả false hoặc khi hết hạn.
+export async function retryWithBackoff(attempt: () => Promise<boolean>, firstCallAt: number, deps: ReadBackDeps): Promise<void> {
+  const deadline = firstCallAt + READ_BACK_LIMIT_MS;
+  let delay = POLL_START_MS;
+  for (;;) {
+    if (!(await attempt())) return;
+    const remaining = deadline - deps.clock.now();
+    if (remaining <= 0) return;
+    await deps.clock.sleep(Math.min(delay, remaining));
+    delay = Math.min(delay * 2, POLL_MAX_MS);
+  }
+}
+
 async function readOnce(step: ReadBackStep): Promise<boolean> {
   try {
     return await step.read();
