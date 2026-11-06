@@ -2,15 +2,15 @@
 id: SRC-63
 title: Owner: chuyển hộp thư nhân viên thành alias (tên cũ, lúc chép, cảnh báo xóa)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-06
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:05f588fe142e2a39fc1f916e
 ---
 Owner (HoaNguyen), chat ngày 2026-11-06, trả lời câu hỏi cho PLAN-3/TK-45 (chuyển hộp thư nhân viên thành alias).
 
