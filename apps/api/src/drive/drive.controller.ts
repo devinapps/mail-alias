@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
 import type { Pool } from 'pg';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
@@ -7,6 +7,7 @@ import { getSession, unauthorized } from '../common/guards/session.guard';
 import { PG_POOL } from '../db/db.module';
 import { DriveSearchService, type DriveSearchResult } from './drive-search.service';
 import { DRIVE_SORTS, DRIVE_VIEWS, DriveReadService, type DriveItem, type DriveList, type DriveOrder, type DriveSort, type DriveView } from './drive-read.service';
+import { DriveTrashService, type DeleteOutcome, type TrashOutcome } from './drive-trash.service';
 import { DriveWriteService } from './drive-write.service';
 import { StarRepository } from './star.repository';
 
@@ -72,12 +73,23 @@ export class DriveItemUpdateDto {
   starred?: boolean;
 }
 
+// DSN-3/API-06, API-07: fixtures/drive-trash.request.json, drive-delete.request.json.
+export class DriveItemIdsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Length(1, 1024, { each: true })
+  ids!: string[];
+}
+
 // DSN-3/CMP-01, RZ-03. SPEC-9/R-03, SPEC-1/R-16: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
 @Roles('alias')
 @Controller('api/drive')
 export class DriveController {
   private readonly searches: DriveSearchService;
   private readonly writes: DriveWriteService;
+  private readonly trashes: DriveTrashService;
 
   constructor(
     private readonly reads: DriveReadService,
@@ -85,6 +97,7 @@ export class DriveController {
   ) {
     this.searches = new DriveSearchService(reads);
     this.writes = new DriveWriteService(reads, new StarRepository(pool));
+    this.trashes = new DriveTrashService(reads);
   }
 
   @Get('items')
@@ -120,5 +133,32 @@ export class DriveController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.writes.update(session.accountId, id, body);
+  }
+
+  // DSN-3/API-06. SPEC-9/R-11, X-01.
+  @Post('items/trash')
+  @HttpCode(200)
+  trash(@Req() request: object, @Body() body: DriveItemIdsDto): Promise<TrashOutcome> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.trashes.trash(session.accountId, body.ids);
+  }
+
+  // DSN-3/API-06. SPEC-9/R-11, X-02.
+  @Post('items/restore')
+  @HttpCode(200)
+  restore(@Req() request: object, @Body() body: DriveItemIdsDto): Promise<TrashOutcome> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.trashes.restore(session.accountId, body.ids);
+  }
+
+  // DSN-3/API-07. SPEC-9/R-12, X-03.
+  @Post('items/delete-forever')
+  @HttpCode(200)
+  deleteForever(@Req() request: object, @Body() body: DriveItemIdsDto): Promise<DeleteOutcome> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.trashes.deleteForever(session.accountId, body.ids);
   }
 }
