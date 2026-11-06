@@ -13,7 +13,7 @@ reviewed_hash: sha256:d794dd4602f339b77bf7cd1e
 | Mục | Loại | Phát hiện | Tình huống bác bỏ | Giải quyết |
 |---|---|---|---|---|
 | R-14 | 3 Contradiction | R-14 vẫn nói thông báo hiện ở mọi lần đăng nhập trong 30 ngày | Đặt lại 09:00, đăng nhập mật khẩu tự đặt 10:00 rồi 11:00: R-14 đòi hiện lúc 11:00 | Đã sửa: R-14 trỏ về R-15 mới |
-| R-15 | 1 Unsupported / 4 Hidden decision | "Đăng nhập bằng mật khẩu tạm không tính" và nghĩa của "lần đầu" không có trong SRC-59 | Đọc chữ SRC-59: lần đăng nhập mật khẩu tạm của admin (AC-114) tiêu mất thông báo, phá G-06 | Mở: hỏi owner xác nhận, ghi câu trả lời thành SRC |
+| R-15 | 1 Unsupported / 4 Hidden decision | "Đăng nhập bằng mật khẩu tạm không tính" và nghĩa của "lần đầu" không có trong SRC-59 | Đọc chữ SRC-59: lần đăng nhập mật khẩu tạm của admin (AC-114) tiêu mất thông báo, phá G-06 | Đã giải quyết: owner "Xác nhận" (SRC-59#L30), R-15 trích dòng đó |
 | R-15 nguồn | 3 Contradiction | Vẫn trích SRC-10#L22 (hiện mọi lần) | Người đọc theo SRC-10#L22 ra hành vi cũ | Mở: owner quyết khi duyệt; SRC-10#L22 giữ vì phần 30 ngày và không tắt được vẫn từ đó |
 | R-15 / G-06 | 2 Missing path | Phiên báo thông báo mất ngay (đóng tab) thì alias không thấy | Đăng nhập 10:00, tab đóng trước khi đọc | Mở: hỏi owner lịch sử bảo mật có đủ là dấu vết G-06 không |
 | Flow bước 7 | 5 Ambiguity | Nạp lại trang trong phiên đã báo có còn thông báo không | F5 sau khi đăng nhập | Đã giải quyết ở DSN-1/RZ-15: thông báo còn tới khi phiên kết thúc |

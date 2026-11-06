@@ -24,3 +24,7 @@ Owner trả lời:
 Claude hỏi: ""Chỉ hiện 1 lần" nghĩa là gì?" với hai lựa chọn: 1 lần cho mỗi lần đặt lại (hiện ở lần đăng nhập đầu tiên sau khi admin đặt lại, sau đó không hiện nữa; dấu vết vẫn còn trong Lịch sử bảo mật), hoặc 1 lần cho mỗi phiên.
 Owner trả lời:
 "1 lần mỗi lần đặt lại"
+
+Claude hỏi: "Bạn xác nhận đăng nhập bằng mật khẩu tạm không tính là "đã báo"?" (lần đăng nhập bằng mật khẩu tạm vẫn hiện thông báo nhưng không tính; thông báo chỉ thành "đã báo" ở lần đầu alias đăng nhập bằng mật khẩu do chính họ đặt), với hai lựa chọn: Xác nhận, hoặc tính cả mật khẩu tạm.
+Owner trả lời:
+"Xác nhận"
