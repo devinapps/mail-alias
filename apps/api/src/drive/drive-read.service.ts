@@ -12,7 +12,7 @@ import { escapeQueryValue, isOwnedBy, ownerQuery } from './owner-tag';
 
 export const DRIVE_VIEWS = ['folder', 'recent', 'starred', 'trash'] as const;
 export type DriveView = (typeof DRIVE_VIEWS)[number];
-export const DRIVE_SORTS = ['name', 'modifiedTime'] as const;
+export const DRIVE_SORTS = ['name', 'modifiedTime', 'size'] as const;
 export type DriveSort = (typeof DRIVE_SORTS)[number];
 export type DriveOrder = 'asc' | 'desc';
 
@@ -125,7 +125,8 @@ export class DriveReadService {
     const { file } = await this.loadOwnItem(accountId, folderId, drive);
     if (file.mimeType !== FOLDER_MIME) throw aliasObjectNotFound();
     const breadcrumb = await this.breadcrumb(accountId, drive, file);
-    const key = query.sort === 'name' ? 'name_natural' : 'modifiedTime';
+    // SPEC-9/R-17 (SRC-1#L176): sắp theo Tên, Sửa lần cuối hoặc Cỡ; thư mục vẫn đứng trước.
+    const key = query.sort === 'name' ? 'name_natural' : query.sort === 'size' ? 'quotaBytesUsed' : 'modifiedTime';
     const order = query.order ?? (query.sort === 'name' ? 'asc' : 'desc');
     const orderBy = `folder,${key}${order === 'desc' ? ' desc' : ''}`;
     const q = `${ownerQuery(accountId)} and '${escapeQueryValue(folderId)}' in parents and trashed = false`;

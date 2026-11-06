@@ -177,7 +177,23 @@ describe('liệt kê Drive của alias: GET /api/drive/items (PLAN-10/TK-05)', (
     expect(orders).toEqual(expect.arrayContaining(['folder,name_natural', 'folder,name_natural desc']));
   });
 
-  it('SPEC-9/AC-52 thư mục có 250 mục; A cuộn tới cuối: đủ 250 mục qua các trang 100, thứ tự giữ nguyên, có mục thứ 250', async () => {
+  it('SPEC-9/R-17 sắp theo Cỡ rồi bấm lại: lớn nhất trước, bấm lại đảo thứ tự, thư mục vẫn đứng trước', async () => {
+    const root = await roots.ensure(a.id);
+    seed(a, 'vua.txt', root, { content: 'x'.repeat(20) });
+    seed(a, 'nho.txt', root, { content: 'x' });
+    seed(a, 'lon.txt', root, { content: 'x'.repeat(300) });
+    seed(a, 'Thu muc', root, { folder: true });
+
+    const first = await list({ view: 'folder', folder: root, sort: 'size' }, a.cookie);
+    const second = await list({ view: 'folder', folder: root, sort: 'size', order: 'asc' }, a.cookie);
+
+    expect(first.items.map((item) => item.name)).toEqual(['Thu muc', 'lon.txt', 'vua.txt', 'nho.txt']);
+    expect(second.items.map((item) => item.name)).toEqual(['Thu muc', 'nho.txt', 'vua.txt', 'lon.txt']);
+    const orders = fake.calls.filter((call) => call.operation === 'files.list').map((call) => call.query.orderBy);
+    expect(orders).toEqual(expect.arrayContaining(['folder,quotaBytesUsed desc', 'folder,quotaBytesUsed']));
+  });
+
+  it('SPEC-9/AC-52thư mục có 250 mục; A cuộn tới cuối: đủ 250 mục qua các trang 100, thứ tự giữ nguyên, có mục thứ 250', async () => {
     const root = await roots.ensure(a.id);
     const seeded = Array.from({ length: 250 }, (_, i) => seed(a, `file ${i + 1}`, root));
 
