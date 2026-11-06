@@ -1,3 +1,9 @@
+---
+review_of: DSN-3
+version: 0.1.0
+reviewed_hash: sha256:51c25a871e3d3d4d3d1e8a96
+---
+
 # Review DSN-3 0.1.0: Kiến trúc Drive của alias
 
 - Reviewer: subagent (độc lập, chỉ đọc)

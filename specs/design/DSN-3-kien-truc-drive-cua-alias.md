@@ -5,7 +5,7 @@ version: 0.1.0
 status: draft
 owner: HoaNguyen
 risk: high
-review:
+review: specs/review/DSN-3-0.1.0.md
 parent: [SPEC-9@0.2.0]
 supersedes:
 approved_by:
