@@ -25,3 +25,21 @@ Owner chọn:
 Claude hỏi: "Xóa tài khoản nhân viên cũ làm mất quyền sở hữu file Drive của họ (SRC-1 TC-14). Cảnh báo admin thế nào?" với hai lựa chọn: hộp thoại xác nhận ("Xóa tài khoản <tên cũ>? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace." + nút Xóa; thiếu xác nhận thì API trả 400), hoặc không xóa qua app.
 Owner chọn:
 "Hộp thoại xác nhận (Recommended)"
+
+Sau review SPEC-2 0.3.0, Claude hỏi tiếp bốn câu.
+
+Claude hỏi: "Thư đến sau lần chép đạt nhưng trước khi hub giữ địa chỉ (lúc đổi tên, chờ Google nhả, có thể vài phút) sẽ nằm ở tài khoản cũ. Xử lý thế nào?" với hai lựa chọn: chép bù trước khi cho xóa (sau khi hub giữ địa chỉ, app chép bù một lần nữa từ tài khoản cũ; chỉ khi lần này không còn phần chưa chép mới cho xóa tài khoản cũ), hoặc chấp nhận mất.
+Owner chọn:
+"Chép bù trước khi cho xóa (Recommended)"
+
+Claude hỏi: "Chép không xong (lỗi lặp lại hoặc thư đến liên tục) thì dừng khi nào?" với hai lựa chọn: 5 lần hoặc 60 phút (quá 5 lượt chép hoặc 60 phút mà vẫn còn phần chưa chép: dừng, không đổi tên, địa chỉ vẫn ở hộp thư nhân viên; kết quả job liệt kê phần chưa chép, cảnh báo vận hành; admin chạy lại được), hoặc 3 lần hoặc 30 phút.
+Owner chọn:
+"5 lần hoặc 60 phút (Recommended)"
+
+Claude hỏi: "Tên đổi thành <tên>.old-<yyyymmdd> đã có sẵn (vd chuyển đổi hai lần trong một ngày) thì sao?" với hai lựa chọn: thêm hậu tố -2, -3 (em.vo.old-20261106-2@inapps.net; ngày và tên được chốt lúc bắt đầu đổi tên và giữ nguyên khi thử lại), hoặc từ chối chuyển đổi.
+Owner chọn:
+"Thêm hậu tố -2, -3 (Recommended)"
+
+Claude hỏi: "Hộp thoại xóa ghi "Xóa tài khoản <tên cũ>?". <tên cũ> là tên nào?" với hai lựa chọn: cả hai ("Xóa tài khoản em.vo.old-20261106@inapps.net (trước đây là em.vo@inapps.net)?"), hoặc chỉ tên đã đổi.
+Owner chọn:
+"Cả hai (Recommended)"
