@@ -48,7 +48,7 @@ const expectError = async (response: Response, expected: Fixture) => {
 
 // Phần text/calendar (base64 đã giải, dòng đã mở gập) của một thư đã gửi.
 const calendarPart = (raw: string): string => {
-  const boundary = /boundary="([^"]+)"/.exec(raw)![1]!;
+  const boundary = /multipart\/alternative; boundary="([^"]+)"/.exec(raw)![1]!; // SPEC-8/AC-15: phần alternative nằm trong multipart/mixed
   const chunk = raw.split(`--${boundary}`).find((part) => part.includes('Content-Type: text/calendar'))!;
   const body = chunk.slice(chunk.indexOf('\r\n\r\n') + 4);
   return Buffer.from(body.replace(/\s+/g, ''), 'base64').toString('utf8').replace(/\r\n[ \t]/g, '');

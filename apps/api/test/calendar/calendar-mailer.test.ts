@@ -58,7 +58,12 @@ const split = (raw: string): Part => {
 
 // Phần con của multipart/alternative, thân base64 đã giải.
 const parts = (raw: string): Part[] => {
-  const top = split(raw);
+  let top = split(raw);
+  // SPEC-8/AC-15: lời mời là multipart/mixed; phần alternative là phần con đầu tiên.
+  if ((top.headers.get('content-type') ?? '').includes('multipart/mixed')) {
+    const mixed = /boundary="([^"]+)"/.exec(top.headers.get('content-type')!)![1]!;
+    top = split(top.body.split(`--${mixed}`)[1]!.replace(/^\r\n/, ''));
+  }
   const boundary = /boundary="([^"]+)"/.exec(top.headers.get('content-type') ?? '')![1]!;
   return top.body
     .split(`--${boundary}`)
@@ -99,13 +104,36 @@ describe('Calendar mailer', () => {
     expect(top.headers.get('reply-to')).toBe(ALIAS_A);
     expect(top.headers.get('to')).toBe(OUTSIDE);
     expect(decodeWords(top.headers.get('subject')!)).toBe('Invitation: Họp nhóm');
-    expect(top.headers.get('content-type')).toContain('multipart/alternative');
+    expect(top.headers.get('content-type')).toContain('multipart/mixed');
     const [text, calendar] = parts(raw);
     expect(text!.headers.get('content-type')).toContain('text/plain');
     expect(calendar!.headers.get('content-type')).toBe('text/calendar; charset=UTF-8; method=REQUEST');
     expect(calendar!.body).toContain(`ORGANIZER:mailto:${ALIAS_A}`);
     const decoded = [raw, ...parts(raw).map((p) => p.body)].join('\n').toLowerCase();
     expect(decoded).not.toContain(HUB.toLowerCase());
+  });
+
+  // Gmail API bỏ phần text/calendar nằm trong multipart/alternative khi gửi (thư tới chỉ còn text/plain), nên Gmail người nhận không có nút
+  // Accept/Decline. Lời mời phải đi kèm thêm tệp invite.ics (application/ics) trong multipart/mixed, tệp đính kèm Gmail giữ nguyên.
+  it('SPEC-8/AC-15 lời mời là multipart/mixed: phần alternative (text/plain + text/calendar method=REQUEST) và tệp invite.ics application/ics cùng nội dung iCalendar', async () => {
+    await send([OUTSIDE]);
+    const raw = fake.mailbox(HUB).sent[0]!.raw;
+    const top = split(raw);
+    expect(top.headers.get('content-type')).toContain('multipart/mixed');
+    const boundary = /boundary="([^"]+)"/.exec(top.headers.get('content-type')!)![1]!;
+    const children = top.body.split(`--${boundary}`).slice(1, -1).map((chunk) => split(chunk.replace(/^\r\n/, '')));
+    expect(children).toHaveLength(2);
+    const alternative = `${[...children[0]!.headers].map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n${children[0]!.body}`;
+    expect(children[0]!.headers.get('content-type')).toContain('multipart/alternative');
+    const [text, calendar] = parts(alternative);
+    expect(text!.headers.get('content-type')).toContain('text/plain');
+    expect(calendar!.headers.get('content-type')).toBe('text/calendar; charset=UTF-8; method=REQUEST');
+    const attachment = children[1]!;
+    expect(attachment.headers.get('content-type')).toBe('application/ics; name="invite.ics"');
+    expect(attachment.headers.get('content-disposition')).toBe('attachment; filename="invite.ics"');
+    const ics = Buffer.from(attachment.body.replace(/\s+/g, ''), 'base64').toString('utf8');
+    expect(ics).toBe(calendar!.body);
+    expect(ics).toContain('METHOD:REQUEST');
   });
 
   it('SPEC-8/AC-13 alias A không có send-as trên hub, lưu "Họp nhóm" có 1 khách: lỗi "Alias chưa sẵn sàng gửi thư, liên hệ admin", không thư nào đi từ địa chỉ hub', async () => {

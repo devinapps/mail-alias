@@ -30,8 +30,11 @@ const wrapBase64 = (content: string): string => (Buffer.from(content, 'utf8').to
 
 const part = (contentType: string, content: string): string => [`Content-Type: ${contentType}`, 'Content-Transfer-Encoding: base64', '', wrapBase64(content)].join(CRLF);
 
-// SPEC-8/R-04: From và Reply-To là địa chỉ alias; thân multipart/alternative text/plain + text/calendar.
+// SPEC-8/R-04: From và Reply-To là địa chỉ alias. SPEC-8/AC-15: thân multipart/mixed gồm multipart/alternative (text/plain + text/calendar)
+// và tệp invite.ics (application/ics): Gmail API bỏ phần text/calendar trong alternative khi gửi, còn tệp đính kèm thì giữ, nên Gmail người
+// nhận dựng nút Accept/Decline từ tệp; Outlook đọc phần text/calendar.
 function buildRaw(from: CalendarMailInput['alias'], to: string, mail: CalendarMessage): string {
+  const mixed = `=_${randomBytes(16).toString('hex')}`;
   const edge = `=_${randomBytes(16).toString('hex')}`;
   const headers = [
     encodeAddressHeader('From', from.displayName, from.address),
@@ -40,9 +43,21 @@ function buildRaw(from: CalendarMailInput['alias'], to: string, mail: CalendarMe
     encodeTextHeader('Subject', mail.subject),
     `Date: ${new Date().toUTCString()}`,
     'MIME-Version: 1.0',
-    `Content-Type: multipart/alternative; boundary="${edge}"`,
+    `Content-Type: multipart/mixed; boundary="${mixed}"`,
   ];
-  const body = [`--${edge}`, part('text/plain; charset=UTF-8', mail.text), `--${edge}`, part(mail.calendarContentType, mail.calendar), `--${edge}--`].join(CRLF);
+  const alternative = [
+    `Content-Type: multipart/alternative; boundary="${edge}"`,
+    '',
+    [`--${edge}`, part('text/plain; charset=UTF-8', mail.text), `--${edge}`, part(mail.calendarContentType, mail.calendar), `--${edge}--`].join(CRLF),
+  ].join(CRLF);
+  const attachment = [
+    'Content-Type: application/ics; name="invite.ics"',
+    'Content-Disposition: attachment; filename="invite.ics"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(mail.calendar),
+  ].join(CRLF);
+  const body = [`--${mixed}`, alternative, `--${mixed}`, attachment, `--${mixed}--`].join(CRLF);
   return `${headers.join(CRLF)}${CRLF}${CRLF}${body}${CRLF}`;
 }
 
