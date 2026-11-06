@@ -1,0 +1,160 @@
+/* PLAN-10/TK-12: màn hình Drive theo SRC-39 hướng A (token ở styles/tokens.css). */
+.drive {
+  display: flex;
+  min-height: 100vh;
+  background: #f8fafc;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--font-size-body);
+}
+.drive-sidebar {
+  width: 240px;
+  padding: var(--space-4);
+  background: var(--surface-muted);
+}
+.drive-sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.drive-sidebar a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+.drive-sidebar a[aria-current='page'] {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.drive-usage {
+  margin-top: var(--space-5);
+}
+.drive-usage-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.drive-usage-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+.drive-usage-text {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.drive-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--gutter);
+}
+.drive-search input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.drive-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 20%);
+}
+.drive-notice {
+  color: var(--muted);
+}
+.drive-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  font-size: var(--font-size-title);
+}
+.drive-breadcrumb li + li::before {
+  content: '›';
+  margin-right: var(--space-2);
+  color: var(--muted);
+}
+.drive-breadcrumb a {
+  color: var(--text);
+  text-decoration: none;
+}
+.drive-crumb-more,
+.drive-sort {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.drive-list {
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+  overflow-x: auto;
+}
+.drive-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.drive-table th {
+  background: var(--surface-muted);
+  font-size: var(--font-size-small);
+  text-transform: uppercase;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+}
+.drive-table td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.drive-table tbody tr {
+  transition: background 150ms;
+}
+.drive-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+.drive-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.drive-kind {
+  fill: var(--muted);
+}
+.drive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.drive-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.drive-more {
+  margin: var(--space-3);
+}
+@media (max-width: 600px) {
+  .drive {
+    flex-direction: column;
+  }
+  .drive-sidebar {
+    width: auto;
+  }
+}
