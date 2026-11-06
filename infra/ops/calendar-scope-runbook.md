@@ -2,6 +2,10 @@
 
 Nguồn: DSN-2/DEC-05, IC-05, IC-06, RSK-02; SPEC-8/AC-15, AC-36; SRC-1 TC-46 (dòng 421) và TC-107.
 
+## 0. Bật Calendar API trong project của service account
+
+API chưa bật trả 403 giống lỗi quyền hay scope (SRC-1 TC-106, dòng 481). Mở https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=inapps-mail-alias và bấm Enable nếu chưa bật.
+
 ## 1. Danh sách scope đầy đủ hiện hành
 
 Trang ủy quyền domain-wide THAY TOÀN BỘ danh sách cũ bằng danh sách vừa nhập (SRC-1 TC-46). Thêm một scope mà quên một scope cũ là cắt quyền của mọi alias. Luôn nhập lại đủ danh sách dưới đây.
