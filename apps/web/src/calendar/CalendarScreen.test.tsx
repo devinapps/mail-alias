@@ -153,6 +153,17 @@ describe('CalendarScreen', () => {
     expect(within(dialog).getByLabelText('Bắt đầu')).toHaveProperty('value', '2026-11-12T14:00');
   });
 
+  it('SPEC-8/AC-69: bấm "Tạo sự kiện" ở thanh bên mở hộp thoại "Sự kiện mới" với start là giờ tròn kế tiếp (10:00)', async () => {
+    serve(() => json(200, eventsFixture.body));
+    open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    const appNav = screen.getByRole('navigation', { name: 'Ứng dụng' });
+    expect(within(appNav).getByRole('link', { name: 'Lịch' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo sự kiện' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sự kiện mới' });
+    expect(within(dialog).getByLabelText('Bắt đầu')).toHaveProperty('value', '2026-11-05T10:00');
+  });
+
   it('SPEC-8/AC-70: 10:00–11:00 và 10:30–11:30 mỗi cái nửa cột; 14:00–15:00 rộng cả cột', async () => {
     serve(() =>
       json(200, {
