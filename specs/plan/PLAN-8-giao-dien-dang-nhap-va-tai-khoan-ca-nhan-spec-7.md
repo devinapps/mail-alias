@@ -4,7 +4,7 @@ title: Giao diện đăng nhập và tài khoản cá nhân (SPEC-7)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-7@0.3.0]
+parent: [SPEC-7@0.4.0]
 supersedes:
 approved_by:
 approved_at:

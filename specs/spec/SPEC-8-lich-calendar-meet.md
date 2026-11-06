@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 0.2.0
+version: 0.2.1
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-8-0.2.0.md
+review:
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-05
-approved_hash: sha256:e793f3bc639f846648254e48
+approved_at: 2026-11-06
+approved_hash: sha256:fe31a3ebea49f28dfa4fc23f
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -198,7 +198,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 
 1. Alias mở Calendar; nếu chưa có lịch thì app tạo bù (R-01).
 2. Lịch hiện tuần hiện tại theo múi giờ công ty; người dùng chuyển ngày, tuần, tháng, giữ ngày đang chọn (R-23, R-14).
-3. Đường lỗi: đọc lịch lỗi thì banner trên lịch có nút Thử lại, giữ dữ liệu đã tải (SRC-39#L63).
+3. Đường lỗi: đọc lịch lỗi thì banner trên lịch có nút Thử lại, giữ dữ liệu đã tải (SRC-62#L61).
 4. Đang tải hiện lưới trống có skeleton; tuần rỗng giữ lưới trống bấm được (R-26).
 
 ## 8. Acceptance criteria
@@ -331,3 +331,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 0.2.0 | 2026-11-05 | Claude | Detail: lưới trạng thái, bảng quyết định R-06, R-12, R-15, R-17, luồng lỗi, F-06, 75 AC |
 | 0.2.0 | 2026-11-05 | Claude | Gộp review specs/review/SPEC-8-0.2.0.md và SRC-49 (R-26) |
 | 0.2.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
+| 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |

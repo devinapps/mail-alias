@@ -1,18 +1,18 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 1.0.0
+version: 1.1.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-5-1.0.0.md
+review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-05
-approved_hash: sha256:1762fd614bac849bee07b52c
+approved_at: 2026-11-06
+approved_hash: sha256:fb70e2a537a6dfc6ce6e39c6
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -21,17 +21,17 @@ approved_hash: sha256:1762fd614bac849bee07b52c
 
 ## 1. Scope
 
-Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-39#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19), cùng thanh phiên ở đầu mọi màn hình sau đăng nhập theo yêu cầu "cải tiến header" (SRC-29#L16). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
+Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), theo design system hướng A đã duyệt (SRC-62#L15) và bắt đầu từ các màn hình mail của SPEC-3 (SRC-27#L19), cùng thanh phiên ở đầu mọi màn hình sau đăng nhập theo yêu cầu "cải tiến header" (SRC-29#L16). SPEC này chỉ nói giao diện của khung ứng dụng mail, danh sách thư và màn hình hội thoại; hành vi mail giữ theo SPEC-3.
 
 ## 2. Glossary
 
 | Code | Term | Definition | Source |
 | --- | --- | --- | --- |
-| T-01 | View | Một trong năm danh sách thư: Inbox, Sent, Spam, Trash, Imported | SRC-39#L58 |
-| T-02 | Khung ứng dụng | Vùng điều hướng năm view, ô tìm kiếm và nút Soạn thư bao quanh nội dung của view | SRC-39#L58, SRC-39#L59 |
-| T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-39#L61 |
-| T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-39#L63 |
-| T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-39#L35 |
+| T-01 | View | Một trong năm danh sách thư: Inbox, Sent, Spam, Trash, Imported | SRC-62#L58 |
+| T-02 | Khung ứng dụng | Vùng điều hướng năm view, ô tìm kiếm và nút Soạn thư bao quanh nội dung của view | SRC-62#L58, SRC-62#L65 |
+| T-03 | Skeleton | Năm dòng thư giả hiện trong lúc danh sách đang tải | SRC-62#L59 |
+| T-04 | Banner lỗi | Dải thông báo lỗi đặt trên danh sách, có nút Thử lại | SRC-62#L61 |
+| T-05 | Token giao diện | Giá trị màu, chữ, khoảng cách, bo góc của hướng A | SRC-62#L34 |
 | T-06 | Thanh phiên | Hàng ở đầu mọi màn hình sau đăng nhập, có logo InApps và nút menu tài khoản (tên hiển thị và "▾") mở menu Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất | SRC-29#L16, SRC-50#L17, SRC-53#L17, SRC-53#L19, SRC-53#L21 |
 | T-07 | Màn hình soạn thư | Form ở /mail/compose gồm To, Cc, Bcc, Tiêu đề, Nội dung, khối tệp đính kèm và nút gửi; hành vi theo SPEC-3/R-10 | SRC-40#L15, SRC-40#L16 |
 
@@ -39,7 +39,7 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 
 | Code | Field | Type | Required | Constraint | Source |
 | --- | --- | --- | --- | --- | --- |
-| DF-01 | Dòng thư.tiêu đề và snippet | text | yes | cắt một dòng (R-03) | SRC-39#L64 |
+| DF-01 | Dòng thư.tiêu đề và snippet | text | yes | cắt một dòng (R-03) | SRC-62#L62 |
 
 ## 4. States
 
@@ -70,22 +70,22 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Ở bề rộng 1280 khung ứng dụng có sidebar năm view và ô tìm kiếm trên cùng; ở bề rộng 375 có thanh dưới năm view và nút Soạn thư nổi | SRC-39#L58, SRC-39#L59, SRC-39#L19 |
-| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-39#L61, SRC-39#L62, SRC-39#L63 |
-| R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-39#L64, SRC-39#L22 |
-| R-04 | Giao diện dùng các token hướng A, chỉ chế độ sáng, font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-39#L35, SRC-39#L45, SRC-39#L47, SRC-39#L68, SRC-39#L69 |
-| R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-39#L20 |
-| R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-39#L19 |
-| R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-39#L61, SRC-39#L63, SRC-27#L19 |
-| R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-39#L29 |
-| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện logo InApps (ảnh tải thẳng từ https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg, chữ thay thế "InApps") thay cho chữ "Mail Alias" (SRC-50#L17, SRC-50#L21); bấm logo thì phiên alias về /inbox, phiên admin về /admin (SRC-50#L18, SRC-50#L24); rồi nút menu tài khoản gồm tên hiển thị và mũi tên "▾"; bấm nút thì mở menu thả xuống có ba mục theo thứ tự "Đổi mật khẩu" (tới /change-password), "Lịch sử bảo mật", "Đăng xuất" (chữ #dc2626 theo token danger, có đường kẻ #e2e8f0 theo token border phía trên); bấm ra ngoài, nhấn Esc hay chọn một mục thì menu đóng; nút và các mục dùng được bằng bàn phím: Tab tới nút, Enter mở menu, Tab tới từng mục, Enter chọn mục (SRC-53#L17, SRC-53#L19, SRC-53#L21); trong lúc yêu cầu đăng xuất đang chờ, "Đăng xuất" bị khóa; phiên đang phải đổi mật khẩu (SPEC-1/R-14) vẫn có thanh phiên và menu ba mục, qua đó vẫn xem được lịch sử bảo mật và đăng xuất (SPEC-1/AC-60); dùng token hướng A; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-39#L35, SRC-39#L19, SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24, SRC-53#L17, SRC-53#L19, SRC-53#L21, SRC-39#L42, SRC-39#L44 |
-| R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #2563eb; khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút gửi nền #2563eb chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-39#L35, SRC-39#L44, SRC-39#L50, SRC-39#L52, SRC-39#L54, SRC-39#L57, SRC-39#L65 |
+| R-01 | Ở bề rộng 1280 khung ứng dụng có sidebar năm view và ô tìm kiếm trên cùng; ở bề rộng 375 có thanh dưới năm view và nút Soạn thư nổi | SRC-62#L58, SRC-62#L65, SRC-62#L19 |
+| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-62#L59, SRC-62#L60, SRC-62#L61 |
+| R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-62#L62, SRC-62#L22 |
+| R-04 | Giao diện dùng các token của SRC-62, chỉ chế độ sáng, font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-62#L34, SRC-62#L47, SRC-62#L49, SRC-62#L68, SRC-62#L69, SRC-61#L26 |
+| R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-62#L20 |
+| R-06 | Mỗi màn hình dùng được ở bề rộng 375 và 1280 mà không phải cuộn ngang trang | SRC-62#L19 |
+| R-07 | Màn hình hội thoại dùng cùng token và cùng bốn trạng thái tải, rỗng, lỗi, có nội dung của R-02 | SRC-62#L59, SRC-62#L61, SRC-27#L19 |
+| R-08 | Nút Load more nằm cuối danh sách, mỗi trang 20 hội thoại | SRC-62#L29 |
+| R-09 | Thanh phiên nằm trên cùng mọi màn hình sau đăng nhập của alias và admin, hiện logo InApps (ảnh tải thẳng từ https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg, chữ thay thế "InApps") thay cho chữ "Mail Alias" (SRC-50#L17, SRC-50#L21); bấm logo thì phiên alias về /inbox, phiên admin về /admin (SRC-50#L18, SRC-50#L24); rồi nút menu tài khoản gồm tên hiển thị và mũi tên "▾"; bấm nút thì mở menu thả xuống có ba mục theo thứ tự "Đổi mật khẩu" (tới /change-password), "Lịch sử bảo mật", "Đăng xuất" (chữ #b91c1c theo token danger, có đường kẻ #e5e5e5 theo token border phía trên); bấm ra ngoài, nhấn Esc hay chọn một mục thì menu đóng; nút và các mục dùng được bằng bàn phím: Tab tới nút, Enter mở menu, Tab tới từng mục, Enter chọn mục (SRC-53#L17, SRC-53#L19, SRC-53#L21); trong lúc yêu cầu đăng xuất đang chờ, "Đăng xuất" bị khóa; phiên đang phải đổi mật khẩu (SPEC-1/R-14) vẫn có thanh phiên và menu ba mục, qua đó vẫn xem được lịch sử bảo mật và đăng xuất (SPEC-1/AC-60); dùng token của SRC-62; tên hiển thị dài bị cắt một dòng; không làm trang cuộn ngang ở 375 và 1280 | SRC-29#L16, SRC-62#L34, SRC-62#L19, SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24, SRC-53#L17, SRC-53#L19, SRC-53#L21, SRC-62#L43, SRC-62#L45, SRC-61#L26 |
+| R-10 | Màn hình soạn thư nằm trong một thẻ nền #ffffff, viền #e5e5e5, bo góc 12px; mỗi nhãn nằm trên ô của nó; ô nhập và ô nội dung rộng bằng form, viền #e5e5e5, bo góc 8px, cao ít nhất 40px (ô nội dung ít nhất 240px), khi focus có viền #c93f1a; khối tệp đính kèm có viền #e5e5e5 bo góc 8px; nút gửi nền #3f4040 chữ #ffffff bo góc 8px cao ít nhất 40px; không đổi chữ, trường hay hành vi của SPEC-3/R-10 | SRC-40#L16, SRC-40#L18, SRC-62#L34, SRC-62#L45, SRC-62#L52, SRC-62#L46, SRC-62#L55, SRC-62#L64, SRC-62#L63, SRC-61#L26 |
 | R-11 | Bấm vào bất kỳ chỗ nào của một dòng thư (người gửi, tiêu đề, snippet, thời gian) mở hội thoại của dòng đó (SRC-41#L17, SRC-42#L17); nút "Chuyển vào Trash" trên dòng chỉ làm việc của nó, không mở hội thoại (ASM-02); tiêu đề không có kiểu link, cùng màu chữ với dòng (SRC-42#L24); dòng nhận tiêu điểm bằng Tab và mở hội thoại khi nhấn Enter (ASM-02) | SRC-41#L17, SRC-42#L17, SRC-42#L24, SRC-42#L26 |
 | R-12 | Ô "Tìm thư" ở trên cùng khung ứng dụng là ô nhập: bấm vào là nhập được, không chuyển trang; nhấn Enter thì tìm theo SPEC-3/R-25; ô rỗng hoặc chỉ có dấu cách thì Enter không làm gì (SRC-42#L18, SRC-42#L29); kết quả hiện ở vùng nội dung với tiêu đề "Kết quả cho "<từ khóa>"", không có form tìm thứ hai, ô trên cùng giữ từ khóa (SRC-42#L19); bấm một view ở điều hướng thì về view đó và ô tìm trống (SRC-42#L20); ở bề rộng 375 ô "Tìm thư" nằm trên cùng, phía trên danh sách, hoạt động như ở 1280 (SRC-42#L21); kết quả dùng cùng bốn trạng thái của R-02 | SRC-41#L17, SRC-42#L18, SRC-42#L19, SRC-42#L20, SRC-42#L21, SRC-42#L29 |
-| R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #2563eb, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-39#L30, SRC-39#L40 |
-| R-14 | Đính kèm của thư đang mở hiện dưới nội dung, trên ba nút của R-13, với tiêu đề "Đính kèm (N)"; mỗi tệp là một thẻ viền #e2e8f0 bo góc 12px có biểu tượng theo loại tệp (PDF, ảnh, tài liệu, khác), tên tệp, kích thước và nút "Tải về"; bấm nút hay bấm cả thẻ đều tải tệp về theo SPEC-3/R-20; các thẻ xếp thành lưới và ở bề rộng 375 không vượt khung nhìn (SRC-46#L17, SRC-46#L19, SRC-46#L21); tải lỗi thì hiện "Không tải được tệp. Hãy thử lại." màu #dc2626 trong thẻ đó (ASM-03) | SRC-46#L17, SRC-46#L19, SRC-46#L21, SRC-39#L50 |
+| R-13 | Thư đang mở trong màn hội thoại có ba nút "Reply", "Reply all", "Forward" ở cuối nội dung thư, thay cho ba liên kết chữ dưới dòng "Ngày:"; "Reply" là nút chính (nền #3f4040, chữ #ffffff), "Reply all" và "Forward" là nút phụ; mỗi nút mở màn soạn thư đúng chế độ như liên kết cũ (SRC-43#L17, SRC-43#L22) | SRC-43#L17, SRC-43#L20, SRC-43#L22, SRC-62#L30, SRC-62#L40, SRC-61#L26 |
+| R-14 | Đính kèm của thư đang mở hiện dưới nội dung, trên ba nút của R-13, với tiêu đề "Đính kèm (N)"; mỗi tệp là một thẻ viền #e5e5e5 bo góc 12px có biểu tượng theo loại tệp (PDF, ảnh, tài liệu, khác), tên tệp, kích thước và nút "Tải về"; bấm nút hay bấm cả thẻ đều tải tệp về theo SPEC-3/R-20; các thẻ xếp thành lưới và ở bề rộng 375 không vượt khung nhìn (SRC-46#L17, SRC-46#L19, SRC-46#L21); tải lỗi thì hiện "Không tải được tệp. Hãy thử lại." màu #b91c1c trong thẻ đó (ASM-03) | SRC-46#L17, SRC-46#L19, SRC-46#L21, SRC-62#L52, SRC-61#L26 |
 | R-15 | Các nút thao tác ở thanh trên màn hội thoại (Mark unread, Chuyển vào Trash, Restore, Not spam, Chuyển về Inbox) và trên dòng thư là nút icon: chỉ có icon SVG nội tuyến, nét 2px, cỡ 18px, cùng màu chữ, không thêm thư viện; di chuột hiện tên nút và trình đọc màn hình đọc tên nút (SRC-47#L17, SRC-47#L21, SRC-47#L27); nút "Reply", "Reply all", "Forward" giữ chữ như R-13 (SRC-47#L21) | SRC-47#L17, SRC-47#L21, SRC-47#L27 |
-| R-16 | Trong thư đang mở, một đường kẻ mảnh #e2e8f0 tách nội dung thư với phần cuối (đính kèm của R-14 rồi nút của R-13), phần cuối cách nội dung 24px; hàng nút cách phần đính kèm 16px; các nút cách nhau 8px (SRC-47#L18, SRC-47#L24) | SRC-47#L18, SRC-47#L24 |
+| R-16 | Trong thư đang mở, một đường kẻ mảnh #e5e5e5 tách nội dung thư với phần cuối (đính kèm của R-14 rồi nút của R-13), phần cuối cách nội dung 24px; hàng nút cách phần đính kèm 16px; các nút cách nhau 8px (SRC-47#L18, SRC-47#L24) | SRC-47#L18, SRC-47#L24, SRC-61#L26 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
@@ -140,39 +140,39 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-10 | Danh sách đang ở một trong S-02, S-03, S-04, S-05 | Bấm Sent ở sidebar (1280) hoặc thanh dưới (375) | Danh sách hiện 5 dòng skeleton rồi dữ liệu của Sent; mục Sent đang chọn | R-01, X-05, X-06, X-09, X-10, F-01 |
 | AC-11 | Một hội thoại có tiêu đề 200 ký tự, snippet 300 ký tự và 5 người gửi | Mở Inbox | Tiêu đề và snippet mỗi cái chiếm đúng một dòng và bị cắt; hiện tên 3 người gửi rồi "+2" | R-03, DF-01 |
 | AC-12 | Inbox có 21 hội thoại | Mở /mail | Hiện 20 dòng thư và nút Load more ở cuối danh sách; bấm Load more hiện 21 dòng và nút biến mất | R-08, F-01 |
-| AC-13 | Mọi view ở bề rộng 375 và 1280 | Mở từng view | Nền #ffffff, chữ #0f172a, màu nhấn #2563eb, font Plus Jakarta Sans, cỡ chữ thân không nhỏ hơn 14px, không có chế độ tối khi hệ điều hành đặt chế độ tối | R-04 |
-| AC-14 | Mọi view ở bề rộng 375 và 1280 | Đo chữ chính #0f172a và chữ phụ #475569 trên nền #ffffff | Tỷ lệ tương phản của cả hai không thấp hơn 4.5:1 | R-05, N-01 |
+| AC-13 | Mọi view ở bề rộng 375 và 1280 | Mở từng view | Nền #ffffff, chữ #2b2c2c, màu nhấn #c93f1a, font Plus Jakarta Sans, cỡ chữ thân không nhỏ hơn 14px, không có chế độ tối khi hệ điều hành đặt chế độ tối | R-04 |
+| AC-14 | Mọi view ở bề rộng 375 và 1280 | Đo chữ chính #2b2c2c và chữ phụ #5c5d5d trên nền #ffffff | Tỷ lệ tương phản của cả hai không thấp hơn 4.5:1 | R-05, N-01 |
 | AC-15 | Mọi view ở bề rộng 375 và 1280, danh sách có dòng tiêu đề 200 ký tự | Mở từng view | Chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-06, N-02 |
 | AC-16 | Một hội thoại có 3 thư, đang tải, rồi API lỗi, rồi hồi phục | Mở hội thoại | Hiện skeleton khi tải, banner lỗi có nút "Try again" khi lỗi, và 3 thư dùng cùng token của AC-13 khi có nội dung | R-07, F-02 |
 | AC-17 | Một hội thoại có đúng 3 người gửi, một hội thoại khác có 4 người gửi | Mở Inbox | Hội thoại 3 người hiện 3 tên và không có "+N"; hội thoại 4 người hiện 3 tên rồi "+1" | R-03 |
 | AC-18 | Alias vào /mail | Mở trang | Không có chữ nào dùng cặp màu dưới 4.5:1: chữ #94a3b8 trên nền #ffffff (2.56:1) không xuất hiện ở bất kỳ view nào | R-05, N-01 |
 | AC-19 | Phiên admin ở bề rộng 375 và 1280 | Mở /mail | Trang chuyển về /admin; không có sidebar, thanh dưới hay nút Soạn thư | P-01, R-01 |
-| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái logo InApps có chữ thay thế "InApps", bên phải nút "Nguyen An ▾"; không có liên kết "Lịch sử bảo mật" hay nút "Đăng xuất" hiện trực tiếp trên thanh; nền #ffffff, viền dưới #e2e8f0 | R-09, P-02, T-06 |
+| AC-20 | Alias "Nguyen An" đăng nhập, màn hình rộng 1280 | Mở /inbox | Thanh phiên là hàng trên cùng của trang: bên trái logo InApps có chữ thay thế "InApps", bên phải nút "Nguyen An ▾"; không có liên kết "Lịch sử bảo mật" hay nút "Đăng xuất" hiện trực tiếp trên thanh; nền #ffffff, viền dưới #e5e5e5 | R-09, P-02, T-06 |
 | AC-21 | Alias có tên hiển thị 80 ký tự, màn hình rộng 375 rồi 1280 | Mở /inbox rồi bấm nút menu tài khoản | Tên hiển thị trên nút bị cắt một dòng và "▾" vẫn nằm trong thanh; menu mở, ba mục thấy được và bấm được, không vượt khung nhìn; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-09 |
 | AC-22 | Phiên admin "Quản trị" ở bề rộng 375 và 1280 | Mở /admin rồi bấm nút menu tài khoản | Cùng thanh phiên với nút "Quản trị ▾"; menu có đúng ba mục theo thứ tự "Đổi mật khẩu", "Lịch sử bảo mật", "Đăng xuất", cùng màu và cùng đích như của alias (AC-45) | R-09, P-02 |
 | AC-23 | Alias đăng nhập; API đăng xuất trả lời chậm rồi trả 500 | Mở menu tài khoản, bấm "Đăng xuất"; trong lúc chờ mở lại menu | Trong lúc chờ, "Đăng xuất" trong menu bị khóa; sau khi API trả 500 vẫn ở trang hiện tại, menu đóng, hiện thông báo "Không đăng xuất được. Hãy thử lại." ngay dưới thanh phiên; mở lại menu thì "Đăng xuất" bấm được | R-09 |
-| AC-24 | Alias đăng nhập, màn hình rộng 1280 | Mở /mail/compose | Form nằm trong thẻ nền #ffffff, viền #e2e8f0, bo góc 12px; mỗi nhãn To, Cc, Bcc, Tiêu đề, Nội dung nằm phía trên ô của nó; các ô rộng bằng form, viền #e2e8f0, bo góc 8px, cao ít nhất 40px; ô Nội dung cao ít nhất 240px | R-10, T-07 |
-| AC-25 | Alias ở /mail/compose, màn hình rộng 1280 | Bấm vào ô Tiêu đề | Viền ô thành #2563eb | R-10 |
-| AC-26 | Alias ở /mail/compose, màn hình rộng 1280 | Mở trang | Khối tệp đính kèm có viền #e2e8f0 bo góc 8px; nút "Send" nền #2563eb, chữ #ffffff, bo góc 8px, cao ít nhất 40px | R-10 |
+| AC-24 | Alias đăng nhập, màn hình rộng 1280 | Mở /mail/compose | Form nằm trong thẻ nền #ffffff, viền #e5e5e5, bo góc 12px; mỗi nhãn To, Cc, Bcc, Tiêu đề, Nội dung nằm phía trên ô của nó; các ô rộng bằng form, viền #e5e5e5, bo góc 8px, cao ít nhất 40px; ô Nội dung cao ít nhất 240px | R-10, T-07 |
+| AC-25 | Alias ở /mail/compose, màn hình rộng 1280 | Bấm vào ô Tiêu đề | Viền ô thành #c93f1a | R-10 |
+| AC-26 | Alias ở /mail/compose, màn hình rộng 1280 | Mở trang | Khối tệp đính kèm có viền #e5e5e5 bo góc 8px; nút "Send" nền #3f4040, chữ #ffffff, bo góc 8px, cao ít nhất 40px | R-10 |
 | AC-27 | Alias ở /mail/compose, màn hình rộng 375 | Mở trang | Các ô rộng bằng form; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-10, R-06, N-02 |
 | AC-28 | Inbox có hội thoại "Re: Kiem tra thu den" | Bấm vào chữ người gửi của dòng; lần khác bấm vào snippet; lần khác bấm vào thời gian | Mỗi lần màn hình hội thoại "Re: Kiem tra thu den" mở | R-11, F-02 |
 | AC-29 | Inbox có một hội thoại | Bấm "Chuyển vào Trash" trên dòng | Không mở hội thoại; vẫn ở Inbox | R-11 |
-| AC-30 | Inbox có một hội thoại, màn hình rộng 1280 | Xem tiêu đề dòng; rồi Tab tới dòng và nhấn Enter | Tiêu đề không gạch chân và cùng màu chữ #0f172a của dòng; nhấn Enter mở hội thoại | R-11, F-02 |
+| AC-30 | Inbox có một hội thoại, màn hình rộng 1280 | Xem tiêu đề dòng; rồi Tab tới dòng và nhấn Enter | Tiêu đề không gạch chân và cùng màu chữ #2b2c2c của dòng; nhấn Enter mở hội thoại | R-11, F-02 |
 | AC-31 | Alias ở Inbox, màn hình rộng 1280 rồi 375 | Bấm vào ô "Tìm thư" ở trên cùng và gõ "kiem tra" rồi nhấn Enter | Không chuyển trang trước khi nhấn Enter; sau Enter vùng nội dung hiện "Kết quả cho "kiem tra"" và các thư tìm được; không có ô "Từ khóa tìm" hay nút "Tìm" thứ hai; ô trên cùng vẫn là "kiem tra" | R-12, F-03 |
 | AC-32 | Alias ở Inbox | Nhấn Enter trong ô "Tìm thư" khi ô rỗng, rồi khi ô chỉ có ba dấu cách | Không gọi API tìm; vẫn ở Inbox | R-12 |
 | AC-33 | Đang xem kết quả cho "kiem tra" | Bấm "Sent" ở điều hướng | Hiện view Sent; ô "Tìm thư" trống | R-12, F-03 |
 | AC-34 | API tìm trả lời chậm rồi trả 0 thư; lần khác trả lỗi | Tìm "zzz" | Hiện skeleton rồi câu giải thích không có kết quả; lần lỗi hiện banner lỗi có nút "Try again" | R-12, R-02, F-03 |
-| AC-35 | Hội thoại có một thư đang mở, màn hình rộng 1280 rồi 375 | Mở hội thoại | Ba nút "Reply", "Reply all", "Forward" nằm dưới phần nội dung thư, không còn liên kết chữ dưới dòng "Ngày:"; "Reply" nền #2563eb chữ #ffffff; ở 375 ba nút nằm trong khung nhìn | R-13, R-06 |
+| AC-35 | Hội thoại có một thư đang mở, màn hình rộng 1280 rồi 375 | Mở hội thoại | Ba nút "Reply", "Reply all", "Forward" nằm dưới phần nội dung thư, không còn liên kết chữ dưới dòng "Ngày:"; "Reply" nền #3f4040 chữ #ffffff; ở 375 ba nút nằm trong khung nhìn | R-13, R-06 |
 | AC-36 | Hội thoại có thư id "m1" đang mở | Bấm "Reply", rồi quay lại và bấm "Reply all", rồi "Forward" | Lần lượt mở màn soạn thư của "m1" ở chế độ reply, replyAll, forward | R-13 |
 | AC-37 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" 261,5 KB và "anh.png" 12 KB, màn hình rộng 1280 rồi 375 | Mở hội thoại | Dưới nội dung và trên nút "Reply" có tiêu đề "Đính kèm (2)" và hai thẻ: thẻ PDF có biểu tượng PDF, tên, "261,5 KB" và nút "Tải về"; thẻ ảnh có biểu tượng ảnh; ở 375 hai thẻ không vượt khung nhìn | R-14, R-06 |
 | AC-38 | Thư đang mở có đính kèm "Dặn dò trước khi khám.pdf" | Bấm "Tải về"; lần khác bấm vào tên tệp trên thẻ | Mỗi lần trình duyệt tải về tệp tên "Dặn dò trước khi khám.pdf" | R-14 |
-| AC-39 | Thư đang mở có một đính kèm; API cấp link tải trả lỗi | Bấm "Tải về" | Thẻ hiện "Không tải được tệp. Hãy thử lại." màu #dc2626; không có tệp nào được tải | R-14 |
+| AC-39 | Thư đang mở có một đính kèm; API cấp link tải trả lỗi | Bấm "Tải về" | Thẻ hiện "Không tải được tệp. Hãy thử lại." màu #b91c1c; không có tệp nào được tải | R-14 |
 | AC-40 | Màn hội thoại ở view Inbox, màn hình rộng 1280 rồi 375 | Mở hội thoại; di chuột lên nút đầu của thanh trên | Thanh trên có hai nút icon, mỗi nút có tên truy cập "Mark unread" và "Chuyển vào Trash", không có chữ hiển thị trên nút; di chuột hiện "Mark unread"; icon cao 18px | R-15 |
 | AC-41 | Inbox có một hội thoại; Spam có một hội thoại | Mở Inbox rồi Spam | Mỗi dòng có nút icon thay cho chữ: ở Inbox nút tên "Chuyển vào Trash"; ở Spam hai nút tên "Not spam" và "Chuyển vào Trash"; bấm nút vẫn làm đúng thao tác cũ và không mở hội thoại | R-15, R-11 |
-| AC-42 | Thư đang mở có nội dung và một đính kèm | Mở hội thoại | Giữa nội dung và tiêu đề "Đính kèm (1)" có đường kẻ màu #e2e8f0 và hai phần cách nhau không dưới 24px; thẻ tệp và nút "Reply" cách nhau không dưới 16px; "Reply", "Reply all", "Forward" cách nhau 8px | R-16 |
+| AC-42 | Thư đang mở có nội dung và một đính kèm | Mở hội thoại | Giữa nội dung và tiêu đề "Đính kèm (1)" có đường kẻ màu #e5e5e5 và hai phần cách nhau không dưới 24px; thẻ tệp và nút "Reply" cách nhau không dưới 16px; "Reply", "Reply all", "Forward" cách nhau 8px | R-16 |
 | AC-43 | Thư đang mở không có đính kèm | Mở hội thoại | Đường kẻ nằm giữa nội dung và hàng nút "Reply", hai phần cách nhau không dưới 24px | R-16 |
 | AC-44 | Alias đang ở /mail/sent; lần khác phiên admin đang ở /admin/hubs | Bấm logo InApps ở thanh phiên | Alias về /inbox; admin về /admin; ảnh logo có nguồn https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg | R-09 |
-| AC-45 | Alias đăng nhập ở /inbox | Bấm nút menu tài khoản | Menu mở với đúng ba mục theo thứ tự "Đổi mật khẩu", "Lịch sử bảo mật", "Đăng xuất"; "Đăng xuất" chữ #dc2626 và có đường kẻ #e2e8f0 phía trên; bấm "Đổi mật khẩu" thì tới /change-password và menu đóng; mở lại và bấm "Lịch sử bảo mật" thì tới /security-history và menu đóng | R-09 |
+| AC-45 | Alias đăng nhập ở /inbox | Bấm nút menu tài khoản | Menu mở với đúng ba mục theo thứ tự "Đổi mật khẩu", "Lịch sử bảo mật", "Đăng xuất"; "Đăng xuất" chữ #b91c1c và có đường kẻ #e5e5e5 phía trên; bấm "Đổi mật khẩu" thì tới /change-password và menu đóng; mở lại và bấm "Lịch sử bảo mật" thì tới /security-history và menu đóng | R-09 |
 | AC-46 | Menu tài khoản đang mở | Bấm ra vùng ngoài menu; mở lại rồi nhấn Esc; dùng Tab tới nút menu, nhấn Enter, Tab tới "Đăng xuất" rồi nhấn Enter | Sau khi bấm ra ngoài menu đóng; sau Esc menu đóng; Enter trên nút thì menu mở; Enter trên "Đăng xuất" thì gọi đăng xuất | R-09 |
 | AC-47 | Alias có mật khẩu tạm vừa đăng nhập, đang ở /change-password (SPEC-1/R-14) | Mở menu tài khoản, bấm "Lịch sử bảo mật"; mở menu, bấm "Đăng xuất" | Menu có ba mục; "Lịch sử bảo mật" tới /security-history; "Đăng xuất" đưa về trang đăng nhập | R-09 |
 
@@ -180,8 +180,8 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Quality | Measure | Target | Source |
 | --- | --- | --- | --- | --- |
-| N-01 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-39#L20 |
-| N-02 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-39#L19 |
+| N-01 | Tương phản | tỷ lệ tương phản chữ và nền | không thấp hơn 4.5:1 | SRC-62#L20 |
+| N-02 | Bề rộng | bề rộng màn hình phải chụp và kiểm | 375 và 1280 pixel | SRC-62#L19 |
 
 ## 10. Assumptions
 
@@ -206,9 +206,9 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.1.1 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.0 (patch): AC-03 và AC-19 sai so với hành vi đã duyệt của SPEC-3: phiên admin bị guard chuyển về /admin; thông báo chỉ hiện khi API mail trả 403 |
 | 0.2.0 | 2026-11-01 | Claude | Thêm thanh phiên (T-06, R-09, P-02, AC-20 tới AC-23) theo SRC-29 |
 | 0.2.0 | 2026-11-01 | HoaNguyen | Approved revision of 0.1.1 (minor): thêm thanh phiên (header) vào phạm vi giao diện theo yêu cầu của owner |
-| 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-39 thay SRC-25; đổi màu viền và nền nhạt theo SRC-39 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-39 |
-| 0.4.0 | 2026-11-05 | Claude | Thêm giao diện màn soạn thư (T-07, R-10, AC-24 tới AC-27) theo SRC-40 và SRC-39; bỏ soạn thư khỏi Out of scope |
-| 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-39 (SRC-40) |
+| 0.3.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.2.0 (minor): trích SRC-62 thay SRC-25; đổi màu viền và nền nhạt theo SRC-62 (SRC-38); review skipped: SPEC-6 chỉ đổi trích dẫn SRC-25 sang SRC-62 |
+| 0.4.0 | 2026-11-05 | Claude | Thêm giao diện màn soạn thư (T-07, R-10, AC-24 tới AC-27) theo SRC-40 và SRC-62; bỏ soạn thư khỏi Out of scope |
+| 0.4.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.3.0 (minor): thêm giao diện màn Soạn thư theo SRC-62 (SRC-40) |
 | 0.5.0 | 2026-11-05 | Claude | Minor: bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề (R-11), ô Tìm thư nhập tại chỗ và màn kết quả (R-12, F-03), AC-28..AC-34, ASM-02; ba nút Reply, Reply all, Forward ở cuối thư (R-13, AC-35, AC-36); thu hẹp mục ngoài phạm vi; theo SRC-41#L17, SRC-42, SRC-43#L22 |
 | 0.5.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.4.0 (minor): Bấm cả dòng thư mở hội thoại, bỏ kiểu link ở tiêu đề, ô Tìm thư nhập tại chỗ (SRC-41#L17, SRC-42#L24, SRC-42#L29) |
 | 0.6.0 | 2026-11-05 | Claude | Minor: thẻ tệp đính kèm có nút Tải về (R-14, AC-37..AC-39, ASM-03) theo SRC-46#L21 |
@@ -219,3 +219,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.8.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.7.0 (minor): Logo InApps ở thanh phiên, bấm về Inbox hay trang chủ admin (SRC-50#L17, SRC-50#L18, SRC-50#L21, SRC-50#L24) |
 | 1.0.0 | 2026-11-05 | Claude | Major: gom Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất vào menu thả xuống ở thanh phiên (R-09, AC-20..AC-23 đổi, thêm AC-45..AC-47, T-06) theo SRC-53 |
 | 1.0.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.8.0 (major): Gom Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất vào menu thả xuống (SRC-53#L17, SRC-53#L21) |
+| 1.1.0 | 2026-11-06 | HoaNguyen | Approved revision of 1.0.0 (minor): màu theo logo InApps, Hướng B của SRC-62 (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
