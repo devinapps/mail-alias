@@ -67,7 +67,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 | [x] | TK-03 | Trang lịch sử bảo mật: skeleton, rỗng, banner lỗi, bảng và thẻ ở 375, Xem thêm | SPEC-7/AC-12, SPEC-7/AC-13, SPEC-7/AC-14, SPEC-7/AC-15, SPEC-7/AC-16 | apps/web/src/auth/SecurityHistoryPage.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/security-history.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-02 |
 | [x] | TK-04 | Khối thông báo đặt lại mật khẩu dưới thanh phiên | SPEC-7/AC-17 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, apps/web/src/auth/reset-notices.css, e2e/auth-ui.spec.ts, e2e/support/auth-mock.ts | TK-03 |
 | [x] | TK-05 | Khối thông báo dùng nền #f1f5f9 và viền #e2e8f0 sau PLAN-6/TK-09 (SPEC-7/R-05) | SPEC-7/AC-17 | e2e/auth-ui.spec.ts | TK-04 |
-| [ ] | TK-06 | Phiên không có thông báo đặt lại thì không có khối thông báo (SPEC-7/R-05 0.3.0, SRC-59); test đỏ: 'SPEC-7/AC-19' | SPEC-7/AC-19, SPEC-7/R-05 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx | TK-05 |
+| [x] | TK-06 | Phiên không có thông báo đặt lại thì không có khối thông báo (SPEC-7/R-05 0.3.0, SRC-59); test đỏ: 'SPEC-7/AC-19' | SPEC-7/AC-19, SPEC-7/R-05 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx | TK-05 |
 
 ## 8. Notes
 
