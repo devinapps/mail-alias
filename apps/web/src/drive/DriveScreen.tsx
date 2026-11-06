@@ -690,48 +690,49 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
         </div>
       )}
       <nav aria-label={driveStrings.sidebar} className="drive-sidebar">
-        <div style={{ position: 'relative' }}>
-          <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
-            <Plus size={20} aria-hidden="true" />
-            {uploadStrings.newButton}
-          </Button>
-          {newMenu && (
-            <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
-              <li role="none">
-                <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
-                  {uploadStrings.newFolder}
-                </button>
-              </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setNewMenu(false);
-                    fileInput.current?.click();
-                  }}
-                >
-                  {uploadStrings.fileUpload}
-                </button>
-              </li>
-            </ul>
-          )}
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            hidden
-            aria-label={uploadStrings.fileUpload}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              event.target.value = '';
-              void upload(files);
-            }}
-          />
-        </div>
-        {/* SRC-60: khung chung ba ứng dụng ngay dưới nút New; các view của Drive mở ra dưới mục Drive, Hộp thư và Lịch thu gọn. */}
+        {/* SRC-60: khung chung ba ứng dụng trên cùng; các view của Drive mở ra dưới mục Drive, Hộp thư và Lịch thu gọn.
+            SRC-61#L24: nút New ngay dưới mục Drive, trước My Drive. */}
         <nav aria-label={driveStrings.apps} className="drive-apps">
           <AppNav>
+            <div style={{ position: 'relative' }}>
+              <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+                <Plus size={20} aria-hidden="true" />
+                {uploadStrings.newButton}
+              </Button>
+              {newMenu && (
+                <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
+                  <li role="none">
+                    <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
+                      {uploadStrings.newFolder}
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNewMenu(false);
+                        fileInput.current?.click();
+                      }}
+                    >
+                      {uploadStrings.fileUpload}
+                    </button>
+                  </li>
+                </ul>
+              )}
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                aria-label={uploadStrings.fileUpload}
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = '';
+                  void upload(files);
+                }}
+              />
+            </div>
             <ul>
               {VIEWS.map((item) => (
                 <li key={item}>

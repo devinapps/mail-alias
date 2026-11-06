@@ -144,7 +144,14 @@
   .cal-side {
     display: contents;
   }
-  .cal-app-nav {
+  /* SRC-61#L24: nút Tạo sự kiện nằm trong khối ứng dụng; mobile chỉ giữ nút nổi, ẩn các mục ứng dụng. */
+  .cal-app-nav,
+  .cal-app-nav .app-nav,
+  .cal-app-nav .app-nav-entry,
+  .cal-app-nav .app-nav-sub {
+    display: contents;
+  }
+  .cal-app-nav .app-nav-item {
     display: none;
   }
   .cal-create {

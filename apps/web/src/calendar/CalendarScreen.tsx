@@ -338,16 +338,18 @@ export function CalendarScreen({
     <div className="cal-layout">
       {/* SRC-60#L22, SRC-60#L24: thanh bên trái có nút Tạo sự kiện và khung chung ba ứng dụng; mobile thành nút nổi. */}
       <aside className="cal-side">
-        <Button
-          variant="primary"
-          className="cal-create"
-          onClick={() => mark("new", nextHour(now(), timeZone))}
-        >
-          <Plus size={18} aria-hidden="true" />
-          {calendarStrings.create}
-        </Button>
         <nav aria-label={calendarStrings.appNav} className="cal-app-nav">
-          <AppNav />
+          {/* SRC-61#L24: nút Tạo sự kiện ngay dưới mục Lịch. */}
+          <AppNav>
+            <Button
+              variant="primary"
+              className="cal-create"
+              onClick={() => mark("new", nextHour(now(), timeZone))}
+            >
+              <Plus size={18} aria-hidden="true" />
+              {calendarStrings.create}
+            </Button>
+          </AppNav>
         </nav>
       </aside>
       <section className="cal-screen">

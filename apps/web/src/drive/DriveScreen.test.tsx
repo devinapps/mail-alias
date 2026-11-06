@@ -85,7 +85,10 @@ describe('DriveScreen', () => {
     const apps = within(sidebar).getByRole('navigation', { name: 'Ứng dụng' });
     // SRC-60 (owner sau bản đầu): khối ứng dụng ở trên cùng, mục con của ứng dụng đang mở mở ra ngay dưới nó, ứng dụng khác thu gọn.
     expect(within(apps).getAllByRole('link').map((link) => link.textContent)).toEqual(['Hộp thư', 'Lịch', 'Drive', 'My Drive', 'Recent', 'Starred', 'Trash']);
-    expect(within(sidebar).getByRole('button', { name: 'New' }).compareDocumentPosition(apps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // SRC-61#L24: nút New nằm trong khối ứng dụng, ngay dưới mục Drive, trước My Drive.
+    const newBtn = within(apps).getByRole('button', { name: 'New' });
+    expect(within(apps).getByRole('link', { name: 'Drive' }).compareDocumentPosition(newBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(newBtn.compareDocumentPosition(within(apps).getByRole('link', { name: 'My Drive' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apps.compareDocumentPosition(await within(sidebar).findByRole('progressbar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(apps).getByRole('link', { name: 'Drive' }).getAttribute('aria-current')).toBe('page');
     const newButton = within(sidebar).getByRole('button', { name: 'New' });

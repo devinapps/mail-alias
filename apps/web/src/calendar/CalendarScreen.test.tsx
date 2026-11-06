@@ -159,7 +159,11 @@ describe('CalendarScreen', () => {
     await screen.findByRole('button', { name: 'Hôm nay' });
     const appNav = screen.getByRole('navigation', { name: 'Ứng dụng' });
     expect(within(appNav).getByRole('link', { name: 'Lịch' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo sự kiện' }));
+    // SRC-61#L24: nút Tạo sự kiện nằm trong khối ứng dụng, ngay dưới mục Lịch.
+    const create = within(appNav).getByRole('button', { name: 'Tạo sự kiện' });
+    expect(within(appNav).getByRole('link', { name: 'Lịch' }).compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(create.compareDocumentPosition(within(appNav).getByRole('link', { name: 'Drive' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(create);
     const dialog = await screen.findByRole('dialog', { name: 'Sự kiện mới' });
     expect(within(dialog).getByLabelText('Bắt đầu')).toHaveProperty('value', '2026-11-05T10:00');
   });

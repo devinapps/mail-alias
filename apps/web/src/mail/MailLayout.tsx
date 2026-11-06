@@ -60,24 +60,26 @@ export function MailLayout() {
           </form>
           <nav aria-label={mailStrings.navLabel} className="mail-nav">
             {/* SRC-60#L22: AppNav (Hộp thư, Lịch, Drive) trên cùng thanh bên; SPEC-8/F-06, SPEC-9/F-01: lối vào Lịch, Drive.
-                Thanh dưới (mobile) ẩn mục "Hộp thư" và đặt Lịch, Drive sau năm view như trước. */}
-            <AppNav />
-            {/* Năm view là mục con của "Hộp thư"; SRC-39 nav w1280: mỗi view có icon. */}
-            <div role="group" aria-label={strings.inbox.title} className="mail-nav-group">
-              {mailViews.map((view) => {
-                const Icon = viewIcons[view];
-                return (
-                  <NavLink key={view} to={viewPath(view)} end>
-                    <Icon size={18} aria-hidden="true" />
-                    {mailStrings.viewLabels[view]}
-                  </NavLink>
-                );
-              })}
-            </div>
+                SRC-61#L24: nút Soạn thư ngay dưới mục "Hộp thư", trước năm view (mục con của "Hộp thư").
+                Thanh dưới (mobile) ẩn mục "Hộp thư", Soạn thư là nút nổi, Lịch và Drive đứng sau năm view theo thứ tự DOM. */}
+            <AppNav>
+              <Link to={composePath()} className="mail-compose">
+                {strings.compose.link}
+              </Link>
+              {/* SRC-39 nav w1280: mỗi view có icon. */}
+              <div role="group" aria-label={strings.inbox.title} className="mail-nav-group">
+                {mailViews.map((view) => {
+                  const Icon = viewIcons[view];
+                  return (
+                    <NavLink key={view} to={viewPath(view)} end>
+                      <Icon size={18} aria-hidden="true" />
+                      {mailStrings.viewLabels[view]}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </AppNav>
           </nav>
-          <Link to={composePath()} className="mail-compose">
-            {strings.compose.link}
-          </Link>
           <div className="mail-content">
             {forbidden ? (
               <div role="alert">

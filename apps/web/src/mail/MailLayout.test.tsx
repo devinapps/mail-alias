@@ -284,7 +284,9 @@ describe('khung màn hình mail', () => {
     for (const link of views) expect(link.querySelector('svg')).not.toBeNull();
     expect(group.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
     // SRC-60#L22: AppNav trong thanh bên có ba mục, Hộp thư đang mở.
-    const apps = within(nav).getAllByRole('link').filter((link) => !group.contains(link));
+    const apps = within(nav)
+      .getAllByRole('link')
+      .filter((link) => !group.contains(link) && link.textContent !== strings.compose.link);
     expect(apps.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
       ['Hộp thư', '/inbox', 'page'],
       ['Lịch', '/calendar', null],
@@ -295,6 +297,16 @@ describe('khung màn hình mail', () => {
     expect(screen.getByRole('link', { name: strings.compose.link }).getAttribute('href')).toBe('/mail/compose');
     // Ô tìm kiếm đứng trước thanh điều hướng trong DOM để ở trên cùng khi bố cục một cột (375).
     expect(search.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-01 nút Soạn thư nằm trong nav ứng dụng ngay sau mục Hộp thư, trước năm view (SRC-61#L24)', async () => {
+    open('/inbox');
+    const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
+    const inbox = within(nav).getByRole('link', { name: 'Hộp thư' });
+    const compose = within(nav).getByRole('link', { name: strings.compose.link });
+    const group = within(nav).getByRole('group', { name: 'Hộp thư' });
+    expect(inbox.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(compose.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('SPEC-5/AC-03 phiên admin nhận 403: khung chỉ hiện thông báo admin không có hộp thư, không có sidebar, thanh dưới hay nút Soạn thư', async () => {
