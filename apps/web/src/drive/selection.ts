@@ -33,13 +33,15 @@ export function contextSelect(current: Selection, id: string): Selection {
 export type ItemAction = 'open' | 'preview' | 'star' | 'unstar' | 'share' | 'rename' | 'move' | 'download' | 'trash' | 'restore' | 'deleteForever';
 
 const MENU_ORDER: ItemAction[] = ['open', 'preview', 'star', 'unstar', 'share', 'rename', 'move', 'download', 'trash', 'restore', 'deleteForever'];
-const SINGLE_ONLY = new Set<ItemAction>(['open', 'preview', 'share', 'rename', 'download']);
+// SPEC-9/R-15, AC-45: Download nhận nhiều mục (tệp nén) nên không chỉ cho một mục.
+const SINGLE_ONLY = new Set<ItemAction>(['open', 'preview', 'share', 'rename']);
 
 // Thao tác hợp lệ của một mục theo view. SPEC-9/R-11: mục trong Trash chỉ Khôi phục và Xóa vĩnh viễn.
 function actionsFor(item: DriveItem, view: DriveView): ItemAction[] {
   if (view === 'trash') return ['restore', 'deleteForever'];
   const folder = item.kind === 'folder';
-  return ['open', ...(folder ? [] : (['preview'] as const)), 'share', 'rename', 'move', ...(folder ? [] : (['download'] as const)), 'trash'];
+  // SPEC-9/R-15: thư mục cũng tải về được, thành tệp nén.
+  return ['open', ...(folder ? [] : (['preview'] as const)), 'share', 'rename', 'move', 'download', 'trash'];
 }
 
 // SPEC-9/R-21, DSN-3/RZ-21: menu là giao các thao tác hợp lệ của mọi mục đang chọn; nhiều mục thì bỏ thao tác chỉ cho một mục.
