@@ -78,6 +78,21 @@ describe('DriveScreen', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
+  it('SPEC-9/AC-24 thanh bên theo SRC-60: AppNav Hộp thư/Lịch/Drive, nút New có icon +, icon theo loại tệp, thanh có aria-valuenow 35', async () => {
+    serve();
+    const { container } = open();
+    const sidebar = screen.getByRole('navigation', { name: driveStrings.sidebar });
+    const apps = within(sidebar).getByRole('navigation', { name: 'Ứng dụng' });
+    expect(within(apps).getAllByRole('link').map((link) => link.textContent)).toEqual(['Hộp thư', 'Lịch', 'Drive']);
+    expect(within(apps).getByRole('link', { name: 'Drive' }).getAttribute('aria-current')).toBe('page');
+    const newButton = within(sidebar).getByRole('button', { name: 'New' });
+    expect(newButton.querySelector('svg.lucide-plus')).not.toBeNull();
+    expect(await screen.findByText(folderItem.name)).toBeTruthy();
+    expect(container.querySelector(`[data-item-id="${folderItem.id}"] svg.lucide-folder`)).not.toBeNull();
+    expect(container.querySelector(`[data-item-id="${fileItem.id}"] svg.lucide-file`)).not.toBeNull();
+    expect(within(sidebar).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('35');
+  });
+
   it('SPEC-9/AC-25 API dung lượng lỗi cũng ghi "Storage usage unavailable"', async () => {
     serve((url) => (url.pathname === '/api/drive/usage' ? json(502, { code: 'GOOGLE_UNAVAILABLE', message: 'x' }) : undefined));
     open();
