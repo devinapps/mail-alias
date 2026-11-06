@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 //  - `q` hiểu: and, or, not, ngoặc; `appProperties has { key='k' and value='v' }`, `name contains|=|!= '…'`, `fullText contains '…'`,
 //    `mimeType =|!= '…'`, `trashed = true|false`, `'<id>' in parents`. Chuỗi thoát `\'` và `\\`. Cú pháp khác → 400 `invalid`.
 //    `contains` là chuỗi con không phân biệt hoa thường (Google khớp theo tiền tố từ); fullText xét tên và `content` của mục.
-//  - orderBy: folder, modifiedTime, createdTime, name, name_natural, mỗi khóa có thể kèm ` desc`; trùng khóa giữ thứ tự tạo.
+//  - orderBy: folder, modifiedTime, createdTime, name, name_natural, quotaBytesUsed, mỗi khóa có thể kèm ` desc`; trùng khóa giữ thứ tự tạo.
 //    name_natural so số tự nhiên, không phân biệt hoa thường. pageSize mặc định 100; pageToken là vị trí (chuỗi).
 //  - fields: lấy các khóa cấp đầu; list đọc phần trong `files(...)`; `*` lấy hết; không nêu thì `kind,id,name,mimeType`.
 //  - mục không nêu parents nằm trong `root`. Thư mục và Google Doc/Sheet không có `size`; quotaBytesUsed = size hoặc 0.
@@ -272,6 +272,7 @@ function parseOrderBy(orderBy: string | null): Comparator | null {
     if (key === 'folder') base = (a, b) => Number(b.mimeType === FOLDER) - Number(a.mimeType === FOLDER);
     else if (key === 'modifiedTime' || key === 'createdTime') base = (a, b) => a[key].localeCompare(b[key]);
     else if (key === 'name') base = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    else if (key === 'quotaBytesUsed') base = (a, b) => (a.size ?? 0) - (b.size ?? 0);
     else if (key === 'name_natural') base = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     else return null;
     keys.push(direction === 'desc' ? (a, b) => base(b, a) : base);
