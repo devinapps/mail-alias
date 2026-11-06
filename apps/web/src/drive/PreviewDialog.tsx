@@ -19,7 +19,7 @@ const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'i
 const TEXTS = new Set(['text/plain', 'text/csv', 'text/markdown']);
 
 // SPEC-9/R-16, AC-49: loại so theo phần trước dấu chấm phẩy, không phân biệt hoa thường.
-const baseType = (kind: string) => kind.split(';')[0].trim().toLowerCase();
+const baseType = (kind: string | undefined) => (kind ?? '').split(';')[0].trim().toLowerCase();
 
 function Body({ preview }: { preview: DrivePreview }) {
   const [text, setText] = useState<string>();

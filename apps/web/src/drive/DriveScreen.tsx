@@ -1,6 +1,8 @@
 import { type DragEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { File, FileText, FileType, Folder, Image, type LucideIcon, Plus, Presentation, Sheet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { loadCompanyTimezone } from '../mail/company-config';
+import { AppNav } from '../ui/AppNav';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -45,6 +47,7 @@ export const driveStrings = {
   shared: 'Shared',
   starred: 'Đã gắn sao',
   kind: { folder: 'Thư mục', file: 'Tệp' } as Record<string, string>,
+  apps: 'Ứng dụng',
   loading: 'Đang tải…',
   loadError: 'Chưa tải được danh sách Drive. Google đang tạm thời gặp lỗi.',
   tryAgain: 'Try again',
@@ -166,12 +169,21 @@ function Breadcrumb({ path }: { path: Crumb[] }) {
   );
 }
 
+// SRC-60#L25: icon lucide theo loại tệp, suy từ trường kind (mimeType) sẵn có.
+function kindIcon(kind: string): LucideIcon {
+  if (kind === 'folder') return Folder;
+  const type = kind.split(';')[0].trim().toLowerCase();
+  if (type === 'application/pdf') return FileType;
+  if (type.startsWith('image/')) return Image;
+  if (/spreadsheet|ms-excel|text\/csv/.test(type)) return Sheet;
+  if (/presentation|powerpoint/.test(type)) return Presentation;
+  if (/document|msword|wordprocessing|^text\//.test(type)) return FileText;
+  return File;
+}
+
 function KindIcon({ kind }: { kind: string }) {
-  return (
-    <svg className="drive-kind" role="img" aria-label={driveStrings.kind[kind] ?? driveStrings.kind.file} viewBox="0 0 16 16" width="16" height="16">
-      {kind === 'folder' ? <path d="M1 4h5l1.5 1.5H15V13H1z" /> : <path d="M3 1h7l3 3v11H3z" />}
-    </svg>
-  );
+  const Icon = kindIcon(kind);
+  return <Icon className="drive-kind" role="img" aria-label={driveStrings.kind[kind] ?? driveStrings.kind.file} size={18} />;
 }
 
 interface RowHandlers {
@@ -679,7 +691,8 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
       )}
       <nav aria-label={driveStrings.sidebar} className="drive-sidebar">
         <div style={{ position: 'relative' }}>
-          <Button variant="primary" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+          <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+            <Plus size={20} aria-hidden="true" />
             {uploadStrings.newButton}
           </Button>
           {newMenu && (
@@ -725,6 +738,10 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             </li>
           ))}
         </ul>
+        {/* SRC-60#L22: khung chung ba ứng dụng dưới nhóm view của Drive. */}
+        <nav aria-label={driveStrings.apps} className="drive-apps">
+          <AppNav />
+        </nav>
         <UsageBar usage={usage} />
       </nav>
       <main className="drive-main">
