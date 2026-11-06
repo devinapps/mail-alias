@@ -12,6 +12,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const sentence = 'admin@inapps.net đặt lại mật khẩu lúc 23:50 ngày 31/10/2026';
 const notice = { adminAddress: 'admin@inapps.net', at: '2026-10-31T16:50:00.000Z', text: sentence };
 
+// SPEC-5/R-09 (1.0.0): Lịch sử bảo mật, Đổi mật khẩu, Đăng xuất nằm trong menu tài khoản; mở menu trước khi bấm mục.
+const openAccountMenu = () => fireEvent.click(document.querySelector('[data-session-part="menu"]') as HTMLElement);
+
 describe('thông báo đặt lại mật khẩu', () => {
   const fetchMock = vi.fn<typeof fetch>();
   let notices: unknown[] = [];
@@ -57,8 +60,9 @@ describe('thông báo đặt lại mật khẩu', () => {
     expect(within(region).queryAllByRole('button')).toHaveLength(0);
     expect(within(region).queryAllByRole('link')).toHaveLength(0);
 
+    openAccountMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: strings.logout.button }));
+      fireEvent.click(screen.getByRole('menuitem', { name: strings.logout.button }));
     });
     await waitFor(() => expect(screen.getByRole('heading', { name: strings.login.title })).toBeTruthy());
     expect(screen.queryByRole('region', { name: strings.resetNotices.label })).toBeNull();

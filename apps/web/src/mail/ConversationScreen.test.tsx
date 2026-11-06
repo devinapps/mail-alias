@@ -394,7 +394,9 @@ describe('màn hình hội thoại', () => {
     expect(within(list[0] as HTMLElement).getByTestId('snippet').textContent).toBe(evil);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(evil);
     expect(within(third).getByRole('list', { name: conversationStrings.attachments }).textContent).toContain(evil);
-    expect(document.body.querySelector('script, img, b')).toBeNull();
+    // Logo InApps của thanh phiên (SPEC-5/R-09) là img hợp lệ ngoài vùng hội thoại; mọi giá trị người gửi nằm trong section.conversation.
+    expect(document.body.querySelector('section.conversation')!.querySelector('script, img, b')).toBeNull();
+    expect(document.body.querySelector('script')).toBeNull();
     const content = within(third).getByTestId('content');
     expect(content.querySelector('[onclick], img')).toBeNull();
     const link = within(content).getByRole('link', { name: 'link' });

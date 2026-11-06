@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { strings } from '../i18n/vi';
+import { AccountMenu } from './AccountMenu';
 import { ResetNotices } from './ResetNotices';
 import './session-bar.css';
 import { logout, restoreSession, type Role, type Session, sessionStore } from './session-store';
@@ -29,39 +30,28 @@ function SessionUnavailable() {
   );
 }
 
-function LogoutButton({ onFailed }: { onFailed: (failed: boolean) => void }) {
-  const [pending, setPending] = useState(false);
-  const onClick = () => {
-    onFailed(false);
-    setPending(true);
-    // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập.
-    logout()
-      .catch(() => onFailed(true))
-      .finally(() => setPending(false));
-  };
-  return (
-    <button type="button" data-session-part="logout" className="session-bar-logout" onClick={onClick} disabled={pending}>
-      {strings.logout.button}
-    </button>
-  );
-}
+// SPEC-5/R-09 (0.8.0, SRC-50): logo InApps tải thẳng từ inapps.net, bấm về trang chủ của vai trò.
+const LOGO_URL = 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg';
 
-// SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập; thông báo đăng xuất lỗi nằm ngay dưới thanh.
-function SessionBar({ displayName }: { displayName: string }) {
+function SessionBar({ displayName, home }: { displayName: string; home: string }) {
   const [logoutFailed, setLogoutFailed] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
+  // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập. Lỗi: thông báo ngay dưới thanh phiên.
+  const onLogout = () => {
+    setLogoutFailed(false);
+    setLogoutPending(true);
+    logout()
+      .catch(() => setLogoutFailed(true))
+      .finally(() => setLogoutPending(false));
+  };
   return (
     <>
       <header className="session-bar">
-        <span data-session-part="brand" className="session-bar-brand">
-          {strings.appName}
-        </span>
-        <span data-session-part="name" className="session-bar-name" title={displayName}>
-          {displayName}
-        </span>
-        <Link data-session-part="history" className="session-bar-link" to="/security-history">
-          {strings.securityHistory.link}
+        <Link data-session-part="brand" className="session-bar-brand" to={home}>
+          <img src={LOGO_URL} alt="InApps" height={24} />
         </Link>
-        <LogoutButton onFailed={setLogoutFailed} />
+        {/* SPEC-5/R-09 (1.0.0): Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất nằm trong menu tài khoản. */}
+        <AccountMenu displayName={displayName} logoutPending={logoutPending} onLogout={onLogout} />
       </header>
       {logoutFailed && <p role="alert">{strings.logout.failed}</p>}
     </>
@@ -83,7 +73,7 @@ export function RequireSession({ role }: { role?: Role }) {
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
     <>
-      <SessionBar displayName={state.session.displayName} />
+      <SessionBar displayName={state.session.displayName} home={state.session.role === 'admin' ? '/admin' : '/inbox'} />
       <ResetNotices notices={state.session.resetNotices} />
       <Outlet />
     </>

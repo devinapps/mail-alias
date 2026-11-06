@@ -407,27 +407,43 @@ test.describe('thanh phiên', () => {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   };
 
-  test('SPEC-5/AC-20 hàng trên cùng: chữ Mail Alias bên trái, tên, liên kết Lịch sử bảo mật và nút Đăng xuất bên phải; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
+  // SPEC-5/R-09 (1.0.0): Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất nằm trong menu tài khoản.
+  const menuButton = (page: Page) => bar(page).locator('[data-session-part="menu"]');
+  const openMenu = async (page: Page) => {
+    await menuButton(page).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+  };
+
+  test('SPEC-5/AC-20 hàng trên cùng: logo InApps bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const header = bar(page);
-    await expect(header.getByText('Mail Alias')).toBeVisible();
-    await expect(header.getByText('Nguyen An')).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toBeVisible();
-    await expect(header.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+    await expect(header.getByRole('link', { name: 'InApps' })).toBeVisible();
+    await expect(menuButton(page)).toHaveText('Nguyen An▾');
+    await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toHaveCount(0);
+    await expect(header.getByRole('button', { name: 'Đăng xuất' })).toHaveCount(0);
     const box = (await header.boundingBox())!;
     expect(box.y).toBe(0);
     expect(box.height).toBeLessThanOrEqual(72);
-    const brand = (await header.getByText('Mail Alias').boundingBox())!;
-    const logout = (await header.getByRole('button', { name: 'Đăng xuất' }).boundingBox())!;
-    expect(brand.x).toBeLessThan(logout.x);
+    const brand = (await header.getByRole('link', { name: 'InApps' }).boundingBox())!;
+    const menu = (await menuButton(page).boundingBox())!;
+    expect(brand.x).toBeLessThan(menu.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
     expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(226, 232, 240)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
   });
 
-  test('SPEC-5/AC-21 ở 375: tên hiển thị 80 ký tự bị cắt một dòng, liên kết và nút Đăng xuất vẫn bấm được, trang không cuộn ngang', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'w375');
+  // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0).
+  test('SPEC-5/AC-44 alias ở /mail/sent bấm logo InApps thì về /inbox; ảnh logo trỏ tới inapps.net', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail/sent');
+    const logo = bar(page).getByRole('link', { name: 'InApps' });
+    await expect(logo.locator('img')).toHaveAttribute('src', 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg');
+    await logo.click();
+    await expect(page).toHaveURL(/\/inbox$/);
+  });
+
+  test('SPEC-5/AC-21 ở 375 và 1280: tên hiển thị 80 ký tự bị cắt một dòng, ▾ trong thanh, menu mở có ba mục trong khung nhìn, trang không cuộn ngang', async ({ page }) => {
     await mockApi(page);
     // Route đăng ký sau thắng route đăng ký trước, nên đăng ký lại phiên với tên dài sau mockApi.
     await page.route('**/api/auth/session', (route) =>
@@ -440,41 +456,75 @@ test.describe('thanh phiên', () => {
     expect(clipped).toBe(true);
     expect(height).toBeLessThanOrEqual(lineHeight + 1);
     const viewport = page.viewportSize()!;
-    for (const target of [bar(page).getByRole('link', { name: 'Lịch sử bảo mật' }), bar(page).getByRole('button', { name: 'Đăng xuất' })]) {
-      const box = (await target.boundingBox())!;
+    const trigger = (await menuButton(page).boundingBox())!;
+    expect(trigger.x + trigger.width).toBeLessThanOrEqual(viewport.width);
+    await openMenu(page);
+    for (const item of await page.getByRole('menuitem').all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     }
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-21') });
   });
 
-  test('SPEC-5/AC-22 phiên admin mở /admin: cùng thanh phiên với tên Quản trị', async ({ page }) => {
+  test('SPEC-5/AC-22 phiên admin mở /admin: cùng thanh phiên với nút "Quản trị ▾", menu ba mục đúng thứ tự', async ({ page }) => {
     await mockApi(page, { role: 'admin' });
     await page.route('**/api/auth/session', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
     );
     await page.goto('/admin');
     const header = bar(page);
-    await expect(header.getByText('Quản trị')).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toBeVisible();
-    await expect(header.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+    await expect(menuButton(page)).toHaveText('Quản trị▾');
+    await openMenu(page);
+    await expect(page.getByRole('menuitem')).toHaveText(['Đổi mật khẩu', 'Lịch sử bảo mật', 'Đăng xuất']);
+    await expect(header).toBeVisible();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-22') });
   });
 
-  test('SPEC-5/AC-23 đăng xuất lỗi 500: ở lại trang, thông báo ngay dưới thanh phiên, nút Đăng xuất bật lại', async ({ page }) => {
+  test('SPEC-5/AC-23 đăng xuất lỗi 500: ở lại trang, menu đóng, thông báo ngay dưới thanh phiên, mở lại menu thì Đăng xuất bấm được', async ({ page }) => {
     await mockApi(page);
     await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
     await page.goto('/inbox');
-    await bar(page).getByRole('button', { name: 'Đăng xuất' }).click();
+    await openMenu(page);
+    await page.getByRole('menuitem', { name: 'Đăng xuất' }).click();
     const alert = page.getByRole('alert').filter({ hasText: 'Không đăng xuất được. Hãy thử lại.' });
     await expect(alert).toBeVisible();
     const headerBox = (await bar(page).boundingBox())!;
     const alertBox = (await alert.boundingBox())!;
     expect(alertBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
     await expect(page).toHaveURL(/\/inbox$/);
-    await expect(bar(page).getByRole('button', { name: 'Đăng xuất' })).toBeEnabled();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await openMenu(page);
+    await expect(page.getByRole('menuitem', { name: 'Đăng xuất' })).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-23') });
+  });
+
+  // PLAN-6/TK-16, SPEC-5/R-09 (1.0.0).
+  test('SPEC-5/AC-45 menu: Đăng xuất chữ #dc2626 có đường kẻ #e2e8f0 phía trên; Đổi mật khẩu tới /change-password và menu đóng', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await openMenu(page);
+    const logout = page.getByRole('menuitem', { name: 'Đăng xuất' });
+    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor, getComputedStyle(el).borderTopWidth])).toEqual(['rgb(220, 38, 38)', 'rgb(226, 232, 240)', '1px']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-45') });
+    await page.getByRole('menuitem', { name: 'Đổi mật khẩu' }).click();
+    await expect(page).toHaveURL(/\/change-password$/);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('SPEC-5/AC-46 bàn phím: Tab tới nút menu, Enter mở; Esc đóng; bấm ra ngoài đóng', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await menuButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await openMenu(page);
+    await page.mouse.click(5, 300);
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 });
 
