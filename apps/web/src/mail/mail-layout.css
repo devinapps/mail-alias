@@ -140,21 +140,23 @@
     color: #1d4ed8;
     box-shadow: none;
   }
-  /* Desktop: AppNav trên cùng, năm view thụt một cấp dưới đó. */
+  /* Desktop: "Hộp thư", ngay dưới là năm view thụt một cấp, rồi "Lịch", "Drive" (SRC-60#L22). */
   .mail-nav .app-nav {
-    display: flex;
+    display: contents;
   }
   .mail-nav .app-nav-item {
-    order: 0;
+    order: 2;
     color: var(--text);
   }
   .mail-nav .app-nav-item[href='/inbox'] {
     display: flex;
+    order: 0;
   }
   .mail-nav-group {
     display: flex;
     flex-direction: column;
-    margin-top: var(--space-1);
+    order: 1;
+    margin: var(--space-1) 0;
   }
   .mail-nav-group a {
     padding-left: calc(var(--space-4) + var(--space-5));
