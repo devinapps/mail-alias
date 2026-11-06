@@ -12,7 +12,8 @@ test.describe('khung ứng dụng mail', () => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const nav = page.getByRole('navigation', { name: 'Các danh sách thư' });
-    await expect(nav.getByRole('link')).toHaveText(views);
+    // Năm view là mục con của nhóm "Hộp thư"; "Lịch" và "Drive" ngang cấp nhóm (SPEC-8/F-06, SPEC-9/F-01).
+    await expect(nav.getByRole('group', { name: 'Hộp thư' }).getByRole('link')).toHaveText(views);
     await expect(nav.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
     const navBox = (await nav.boundingBox())!;
     expect(navBox.x).toBeLessThan(40);
@@ -30,7 +31,8 @@ test.describe('khung ứng dụng mail', () => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const nav = page.getByRole('navigation', { name: 'Các danh sách thư' });
-    await expect(nav.getByRole('link')).toHaveText(views);
+    // Năm view là mục con của nhóm "Hộp thư"; "Lịch" và "Drive" ngang cấp nhóm (SPEC-8/F-06, SPEC-9/F-01).
+    await expect(nav.getByRole('group', { name: 'Hộp thư' }).getByRole('link')).toHaveText(views);
     await expect(nav.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
     const viewport = page.viewportSize()!;
     const navBox = (await nav.boundingBox())!;
@@ -344,7 +346,7 @@ test.describe('ô tìm thư', () => {
   test('SPEC-5/AC-31 gõ "kiem tra" vào ô Tìm thư rồi Enter: kết quả có tiêu đề, không có form thứ hai, ô giữ từ khóa', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.route('**/api/mail/search?**', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'm1', threadId: 'T1', internalDate: new Date().toISOString(), subject: 'Kiem tra thu den', snippet: 'Thu thu', from: 'Hoa' }], nextCursor: null }) }),
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'm1', threadId: 'T1', internalDate: Date.now(), subject: 'Kiem tra thu den', snippet: 'Thu thu', from: 'Hoa' }], nextCursor: null }) }),
     );
     await page.goto('/inbox');
     const box = page.getByRole('searchbox', { name: 'Tìm thư' });
