@@ -1,7 +1,7 @@
 ---
 review_of: SPEC-1
 version: 1.0.0
-reviewed_hash: sha256:d794dd4602f339b77bf7cd1e
+reviewed_hash: sha256:8ae3f22f19879db50fa37418
 ---
 
 # Review SPEC-1 1.0.0 (revision major: R-15 thông báo đặt lại báo 1 lần, SRC-59)
@@ -27,3 +27,9 @@ reviewed_hash: sha256:d794dd4602f339b77bf7cd1e
 1. R-14 mâu thuẫn R-15 mới: đã sửa trong cùng revision.
 2. Ngoại lệ mật khẩu tạm là quyết định chưa có nguồn: chờ owner xác nhận.
 3. AC chưa chứng minh "1 lần": đã sửa AC-114, thêm AC-115.
+
+## Re-stamps
+
+| Date | From | To | Note |
+| --- | --- | --- | --- |
+| 2026-11-06 | sha256:d794dd4602f339b77bf7cd1e | sha256:8ae3f22f19879db50fa37418 | R-15 thêm trích SRC-59#L30 (owner xác nhận ngoại lệ mật khẩu tạm); chỉ đổi nguồn trích, Claude kiểm |
