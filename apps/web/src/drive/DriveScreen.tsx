@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { loadCompanyTimezone } from '../mail/company-config';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
+import { IconButton } from '../ui/IconButton';
 import { Skeleton } from '../ui/Skeleton';
 import {
   type Crumb,
@@ -18,6 +19,10 @@ import {
   searchItems,
   type SortOrder,
 } from './api';
+import { apiFetch } from '../api/client';
+import { ItemMenu } from './ItemMenu';
+import { clickSelect, contextSelect, emptySelection, type ItemAction, menuActions, type Selection } from './selection';
+import { useDriveShortcuts } from './shortcuts';
 import './drive.css';
 
 // Chuỗi hiện cho người dùng của màn hình Drive (DSN-1/RZ-10: chuỗi gom một chỗ).
@@ -45,7 +50,47 @@ export const driveStrings = {
     trash: 'Thùng rác trống.',
   },
   emptySearch: 'Không tìm thấy mục nào khớp.',
+  // PLAN-10/TK-13: chữ tự chọn chờ owner xác nhận khi duyệt giao diện.
+  star: 'Gắn sao',
+  selectionBar: 'Mục đang chọn',
+  selectedCount: (n: number) => `Đã chọn ${n}`,
+  confirm: {
+    trashText: (n: number) => `Chuyển ${n} mục vào Trash? Có thể khôi phục từ Trash.`,
+    trashAction: 'Move to trash',
+    // SPEC-9/R-12: xác nhận rõ "không hoàn tác được".
+    deleteText: (n: number) => `Xóa vĩnh viễn ${n} mục? Việc này không hoàn tác được.`,
+    deleteAction: 'Delete forever',
+    cancel: 'Hủy',
+  },
+  rename: { label: 'Tên mới', save: 'Rename' },
+  // DSN-3/RZ-21: thao tác hàng loạt báo "N trong M không … được".
+  failed: {
+    trash: (n: number, m: number) => `${n} trong ${m} không chuyển được`,
+    restore: (n: number, m: number) => `${n} trong ${m} không khôi phục được`,
+    star: (n: number, m: number) => `${n} trong ${m} không gắn sao được`,
+    delete: (n: number, m: number) => `${n} trong ${m} không xóa được`,
+  },
+  restoredToRoot: (n: number) => `${n} mục đã về My Drive vì thư mục cũ không còn.`,
 };
+
+// Thao tác ghi DSN-3/API-05, API-06, API-07; nằm ở đây vì api.ts không thuộc Files của PLAN-10/TK-13.
+async function send<T>(method: string, path: string, body: unknown): Promise<T> {
+  const response = await apiFetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const payload = (await response.json().catch(() => null)) as { code?: string; message?: string; details?: { message?: string } } | null;
+  if (!response.ok) throw new DriveApiError(response.status, payload?.code, payload?.details?.message ?? payload?.message);
+  return payload as T;
+}
+interface BulkResult {
+  done: string[];
+  failed: { id: string; code: string }[];
+  restoredToRoot: string[];
+}
+const updateItem = (id: string, change: { name?: string; starred?: boolean }) =>
+  send<{ item: DriveItem }>('PATCH', `/api/drive/items/${encodeURIComponent(id)}`, change);
+const trashItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/trash', { ids });
+const restoreItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/restore', { ids });
+// API-07: id không thấy cũng nằm trong `done`.
+const deleteForever = (ids: string[]) => send<{ done: string[] }>('POST', '/api/drive/items/delete-forever', { ids });
 
 type Column = keyof typeof driveStrings.columns;
 
@@ -132,17 +177,47 @@ function KindIcon({ kind }: { kind: string }) {
   );
 }
 
-interface DriveRowProps {
+interface RowHandlers {
+  onSelect: (id: string, event: MouseEvent) => void;
+  onOpen: (item: DriveItem) => void;
+  onMenu: (id: string, event: MouseEvent) => void;
+  onStar: (item: DriveItem) => void;
+}
+
+interface DriveRowProps extends Partial<RowHandlers> {
   item: DriveItem;
   timeZone: string;
   showLocation: boolean;
+  selected?: boolean;
+  inTrash?: boolean;
 }
 
-// Một dòng mục; chọn, mở, menu (PLAN-10/TK-13..TK-15) gắn vào đây.
-export function DriveRow({ item, timeZone, showLocation }: DriveRowProps) {
+// Một dòng mục: click chọn, double-click mở, chuột phải mở menu (PLAN-10/TK-13).
+export function DriveRow({ item, timeZone, showLocation, selected = false, inTrash = false, onSelect, onOpen, onMenu, onStar }: DriveRowProps) {
   return (
-    <tr data-item-id={item.id}>
-      <td className="drive-star">{item.starred && <span aria-label={driveStrings.starred}>★</span>}</td>
+    <tr
+      data-item-id={item.id}
+      aria-selected={selected}
+      className={selected ? 'drive-row-selected' : undefined}
+      onClick={(event) => onSelect?.(item.id, event)}
+      onDoubleClick={() => onOpen?.(item)}
+      onContextMenu={(event) => onMenu?.(item.id, event)}
+    >
+      {/* SPEC-9/R-11, AC-60: mục trong Trash không có nút gắn sao. */}
+      <td className="drive-star">
+        {!inTrash && (
+          <IconButton
+            label={item.starred ? driveStrings.starred : driveStrings.star}
+            aria-pressed={item.starred}
+            icon={item.starred ? '★' : '☆'}
+            onClick={(event) => {
+              event.stopPropagation();
+              onStar?.(item);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          />
+        )}
+      </td>
       <td>
         <span className="drive-name">
           <KindIcon kind={item.kind} />
@@ -162,16 +237,18 @@ export function DriveRow({ item, timeZone, showLocation }: DriveRowProps) {
 const SORTABLE: Partial<Record<Column, DriveSort>> = { name: 'name', modified: 'modifiedTime', size: 'size' };
 type SortState = { by: DriveSort; order: SortOrder } | undefined;
 
-interface DriveTableProps {
+interface DriveTableProps extends RowHandlers {
   items: DriveItem[];
   timeZone: string;
   search: boolean;
   sort: SortState;
   onSort: (by: DriveSort) => void;
+  selectedIds: string[];
+  inTrash: boolean;
 }
 
 // SPEC-9/R-17: cột sao, tên, chủ, sửa lần cuối, cỡ; sắp ở máy chủ khi bấm tiêu đề cột. Kết quả tìm thêm cột vị trí và không sắp.
-function DriveTable({ items, timeZone, search, sort, onSort }: DriveTableProps) {
+function DriveTable({ items, timeZone, search, sort, onSort, selectedIds, inTrash, ...handlers }: DriveTableProps) {
   const columns: Column[] = search ? ['star', 'name', 'location', 'owner', 'modified', 'size'] : ['star', 'name', 'owner', 'modified', 'size'];
   return (
     <table className="drive-table">
@@ -199,15 +276,52 @@ function DriveTable({ items, timeZone, search, sort, onSort }: DriveTableProps) 
       </thead>
       <tbody>
         {items.map((item) => (
-          <DriveRow key={item.id} item={item} timeZone={timeZone} showLocation={search} />
+          <DriveRow key={item.id} item={item} timeZone={timeZone} showLocation={search} selected={selectedIds.includes(item.id)} inTrash={inTrash} {...handlers} />
         ))}
       </tbody>
     </table>
   );
 }
 
-// SPEC-9/F-01, R-17, R-18, DSN-3/RZ-17: màn hình Drive; trạng thái ở URL ?view=&folder=&q=.
-export function DriveScreen() {
+type Pending = { kind: 'trash' | 'delete'; ids: string[] } | { kind: 'rename'; item: DriveItem };
+
+// Chia sẻ, di chuyển, tải về do hộp thoại của PLAN-10/TK-14, TK-15 gắn vào.
+interface DriveScreenProps {
+  onShare?: (item: DriveItem) => void;
+  onMove?: (items: DriveItem[]) => void;
+  onDownload?: (item: DriveItem) => void;
+}
+
+function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onCancel: () => void; onConfirm: (name?: string) => void }) {
+  const [name, setName] = useState(pending.kind === 'rename' ? pending.item.name : '');
+  const c = driveStrings.confirm;
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="drive-dialog-text" className="drive-dialog" style={{ position: 'fixed' }}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onConfirm(name);
+        }}
+      >
+        {pending.kind === 'rename' ? (
+          <label id="drive-dialog-text">
+            {driveStrings.rename.label}
+            <input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+          </label>
+        ) : (
+          <p id="drive-dialog-text">{pending.kind === 'trash' ? c.trashText(pending.ids.length) : c.deleteText(pending.ids.length)}</p>
+        )}
+        <Button onClick={onCancel}>{c.cancel}</Button>
+        <Button type="submit" variant="primary" autoFocus={pending.kind !== 'rename'}>
+          {pending.kind === 'rename' ? driveStrings.rename.save : pending.kind === 'trash' ? c.trashAction : c.deleteAction}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+// SPEC-9/F-01, R-17, R-18, R-21, DSN-3/RZ-17, RZ-21: màn hình Drive; trạng thái ở URL ?view=&folder=&q=&preview=.
+export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = {}) {
   const [params, setParams] = useSearchParams();
   const rawView = params.get('view');
   const view: DriveView = VIEWS.includes(rawView as DriveView) ? (rawView as DriveView) : 'folder';
@@ -221,6 +335,10 @@ export function DriveScreen() {
   const [usage, setUsage] = useState<DriveUsage>();
   const [notice, setNotice] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [selection, setSelection] = useState<Selection>(emptySelection);
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const [pending, setPending] = useState<Pending>();
+  const searchRef = useRef<HTMLInputElement>(null);
   // Tăng mỗi lần tải lại để kết quả cũ về muộn bị bỏ.
   const generation = useRef(0);
 
@@ -236,6 +354,8 @@ export function DriveScreen() {
   useEffect(() => {
     const mine = ++generation.current;
     setState({ status: 'loading' });
+    setSelection(emptySelection);
+    setMenu(undefined);
     load().then(
       (page) => {
         if (generation.current === mine) setState({ status: 'ready', page, loadingMore: false });
@@ -281,6 +401,130 @@ export function DriveScreen() {
   // Lần bấm đầu sắp tăng, bấm lại cùng cột thì đảo.
   const onSort = (by: DriveSort) => setSort((current) => ({ by, order: current?.by === by && current.order === 'asc' ? 'desc' : 'asc' }));
 
+  const items = state.status === 'ready' ? state.page.items : [];
+  const order = items.map((item) => item.id);
+  const chosen = items.filter((item) => selection.ids.includes(item.id));
+  const inTrash = view === 'trash' && !searching;
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+
+  const patchItems = (change: (list: DriveItem[]) => DriveItem[]) =>
+    setState((current) => (current.status === 'ready' ? { ...current, page: { ...current.page, items: change(current.page.items) } } : current));
+  const dropItems = (ids: string[]) => {
+    patchItems((list) => list.filter((item) => !ids.includes(item.id)));
+    setSelection((current) => ({ ids: current.ids.filter((id) => !ids.includes(id)) }));
+  };
+  const report = (failed: number, total: number, text: (n: number, m: number) => string, extra?: string) =>
+    setNotice([failed > 0 ? text(failed, total) : undefined, extra].filter(Boolean).join(' ') || undefined);
+
+  // SPEC-9/R-21, AC-67: thư mục mở trong Drive; tệp mở xem trước (?preview=, PLAN-10/TK-15 hiện). Trong Trash không mở gì (R-11).
+  const openItem = (item: DriveItem) => {
+    if (inTrash) return;
+    if (item.kind === 'folder') setParams({ view: 'folder', folder: item.id });
+    else
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        next.set('preview', item.id);
+        return next;
+      });
+  };
+
+  const setStar = async (targets: DriveItem[], starred: boolean) => {
+    const results = await Promise.allSettled(targets.map((item) => updateItem(item.id, { starred })));
+    const updated = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value.item] : []));
+    patchItems((list) => list.map((item) => updated.find((u) => u.id === item.id) ?? item));
+    report(targets.length - updated.length, targets.length, driveStrings.failed.star);
+  };
+
+  const run = async (action: ItemAction, targets: DriveItem[]) => {
+    const ids = targets.map((item) => item.id);
+    const [first] = targets;
+    switch (action) {
+      case 'open':
+      case 'preview':
+        return openItem(first);
+      case 'star':
+      case 'unstar':
+        return setStar(targets, action === 'star');
+      case 'share':
+        return onShare?.(first);
+      case 'move':
+        return onMove?.(targets);
+      case 'download':
+        return onDownload?.(first);
+      case 'rename':
+        return setPending({ kind: 'rename', item: first });
+      case 'trash':
+        return setPending({ kind: 'trash', ids });
+      case 'deleteForever':
+        return setPending({ kind: 'delete', ids });
+      case 'restore': {
+        try {
+          const result = await restoreItems(ids);
+          dropItems(result.done);
+          report(result.failed.length, ids.length, driveStrings.failed.restore, result.restoredToRoot.length > 0 ? driveStrings.restoredToRoot(result.restoredToRoot.length) : undefined);
+        } catch (error) {
+          setNotice(errorText(error));
+        }
+      }
+    }
+  };
+
+  const confirm = async (name?: string) => {
+    if (pending === undefined) return;
+    setPending(undefined);
+    try {
+      if (pending.kind === 'rename') {
+        const { item } = await updateItem(pending.item.id, { name });
+        patchItems((list) => list.map((current) => (current.id === item.id ? item : current)));
+      } else if (pending.kind === 'trash') {
+        const result = await trashItems(pending.ids);
+        dropItems(result.done);
+        report(result.failed.length, pending.ids.length, driveStrings.failed.trash);
+      } else {
+        // SPEC-9/R-12: chỉ gọi sau xác nhận.
+        const result = await deleteForever(pending.ids);
+        dropItems(result.done);
+        report(pending.ids.length - result.done.length, pending.ids.length, driveStrings.failed.delete);
+      }
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  };
+
+  // SPEC-9/R-12, R-21: Delete/Backspace trong Trash là xóa vĩnh viễn, nơi khác là chuyển vào Trash; luôn hỏi xác nhận.
+  useDriveShortcuts({
+    focusSearch: () => searchRef.current?.focus(),
+    move: (step) => {
+      if (order.length === 0) return;
+      const at = selection.anchor === undefined ? -1 : order.indexOf(selection.anchor);
+      const id = order[Math.min(order.length - 1, Math.max(0, at + step))];
+      setSelection({ ids: [id], anchor: id });
+    },
+    open: () => {
+      if (pending === undefined && chosen.length === 1) openItem(chosen[0]);
+    },
+    remove: () => {
+      if (pending === undefined && chosen.length > 0) setPending({ kind: inTrash ? 'delete' : 'trash', ids: chosen.map((item) => item.id) });
+    },
+    selectAll: () => setSelection({ ids: order, anchor: order[0] }),
+    escape: () => {
+      if (pending !== undefined) setPending(undefined);
+      else if (menu !== undefined) setMenu(undefined);
+      else setSelection(emptySelection);
+    },
+  });
+
+  const handlers: RowHandlers = {
+    onSelect: (id, event) => setSelection((current) => clickSelect(current, order, id, { shift: event.shiftKey, toggle: event.metaKey || event.ctrlKey })),
+    onOpen: openItem,
+    onMenu: (id, event) => {
+      event.preventDefault();
+      setSelection((current) => contextSelect(current, id));
+      setMenu({ x: event.clientX, y: event.clientY });
+    },
+    onStar: (item) => void setStar([item], !item.starred),
+  };
+
   let list;
   if (state.status === 'loading' || timeZone === undefined) list = <Skeleton label={driveStrings.loading} />;
   else if (state.status === 'error') list = <ErrorBanner message={state.message} retryLabel={driveStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />;
@@ -294,7 +538,16 @@ export function DriveScreen() {
         {page.items.length === 0 ? (
           <EmptyState message={searching ? driveStrings.emptySearch : driveStrings.emptyByView[view]} />
         ) : (
-          <DriveTable items={page.items} timeZone={timeZone} search={searching} sort={sort} onSort={onSort} />
+          <DriveTable
+            items={page.items}
+            timeZone={timeZone}
+            search={searching}
+            sort={sort}
+            onSort={onSort}
+            selectedIds={selection.ids}
+            inTrash={inTrash}
+            {...handlers}
+          />
         )}
         {next !== null && moreError === undefined && (
           <Button className="drive-more" disabled={state.loadingMore} onClick={() => loadMore(next)}>
@@ -330,6 +583,7 @@ export function DriveScreen() {
           }}
         >
           <input
+            ref={searchRef}
             type="search"
             aria-label={driveStrings.searchLabel}
             placeholder={driveStrings.searchLabel}
@@ -339,7 +593,28 @@ export function DriveScreen() {
         </form>
         {notice !== undefined && <p className="drive-notice">{notice}</p>}
         {!searching && state.status === 'ready' && <Breadcrumb key={folder ?? view} path={state.page.breadcrumb} />}
-        <section className="drive-list">{list}</section>
+        <section className="drive-list" style={{ position: 'relative' }}>
+          {list}
+          {/* DSN-3/RZ-21: thanh chọn nằm phủ, không đẩy danh sách. */}
+          {chosen.length > 0 && (
+            <div role="status" aria-label={driveStrings.selectionBar} className="drive-selection-bar" style={{ position: 'absolute', top: 0, right: 0 }}>
+              {driveStrings.selectedCount(chosen.length)}
+            </div>
+          )}
+        </section>
+        {menu !== undefined && chosen.length > 0 && (
+          <ItemMenu
+            actions={menuActions(chosen, inTrash ? 'trash' : view)}
+            x={menu.x}
+            y={menu.y}
+            onClose={closeMenu}
+            onAction={(action) => {
+              setMenu(undefined);
+              void run(action, chosen);
+            }}
+          />
+        )}
+        {pending !== undefined && <ConfirmDialog pending={pending} onCancel={() => setPending(undefined)} onConfirm={(name) => void confirm(name)} />}
       </main>
     </div>
   );
