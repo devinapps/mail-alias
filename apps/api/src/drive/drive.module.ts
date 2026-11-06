@@ -3,14 +3,19 @@ import { DriveClient } from '../google/drive.client';
 import { GoogleAuthService } from '../google/google-auth.service';
 import { AliasDriveRootRepository } from './alias-root/alias-root.repository';
 import { AliasDriveRootService } from './alias-root/alias-root.service';
+import { DriveController } from './drive.controller';
+import { DriveReadService } from './drive-read.service';
 
 // PLAN-10/TK-04, DSN-3/CMP-02, CMP-04: client Drive, kho alias_drive_root và AliasDriveRootService. Toàn cục để WorkspacePreparerModule
 // (bước cấp phát `drive_folder`, DSN-1/RZ-25) lấy được AliasDriveRootService. Không có GoogleAuthService (test thay Google bằng bản giả)
 // thì client và service là undefined, và bước `drive_folder` dùng bản hoãn.
+// PLAN-10/TK-05, DSN-3/CMP-01: controller /api/drive và DriveReadService (API-01, loadOwnItem dùng chung).
 @Global()
 @Module({
+  controllers: [DriveController],
   providers: [
     AliasDriveRootRepository,
+    DriveReadService,
     {
       provide: DriveClient,
       inject: [{ token: GoogleAuthService, optional: true }],
@@ -23,6 +28,6 @@ import { AliasDriveRootService } from './alias-root/alias-root.service';
         client === undefined ? undefined : new AliasDriveRootService(repository, client),
     },
   ],
-  exports: [DriveClient, AliasDriveRootRepository, AliasDriveRootService],
+  exports: [DriveClient, AliasDriveRootRepository, AliasDriveRootService, DriveReadService],
 })
 export class DriveModule {}
