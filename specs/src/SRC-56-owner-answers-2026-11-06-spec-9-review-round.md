@@ -2,15 +2,15 @@
 id: SRC-56
 title: Owner answers 2026-11-06 SPEC-9 review round
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-06
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:1851d08c6f487e9b5883ac0a
 ---
 Owner answers, clarify SPEC-9 review round, 2026-11-06 (owner: HoaNguyen)
 
