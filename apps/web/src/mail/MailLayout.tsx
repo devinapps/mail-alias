@@ -67,6 +67,10 @@ export function MailLayout() {
             <NavLink to="/calendar" className="mail-nav-top">
               Lịch
             </NavLink>
+            {/* SPEC-9/F-01: lối vào Drive, ngang cấp "Hộp thư" và "Lịch". */}
+            <NavLink to="/drive" className="mail-nav-top">
+              Drive
+            </NavLink>
           </nav>
           <Link to={composePath()} className="mail-compose">
             {strings.compose.link}
