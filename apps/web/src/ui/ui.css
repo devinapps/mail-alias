@@ -97,3 +97,14 @@
   background: #eff6ff;
   color: #1d4ed8;
 }
+
+/* SRC-60 (owner sau bản đầu): mục con của ứng dụng đang mở thụt một cấp ngay dưới nó. */
+.app-nav-sub {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-left: calc(var(--space-4) + var(--space-5));
+}
+.app-nav-sub ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -33,3 +33,6 @@ Owner chọn:
 Claude hỏi về chữ giao diện đang trộn Anh và Việt; owner trả lời "anh/viet"; Claude hỏi lại ý nghĩa, owner chọn:
 "Có nút chuyển Anh/Việt"
 (Claude ghi chú: đây là tính năng mới, không thuộc đợt chỉ-UI này; chữ giao diện giữ nguyên trong đợt này.)
+
+Sau khi xem bản đầu trên staging, owner chọn khối Hộp thư / Lịch / Drive ở thanh bên của Drive và viết:
+"nên đưa lên trên và expand các sub menu bên trong ( collapse các category khác). giúp dễ nhìn hơn"

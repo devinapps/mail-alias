@@ -1,4 +1,5 @@
 import { Calendar, HardDrive, Mail, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import './ui.css';
 
@@ -11,21 +12,23 @@ const apps: ReadonlyArray<{ to: string; label: string; Icon: LucideIcon; prefixe
 
 const within = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
-export function AppNav() {
+// SRC-60 (owner sau bản đầu): `children` là mục con của ứng dụng đang mở, hiện ngay dưới mục đó; ứng dụng khác chỉ có một dòng (thu gọn).
+export function AppNav({ children }: { children?: ReactNode }) {
   const { pathname } = useLocation();
   return (
     <div className="app-nav">
-      {apps.map(({ to, label, Icon, prefixes }) => (
-        <Link
-          key={to}
-          to={to}
-          className="app-nav-item"
-          aria-current={prefixes.some((prefix) => within(pathname, prefix)) ? 'page' : undefined}
-        >
-          <Icon size={18} aria-hidden="true" />
-          {label}
-        </Link>
-      ))}
+      {apps.map(({ to, label, Icon, prefixes }) => {
+        const current = prefixes.some((prefix) => within(pathname, prefix));
+        return (
+          <div key={to} className="app-nav-entry">
+            <Link to={to} className="app-nav-item" aria-current={current ? 'page' : undefined}>
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </Link>
+            {current && children !== undefined && <div className="app-nav-sub">{children}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 }

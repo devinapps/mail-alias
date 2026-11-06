@@ -66,7 +66,8 @@
 /* Thanh dưới (mobile): nhóm "Hộp thư" và AppNav không tạo hộp riêng; năm view rồi Lịch, Drive chia đều như trước.
    Mục "Hộp thư" của AppNav ẩn ở thanh dưới (SPEC-5/AC-02: thanh dưới là năm view). */
 .mail-nav-group,
-.mail-nav .app-nav {
+.mail-nav .app-nav,
+.mail-nav .app-nav-entry {
   display: contents;
 }
 .mail-nav .app-nav-item {
