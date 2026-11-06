@@ -4,8 +4,12 @@ import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
 import { composePath } from './compose-state';
-import { mailStrings, mailViews, viewPath } from './view-route';
+import { Archive, Inbox, type LucideIcon, Send, ShieldAlert, Trash2 } from 'lucide-react';
+import { AppNav } from '../ui/AppNav';
+import { type MailView, mailStrings, mailViews, viewPath } from './view-route';
 import './mail-layout.css';
+
+const viewIcons: Record<MailView, LucideIcon> = { inbox: Inbox, sent: Send, spam: ShieldAlert, trash: Trash2, imported: Archive };
 
 // Khung màn hình mail: tiêu đề, điều hướng năm view, vùng nội dung của view.
 // Đường thật của phiên admin là guard (RequireSession role="alias" trong mail-routes) chuyển về /admin trước khi khung này mount.
@@ -55,22 +59,21 @@ export function MailLayout() {
             />
           </form>
           <nav aria-label={mailStrings.navLabel} className="mail-nav">
-            {/* Năm view là mục con của "Hộp thư" (thụt một cấp trên desktop); "Lịch" ngang cấp "Hộp thư". */}
+            {/* SRC-60#L22: AppNav (Hộp thư, Lịch, Drive) trên cùng thanh bên; SPEC-8/F-06, SPEC-9/F-01: lối vào Lịch, Drive.
+                Thanh dưới (mobile) ẩn mục "Hộp thư" và đặt Lịch, Drive sau năm view như trước. */}
+            <AppNav />
+            {/* Năm view là mục con của "Hộp thư"; SRC-39 nav w1280: mỗi view có icon. */}
             <div role="group" aria-label={strings.inbox.title} className="mail-nav-group">
-              {mailViews.map((view) => (
-                <NavLink key={view} to={viewPath(view)} end>
-                  {mailStrings.viewLabels[view]}
-                </NavLink>
-              ))}
+              {mailViews.map((view) => {
+                const Icon = viewIcons[view];
+                return (
+                  <NavLink key={view} to={viewPath(view)} end>
+                    <Icon size={18} aria-hidden="true" />
+                    {mailStrings.viewLabels[view]}
+                  </NavLink>
+                );
+              })}
             </div>
-            {/* SPEC-8/F-06: lối vào Lịch, cùng thanh bên (desktop) và thanh dưới (mobile) với năm view. */}
-            <NavLink to="/calendar" className="mail-nav-top">
-              Lịch
-            </NavLink>
-            {/* SPEC-9/F-01: lối vào Drive, ngang cấp "Hộp thư" và "Lịch". */}
-            <NavLink to="/drive" className="mail-nav-top">
-              Drive
-            </NavLink>
           </nav>
           <Link to={composePath()} className="mail-compose">
             {strings.compose.link}

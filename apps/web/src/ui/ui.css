@@ -71,3 +71,29 @@
   min-height: 36px;
   padding: 0 var(--space-2);
 }
+
+/* PLAN-6/TK-17, SRC-60#L22, SRC-39 nav w1280: mục ứng dụng có icon, hover surface-muted, mục đang mở nền accent-soft, radius 8, transition 150ms.
+   accent-soft (SRC-39#L41) chưa có trong tokens.css (ngoài Files của task) nên ghi giá trị trực tiếp. */
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms;
+}
+.app-nav-item:hover {
+  background: var(--surface-muted);
+}
+.app-nav-item[aria-current='page'] {
+  background: #eff6ff;
+  color: #1d4ed8;
+}

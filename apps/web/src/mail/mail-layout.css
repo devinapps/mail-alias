@@ -63,9 +63,21 @@
   color: var(--muted);
   text-decoration: none;
 }
-/* Thanh dưới (mobile): nhóm "Hộp thư" không tạo hộp riêng, sáu mục chia đều như trước. */
-.mail-nav-group {
+/* Thanh dưới (mobile): nhóm "Hộp thư" và AppNav không tạo hộp riêng; năm view rồi Lịch, Drive chia đều như trước.
+   Mục "Hộp thư" của AppNav ẩn ở thanh dưới (SPEC-5/AC-02: thanh dưới là năm view). */
+.mail-nav-group,
+.mail-nav .app-nav {
   display: contents;
+}
+.mail-nav .app-nav-item {
+  order: 1;
+}
+.mail-nav .app-nav-item[href='/inbox'] {
+  display: none;
+}
+.mail-nav a svg {
+  display: block;
+  margin: 0 auto var(--space-1);
 }
 .mail-nav a[aria-current='page'] {
   color: var(--accent);
@@ -106,28 +118,46 @@
   }
   .mail-nav a {
     flex: none;
-    padding: var(--space-3) var(--space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
     border-radius: var(--radius);
     text-align: left;
+    transition: background-color 150ms;
   }
-  .mail-nav a[aria-current='page'] {
+  .mail-nav a svg {
+    display: inline;
+    margin: 0;
+    flex: none;
+  }
+  .mail-nav a:hover {
     background: var(--surface-muted);
+  }
+  /* SRC-39 nav w1280: mục đang chọn nền accent-soft (#eff6ff, chữ #1d4ed8; SRC-39#L41, chưa có token). */
+  .mail-nav a[aria-current='page'] {
+    background: #eff6ff;
+    color: #1d4ed8;
     box-shadow: none;
   }
-  /* Desktop: năm view thụt một cấp dưới "Hộp thư"; "Lịch" ngang cấp tiêu đề "Hộp thư". */
+  /* Desktop: AppNav trên cùng, năm view thụt một cấp dưới đó. */
+  .mail-nav .app-nav {
+    display: flex;
+  }
+  .mail-nav .app-nav-item {
+    order: 0;
+    color: var(--text);
+  }
+  .mail-nav .app-nav-item[href='/inbox'] {
+    display: flex;
+  }
   .mail-nav-group {
     display: flex;
     flex-direction: column;
+    margin-top: var(--space-1);
   }
   .mail-nav-group a {
     padding-left: calc(var(--space-4) + var(--space-5));
-  }
-  .mail-nav a.mail-nav-top {
-    margin-top: var(--space-3);
-    padding-left: 0;
-    color: var(--text);
-    font-size: var(--font-size-title);
-    font-weight: 700;
   }
   .mail-compose {
     position: static;

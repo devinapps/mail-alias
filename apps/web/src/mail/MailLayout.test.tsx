@@ -114,7 +114,7 @@ describe('khung màn hình mail', () => {
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
     expect(screen.getByRole('heading', { level: 1, name: strings.inbox.title })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"]):not([href="/drive"])'), (a) => a.textContent)).toEqual(Object.values(mailStrings.viewLabels));
+    expect(within(within(nav).getByRole('group', { name: 'Hộp thư' })).getAllByRole('link').map((a) => a.textContent)).toEqual(Object.values(mailStrings.viewLabels));
   });
 
   it('mỗi view trong năm view mở được bằng địa chỉ /mail/<view>', async () => {
@@ -277,8 +277,19 @@ describe('khung màn hình mail', () => {
   it('SPEC-5/AC-01 khung có năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported, ô tìm kiếm trên cùng và nút Soạn thư', async () => {
     open('/inbox');
     const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
-    expect(Array.from(nav.querySelectorAll('a:not([href="/calendar"]):not([href="/drive"])')).map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
-    expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
+    const group = within(nav).getByRole('group', { name: 'Hộp thư' });
+    const views = within(group).getAllByRole('link');
+    expect(views.map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
+    // SRC-39 nav w1280: mỗi view có icon.
+    for (const link of views) expect(link.querySelector('svg')).not.toBeNull();
+    expect(group.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
+    // SRC-60#L22: AppNav trong thanh bên có ba mục, Hộp thư đang mở.
+    const apps = within(nav).getAllByRole('link').filter((link) => !group.contains(link));
+    expect(apps.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
+      ['Hộp thư', '/inbox', 'page'],
+      ['Lịch', '/calendar', null],
+      ['Drive', '/drive', null],
+    ]);
     const search = screen.getByTestId('mail-search');
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
     expect(screen.getByRole('link', { name: strings.compose.link }).getAttribute('href')).toBe('/mail/compose');
