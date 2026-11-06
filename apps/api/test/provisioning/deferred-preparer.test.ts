@@ -161,6 +161,6 @@ describe('bước lịch và thư mục tạm hoãn (PLAN-3/TK-54)', () => {
     await expect(preparer.ensureDriveFolder(flow, target)).resolves.toBeUndefined();
     expect(await preparer.hasCalendar(flow, target)).toBe(true);
     expect(await preparer.hasDriveFolder(flow, target)).toBe(true);
-    expect(preparer.deferred).toBe(true);
+    expect([...preparer.deferredSteps].sort()).toEqual(['calendar', 'drive_folder']);
   });
 });

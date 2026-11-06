@@ -9,8 +9,7 @@ import { WORKSPACE_PREPARER, type DeferrableStep, type WorkspacePreparer } from 
 // mà KHÔNG gọi Google. Lệch SPEC-2/AC-12 ("lịch và thư mục có trước lần đăng nhập đầu") là có chủ đích; mỗi lần bỏ qua có log warn "chưa thực hiện".
 // has* trả true vì bước dùng confirmWithReadBack: trả false thì bước chờ 10 phút rồi thất bại và alias không bao giờ lên enabled.
 export class DeferredWorkspacePreparer implements WorkspacePreparer {
-  // PLAN-9/TK-24: hoãn cả hai bước. `deferred` giữ cho mã đọc cờ cũ.
-  readonly deferred = true;
+  // PLAN-9/TK-24: hoãn cả hai bước.
   readonly deferredSteps: ReadonlySet<DeferrableStep> = new Set<DeferrableStep>(['calendar', 'drive_folder']);
   private readonly logger = new Logger(DeferredWorkspacePreparer.name);
 

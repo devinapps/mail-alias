@@ -207,7 +207,7 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
         outcome?: string;
         event?: { id: string };
       } | null;
-      // Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`; fixture hiện tại đặt ở `message`.
+      // Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`; thiếu thì câu chung kèm mã tham chiếu ở `message` gốc (DSN-1/RZ-93).
       if (!response.ok) return setError(payload?.details?.message ?? payload?.message ?? eventFormStrings.saveError);
       // SPEC-8/R-18, F-01 bước 8: sự kiện đã lưu, thư lỗi: báo kết quả một phần kèm Gửi lại.
       if (payload?.outcome === 'partial' && payload.event) return setPartialId(payload.event.id);

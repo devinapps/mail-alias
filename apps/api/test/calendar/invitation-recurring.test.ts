@@ -213,4 +213,20 @@ describe('lời mời lặp (PLAN-9/TK-13)', () => {
     expected[2] = '2026-11-19T08:00:00.000Z';
     expect(await occurrences()).toEqual(expected);
   });
+  it('SPEC-8/R-11 chuỗi đã nhập rồi bị hủy; thư dời lần thứ 3 tới; A đồng bộ: thư bị bỏ (discarded) sau một lượt, không nhập gì, failed báo một lần', async () => {
+    series();
+    await sync.syncAlias(a.id);
+    deliver(ics('CANCEL', a.address, [{ start: '20261105T100000', end: '20261105T110000', sequence: 1, rrule: 'FREQ=WEEKLY;COUNT=6' }]));
+    await sync.syncAlias(a.id);
+    expect(await occurrences()).toEqual([]);
+    const moved = deliver(ics('REQUEST', a.address, [{ start: '20261119T150000', end: '20261119T160000', sequence: 1, recurrenceId: '20261119T100000' }]));
+    const first = await sync.syncAlias(a.id);
+    expect(first).toEqual({ created: 0, updatedAnswers: 0, cancelled: 0, failed: 1, fromSpam: 0 });
+    const status = await pool.query<{ status: string }>('SELECT status FROM calendar_applied_invitation WHERE account_id = $1 AND gmail_message_id = $2', [a.id, moved.id]);
+    expect(status.rows).toEqual([{ status: 'discarded' }]);
+    expect(await occurrences()).toEqual([]);
+    expect(calendarFake.callCount('events.import')).toBe(1);
+    const second = await sync.syncAlias(a.id);
+    expect(second).toEqual({ created: 0, updatedAnswers: 0, cancelled: 0, failed: 0, fromSpam: 0 });
+  });
 });

@@ -30,6 +30,8 @@ export interface InvitationEvent {
   end: EventTime;
   // Các ngày sự kiện cả ngày chiếm (ngày kết thúc không tính); rỗng với sự kiện có giờ.
   days: string[];
+  // SPEC-8/R-13: dòng RRULE, EXDATE, RDATE của VEVENT gốc (DSN-2/DM-10); rỗng với sự kiện đơn và lần lặp riêng.
+  recurrence: string[];
 }
 
 // Nạp nội dung một tệp đính kèm Gmail theo attachmentId, trả dữ liệu base64url.
@@ -86,6 +88,11 @@ function recurrenceKey(vevent: ICAL.Component): string | null {
   return t.isDate ? dateOf(t) : `${dateOf(t)}T${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}`;
 }
 
+const RECURRENCE_PROPS = ['rrule', 'exdate', 'rdate'];
+
+const recurrenceLines = (vevent: ICAL.Component): string[] =>
+  vevent.getFirstProperty('recurrence-id') ? [] : RECURRENCE_PROPS.flatMap((name) => vevent.getAllProperties(name).map((prop) => prop.toICALString()));
+
 function parseCalendar(text: string, companyTimeZone: string): InvitationEvent[] {
   const root = new ICAL.Component(ICAL.parse(text));
   const method = String(root.getFirstPropertyValue('method') ?? 'REQUEST').toUpperCase() as InvitationMethod;
@@ -116,6 +123,7 @@ function parseCalendar(text: string, companyTimeZone: string): InvitationEvent[]
       start,
       end,
       days: allDayDays(start, end),
+      recurrence: recurrenceLines(vevent),
     };
   });
 }

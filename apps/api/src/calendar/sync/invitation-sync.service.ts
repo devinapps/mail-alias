@@ -11,7 +11,7 @@ import { EventGuestRepository } from '../event-guest.repository';
 import { type EventTime, type InvitationEvent, readInvitations } from '../ical/ical-reader';
 import { AppliedInvitationRepository } from './applied-invitation.repository';
 import { searchInvitations } from './invitation-search';
-import { matchingOccurrence, seriesRecurrence } from './occurrence-apply';
+import { matchingOccurrence } from './occurrence-apply';
 
 // Tóm tắt một lượt đồng bộ (DSN-2/API-09).
 export interface InvitationSyncSummary {
@@ -130,7 +130,6 @@ export class InvitationSyncService {
       throw new UnusableInvitationError('Dữ liệu lịch không đọc được');
     });
     // SPEC-8/R-13: chuỗi import kèm RRULE; lần lặp riêng (RECURRENCE-ID) áp sau chuỗi cùng thư, vào đúng lần đó.
-    const recurrence = await seriesRecurrence(message.payload ?? {}, load);
     const ordered = [...events.filter((event) => event.recurrenceId === null), ...events.filter((event) => event.recurrenceId !== null)];
     for (const event of ordered) {
       if (event.recurrenceId !== null && event.method !== 'REPLY') {
@@ -142,7 +141,7 @@ export class InvitationSyncService {
         }
         if (outcome === 'applied' && event.method === 'CANCEL') summary.cancelled += 1;
       } else if (event.method === 'REQUEST') {
-        if (await this.importRequest(target, event, fromSpam, recurrence.get(event.uid))) summary.created += 1;
+        if (await this.importRequest(target, event, fromSpam)) summary.created += 1;
       } else if (event.method === 'REPLY') {
         if (await this.applyReply(target, event)) summary.updatedAnswers += 1;
       } else if (await this.cancel(target, event)) summary.cancelled += 1;
@@ -158,7 +157,7 @@ export class InvitationSyncService {
   }
 
   // SPEC-8/R-08: lời mời mới hay bản sửa → events.import (cùng iCalUID là cập nhật, DSN-2/DM-09); trả true khi sự kiện mới.
-  private async importRequest(target: Target, event: InvitationEvent, fromSpam: boolean, recurrence?: string[]): Promise<boolean> {
+  private async importRequest(target: Target, event: InvitationEvent, fromSpam: boolean): Promise<boolean> {
     const existing = (await this.byUid(target, event.uid))[0];
     // SPEC-8/R-11: lời mời cũ hơn SEQUENCE đang có không bao giờ áp được.
     if (existing !== undefined && (existing.sequence ?? 0) > event.sequence) throw new UnusableInvitationError('Lời mời cũ hơn bản đang có');
@@ -180,7 +179,7 @@ export class InvitationSyncService {
         start: timeOf(event.start),
         end: timeOf(event.end),
         // SPEC-8/R-13: chuỗi lặp giữ RRULE để hiện ở mọi ngày diễn ra.
-        ...(recurrence === undefined ? {} : { recurrence }),
+        ...(event.recurrence.length === 0 ? {} : { recurrence: event.recurrence }),
         organizer: { email: event.organizer.email, ...(event.organizer.name ? { displayName: event.organizer.name } : {}) },
         attendees,
         // DSN-2/DM-12: đánh dấu lời mời tìm thấy trong Spam.
@@ -211,7 +210,14 @@ export class InvitationSyncService {
   // REQUEST patch lần đó, CANCEL xóa riêng lần đó. Chưa có chuỗi → 'noSeries'; có chuỗi mà không có lần khớp → không có gì để áp.
   private async applyOccurrence(target: Target, event: InvitationEvent): Promise<'applied' | 'none' | 'noSeries'> {
     const instances = (await this.client.listEvents(target.ref, target.calendarId, { iCalUID: event.uid, singleEvents: true })).items;
-    if (instances.length === 0) return 'noSeries';
+    if (instances.length === 0) {
+      // SPEC-8/R-11: chuỗi chỉ còn dạng cancelled (Google vẫn đọc được sự kiện đã xóa, SRC-1#L412) → thư không bao giờ áp được.
+      // CalendarListOptions chưa khai báo showDeleted; client chuyển nguyên mọi tùy chọn thành tham số truy vấn.
+      const deleted = { iCalUID: event.uid, singleEvents: false, showDeleted: true };
+      const series = (await this.client.listEvents(target.ref, target.calendarId, deleted)).items;
+      if (series.some((item) => item.status === 'cancelled')) throw new UnusableInvitationError('Chuỗi lặp đã bị hủy');
+      return 'noSeries';
+    }
     const occurrence = matchingOccurrence(instances, event);
     if (occurrence === undefined) return 'none';
     if (event.method === 'CANCEL') {
