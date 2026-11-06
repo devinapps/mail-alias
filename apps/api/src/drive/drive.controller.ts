@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Optional, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
 import type { Pool } from 'pg';
 import { CONFIG } from '../common/config/config.module';
@@ -7,10 +7,13 @@ import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { PG_POOL } from '../db/db.module';
+import { GmailMailClient } from '../google/gmail-mail.client';
 import { DriveSearchService, type DriveSearchResult } from './drive-search.service';
 import { DRIVE_SORTS, DRIVE_VIEWS, DriveReadService, type DriveItem, type DriveList, type DriveOrder, type DriveSort, type DriveView } from './drive-read.service';
 import { DriveTrashService, type DeleteOutcome, type TrashOutcome } from './drive-trash.service';
 import { DriveWriteService } from './drive-write.service';
+import { ShareMailer } from './share/share-mailer';
+import { ShareService, type PermissionList } from './share/share.service';
 import { StarRepository } from './star.repository';
 import { UploadService } from './upload/upload.service';
 import { DriveUsageService, type DriveUsage } from './usage.service';
@@ -101,6 +104,22 @@ export class DriveUploadOpenDto {
   size!: number;
 }
 
+// DSN-3/API-13: fixtures/drive-share.request.json. Vai trò hay địa chỉ sai do ShareService trả 422 (SPEC-9/R-13), không phải 400.
+export class DriveShareDto {
+  @IsString()
+  @Length(0, 320)
+  email!: string;
+
+  @IsString()
+  @Length(0, 32)
+  role!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  note?: string;
+}
+
 // DSN-3/CMP-01, RZ-03. SPEC-9/R-03, SPEC-1/R-16: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
 @Roles('alias')
 @Controller('api/drive')
@@ -110,12 +129,16 @@ export class DriveController {
   private readonly trashes: DriveTrashService;
   private readonly usages: DriveUsageService;
   private readonly uploads: UploadService;
+  private readonly shares: ShareService;
 
   constructor(
     private readonly reads: DriveReadService,
     @Inject(PG_POOL) pool: Pool,
     @Inject(CONFIG) config: AppConfig,
+    @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
   ) {
+    // DSN-3/CMP-07: thư chia sẻ đi qua send-as của hub (DSN-1/CMP-06).
+    this.shares = new ShareService(reads, pool, new ShareMailer(gmail));
     this.searches = new DriveSearchService(reads);
     this.writes = new DriveWriteService(reads, new StarRepository(pool));
     this.trashes = new DriveTrashService(reads);
@@ -214,5 +237,30 @@ export class DriveController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.uploads.complete(session.accountId, sessionId);
+  }
+
+  // DSN-3/API-13. SPEC-9/R-13, P-04.
+  @Get('items/:id/permissions')
+  permissions(@Req() request: object, @Param('id') id: string): Promise<PermissionList> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.shares.list(session.accountId, id);
+  }
+
+  // DSN-3/API-13. SPEC-9/R-06, R-13, R-14.
+  @Post('items/:id/permissions')
+  @HttpCode(200)
+  share(@Req() request: object, @Param('id') id: string, @Body() body: DriveShareDto): Promise<PermissionList> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.shares.share(session.accountId, id, body);
+  }
+
+  // DSN-3/API-13. SPEC-9/R-13: gỡ theo id quyền.
+  @Delete('items/:id/permissions/:permissionId')
+  removePermission(@Req() request: object, @Param('id') id: string, @Param('permissionId') permissionId: string): Promise<PermissionList> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.shares.remove(session.accountId, id, permissionId);
   }
 }
