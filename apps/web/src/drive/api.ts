@@ -82,3 +82,63 @@ export async function fetchUsage(): Promise<DriveUsage> {
     return { unavailable: true };
   }
 }
+
+// Thao tác ghi: lỗi theo cùng hình dạng như `get`.
+export async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init = body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  const response = await apiFetch(path, init);
+  const payload = (await response.json().catch(() => null)) as { code?: string; message?: string; details?: { message?: string } } | null;
+  if (!response.ok) throw new DriveApiError(response.status, payload?.code, payload?.details?.message ?? payload?.message);
+  return payload as T;
+}
+
+export interface BulkResult {
+  done: string[];
+  failed: { id: string; code: string }[];
+  restoredToRoot: string[];
+}
+
+// DSN-3/API-05.
+export const updateItem = (id: string, change: { name?: string; starred?: boolean; parentId?: string }) =>
+  send<{ item: DriveItem }>('PATCH', `/api/drive/items/${encodeURIComponent(id)}`, change);
+// DSN-3/API-06.
+export const trashItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/trash', { ids });
+export const restoreItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/restore', { ids });
+// DSN-3/API-07: id không thấy cũng nằm trong `done`.
+export const deleteForever = (ids: string[]) => send<{ done: string[] }>('POST', '/api/drive/items/delete-forever', { ids });
+
+// DSN-3/API-10, SPEC-9/R-15: một mục hay nhiều mục (tệp nén); `missing` là mục không đưa vào được.
+export interface DownloadLink {
+  url: string;
+  name: string;
+  missing: { id: string; name: string }[];
+}
+export const requestDownload = (ids: string[]) => send<DownloadLink>('POST', '/api/drive/downloads', { ids });
+
+// DSN-3/API-12: previewUrl null khi loại không xem trước (SPEC-9/R-16).
+export interface DrivePreview {
+  name: string;
+  size: number | null;
+  kind: string;
+  previewUrl: string | null;
+}
+export const fetchPreview = (id: string) => get<DrivePreview>(`/api/drive/items/${encodeURIComponent(id)}/preview`);
+
+// DSN-3/API-13.
+export type ShareRole = 'reader' | 'commenter' | 'writer';
+export interface Permission {
+  id: string;
+  email: string | null;
+  role: string;
+  isOwner: boolean;
+}
+export interface PermissionList {
+  permissions: Permission[];
+  emailSent: boolean;
+}
+const permissionsPath = (id: string) => `/api/drive/items/${encodeURIComponent(id)}/permissions`;
+export const fetchPermissions = (id: string) => get<PermissionList>(permissionsPath(id));
+export const sharePermission = (id: string, share: { email: string; role: ShareRole; note: string }) =>
+  send<PermissionList>('POST', permissionsPath(id), share);
+export const removePermission = (id: string, permissionId: string) =>
+  send<PermissionList>('DELETE', `${permissionsPath(id)}/${encodeURIComponent(permissionId)}`);

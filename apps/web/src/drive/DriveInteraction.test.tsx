@@ -105,7 +105,7 @@ describe('Drive: chọn, menu, phím tắt', () => {
     fireEvent.contextMenu(rows()[1]);
     expect(selected()).toHaveLength(3);
     expect(menuItems()).not.toContain('Rename');
-    expect(menuItems()).toEqual(['Star', 'Move', 'Move to trash']);
+    expect(menuItems()).toEqual(['Star', 'Move', 'Download', 'Move to trash']);
     cleanup();
     serve();
     await open('/drive?view=trash');

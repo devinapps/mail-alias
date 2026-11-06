@@ -14,14 +14,21 @@ import {
   type DriveSort,
   type DriveUsage,
   type DriveView,
+  deleteForever,
   fetchItems,
   fetchUsage,
+  requestDownload,
+  restoreItems,
   searchItems,
+  send,
   type SortOrder,
+  trashItems,
+  updateItem,
 } from './api';
-import { apiFetch } from '../api/client';
 import { ItemMenu } from './ItemMenu';
 import { MovePicker } from './MovePicker';
+import { PreviewDialog } from './PreviewDialog';
+import { ShareDialog } from './ShareDialog';
 import { uploadErrorText, uploadFile, UploadPanel, type UploadRow, uploadStrings } from './UploadPanel';
 import { clickSelect, contextSelect, emptySelection, type ItemAction, menuActions, type Selection } from './selection';
 import { useDriveShortcuts } from './shortcuts';
@@ -74,26 +81,10 @@ export const driveStrings = {
     move: (n: number, m: number) => `${n} trong ${m} không di chuyển được`,
   },
   restoredToRoot: (n: number) => `${n} mục đã về My Drive vì thư mục cũ không còn.`,
+  // PLAN-10/TK-15, SPEC-9/R-15: mục không đưa vào tệp nén được thì báo, không bỏ im lặng.
+  missing: (names: string[]) => `Không đưa vào tệp nén được: ${names.join(', ')}`,
 };
 
-// Thao tác ghi DSN-3/API-05, API-06, API-07; nằm ở đây vì api.ts không thuộc Files của PLAN-10/TK-13.
-async function send<T>(method: string, path: string, body: unknown): Promise<T> {
-  const response = await apiFetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const payload = (await response.json().catch(() => null)) as { code?: string; message?: string; details?: { message?: string } } | null;
-  if (!response.ok) throw new DriveApiError(response.status, payload?.code, payload?.details?.message ?? payload?.message);
-  return payload as T;
-}
-interface BulkResult {
-  done: string[];
-  failed: { id: string; code: string }[];
-  restoredToRoot: string[];
-}
-const updateItem = (id: string, change: { name?: string; starred?: boolean; parentId?: string }) =>
-  send<{ item: DriveItem }>('PATCH', `/api/drive/items/${encodeURIComponent(id)}`, change);
-const trashItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/trash', { ids });
-const restoreItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/restore', { ids });
-// API-07: id không thấy cũng nằm trong `done`.
-const deleteForever = (ids: string[]) => send<{ done: string[] }>('POST', '/api/drive/items/delete-forever', { ids });
 // DSN-3/API-04 (PLAN-10/TK-14): tạo thư mục, tên mặc định "Untitled folder" (SPEC-9/F-03).
 const createFolder = (parentId: string, name: string) => send<{ item: DriveItem }>('POST', '/api/drive/folders', { parentId, name });
 const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -291,11 +282,19 @@ function DriveTable({ items, timeZone, search, sort, onSort, selectedIds, inTras
 
 type Pending = { kind: 'trash' | 'delete'; ids: string[] } | { kind: 'rename'; item: DriveItem };
 
-// Chia sẻ, tải về do hộp thoại của PLAN-10/TK-15 gắn vào; không truyền onMove thì dùng hộp chọn thư mục MovePicker (PLAN-10/TK-14).
+// Mặc định: hộp chia sẻ ShareDialog, tải về qua DSN-3/API-10 (PLAN-10/TK-15), hộp chọn thư mục MovePicker (PLAN-10/TK-14); truyền prop thì thay.
 interface DriveScreenProps {
   onShare?: (item: DriveItem) => void;
   onMove?: (items: DriveItem[]) => void;
-  onDownload?: (item: DriveItem) => void;
+  onDownload?: (items: DriveItem[]) => void;
+}
+
+// Trình duyệt tải theo Content-Disposition của link ký (DSN-3/API-11).
+function startDownload(url: string, name: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
 }
 
 function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onCancel: () => void; onConfirm: (name?: string) => void }) {
@@ -348,6 +347,8 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [dragging, setDragging] = useState(false);
   const [moving, setMoving] = useState<DriveItem[]>();
+  const [sharing, setSharing] = useState<DriveItem>();
+  const previewId = params.get('preview') ?? undefined;
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadKey = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -447,6 +448,24 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
     report(targets.length - updated.length, targets.length, driveStrings.failed.star);
   };
 
+  // SPEC-9/F-04, R-15: một lượt cho mọi mục chọn; nhiều mục hay thư mục thành một tệp nén.
+  const download = async (ids: string[]) => {
+    try {
+      const link = await requestDownload(ids);
+      startDownload(link.url, link.name);
+      setNotice(link.missing.length > 0 ? driveStrings.missing(link.missing.map((item) => item.name)) : undefined);
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  };
+
+  const closePreview = () =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('preview');
+      return next;
+    });
+
   const run = async (action: ItemAction, targets: DriveItem[]) => {
     const ids = targets.map((item) => item.id);
     const [first] = targets;
@@ -458,11 +477,11 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
       case 'unstar':
         return setStar(targets, action === 'star');
       case 'share':
-        return onShare?.(first);
+        return onShare ? onShare(first) : setSharing(first);
       case 'move':
         return onMove ? onMove(targets) : setMoving(targets);
       case 'download':
-        return onDownload?.(first);
+        return onDownload ? onDownload(targets) : download(ids);
       case 'rename':
         return setPending({ kind: 'rename', item: first });
       case 'trash':
@@ -579,6 +598,8 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
     openNew: () => setNewMenu(true),
     escape: () => {
       if (newMenu) setNewMenu(false);
+      else if (sharing !== undefined) setSharing(undefined);
+      else if (previewId !== undefined) closePreview();
       else if (moving !== undefined) setMoving(undefined);
       else if (pending !== undefined) setPending(undefined);
       else if (menu !== undefined) setMenu(undefined);
@@ -750,6 +771,8 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
         )}
         {moving !== undefined && <MovePicker movingIds={moving.map((item) => item.id)} onCancel={() => setMoving(undefined)} onConfirm={(id) => void move(id)} />}
         <UploadPanel rows={uploads} onClose={() => setUploads([])} />
+        {sharing !== undefined && <ShareDialog item={sharing} onClose={() => setSharing(undefined)} />}
+        {previewId !== undefined && <PreviewDialog id={previewId} onClose={closePreview} onDownload={() => void download([previewId])} />}
         {pending !== undefined && <ConfirmDialog pending={pending} onCancel={() => setPending(undefined)} onConfirm={(name) => void confirm(name)} />}
       </main>
     </div>
