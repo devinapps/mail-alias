@@ -16,6 +16,8 @@ export const GOOGLE_SCOPES = Object.freeze({
   calendar: 'https://www.googleapis.com/auth/calendar',
   calendar_readonly:'https://www.googleapis.com/auth/calendar.readonly',
   drive_readonly: 'https://www.googleapis.com/auth/drive.readonly',
+  // DSN-3/DEC-01, DSN-3/IC-08 (SRC-57#L20): scope ghi Drive, chỉ DriveClient (DSN-3/CMP-04) dùng; drive_readonly giữ cho health check.
+  drive_file: 'https://www.googleapis.com/auth/drive.file',
 } as const);
 
 export type GoogleScope = (typeof GOOGLE_SCOPES)[keyof typeof GOOGLE_SCOPES];
