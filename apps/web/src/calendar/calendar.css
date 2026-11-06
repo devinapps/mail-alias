@@ -63,6 +63,8 @@
 /* SRC-60#L24: dòng đồng bộ thu nhỏ, chữ 12 muted cạnh nút Làm mới. */
 .cal-sync-bar {
   display: flex;
+  flex: 1 1 100%;
+  order: 10;
   align-items: center;
   gap: var(--space-2);
 }
@@ -74,9 +76,11 @@
   margin: 0;
 }
 .cal-title {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: max-content;
   margin: 0;
   font-size: var(--font-size-title);
+  white-space: nowrap;
 }
 
 /* SRC-39 card: lưới nằm trong thẻ surface trên nền page. */
