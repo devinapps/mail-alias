@@ -13,6 +13,8 @@ import type { SlotReservationService } from '../slot-reservation.service';
 import type { ProvisioningStep, ProvisioningStepContext, StepFailure, StepResult } from '../steps/group.step';
 import { toStepFailure } from '../step-executor';
 import type { CopyPort } from './copy.port';
+import { MoveFailureService } from './move-failure.service';
+import type { AlertSender } from '../../alerts/alert-sender';
 
 type Db = Pick<Pool, 'query'>;
 
@@ -26,7 +28,7 @@ export async function isSendBlocked(db: Db, accountId: string): Promise<boolean>
 export interface MoveRunnerDeps {
   pool: Pool;
   addressLock: Pick<AddressLock, 'run'>;
-  slots: Pick<SlotReservationService, 'reserveExisting' | 'holdMoveSource' | 'releaseMoveTarget' | 'releaseMoveSource'>;
+  slots: Pick<SlotReservationService, 'reserveExisting' | 'holdMoveSource' | 'releaseMoveTarget' | 'releaseMoveSource' | 'demoteFailedMove'>;
   sessions: Pick<SessionRepository, 'revokeAll'>;
   directory: Pick<DirectoryClient, 'deleteGroup' | 'getGroup' | 'listMembers'>;
   // Bước `group` (DSN-1/RZ-26) và `send_as` của cấp phát, chạy với hub đích; hai thư thử của SPEC-2/R-07.
@@ -37,6 +39,8 @@ export interface MoveRunnerDeps {
   copy: CopyPort;
   jobs: Pick<AdminJobRepository, 'setItem' | 'finish'>;
   clock?: ReadBackClock;
+  // PLAN-1/TK-29: cảnh báo vận hành khi thêm lại vào hub cũ cũng lỗi (SPEC-2/AC-122).
+  alerts?: Pick<AlertSender, 'send'>;
 }
 
 interface AccountRow {
@@ -71,9 +75,11 @@ export async function addOnTargetHub(step: ProvisioningStep, ctx: ProvisioningSt
 // DSN-1/RZ-40: chuyển từng alias một, đường thành công. Lớp không dùng decorator DI, như AliasResendService: module dựng bằng factory.
 export class MoveRunner {
   private readonly clock: ReadBackClock;
+  private readonly failures: MoveFailureService;
 
   constructor(private readonly deps: MoveRunnerDeps) {
     this.clock = deps.clock ?? systemClock;
+    this.failures = new MoveFailureService({ pool: deps.pool, slots: deps.slots, group: deps.group, jobs: deps.jobs, alerts: deps.alerts, clock: this.clock });
   }
 
   // Chạy cả job (202 trả trước, DSN-1/API-47); mỗi alias ghi kết quả của nó, job sang done khi hết.
@@ -127,7 +133,11 @@ export class MoveRunner {
     await this.removeFromOldHub(account.address);
     const onTarget: ProvisioningStepContext = { flow, address: account.address, hubAddress: target.address, clock: this.clock };
     const added = await addOnTargetHub(this.deps.group, onTarget, (failure) => this.heldByOldHub(account.address, account.hub_address, failure));
-    if (added.status === 'failed') throw new ItemFailure(added.failure.message);
+    // SPEC-2/R-19, DSN-1/RZ-40: thêm ở hub đích lỗi thì thêm lại vào hub cũ (MoveFailureService ghi kết quả).
+    if (added.status === 'failed') {
+      await this.failures.handle({ jobId, account, targetAddress: target.address, failure: added.failure });
+      return undefined;
+    }
     // SPEC-2/N-02, DSN-1/RZ-40: downtime từ lệnh xóa tới khi đọc lại thấy hub đích giữ địa chỉ.
     const downtimeMs = Math.round(this.clock.now() - startedAt);
     await this.step(this.deps.sendAs, onTarget);
