@@ -13,6 +13,7 @@ import type { SlotReservationService } from '../slot-reservation.service';
 import type { ProvisioningStep, ProvisioningStepContext, StepFailure, StepResult } from '../steps/group.step';
 import { toStepFailure } from '../step-executor';
 import type { CopyPort } from './copy.port';
+import { copyWithRetry } from './copy-retry';
 import { MoveFailureService } from './move-failure.service';
 import type { AlertSender } from '../../alerts/alert-sender';
 
@@ -149,7 +150,12 @@ export class MoveRunner {
     });
 
     // SPEC-2/R-19, SPEC-2/AC-71: chép mail, lịch, file sang hub đích trước khi tính là xong.
-    const copied = await this.deps.copy.copy({ accountId: account.id, address: account.address, fromHubAddress: account.hub_address, toHubAddress: target.address });
+    // SPEC-2/R-19, SPEC-2/AC-152: chép lỗi thì tự thử lại; alias ở lại hub đích, không thêm lại vào hub cũ.
+    const copied = await copyWithRetry(
+      this.deps.copy,
+      { accountId: account.id, address: account.address, fromHubAddress: account.hub_address, toHubAddress: target.address },
+      this.clock,
+    );
     // SPEC-2/R-19, R-07, SPEC-2/AC-57: hai thư thử trên hub đích; lỗi thì chưa tính đã chuyển và vẫn chặn gửi (giữ move_source).
     await this.step(this.deps.inbound, onTarget);
     await this.step(this.deps.outbound, onTarget);
@@ -159,6 +165,10 @@ export class MoveRunner {
       await this.deps.slots.releaseMoveSource(tx, account.id);
       await this.deps.jobs.setItem(tx, jobId, account.id, { result: 'done', downtimeMs, uncopied: copied.uncopied });
     });
+    // SPEC-2/R-19, SPEC-2/AC-152: còn phần chưa chép thì cảnh báo vận hành liệt kê từng phần, như kết quả của alias.
+    if (copied.uncopied.length > 0) {
+      await this.deps.alerts?.send({ subject: `Chuyển hub: ${account.address} còn phần chưa chép`, text: `${account.address} sang ${target.address}, chưa chép: ${copied.uncopied.join(', ')}` });
+    }
     return undefined;
   }
 
