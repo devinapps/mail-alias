@@ -252,7 +252,7 @@ test.describe('màn hình hội thoại', () => {
     await expect(page.getByRole('article')).toHaveCount(3);
   });
   // PLAN-6/TK-12, SPEC-5/R-13 (0.5.0).
-  test('SPEC-5/AC-35 thư đang mở có ba nút Reply, Reply all, Forward dưới nội dung, Reply nền #2563eb chữ #ffffff, nằm trong khung nhìn', async ({ page }) => {
+  test('SPEC-5/AC-35 thư đang mở có ba nút Reply, Reply all, Forward dưới nội dung, Reply nền #3f4040 chữ #ffffff, nằm trong khung nhìn', async ({ page }) => {
     await mockApi(page);
     await page.route('**/api/mail/threads/T1?**', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', messages: [message('m1', false), message('m3', true)] }) }),
@@ -272,7 +272,7 @@ test.describe('màn hình hội thoại', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
       await expect(card.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
-    expect(await card.getByRole('button', { name: 'Reply', exact: true }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(37, 99, 235)', 'rgb(255, 255, 255)']);
+    expect(await card.getByRole('button', { name: 'Reply', exact: true }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-35'), fullPage: true });
   });
 });
@@ -328,10 +328,10 @@ test.describe('đính kèm', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-40') });
   });
 
-  test('SPEC-5/AC-42 đường kẻ #e2e8f0 tách nội dung với đính kèm, cách nhau không dưới 24px; thẻ tệp và Reply cách nhau không dưới 16px; nút cách nhau 8px', async ({ page }) => {
+  test('SPEC-5/AC-42 đường kẻ #e5e5e5 tách nội dung với đính kèm, cách nhau không dưới 24px; thẻ tệp và Reply cách nhau không dưới 16px; nút cách nhau 8px', async ({ page }) => {
     await setup(page);
     const footer = page.locator('.message-card-footer');
-    expect(await footer.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).borderTopColor])).toEqual(['1px', 'rgb(226, 232, 240)']);
+    expect(await footer.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).borderTopColor])).toEqual(['1px', 'rgb(229, 229, 229)']);
     const content = (await page.getByTestId('content').boundingBox())!;
     const title = (await page.getByText('Đính kèm (2)').boundingBox())!;
     expect(title.y - (content.y + content.height)).toBeGreaterThanOrEqual(24);
@@ -425,7 +425,7 @@ test.describe('thanh phiên', () => {
     await expect(page.getByRole('menu')).toBeVisible();
   };
 
-  test('SPEC-5/AC-20 hàng trên cùng: logo InApps bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e2e8f0', async ({ page }) => {
+  test('SPEC-5/AC-20 hàng trên cùng: logo InApps bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e5e5e5', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const header = bar(page);
@@ -440,7 +440,7 @@ test.describe('thanh phiên', () => {
     const menu = (await menuButton(page).boundingBox())!;
     expect(brand.x).toBeLessThan(menu.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
-    expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(226, 232, 240)' });
+    expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(229, 229, 229)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
   });
 
@@ -513,12 +513,12 @@ test.describe('thanh phiên', () => {
   });
 
   // PLAN-6/TK-16, SPEC-5/R-09 (1.0.0).
-  test('SPEC-5/AC-45 menu: Đăng xuất chữ #dc2626 có đường kẻ #e2e8f0 phía trên; Đổi mật khẩu tới /change-password và menu đóng', async ({ page }) => {
+  test('SPEC-5/AC-45 menu: Đăng xuất chữ #b91c1c có đường kẻ #e5e5e5 phía trên; Đổi mật khẩu tới /change-password và menu đóng', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     await openMenu(page);
     const logout = page.getByRole('menuitem', { name: 'Đăng xuất' });
-    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor, getComputedStyle(el).borderTopWidth])).toEqual(['rgb(220, 38, 38)', 'rgb(226, 232, 240)', '1px']);
+    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor, getComputedStyle(el).borderTopWidth])).toEqual(['rgb(185, 28, 28)', 'rgb(229, 229, 229)', '1px']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-45') });
     await page.getByRole('menuitem', { name: 'Đổi mật khẩu' }).click();
     await expect(page).toHaveURL(/\/change-password$/);
@@ -550,11 +550,11 @@ test.describe('màn soạn thư', () => {
   };
   const fields = ['To', 'Cc', 'Bcc', 'Tiêu đề', 'Nội dung'];
 
-  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e2e8f0 bo 12px, nhãn trên ô, ô rộng bằng form, viền #e2e8f0 bo 8px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e5e5e5 bo 12px, nhãn trên ô, ô rộng bằng form, viền #e5e5e5 bo 8px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const card = page.locator('section.compose-card');
-    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '12px' });
+    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '12px' });
     const form = (await card.locator('form').boundingBox())!;
     for (const name of fields) {
       const field = page.getByLabel(name, { exact: true });
@@ -563,28 +563,28 @@ test.describe('màn soạn thư', () => {
       expect(l.y + l.height).toBeLessThanOrEqual(f.y);
       expect(f.width).toBeGreaterThanOrEqual(form.width - 1);
       expect(f.height).toBeGreaterThanOrEqual(name === 'Nội dung' ? 240 : 40);
-      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '8px' });
+      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-24') });
   });
 
-  test('SPEC-5/AC-25 ở 1280: bấm vào ô Tiêu đề thì viền thành #2563eb', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-25 ở 1280: bấm vào ô Tiêu đề thì viền thành #c93f1a', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const subject = page.getByLabel('Tiêu đề');
     await subject.click();
     // Viền đổi có hiệu ứng 150ms (SRC-39#L53) nên đợi tới màu cuối.
-    await expect.poll(() => css(subject, ['border-top-color'])).toEqual({ 'border-top-color': 'rgb(37, 99, 235)' });
+    await expect.poll(() => css(subject, ['border-top-color'])).toEqual({ 'border-top-color': 'rgb(201, 63, 26)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-25') });
   });
 
-  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e2e8f0 bo 8px; nút Send nền #2563eb chữ #ffffff bo 8px cao từ 40px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e5e5e5 bo 8px; nút Send nền #3f4040 chữ #ffffff bo 8px cao từ 40px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const uploads = page.locator('section.compose-card fieldset').last();
-    expect(await css(uploads, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(226, 232, 240)', 'border-top-left-radius': '8px' });
+    expect(await css(uploads, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     const send = page.getByRole('button', { name: 'Send' });
-    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(37, 99, 235)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '8px' });
+    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(63, 64, 64)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '8px' });
     expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-26') });
   });

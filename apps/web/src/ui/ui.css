@@ -11,8 +11,9 @@
   cursor: pointer;
 }
 .ui-button[data-variant='primary'] {
-  border-color: var(--accent);
-  background: var(--accent);
+  /* PLAN-6/TK-19, SRC-62#L39: nút chính nền primary (than), chữ trắng. */
+  border-color: var(--primary);
+  background: var(--primary);
   color: var(--surface);
 }
 .ui-button:disabled {
@@ -94,8 +95,8 @@
   background: var(--surface-muted);
 }
 .app-nav-item[aria-current='page'] {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
 }
 
 /* SRC-60 (owner sau bản đầu): mục con của ứng dụng đang mở thụt một cấp ngay dưới nó. */

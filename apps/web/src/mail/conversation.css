@@ -143,7 +143,7 @@
   color: var(--danger);
 }
 
-/* PLAN-6/TK-14, SPEC-5/R-16: đường kẻ #e2e8f0 tách nội dung với phần cuối; lề 12px trên và dưới đường kẻ (tổng 24px);
+/* PLAN-6/TK-14, SPEC-5/R-16: đường kẻ #e5e5e5 tách nội dung với phần cuối; lề 12px trên và dưới đường kẻ (tổng 24px);
    hàng nút cách đính kèm 16px; các nút cách nhau 8px. */
 .message-card-footer {
   margin-top: 12px;

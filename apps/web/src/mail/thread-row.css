@@ -8,7 +8,7 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--border);
-  background: #f8fafc; /* page, SRC-39 (chưa có token) */
+  background: var(--page); /* page, SRC-62 */
 }
 
 .thread-row-unread {
@@ -113,7 +113,7 @@
   cursor: pointer;
 }
 .thread-row:hover {
-  background: var(--surface-muted, #f1f5f9);
+  background: var(--surface-muted);
 }
 .thread-row:focus-visible {
   outline: 2px solid var(--accent);

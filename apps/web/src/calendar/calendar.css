@@ -3,7 +3,7 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--gutter);
-  background: #f8fafc; /* SRC-39 page */
+  background: var(--page); /* SRC-62 page */
   color: var(--text);
   font-family: var(--font);
   font-size: var(--font-size-body);
@@ -96,7 +96,7 @@
   --fc-border-color: var(--border);
   --fc-page-bg-color: var(--surface);
   --fc-neutral-bg-color: var(--surface-muted);
-  --fc-today-bg-color: #eff6ff; /* SRC-39 accent-soft */
+  --fc-today-bg-color: var(--accent-soft); /* SRC-62 accent-soft */
   --fc-event-bg-color: var(--accent);
   --fc-event-border-color: var(--accent);
   --fc-event-text-color: var(--surface);
@@ -122,7 +122,7 @@
 }
 .cal-grid .cal-selected .fc-daygrid-day-number,
 .cal-grid .fc-col-header-cell.cal-selected {
-  color: #1d4ed8; /* SRC-39 accent-soft chữ */
+  color: var(--accent-soft-text); /* SRC-62 accent-soft chữ */
   font-weight: 700;
 }
 

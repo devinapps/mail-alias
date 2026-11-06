@@ -93,7 +93,7 @@
   z-index: 11;
   padding: var(--space-3) var(--space-5);
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--primary); /* PLAN-6/TK-19, SRC-62#L39 */
   color: var(--surface);
   font-weight: 700;
   text-decoration: none;
@@ -135,10 +135,10 @@
   .mail-nav a:hover {
     background: var(--surface-muted);
   }
-  /* SRC-39 nav w1280: mục đang chọn nền accent-soft (#eff6ff, chữ #1d4ed8; SRC-39#L41, chưa có token). */
+  /* SRC-39 nav w1280: mục đang chọn nền accent-soft (SRC-62#L65). */
   .mail-nav a[aria-current='page'] {
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: var(--accent-soft);
+    color: var(--accent-soft-text);
     box-shadow: none;
   }
   /* Desktop: "Hộp thư", ngay dưới là năm view thụt một cấp, rồi "Lịch", "Drive" (SRC-60#L22). */

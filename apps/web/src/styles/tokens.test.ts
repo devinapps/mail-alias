@@ -37,14 +37,29 @@ const cssFiles = (dir: string): string[] =>
 describe('token hướng A (PLAN-6/TK-01)', () => {
   it('SPEC-5/AC-13 token nền, chữ và màu nhấn đúng hướng A', () => {
     expect(token('surface')).toBe('#ffffff');
-    expect(token('text')).toBe('#0f172a');
-    expect(token('accent')).toBe('#2563eb');
+    expect(token('text')).toBe('#2b2c2c');
+    expect(token('accent')).toBe('#c93f1a');
+  });
+
+  // PLAN-6/TK-19: bảng màu Hướng B theo SRC-62#L34-L46.
+  it('SPEC-5/AC-13 token mới của bảng màu theo logo và tương phản chữ trên nền nút', () => {
+    expect(token('page')).toBe('#f7f7f7');
+    expect(token('primary')).toBe('#3f4040');
+    expect(token('primary-hover')).toBe('#2b2c2c');
+    expect(token('accent-hover')).toBe('#b93a16');
+    expect(token('accent-soft')).toBe('#fff4ed');
+    expect(token('accent-soft-text')).toBe('#9a3412');
+    expect(token('danger-soft')).toBe('#fef2f2');
+    expect(token('danger-soft-text')).toBe('#991b1b');
+    expect(contrast('#ffffff', token('primary'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('accent-soft-text'), token('accent-soft'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('danger-soft-text'), token('danger-soft'))).toBeGreaterThanOrEqual(4.5);
   });
 
   // PLAN-6/TK-09: viền và nền nhạt theo SRC-39#L37, SRC-39#L44.
-  it('SPEC-5/AC-20 token viền #e2e8f0 và nền nhạt #f1f5f9', () => {
-    expect(token('border')).toBe('#e2e8f0');
-    expect(token('surface-muted')).toBe('#f1f5f9');
+  it('SPEC-5/AC-20 token viền #e5e5e5 và nền nhạt #f0f0f0', () => {
+    expect(token('border')).toBe('#e5e5e5');
+    expect(token('surface-muted')).toBe('#f0f0f0');
   });
 
   it('SPEC-5/AC-13 font Plus Jakarta Sans tải từ Google Fonts, có phương án dự phòng system-ui, cỡ chữ thân 14px', () => {
@@ -61,8 +76,9 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
     for (const file of cssFiles(srcDir)) expect(read(file)).not.toMatch(/prefers-color-scheme:\s*dark/);
   });
 
-  it('SPEC-5/AC-14 chữ chính #0f172a và chữ phụ #475569 trên nền #ffffff không thấp hơn 4.5:1', () => {
-    expect(token('muted')).toBe('#475569');
+  it('SPEC-5/AC-14 chữ chính #2b2c2c và chữ phụ #5c5d5d trên nền #ffffff không thấp hơn 4.5:1', () => {
+    expect(token('text')).toBe('#2b2c2c');
+    expect(token('muted')).toBe('#5c5d5d');
     expect(contrast(token('text'), token('surface'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('muted'), token('surface'))).toBeGreaterThanOrEqual(4.5);
   });

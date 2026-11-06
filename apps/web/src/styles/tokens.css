@@ -1,14 +1,23 @@
-/* PLAN-6/TK-01, SPEC-5/R-04: token hướng A (SRC-39), chỉ chế độ sáng. */
+/* PLAN-6/TK-01, PLAN-6/TK-19, SPEC-5/R-04: bảng màu Hướng B (SRC-62), chỉ chế độ sáng. */
 :root {
   color-scheme: light;
 
   --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --text: #0f172a;
-  --muted: #475569;
-  --accent: #2563eb;
-  --danger: #dc2626;
-  --border: #e2e8f0;
+  --page: #f7f7f7;
+  --surface-muted: #f0f0f0;
+  --text: #2b2c2c;
+  --muted: #5c5d5d;
+  --primary: #3f4040;
+  --primary-hover: #2b2c2c;
+  --accent: #c93f1a;
+  --accent-hover: #b93a16;
+  --accent-soft: #fff4ed;
+  --accent-soft-text: #9a3412;
+  --focus-ring: rgb(201 63 26 / 20%);
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-soft-text: #991b1b;
+  --border: #e5e5e5;
 
   --font: 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-size-small: 12px;

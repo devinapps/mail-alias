@@ -29,7 +29,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Huy hiệu trạng thái hub: "Đang bật" màu #2563eb, "Đã tắt" màu #475569 (SPEC-6/R-09). */
+/* Huy hiệu trạng thái hub: "Đang bật" màu #c93f1a, "Đã tắt" màu #5c5d5d (SPEC-6/R-09). */
 .hub-badge {
   display: inline-block;
   padding: var(--space-1) var(--space-2);
