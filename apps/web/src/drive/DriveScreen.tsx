@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type DragEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { loadCompanyTimezone } from '../mail/company-config';
 import { Button } from '../ui/Button';
@@ -21,6 +21,8 @@ import {
 } from './api';
 import { apiFetch } from '../api/client';
 import { ItemMenu } from './ItemMenu';
+import { MovePicker } from './MovePicker';
+import { uploadErrorText, uploadFile, UploadPanel, type UploadRow, uploadStrings } from './UploadPanel';
 import { clickSelect, contextSelect, emptySelection, type ItemAction, menuActions, type Selection } from './selection';
 import { useDriveShortcuts } from './shortcuts';
 import './drive.css';
@@ -69,6 +71,7 @@ export const driveStrings = {
     restore: (n: number, m: number) => `${n} trong ${m} không khôi phục được`,
     star: (n: number, m: number) => `${n} trong ${m} không gắn sao được`,
     delete: (n: number, m: number) => `${n} trong ${m} không xóa được`,
+    move: (n: number, m: number) => `${n} trong ${m} không di chuyển được`,
   },
   restoredToRoot: (n: number) => `${n} mục đã về My Drive vì thư mục cũ không còn.`,
 };
@@ -85,12 +88,15 @@ interface BulkResult {
   failed: { id: string; code: string }[];
   restoredToRoot: string[];
 }
-const updateItem = (id: string, change: { name?: string; starred?: boolean }) =>
+const updateItem = (id: string, change: { name?: string; starred?: boolean; parentId?: string }) =>
   send<{ item: DriveItem }>('PATCH', `/api/drive/items/${encodeURIComponent(id)}`, change);
 const trashItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/trash', { ids });
 const restoreItems = (ids: string[]) => send<BulkResult>('POST', '/api/drive/items/restore', { ids });
 // API-07: id không thấy cũng nằm trong `done`.
 const deleteForever = (ids: string[]) => send<{ done: string[] }>('POST', '/api/drive/items/delete-forever', { ids });
+// DSN-3/API-04 (PLAN-10/TK-14): tạo thư mục, tên mặc định "Untitled folder" (SPEC-9/F-03).
+const createFolder = (parentId: string, name: string) => send<{ item: DriveItem }>('POST', '/api/drive/folders', { parentId, name });
+const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
 type Column = keyof typeof driveStrings.columns;
 
@@ -285,7 +291,7 @@ function DriveTable({ items, timeZone, search, sort, onSort, selectedIds, inTras
 
 type Pending = { kind: 'trash' | 'delete'; ids: string[] } | { kind: 'rename'; item: DriveItem };
 
-// Chia sẻ, di chuyển, tải về do hộp thoại của PLAN-10/TK-14, TK-15 gắn vào.
+// Chia sẻ, tải về do hộp thoại của PLAN-10/TK-15 gắn vào; không truyền onMove thì dùng hộp chọn thư mục MovePicker (PLAN-10/TK-14).
 interface DriveScreenProps {
   onShare?: (item: DriveItem) => void;
   onMove?: (items: DriveItem[]) => void;
@@ -338,6 +344,12 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
   const [selection, setSelection] = useState<Selection>(emptySelection);
   const [menu, setMenu] = useState<{ x: number; y: number }>();
   const [pending, setPending] = useState<Pending>();
+  const [newMenu, setNewMenu] = useState(false);
+  const [uploads, setUploads] = useState<UploadRow[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [moving, setMoving] = useState<DriveItem[]>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const uploadKey = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   // Tăng mỗi lần tải lại để kết quả cũ về muộn bị bỏ.
   const generation = useRef(0);
@@ -448,7 +460,7 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
       case 'share':
         return onShare?.(first);
       case 'move':
-        return onMove?.(targets);
+        return onMove ? onMove(targets) : setMoving(targets);
       case 'download':
         return onDownload?.(first);
       case 'rename':
@@ -491,6 +503,63 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
     }
   };
 
+  // SPEC-9/R-20, F-02: thư mục đang mở; đang ở Recent, Starred, Trash hay đang tìm thì là gốc và màn hình chuyển My Drive.
+  const targetFolder = async (): Promise<string> => {
+    if (view === 'folder' && !searching) {
+      if (folder !== undefined) return folder;
+      if (state.status === 'ready' && state.page.breadcrumb.length > 0) return state.page.breadcrumb[state.page.breadcrumb.length - 1].id;
+    } else setParams({ view: 'folder' });
+    return (await fetchItems({ view: 'folder' })).breadcrumb[0].id;
+  };
+
+  // DSN-3/RZ-20: mỗi file một lượt API-08, PUT, API-09, chạy cùng lúc; xong cả lượt thì tải lại danh sách.
+  const upload = async (files: File[]) => {
+    if (files.length === 0) return;
+    const keyed = files.map((file) => ({ file, key: String(++uploadKey.current) }));
+    const change = (key: string, row: Partial<UploadRow>) =>
+      setUploads((current) => current.map((item) => (item.key === key ? ({ ...item, ...row } as UploadRow) : item)));
+    setUploads(keyed.map(({ file, key }) => ({ key, name: file.name, status: 'uploading', percent: 0 })));
+    let parentId: string;
+    try {
+      parentId = await targetFolder();
+    } catch (error) {
+      setUploads(keyed.map(({ file, key }) => ({ key, name: file.name, status: 'failed', error: uploadErrorText(error) })));
+      return;
+    }
+    await Promise.all(
+      keyed.map(({ file, key }) =>
+        uploadFile(file, parentId, (percent) => change(key, { status: 'uploading', percent })).then(
+          () => change(key, { status: 'done' }),
+          (error: unknown) => change(key, { status: 'failed', error: uploadErrorText(error) }),
+        ),
+      ),
+    );
+    setAttempt((n) => n + 1);
+    void fetchUsage().then(setUsage);
+  };
+
+  const newFolder = async () => {
+    setNewMenu(false);
+    try {
+      await createFolder(await targetFolder(), uploadStrings.folderName);
+      setAttempt((n) => n + 1);
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  };
+
+  // SPEC-9/R-19, DSN-3/RZ-19: mỗi mục một PATCH {parentId}; mục đã chuyển rời danh sách đang xem.
+  const move = async (parentId: string) => {
+    if (moving === undefined) return;
+    const targets = moving;
+    setMoving(undefined);
+    const results = await Promise.allSettled(targets.map((item) => updateItem(item.id, { parentId })));
+    const done = targets.filter((_, index) => results[index].status === 'fulfilled').map((item) => item.id);
+    if (view === 'folder' && !searching && parentId !== folder) dropItems(done);
+    const failure = results.find((result) => result.status === 'rejected');
+    report(targets.length - done.length, targets.length, driveStrings.failed.move, failure === undefined ? undefined : errorText(failure.reason));
+  };
+
   // SPEC-9/R-12, R-21: Delete/Backspace trong Trash là xóa vĩnh viễn, nơi khác là chuyển vào Trash; luôn hỏi xác nhận.
   useDriveShortcuts({
     focusSearch: () => searchRef.current?.focus(),
@@ -507,8 +576,11 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
       if (pending === undefined && chosen.length > 0) setPending({ kind: inTrash ? 'delete' : 'trash', ids: chosen.map((item) => item.id) });
     },
     selectAll: () => setSelection({ ids: order, anchor: order[0] }),
+    openNew: () => setNewMenu(true),
     escape: () => {
-      if (pending !== undefined) setPending(undefined);
+      if (newMenu) setNewMenu(false);
+      else if (moving !== undefined) setMoving(undefined);
+      else if (pending !== undefined) setPending(undefined);
       else if (menu !== undefined) setMenu(undefined);
       else setSelection(emptySelection);
     },
@@ -559,8 +631,70 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
   }
 
   return (
-    <div className="drive">
+    // SPEC-9/R-20: kéo tệp qua trang thì hiện vùng thả; thả là tải lên.
+    <div
+      className="drive"
+      style={{ position: 'relative' }}
+      onDragEnter={(event) => {
+        if (hasFiles(event)) setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (hasFiles(event)) event.preventDefault();
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget === event.target) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        setDragging(false);
+        void upload(Array.from(event.dataTransfer.files));
+      }}
+    >
+      {dragging && (
+        <div className="drive-drop" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+          <p>{uploadStrings.dropHint}</p>
+        </div>
+      )}
       <nav aria-label={driveStrings.sidebar} className="drive-sidebar">
+        <div style={{ position: 'relative' }}>
+          <Button variant="primary" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+            {uploadStrings.newButton}
+          </Button>
+          {newMenu && (
+            <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
+              <li role="none">
+                <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
+                  {uploadStrings.newFolder}
+                </button>
+              </li>
+              <li role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setNewMenu(false);
+                    fileInput.current?.click();
+                  }}
+                >
+                  {uploadStrings.fileUpload}
+                </button>
+              </li>
+            </ul>
+          )}
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            aria-label={uploadStrings.fileUpload}
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = '';
+              void upload(files);
+            }}
+          />
+        </div>
         <ul>
           {VIEWS.map((item) => (
             <li key={item}>
@@ -614,6 +748,8 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             }}
           />
         )}
+        {moving !== undefined && <MovePicker movingIds={moving.map((item) => item.id)} onCancel={() => setMoving(undefined)} onConfirm={(id) => void move(id)} />}
+        <UploadPanel rows={uploads} onClose={() => setUploads([])} />
         {pending !== undefined && <ConfirmDialog pending={pending} onCancel={() => setPending(undefined)} onConfirm={(name) => void confirm(name)} />}
       </main>
     </div>
