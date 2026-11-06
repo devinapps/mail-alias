@@ -1,11 +1,18 @@
-/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 1100px một hàng lưới; dưới 1100px ba hàng xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt. */
+/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 1100px một hàng lưới; dưới 1100px xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt.
+   PLAN-6/TK-18, SRC-60#L23: chưa đọc chữ đậm nền surface, đã đọc nền page (SRC-39); tiêu đề đậm + " – " + snippet nhạt chung một dòng;
+   nút xóa chỉ hiện khi rê chuột hay khi tiêu điểm nằm trong dòng (bàn phím vẫn tab tới được). */
 .thread-row {
   display: grid;
-  grid-template-columns: 12px 180px minmax(0, 1.2fr) minmax(0, 2fr) 28px 96px auto;
+  grid-template-columns: 12px 180px minmax(0, 1fr) 28px 96px auto;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--border);
+  background: #f8fafc; /* page, SRC-39 (chưa có token) */
+}
+
+.thread-row-unread {
+  background: var(--surface);
 }
 
 .thread-row-dot {
@@ -14,13 +21,16 @@
 }
 
 .thread-row-senders,
-.thread-row-subject,
-.thread-row-snippet {
+.thread-row-line {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 20px;
+}
+
+.thread-row-subject {
+  font-weight: 600;
 }
 
 .thread-row-snippet,
@@ -39,7 +49,8 @@
 }
 
 .thread-row[data-unread='true'] .thread-row-senders,
-.thread-row[data-unread='true'] .thread-row-subject {
+.thread-row[data-unread='true'] .thread-row-subject,
+.thread-row[data-unread='true'] .thread-row-time {
   font-weight: 700;
 }
 
@@ -49,20 +60,30 @@
   gap: var(--space-2);
 }
 
+/* Ẩn bằng opacity (không display: none) để nút vẫn nằm trong thứ tự tab; tab tới thì focus-within hiện lại. */
+@media (hover: hover) {
+  .thread-row .thread-row-actions {
+    opacity: 0;
+  }
+  .thread-row:hover .thread-row-actions,
+  .thread-row:focus-within .thread-row-actions {
+    opacity: 1;
+  }
+}
+
 .thread-row-action {
   min-height: 32px;
   padding: var(--space-1) var(--space-3);
   font-size: var(--font-size-body);
 }
 
-/* Dưới 1100px (kể cả 768px có sidebar 220px) cột tiêu đề và snippet không còn chỗ, nên dùng bố cục dọc của điện thoại. */
+/* Dưới 1100px (kể cả 768px có sidebar 220px) không đủ chỗ cho một hàng, nên dùng bố cục dọc của điện thoại. */
 @media (max-width: 1099px) {
   .thread-row {
     grid-template-columns: 12px minmax(0, 1fr) auto auto;
     grid-template-areas:
       'dot senders count time'
-      '. subject subject subject'
-      '. snippet snippet snippet'
+      '. line line line'
       '. actions actions actions';
     gap: var(--space-1) var(--space-2);
   }
@@ -72,11 +93,8 @@
   .thread-row-senders {
     grid-area: senders;
   }
-  .thread-row-subject {
-    grid-area: subject;
-  }
-  .thread-row-snippet {
-    grid-area: snippet;
+  .thread-row-line {
+    grid-area: line;
   }
   .thread-row-count {
     grid-area: count;

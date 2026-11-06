@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { MailApiError } from './api';
 import { loadCompanyTimezone } from './company-config';
@@ -36,6 +37,8 @@ interface ConversationScreenProps {
 }
 
 const systemNow = () => new Date();
+// conversation-state.ts nằm ngoài Files của PLAN-6/TK-18 nên chuỗi của nút quay lại ở đây.
+const backLabel = 'Quay lại';
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
 export function ConversationScreen({ threadId, focus, view = 'inbox', now = systemNow }: ConversationScreenProps) {
@@ -129,7 +132,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
   const current = now();
   return (
     <section className="conversation">
-      <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+      <div className="conversation-head">
+        {/* PLAN-6/TK-18, SRC-60#L23: nút quay lại danh sách của view đang xem, cạnh tiêu đề (ngoài thanh thao tác của SPEC-5/AC-40). */}
+        <IconButton label={backLabel} icon={<ArrowLeft aria-hidden="true" size={18} />} onClick={() => navigate(viewPath(view))} />
+        <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+      </div>
       <div className="conversation-toolbar">
       {/* SPEC-5/R-15: thanh trên dùng nút icon. */}
       <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />

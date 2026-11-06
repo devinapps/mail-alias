@@ -39,7 +39,7 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
     if (event.key === 'Enter' && event.target === event.currentTarget) open();
   };
   return (
-    <li className="thread-row" data-unread={showUnread} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
+    <li className={showUnread ? 'thread-row thread-row-unread' : 'thread-row'} data-unread={showUnread} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
       {showUnread ? (
         <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot">
           ●
@@ -51,13 +51,16 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
       <span data-testid="senders" className="thread-row-senders">
         {participants(row, view)}
       </span>
-      {/* SPEC-5/R-11: tiêu đề không có kiểu link, cùng màu chữ với dòng. */}
-      <span data-testid="subject" className="thread-row-subject">
-        {row.subject}
-      </span>
-      {/* SPEC-5/R-03: tiêu đề và snippet cắt ở một dòng (thread-row.css). */}
-      <span data-testid="snippet" className="thread-row-snippet">
-        {row.snippet}
+      {/* SPEC-5/R-03, SRC-60#L23: tiêu đề đậm + " – " + snippet nhạt chung một dòng, cắt bằng ellipsis (thread-row.css).
+          SPEC-5/R-11: tiêu đề không có kiểu link, cùng màu chữ với dòng. */}
+      <span className="thread-row-line">
+        <span data-testid="subject" className="thread-row-subject">
+          {row.subject}
+        </span>
+        <span className="thread-row-snippet">{' – '}</span>
+        <span data-testid="snippet" className="thread-row-snippet">
+          {row.snippet}
+        </span>
       </span>
       <span data-testid="message-count" className="thread-row-count">
         {row.messageCount}

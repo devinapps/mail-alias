@@ -60,6 +60,20 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
     expect(li.querySelector('[role="img"]')).not.toBeNull();
   });
 
+  // PLAN-6/TK-18, SRC-60#L23: tiêu đề đậm + " – " + snippet nhạt trên một dòng; nút xóa nằm trong vùng chỉ hiện khi rê chuột hay focus trong dòng.
+  it('SPEC-5/AC-11 dòng chưa đọc có lớp đậm, tiêu đề và snippet 300 ký tự chung một dòng cắt bằng ellipsis', () => {
+    const { container } = draw({ unread: true, subject: 'T'.repeat(200), snippet: 'S'.repeat(300) });
+    const li = container.querySelector('li')!;
+    expect(li.className).toContain('thread-row-unread');
+    const line = li.querySelector('.thread-row-line')!;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toBe(`${'T'.repeat(200)} – ${'S'.repeat(300)}`);
+    expect(line.querySelector('[data-testid="subject"]')).not.toBeNull();
+    expect(line.querySelector('[data-testid="snippet"]')).not.toBeNull();
+    cleanup();
+    expect(draw({ unread: false }).container.querySelector('li')!.className).not.toContain('thread-row-unread');
+  });
+
   // PLAN-6/TK-11, SPEC-5/R-11 (0.5.0): bấm cả dòng mở hội thoại, tiêu đề không còn kiểu link.
   const routed = (onAction = vi.fn()) => {
     const router = createMemoryRouter(
