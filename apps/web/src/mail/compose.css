@@ -43,7 +43,7 @@
 .compose-card textarea:focus {
   border-color: var(--accent);
   outline: 0;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 20%);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 .compose-card fieldset {
   min-width: 0;
