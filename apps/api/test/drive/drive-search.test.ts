@@ -152,4 +152,13 @@ describe('tìm trong Drive của alias: GET /api/drive/search (PLAN-10/TK-06)', 
     expect(((await denied.json()) as { details?: { reason?: string } }).details?.reason).toBe('admin_has_no_mailbox');
     expect((await get('q3', null)).status).toBe(401);
   });
+
+  it('SPEC-9/R-22 q chỉ có dấu cách là 400, không gọi Drive; q có dấu cách đầu cuối được trim', async () => {
+    const root = await roots.ensure(a.id);
+    const file = seed(a, 'bao-cao-q3.pdf', root);
+    fake.calls.length = 0;
+    expect((await get('   ', a.cookie)).status).toBe(400);
+    expect(fake.callCount('files.list')).toBe(0);
+    expect((await search('  q3  ', a.cookie)).items.map((item) => item.id)).toEqual([file.id]);
+  });
 });

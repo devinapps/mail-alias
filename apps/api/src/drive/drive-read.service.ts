@@ -134,7 +134,7 @@ export class DriveReadService {
   }
 
   // DSN-3/RZ-17: đi lên cha tới gốc của alias (tên My Drive) hoặc dừng ở thư mục đầu không mang thẻ; API trả đủ đường dẫn.
-  private async breadcrumb(accountId: string, drive: OwnDrive, current: DriveFile): Promise<{ id: string; name: string }[]> {
+  async breadcrumb(accountId: string, drive: OwnDrive, current: DriveFile): Promise<{ id: string; name: string }[]> {
     const path: { id: string; name: string }[] = [];
     let file: DriveFile | null = current;
     const seen = new Set<string>();
@@ -192,14 +192,14 @@ export class DriveReadService {
     return { items, breadcrumb: [], nextPageToken: next };
   }
 
-  private async starredIds(accountId: string, ids: string[]): Promise<Set<string>> {
+  async starredIds(accountId: string, ids: string[]): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
     const result = await this.pool.query<{ file_id: string }>('SELECT file_id FROM drive_star WHERE account_id = $1 AND file_id = ANY($2)', [accountId, ids]);
     return new Set(result.rows.map((row) => row.file_id));
   }
 
   // Mục mang thẻ của alias, hoặc null khi không có hay không mang thẻ (SPEC-9/R-03).
-  private async fetchOwn(ref: DriveRef, accountId: string, id: string): Promise<DriveFile | null> {
+  async fetchOwn(ref: DriveRef, accountId: string, id: string): Promise<DriveFile | null> {
     try {
       const file = await this.drive().getFile(ref, id, ITEM_FIELDS);
       return isOwnedBy(file, accountId) ? file : null;
@@ -210,7 +210,7 @@ export class DriveReadService {
   }
 
   // SPEC-9/R-04, DSN-3/RZ-04: chỉ trường cố định.
-  private item(file: DriveFile, starred: boolean): DriveItem {
+  item(file: DriveFile, starred: boolean): DriveItem {
     const folder = file.mimeType === FOLDER_MIME;
     return {
       id: file.id,
@@ -223,7 +223,7 @@ export class DriveReadService {
     };
   }
 
-  private drive(): DriveClient {
+  drive(): DriveClient {
     if (this.client === undefined) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
     return this.client;
   }

@@ -1,9 +1,14 @@
-import { Controller, Get, Query, Req } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
+import type { Pool } from 'pg';
+import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
+import { PG_POOL } from '../db/db.module';
 import { DriveSearchService, type DriveSearchResult } from './drive-search.service';
-import { DRIVE_SORTS, DRIVE_VIEWS, DriveReadService, type DriveList, type DriveOrder, type DriveSort, type DriveView } from './drive-read.service';
+import { DRIVE_SORTS, DRIVE_VIEWS, DriveReadService, type DriveItem, type DriveList, type DriveOrder, type DriveSort, type DriveView } from './drive-read.service';
+import { DriveWriteService } from './drive-write.service';
+import { StarRepository } from './star.repository';
 
 // DSN-3/API-01: fixtures/drive-list.request.json. SPEC-9/R-03: view chỉ nhận một trong bốn giá trị; lạ hay thiếu là 400 (ValidationPipe).
 export class DriveListQueryDto {
@@ -41,14 +46,45 @@ export class DriveSearchQueryDto {
   pageToken?: string;
 }
 
+// DSN-3/API-04: fixtures/drive-folder-create.request.json. Tên rỗng hay quá dài do sanitizeName trả 422 (SPEC-9/R-05), không phải 400.
+export class DriveFolderCreateDto {
+  @IsString()
+  @Length(1, 1024)
+  parentId!: string;
+
+  @IsString()
+  name!: string;
+}
+
+// DSN-3/API-05: fixtures/drive-item-update.request.json.
+export class DriveItemUpdateDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 1024)
+  parentId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  starred?: boolean;
+}
+
 // DSN-3/CMP-01, RZ-03. SPEC-9/R-03, SPEC-1/R-16: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
 @Roles('alias')
 @Controller('api/drive')
 export class DriveController {
   private readonly searches: DriveSearchService;
+  private readonly writes: DriveWriteService;
 
-  constructor(private readonly reads: DriveReadService) {
+  constructor(
+    private readonly reads: DriveReadService,
+    @Inject(PG_POOL) pool: Pool,
+  ) {
     this.searches = new DriveSearchService(reads);
+    this.writes = new DriveWriteService(reads, new StarRepository(pool));
   }
 
   @Get('items')
@@ -63,6 +99,26 @@ export class DriveController {
   search(@Req() request: object, @Query() query: DriveSearchQueryDto): Promise<DriveSearchResult> {
     const session = getSession(request);
     if (!session) throw unauthorized();
-    return this.searches.search(session.accountId, query.q, query.pageToken);
+    // SPEC-9/R-22: q được trim; chỉ có dấu cách là 400.
+    const q = query.q.trim();
+    if (q === '') throw new AppError(ErrorCode.BAD_REQUEST, 400);
+    return this.searches.search(session.accountId, q, query.pageToken);
+  }
+
+  // DSN-3/API-04. SPEC-9/R-19.
+  @Post('folders')
+  @HttpCode(201)
+  createFolder(@Req() request: object, @Body() body: DriveFolderCreateDto): Promise<{ item: DriveItem }> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.createFolder(session.accountId, body.parentId, body.name);
+  }
+
+  // DSN-3/API-05. SPEC-9/X-04.
+  @Patch('items/:id')
+  updateItem(@Req() request: object, @Param('id') id: string, @Body() body: DriveItemUpdateDto): Promise<{ item: DriveItem }> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.update(session.accountId, id, body);
   }
 }

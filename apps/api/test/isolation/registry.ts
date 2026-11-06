@@ -198,8 +198,14 @@ export const OBJECT_KINDS: ObjectKind[] = [
     operations: [
       { name: 'xem trước', category: 'read', control: true, request: (id) => ({ method: 'GET', path: `/api/drive/items/${id}/preview` }) },
       { name: 'cấp link tải', category: 'share', control: true, request: (id) => ({ method: 'POST', path: '/api/drive/downloads', body: { ids: [id] } }) },
+      // PLAN-10/TK-07, DSN-3/API-04, API-05: đổi tên, di chuyển, tạo thư mục con, gắn sao.
+      { name: 'đổi tên', category: 'modify', request: (id) => ({ method: 'PATCH', path: `/api/drive/items/${id}`, body: { name: 'ten-moi' } }) },
+      { name: 'di chuyển', category: 'modify', request: (id) => ({ method: 'PATCH', path: `/api/drive/items/${id}`, body: { parentId: 'khong-co-thu-muc' } }) },
+      // POST /api/drive/folders nhắm id qua parentId trong thân: cha của alias khác trả như id lạ.
+      { name: 'tạo thư mục con', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/folders', body: { parentId: id, name: 'con' } }) },
+      { name: 'gắn sao', category: 'modify', request: (id) => ({ method: 'PATCH', path: `/api/drive/items/${id}`, body: { starred: true } }) },
     ],
-    notApplicable: { modify: 'route sửa và xóa thêm ở PLAN-10/TK-07, TK-08', delete: 'route sửa và xóa thêm ở PLAN-10/TK-07, TK-08' },
+    notApplicable: { delete: 'route xóa thêm ở PLAN-10/TK-08' },
     snapshot: driveState,
   },
   {
