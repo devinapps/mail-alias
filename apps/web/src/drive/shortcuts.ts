@@ -7,6 +7,8 @@ export interface ShortcutHandlers {
   remove: () => void;
   selectAll: () => void;
   escape: () => void;
+  // PLAN-10/TK-14: phím n mở menu New.
+  openNew: () => void;
 }
 
 const isTextField = (target: EventTarget | null) =>
@@ -48,6 +50,10 @@ export function useDriveShortcuts(handlers: ShortcutHandlers): void {
         case 'Delete':
         case 'Backspace':
           h.remove();
+          break;
+        case 'n':
+          event.preventDefault();
+          h.openNew();
           break;
         case 'Escape':
           h.escape();
