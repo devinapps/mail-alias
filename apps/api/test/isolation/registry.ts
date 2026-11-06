@@ -206,8 +206,11 @@ export const OBJECT_KINDS: ObjectKind[] = [
       { name: 'gắn sao', category: 'modify', request: (id) => ({ method: 'PATCH', path: `/api/drive/items/${id}`, body: { starred: true } }) },
       // PLAN-10/TK-09, DSN-3/API-08: mở phiên tải nhắm thư mục qua parentId trong thân: cha của alias khác trả như id lạ, không mở phiên Google.
       { name: 'mở phiên tải lên', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/uploads', body: { parentId: id, name: 'moi.pdf', size: 1 } }) },
+      // PLAN-10/TK-11, DSN-3/API-13, SPEC-9/P-04: xem quyền, chia sẻ, gỡ quyền.
+      { name: 'xem quyền', category: 'read', control: true, request: (id) => ({ method: 'GET', path: `/api/drive/items/${id}/permissions` }) },
+      { name: 'chia sẻ', category: 'share', request: (id) => ({ method: 'POST', path: `/api/drive/items/${id}/permissions`, body: { email: 'khach@example.com', role: 'reader', note: '' } }) },
+      { name: 'gỡ quyền', category: 'delete', request: (id) => ({ method: 'DELETE', path: `/api/drive/items/${id}/permissions/khong-co-quyen` }) },
     ],
-    notApplicable: { delete: 'route xóa thêm ở PLAN-10/TK-08' },
     snapshot: driveState,
   },
   {
