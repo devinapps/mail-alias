@@ -182,6 +182,7 @@ describe('CalendarScreen', () => {
     expect(-parseFloat(harness.style.bottom) - parseFloat(harness.style.top)).toBe(24);
     fireEvent.click(title);
     await waitFor(() => expect(search().get('event')).toBe('evt_15'));
+    expect(await screen.findByRole('dialog', { name: 'Chi tiết sự kiện' })).toBeTruthy();
   });
 
   it('SPEC-8/AC-72: sự kiện 22:00 tới 01:00 hôm sau hiện ở cả hai ngày', async () => {

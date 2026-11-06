@@ -339,7 +339,14 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
           </div>
         </div>
       )}
-      {eventId !== null && <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} onChanged={saved} />}
+      {/* SPEC-8/AC-71: bấm sự kiện mở chi tiết trong hộp thoại. */}
+      {eventId !== null && (
+        <div className="dialog-overlay" onClick={(event) => event.target === event.currentTarget && close()}>
+          <div role="dialog" aria-modal="true" aria-label="Chi tiết sự kiện" className="dialog-box cal-form-dialog">
+            <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} onChanged={saved} />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

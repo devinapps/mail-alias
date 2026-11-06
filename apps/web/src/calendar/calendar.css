@@ -122,3 +122,22 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* SPEC-8/AC-71: chi tiết sự kiện trong hộp thoại. */
+.cal-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cal-detail h3,
+.cal-detail p,
+.cal-detail ul {
+  margin: 0;
+}
+.cal-detail > .ui-button:first-child {
+  align-self: flex-end;
+}
+.cal-detail [role='group'] {
+  display: flex;
+  gap: var(--space-2);
+}
