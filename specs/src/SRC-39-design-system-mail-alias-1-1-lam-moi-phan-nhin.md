@@ -2,7 +2,7 @@
 id: SRC-39
 title: Design system Mail Alias 1.1 làm mới phần nhìn
 version: 1.0.0
-status: approved
+status: superseded
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-05

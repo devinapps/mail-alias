@@ -2,15 +2,15 @@
 id: SRC-62
 title: Design system Mail Alias 1.2 màu theo logo
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-06
 from: Claude
 supersedes: SRC-39
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:062f275d559478c14dbd928b
 ---
 Design system Mail Alias 1.2: màu theo logo InApps (SRC-61#L18, SRC-61#L20). Thay SRC-39; mọi dòng không phải màu giữ nguyên giá trị của SRC-39 và trích nó. Owner chọn Hướng B (SRC-61#L26); font, thang chữ, khoảng cách, bán kính, bóng giữ như SRC-39 vì owner chỉ yêu cầu đổi màu (SRC-61#L18).
 

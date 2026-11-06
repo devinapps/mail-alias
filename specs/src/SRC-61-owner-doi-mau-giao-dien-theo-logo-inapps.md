@@ -2,15 +2,15 @@
 id: SRC-61
 title: Owner: đổi màu giao diện theo logo InApps
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-06
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:dd59e3c684e173ae9ca851fc
 ---
 Owner (HoaNguyen), chat ngày 2026-11-06, sau khi xem đợt cải thiện giao diện của SRC-60 trên staging.
 
