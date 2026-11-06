@@ -124,6 +124,14 @@ describe('màn hình hội thoại', () => {
     vi.unstubAllGlobals();
   });
 
+  // PLAN-6/TK-18, SRC-60#L23: nút quay lại danh sách của view đang xem.
+  it('SPEC-5/AC-11 nút "Quay lại" trên màn đọc thư đưa về danh sách của view đang xem', async () => {
+    const router = open(conversationPath(THREAD, undefined, 'spam'));
+    await cards();
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/mail/spam'));
+  });
+
   it('SPEC-3/AC-18: hội thoại 3 thư hiện 3 thẻ từ cũ tới mới, chỉ thẻ thư 3 mở rộng; bấm thư 1 hiện nội dung và đính kèm; chỉ thư 2 có "Sent"', async () => {
     open(conversationPath(THREAD));
     const [first, second, third] = await cards();
