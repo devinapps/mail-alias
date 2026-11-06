@@ -4,7 +4,7 @@ title: Nền móng: repo, cơ sở dữ liệu, pipeline, môi trường
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-1@0.1.2]
+parent: [DSN-1@0.2.0]
 supersedes:
 approved_by:
 approved_at:

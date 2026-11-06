@@ -2,15 +2,15 @@
 id: SRC-59
 title: Owner: thông báo đặt lại mật khẩu chỉ hiện 1 lần mỗi lần đặt lại
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-06
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:fa170eabc657c3a30895544c
 ---
 Owner (HoaNguyen), chat ngày 2026-11-06, về khối thông báo đặt lại mật khẩu dưới thanh phiên (SPEC-7/R-05, SPEC-1/R-15).
 
