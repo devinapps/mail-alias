@@ -95,6 +95,16 @@ describe('thông báo đặt lại mật khẩu', () => {
     expect(screen.queryByRole('region', { name: strings.resetNotices.label })).toBeNull();
   });
 
+  // PLAN-8/TK-06, SPEC-7/R-05 0.3.0: mọi lần đặt lại đã được báo 1 lần thì phiên không mang thông báo và không có khối.
+  it('SPEC-7/AC-19 phiên không có thông báo đặt lại (đã báo 1 lần): mở trang thì không có khối thông báo dưới thanh phiên', async () => {
+    notices = [];
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/login'] })} />);
+    await signIn();
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(screen.queryByRole('region', { name: strings.resetNotices.label })).toBeNull();
+    expect(document.querySelector('.reset-notices')).toBeNull();
+  });
+
   // PLAN-8/TK-04, SPEC-7/R-05: khối nằm ngay dưới thanh phiên, mỗi lần đặt lại một dòng, không có nút đóng.
   it('SPEC-7/AC-17 phiên có 2 thông báo: khối mang lớp thông báo, nằm ngay dưới thanh phiên, đúng 2 dòng, không có nút đóng', async () => {
     notices = [notice, { ...notice, adminAddress: 'b@inapps.net', text: 'b@inapps.net đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' }];
