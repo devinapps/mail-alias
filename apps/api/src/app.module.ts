@@ -3,6 +3,7 @@ import { AlertSenderModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { CookieSessionReader } from './auth/session-reader';
 import { CalendarModule } from './calendar/calendar.module';
+import { DriveModule } from './drive/drive.module';
 import { ConfigModule } from './common/config/config.module';
 import { GuardsModule } from './common/guards/guards.module';
 import { SESSION_READER } from './common/guards/session.guard';
@@ -41,6 +42,8 @@ export function createAppModule(google: Type<unknown> | DynamicModule = realGoog
     // PLAN-3/TK-53: hub, bước cấp phát, đối soát và thông báo admin; AnnouncementsSendingModule thay AnnouncementsModule (có người gửi).
     // PLAN-9/TK-03, DSN-2/CMP-02: lịch alias (toàn cục, cấp AliasCalendarService cho bước cấp phát `calendar`).
     CalendarModule,
+    // PLAN-10/TK-04, DSN-3/CMP-02: thư mục gốc Drive của alias (toàn cục, cấp AliasDriveRootService cho bước cấp phát `drive_folder`).
+    DriveModule,
     ProvisioningModule,
     ReconciliationModule,
     ...(options.announcements === false ? [] : [AnnouncementsSendingModule.register({ imports: [google as DynamicModule] })]),
