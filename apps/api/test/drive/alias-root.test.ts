@@ -2,17 +2,20 @@ import 'reflect-metadata';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Logger } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AliasCalendarRepository } from '../../src/calendar/alias-calendar/alias-calendar.repository';
-import type { AliasCalendarService } from '../../src/calendar/alias-calendar/alias-calendar.service';
+import { AliasCalendarRepository } from '../../src/calendar/alias-calendar/alias-calendar.repository';
+import { AliasCalendarService } from '../../src/calendar/alias-calendar/alias-calendar.service';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
 import { AliasDriveRootRepository } from '../../src/drive/alias-root/alias-root.repository';
 import { AliasDriveRootService } from '../../src/drive/alias-root/alias-root.service';
 import { DriveClient } from '../../src/google/drive.client';
 import { GOOGLE_FLOW } from '../../src/google/google-flow';
+import { WorkspacePreparerModule } from '../../src/provisioning/deferred-workspace-preparer';
 import { GoogleWorkspacePreparer } from '../../src/provisioning/google-workspace-preparer';
+import { WORKSPACE_PREPARER, type WorkspacePreparer } from '../../src/provisioning/workspace-preparer.port';
 import { DriveFolderStep } from '../../src/provisioning/steps/drive-folder.step';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { FAKE_DRIVE_ROOT, FakeDrive } from '../support/fake-drive';
@@ -147,5 +150,32 @@ describe('thư mục gốc Drive của alias (PLAN-10/TK-04)', () => {
     expect(a).toBe(b);
     expect(fake.callCount('files.create')).toBe(1);
     expect(await rows()).toHaveLength(1);
+  });
+
+  it('DSN-1/RZ-25 WorkspacePreparerModule có AliasDriveRootService: preparer dựng từ module có deferredSteps rỗng, drive_folder không còn DEFERRED_NOTE', async () => {
+    @Global()
+    @Module({
+      providers: [
+        { provide: AliasCalendarRepository, useValue: { accountIdByAddress: async () => alias.id } },
+        { provide: AliasCalendarService, useValue: {} },
+        { provide: AliasDriveRootService, useValue: service },
+      ],
+      exports: [AliasCalendarRepository, AliasCalendarService, AliasDriveRootService],
+    })
+    class Deps {}
+    @Module({ imports: [Deps, WorkspacePreparerModule] })
+    class Root {}
+    const app = await NestFactory.createApplicationContext(Root, { logger: false });
+    try {
+      const built = app.get<WorkspacePreparer>(WORKSPACE_PREPARER);
+      expect(built).toBeInstanceOf(GoogleWorkspacePreparer);
+      expect([...(built.deferredSteps ?? [])]).toEqual([]);
+      const step = await new DriveFolderStep(built).run({ flow: GOOGLE_FLOW.hub, address: alias.address, hubAddress: HUB, clock: { now: () => 0, sleep: async () => undefined } });
+      expect(step.status).toBe('done');
+      expect((step as { note?: string }).note).toBeUndefined();
+      expect(fake.callCount('files.create')).toBe(1);
+    } finally {
+      await app.close();
+    }
   });
 });
