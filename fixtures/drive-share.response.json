@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "body": {
+    "permissions": [
+      {
+        "id": "perm_k",
+        "email": "khach@example.com",
+        "role": "reader",
+        "isOwner": false
+      },
+      {
+        "id": "perm_o",
+        "email": null,
+        "role": "owner",
+        "isOwner": true
+      }
+    ],
+    "emailSent": true
+  }
+}

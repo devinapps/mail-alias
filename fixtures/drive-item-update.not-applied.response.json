@@ -1,0 +1,9 @@
+{
+  "status": 502,
+  "body": {
+    "code": "NOT_APPLIED",
+    "details": {
+      "message": "Drive đã nhận nhưng chưa áp dụng thay đổi."
+    }
+  }
+}

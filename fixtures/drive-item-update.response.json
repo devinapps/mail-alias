@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "body": {
+    "item": {
+      "id": "fil_q3",
+      "name": "bao-cao-quy-3.pdf",
+      "kind": "file",
+      "size": 204800,
+      "modifiedAt": "2026-11-06T09:01:00+07:00",
+      "starred": true,
+      "shared": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "name": "bao-cao-q3.pdf",
+    "size": 204800,
+    "kind": "application/pdf",
+    "previewUrl": "/api/drive/content/eyJ0b2tlbiI6InByZXZpZXcifQ.sig"
+  }
+}

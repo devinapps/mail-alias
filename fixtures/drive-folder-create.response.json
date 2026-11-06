@@ -1,0 +1,14 @@
+{
+  "status": 201,
+  "body": {
+    "item": {
+      "id": "fld_new",
+      "name": "Untitled folder",
+      "kind": "folder",
+      "size": null,
+      "modifiedAt": "2026-11-06T09:00:00+07:00",
+      "starred": false,
+      "shared": false
+    }
+  }
+}

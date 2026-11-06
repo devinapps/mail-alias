@@ -1,0 +1,10 @@
+{
+  "params": {
+    "id": "fil_q3"
+  },
+  "body": {
+    "email": "khach@example.com",
+    "role": "reader",
+    "note": "Gửi anh báo cáo"
+  }
+}

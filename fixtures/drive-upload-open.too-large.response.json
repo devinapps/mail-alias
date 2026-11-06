@@ -1,0 +1,9 @@
+{
+  "status": 413,
+  "body": {
+    "code": "FILE_TOO_LARGE",
+    "details": {
+      "max": 268435456
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "fil_q3",
+        "name": "bao-cao-q3.pdf",
+        "kind": "file",
+        "size": 204800,
+        "modifiedAt": "2026-11-05T10:00:00+07:00",
+        "starred": true,
+        "shared": true,
+        "location": [
+          {
+            "id": "fld_root",
+            "name": "My Drive"
+          },
+          {
+            "id": "fld_bc",
+            "name": "Báo cáo"
+          }
+        ]
+      }
+    ],
+    "nextPageToken": null
+  }
+}

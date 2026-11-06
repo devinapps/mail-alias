@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "body": {
+    "code": "SAME_HUB_ALIAS",
+    "details": {
+      "message": "Không chia sẻ được cho alias cùng hộp thư hub; chưa có gì được chia sẻ."
+    }
+  }
+}

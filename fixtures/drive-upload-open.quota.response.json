@@ -1,0 +1,11 @@
+{
+  "status": 409,
+  "body": {
+    "code": "QUOTA_EXCEEDED",
+    "details": {
+      "needed": 1048577,
+      "left": 1048576,
+      "cap": 10737418240
+    }
+  }
+}

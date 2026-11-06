@@ -1,0 +1,8 @@
+{
+  "query": {
+    "view": "folder",
+    "folder": "fld_root",
+    "sort": "modifiedTime",
+    "order": "desc"
+  }
+}
