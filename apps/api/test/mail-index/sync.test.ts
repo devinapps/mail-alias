@@ -66,7 +66,7 @@ describe('đồng bộ bù và Gmail push (PLAN-4/TK-08)', () => {
     fake.reset();
     // Mỗi hộp thư một token riêng để `me` phân giải đúng khi có nhiều hub.
     client = new GmailMailClient({ getAccessToken: async ({ mailbox }) => `token-${mailbox}` }, { baseUrl: fake.baseUrl });
-    processor = new HistoryProcessor(pool, client, new MailIndexRepository(), new StateWriter());
+    processor = new HistoryProcessor(pool, client, new MailIndexRepository(), new StateWriter(), async () => {});
     // Gmail giả chưa có users.getProfile và users.watch: cổng này trả mốc hiện tại của hộp thư giả.
     profile = {
       getProfile: vi.fn(async (ref: { mailbox: string }) => ({ historyId: fake.mailbox(ref.mailbox).historyId })),
@@ -108,6 +108,27 @@ describe('đồng bộ bù và Gmail push (PLAN-4/TK-08)', () => {
       ]),
     );
     expect(BigInt((await cursorOf())!.history_id)).toBe(BigInt(hub.mailbox.historyId));
+  });
+
+  it('DSN-1/RSK-02: phần tử batch bị Gmail trả 429 rồi 503 (giới hạn tốc độ, lỗi tạm) thì được thử lại; dựng chỉ mục toàn hub vẫn xong và lưu mốc', async () => {
+    const first = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    const second = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    const third = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    fake.failNext('messages.get', { status: 429, retryAfterSeconds: 1 }, { status: 503 });
+
+    expect(await sync.syncHub(ref())).toBe('initial');
+
+    expect(await indexedIds()).toEqual([first.id, second.id, third.id].sort());
+    expect((await statesOf(a.id)).map((row) => row.gmail_message_id).sort()).toEqual([first.id, second.id, third.id].sort());
+    expect(BigInt((await cursorOf())!.history_id)).toBe(BigInt(hub.mailbox.historyId));
+  });
+
+  it('DSN-1/RSK-02: phần tử batch vẫn lỗi tạm sau mọi lần thử thì lượt đồng bộ lỗi và mốc chưa được lưu', async () => {
+    deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address] });
+    fake.failNext('messages.get', ...Array.from({ length: 20 }, () => ({ status: 429 })));
+
+    await expect(sync.syncHub(ref())).rejects.toMatchObject({ status: 429 });
+    expect(await cursorOf()).toBeUndefined();
   });
 
   it('DSN-1/RSK-02: push bị mất được bù: lượt đồng bộ định kỳ lấy thư tới mà không có push và đẩy mốc lên', async () => {
