@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { testAddress } from '../support/accounts';
+import type { FakeDrive } from '../support/fake-drive';
 import type { FakeGmail } from '../support/fake-gmail';
 import type { MailHubFixture } from '../support/mail-fixtures';
 
@@ -30,6 +31,9 @@ export interface IsolationContext {
   // Thư nằm ở hộp thư hub (Gmail giả), chỉ mục và trạng thái do `owner` sở hữu; `raw` thay thân thư (ví dụ có đính kèm).
   seedMail(input: { hub: MailHubFixture; id: string; owner: Person; raw?: string }): Promise<{ message: string; thread: string }>;
   call(who: Person, request: HttpRequest): Promise<{ status: number; body: string }>;
+  // PLAN-10/TK-19: Drive giả chung của hai hub; tệp gắn thẻ `owner` nằm dưới thư mục gốc của alias (SPEC-9/R-03), trả id Drive.
+  drive: FakeDrive;
+  seedDriveFile(owner: Person): Promise<string>;
 }
 
 export interface ObjectKind {
@@ -48,7 +52,7 @@ export interface ObjectKind {
   // Nhóm thao tác loại này không có route; lý do bắt buộc để thiếu không phải là bỏ sót.
   notApplicable?: Partial<Record<Category, string>>;
   // Trạng thái của loại này (đọc DB): so trước và sau khi alias không sở hữu gọi.
-  snapshot?(pool: Pool): Promise<unknown>;
+  snapshot?(pool: Pool, drive: FakeDrive): Promise<unknown>;
 }
 
 const attachmentMail = (hubAddress: string, id: string): string =>
@@ -83,6 +87,18 @@ const mailState = async (pool: Pool): Promise<unknown> => ({
   ledger: (await pool.query('SELECT * FROM mail_send_ledger ORDER BY alias_id, draft_id')).rows,
 });
 const stagedState = async (pool: Pool): Promise<unknown> => (await pool.query('SELECT * FROM staged_file ORDER BY id')).rows;
+
+// PLAN-10/TK-19: trạng thái Drive là sao đánh dấu trong DB và mọi tệp trong Drive giả đã dựng cho sổ.
+const seededDrive: string[] = [];
+const driveState = async (pool: Pool, drive: FakeDrive): Promise<unknown> => ({
+  star: (await pool.query('SELECT * FROM drive_star ORDER BY account_id, file_id')).rows,
+  files: seededDrive.map((id) => drive.file(id) ?? null),
+});
+const seedDrive = async (context: IsolationContext, owner: Person): Promise<string> => {
+  const id = await context.seedDriveFile(owner);
+  seededDrive.push(id);
+  return id;
+};
 
 const createUpload = async (context: IsolationContext, owner: Person, draftId: string): Promise<string> => {
   const created = await context.call(owner, { method: 'POST', path: '/api/mail/uploads', body: { draftId, name: 'tep.txt', size: 4 } });
@@ -171,6 +187,36 @@ export const OBJECT_KINDS: ObjectKind[] = [
     operations: [{ name: 'xóa bản soạn', category: 'delete', request: (id) => ({ method: 'DELETE', path: `/api/mail/drafts/${id}` }) }],
     notApplicable: { read: 'bản soạn chưa có route đọc', modify: 'bản soạn chưa có route sửa', share: 'bản soạn không có route chia sẻ' },
     snapshot: stagedState,
+  },
+  {
+    // SPEC-9: mục Drive của alias (theo id Drive). SPEC-9/AC-08: id của alias khác trả như id không tồn tại.
+    name: 'mục Drive',
+    scope: 'alias',
+    create: (context, owner) => seedDrive(context, owner),
+    missingId: 'khong-co-muc-nay',
+    malformedId: '!!!',
+    operations: [
+      { name: 'xem trước', category: 'read', control: true, request: (id) => ({ method: 'GET', path: `/api/drive/items/${id}/preview` }) },
+      { name: 'cấp link tải', category: 'share', control: true, request: (id) => ({ method: 'POST', path: '/api/drive/downloads', body: { ids: [id] } }) },
+    ],
+    notApplicable: { modify: 'route sửa và xóa thêm ở PLAN-10/TK-07, TK-08', delete: 'route sửa và xóa thêm ở PLAN-10/TK-07, TK-08' },
+    snapshot: driveState,
+  },
+  {
+    // SPEC-9: link nội dung Drive (token ký do chính chủ cấp).
+    name: 'link nội dung Drive',
+    scope: 'alias',
+    create: async (context, owner) => {
+      const id = await seedDrive(context, owner);
+      const minted = await context.call(owner, { method: 'POST', path: '/api/drive/downloads', body: { ids: [id] } });
+      if (minted.status !== 200) throw new Error(`Cấp link Drive lỗi ${minted.status}: ${minted.body}`);
+      return (JSON.parse(minted.body) as { url: string }).url.replace('/api/drive/content/', '');
+    },
+    missingId: 'khong-phai-token',
+    malformedId: '!!!',
+    operations: [{ name: 'tải nội dung', category: 'read', control: true, request: (id) => ({ method: 'GET', path: `/api/drive/content/${id}` }) }],
+    notApplicable: { modify: 'link không có route sửa', share: 'link không có route chia sẻ', delete: 'link không có route xóa' },
+    snapshot: driveState,
   },
   {
     // SPEC-4/AC-42: thư mục gốc Drive của hub là đối tượng cấp hub. Chưa có route Drive (PLAN-5 mục 8): các đường dẫn này là 404 của Nest; khi route xuất hiện,

@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
+import { AliasDriveRootRepository } from '../../src/drive/alias-root/alias-root.repository';
+import { AliasDriveRootService } from '../../src/drive/alias-root/alias-root.service';
+import { ContentService } from '../../src/drive/content/content.service';
+import { DriveReadService } from '../../src/drive/drive-read.service';
+import { DriveClient } from '../../src/google/drive.client';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { AttachmentLinkService } from '../../src/mail/attachment-list';
 import { ComposePrefillService } from '../../src/mail/compose-prefill';
@@ -13,6 +18,7 @@ import { ThreadDetailService } from '../../src/mail/thread-detail.service';
 import { ThreadMetadataService } from '../../src/mail/thread-metadata.service';
 import { testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
+import { FakeDrive } from '../support/fake-drive';
 import { FakeGmail } from '../support/fake-gmail';
 import { deliverMail, seedMailAlias, seedMailHub, type MailHubFixture } from '../support/mail-fixtures';
 import { discoverRoutes } from '../support/routes';
@@ -26,7 +32,9 @@ vi.setConfig({ testTimeout: 180_000 });
 const PASSWORD = 'Aa1!aaaa';
 const NOW = 1_800_000_000_000;
 // Route không nhắm id của đối tượng nào (alias lấy từ phiên) hoặc nhắm token ký đã có ca riêng ở mail-isolation.test.ts.
-const NOT_ID_TARGETED = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST /api/mail/send', 'POST /api/mail/uploads', 'POST /api/mail/drafts', 'POST /api/mail/undo/:undoToken'];
+const NOT_ID_TARGETED = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST /api/mail/send', 'POST /api/mail/uploads', 'POST /api/mail/drafts', 'POST /api/mail/undo/:undoToken',
+  // PLAN-10/TK-19: danh sách và tìm Drive không nhận id; cô lập của chúng chứng minh ở SPEC-9/AC-07 (test/drive/drive-list.test.ts).
+  'GET /api/drive/items', 'GET /api/drive/search'];
 const SCANNED_PREFIXES = ['/api/mail', '/api/files', '/api/drive'];
 
 interface Reply {
@@ -57,6 +65,8 @@ const routeMatches = (template: string, method: string, path: string): boolean =
 export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
   describe('cô lập alias theo sổ đăng ký loại đối tượng (PLAN-5/TK-36)', () => {
     const fake = new FakeGmail();
+    const drive = new FakeDrive();
+    let roots: AliasDriveRootService;
     const tempDir = mkdtempSync(join(tmpdir(), 'isolation-'));
     let harness: Harness;
     let pool: Pool;
@@ -70,15 +80,22 @@ export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
 
     beforeAll(async () => {
       await fake.start();
+      await drive.start();
       harness = await startHarness([], { tempDir });
       pool = harness.pool;
-      for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => ['0006_import_staged.sql', '0007_mail.sql', '0040_mail_support.sql'].includes(name))) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+      for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => ['0006_import_staged.sql', '0007_mail.sql', '0040_mail_support.sql', '0042_drive.sql'].includes(name))) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
       const client = new GmailMailClient({ getAccessToken: async ({ mailbox }) => `token-${mailbox}` }, { baseUrl: fake.baseUrl });
       for (const service of [ComposePrefillService, ThreadActionsService, AttachmentLinkService, ThreadDetailService, SendService, ThreadMetadataService]) (harness.app.get(service) as unknown as { client: GmailMailClient }).client = client;
+      // PLAN-10/TK-19: dịch vụ Drive gọi Drive giả, như test/drive/*.test.ts.
+      const driveClient = new DriveClient({ getAccessToken: async ({ mailbox }) => `token-${mailbox}` }, { baseUrl: drive.baseUrl });
+      roots = new AliasDriveRootService(new AliasDriveRootRepository(pool), driveClient);
+      Object.assign(harness.app.get(DriveReadService) as object, { client: driveClient, roots });
+      Object.assign(harness.app.get(ContentService) as object, { client: driveClient });
     }, 240_000);
     afterAll(async () => {
       await harness?.close();
       await fake.stop();
+      await drive.stop();
       rmSync(tempDir, { recursive: true, force: true });
     });
 
@@ -110,17 +127,23 @@ export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
 
     beforeEach(async () => {
       fake.reset();
+      drive.reset();
       await pool.query('TRUNCATE alias_message_state, message_index, staged_file');
       h1 = await hubWithToken();
       h2 = await hubWithToken();
       a = await login(h1.hubId, 'alias-a');
       b = await login(h1.hubId, 'alias-b');
       d = await login(h2.hubId, 'alias-d');
+      // Thư mục gốc Drive của mỗi alias dựng sẵn: lần gọi Drive đầu của A tự tạo gốc của chính A, không phải lệnh ghi lên đối tượng của B hay D.
+      for (const who of [a, b, d]) await roots.ensure(who.id);
       context = {
         pool,
         fake,
         hubs: { h1, h2 },
         call,
+        drive,
+        seedDriveFile: async (owner) =>
+          drive.seed({ name: 'tep.txt', mimeType: 'text/plain', content: 'NOI-DUNG', parents: [await roots.ensure(owner.id)], appProperties: { owner: owner.id } }).id,
         seedMail: async ({ hub, id, owner, raw }) => {
           const thread = `t-${id}`;
           if (raw === undefined) deliverMail(hub.mailbox, { id, threadId: thread, from: testAddress('nguoi-gui'), to: [hub.address], internalDate: NOW });
@@ -136,7 +159,10 @@ export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
       };
     });
 
-    const mutatingCalls = (): number => fake.calls.filter((entry) => entry.operation.includes('modify') || entry.operation.includes('send') || entry.operation.includes('import')).length;
+    const DRIVE_WRITES = ['files.create', 'files.update', 'files.delete', 'permissions.create', 'permissions.delete', 'upload.start', 'upload.put'];
+    const mutatingCalls = (): number =>
+      fake.calls.filter((entry) => entry.operation.includes('modify') || entry.operation.includes('send') || entry.operation.includes('import')).length +
+      drive.calls.filter((entry) => DRIVE_WRITES.includes(entry.operation)).length;
     const aliasKinds = (): ObjectKind[] => kinds.filter((kind) => kind.scope === 'alias');
 
     // Với một loại và một chủ sở hữu: chính chủ gọi các thao tác `control` được; A gọi các thao tác thuộc `categories` với id của chủ, id không tồn tại và id sai định dạng.
@@ -147,7 +173,7 @@ export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
         const own = await call(owner, operation.request(id));
         expect(own.status, `${kind.name}: chính chủ ${operation.name} phải thành công (đường dẫn thật)`).toBeLessThan(400);
       }
-      const before = await kind.snapshot?.(pool);
+      const before = await kind.snapshot?.(pool, drive);
       const writes = mutatingCalls();
       for (const operation of operations) {
         const label = `${kind.name} / ${operation.name} / chủ ở hub ${owner === b ? 'cùng' : 'khác'}`;
@@ -159,7 +185,7 @@ export function defineIsolationSuite(kinds: readonly ObjectKind[]): void {
         expect(normalized(foreign), `${label}: khác phản hồi của id không tồn tại`).toEqual(normalized(missing));
         expect(normalized(malformed), `${label}: id sai định dạng khác phản hồi của id không tồn tại`).toEqual(normalized(missing));
       }
-      expect(await kind.snapshot?.(pool), `${kind.name}: trạng thái đổi`).toEqual(before);
+      expect(await kind.snapshot?.(pool, drive), `${kind.name}: trạng thái đổi`).toEqual(before);
       expect(mutatingCalls(), `${kind.name}: gọi Google ghi`).toBe(writes);
     }
 
