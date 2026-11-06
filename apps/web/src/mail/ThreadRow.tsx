@@ -63,8 +63,8 @@ export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRo
         {row.messageCount}
       </span>
       {/* SPEC-3/R-07, DSN-1/RZ-51: thời gian đã qua và ngày theo múi giờ công ty (TK-17), tính từ thời điểm hub nhận. */}
-      <time data-testid="time" dateTime={row.internalDate} className="thread-row-time">
-        {formatMailTime(row.internalDate, now, timeZone)}
+      <time data-testid="time" dateTime={new Date(row.internalDate).toISOString()} className="thread-row-time">
+        {formatMailTime(new Date(row.internalDate).toISOString(), now, timeZone)}
       </time>
       {/* SPEC-3/R-17, R-18, R-26: thao tác theo view (Trash không có xóa vĩnh viễn). */}
       <span className="thread-row-actions" onClick={(event: MouseEvent) => event.stopPropagation()}>

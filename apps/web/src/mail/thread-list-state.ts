@@ -24,7 +24,8 @@ export const threadListStrings = {
 
 export interface ThreadRowData {
   threadId: string;
-  internalDate: string;
+  // DSN-1/API-60: mili-giây từ epoch, như API trả (thread-list.repository.ts).
+  internalDate: number;
   subject: string;
   snippet: string;
   senders: { name: string; isSelf: boolean }[];
@@ -47,7 +48,8 @@ function isRow(value: unknown): value is ThreadRowData {
   if (!isRecord(value)) return false;
   return (
     typeof value.threadId === 'string' &&
-    typeof value.internalDate === 'string' &&
+    typeof value.internalDate === 'number' &&
+    Number.isFinite(value.internalDate) &&
     typeof value.subject === 'string' &&
     typeof value.snippet === 'string' &&
     Array.isArray(value.senders) &&

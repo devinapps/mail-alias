@@ -77,7 +77,7 @@ export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
                 <li key={row.id}>
                   <span data-testid="from">{row.from}</span> <Link to={conversationPath(row.threadId, row.id)}>{row.subject}</Link>{' '}
                   <span data-testid="snippet">{row.snippet}</span>{' '}
-                  <time dateTime={row.internalDate}>{formatMailTime(row.internalDate, current, timeZone)}</time>
+                  <time dateTime={new Date(row.internalDate).toISOString()}>{formatMailTime(new Date(row.internalDate).toISOString(), current, timeZone)}</time>
                 </li>
               ))}
             </ul>

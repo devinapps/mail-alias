@@ -46,7 +46,7 @@ const fakeApi = (input: Parameters<typeof fetch>[0]): Response => {
   if (url.pathname !== '/api/mail/threads') return respond(404);
   const view = url.searchParams.get('view');
   const thread = (threadId: string, subject: string) => ({
-    threadId, internalDate: new Date().toISOString(), subject, snippet: 'Đoạn trích', senders: [{ name: 'X', isSelf: false }], moreSenders: 0, messageCount: 1, unread: false,
+    threadId, internalDate: Date.now(), subject, snippet: 'Đoạn trích', senders: [{ name: 'X', isSelf: false }], moreSenders: 0, messageCount: 1, unread: false,
   });
   return respond(200, { threads: [thread(`${view}-1`, `Thư của ${view}`)], nextCursor: null });
 };

@@ -3,7 +3,7 @@ import { initialListState, listReducer, parseThreadPage, type ThreadRowData } fr
 
 const row = (threadId: string, extra: Partial<ThreadRowData> = {}): ThreadRowData => ({
   threadId,
-  internalDate: '2026-10-27T09:00:00+07:00',
+  internalDate: Date.parse('2026-10-27T09:00:00+07:00'),
   subject: `Tiêu đề ${threadId}`,
   snippet: `Nội dung ${threadId}`,
   senders: [{ name: 'X', isSelf: false }],

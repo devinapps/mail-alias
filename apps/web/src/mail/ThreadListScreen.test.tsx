@@ -11,7 +11,7 @@ const json = (status: number, body?: unknown) =>
 
 // 10:00 ngày 27/10/2026 giờ công ty (UTC+7)
 const NOW = new Date('2026-10-27T10:00:00+07:00');
-const vn = (iso: string) => `${iso}+07:00`;
+const vn = (iso: string) => Date.parse(`${iso}+07:00`);
 
 const row = (threadId: string, extra: Partial<ThreadRowData> = {}): ThreadRowData => ({
   threadId,
@@ -138,7 +138,7 @@ describe('ThreadListScreen', () => {
       json(200, {
         threads: [
           row('t1', { subject: 'Thư thứ nhất', internalDate: vn('2026-10-26T10:01:00') }),
-          row('t2', { subject: 'Thư thứ hai', internalDate: '2026-10-25T23:00:00Z' }),
+          row('t2', { subject: 'Thư thứ hai', internalDate: Date.parse('2026-10-25T23:00:00Z') }),
         ],
         nextCursor: null,
       }),
@@ -162,7 +162,7 @@ describe('ThreadListScreen', () => {
     fetchMock.mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://web.test');
       if (url.pathname === '/config.json') return json(200, { companyTimezone: 'America/New_York' });
-      return json(200, { threads: [row('t1', { subject: 'Thư New York', internalDate: '2026-10-25T23:00:00Z' })], nextCursor: null });
+      return json(200, { threads: [row('t1', { subject: 'Thư New York', internalDate: Date.parse('2026-10-25T23:00:00Z') })], nextCursor: null });
     });
     render(
       <MemoryRouter>

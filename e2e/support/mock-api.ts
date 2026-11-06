@@ -3,7 +3,7 @@ import type { Page, Route } from '@playwright/test';
 // PLAN-6/TK-03: API giả cho e2e giao diện (không có API thật): phiên, /config.json và danh sách hội thoại. Màn hình cần thêm thì thêm route ở chỗ gọi.
 export interface MockThread {
   threadId: string;
-  internalDate: string;
+  internalDate: number;
   subject: string;
   snippet: string;
   senders: { name: string; isSelf: boolean }[];
@@ -26,7 +26,7 @@ const json = (route: Route, status: number, body: unknown) => route.fulfill({ st
 
 export const thread = (index: number, overrides: Partial<MockThread> = {}): MockThread => ({
   threadId: `t${index}`,
-  internalDate: new Date(Date.now() - index * 60_000).toISOString(),
+  internalDate: Date.now() - index * 60_000,
   subject: `Tiêu đề thư ${index}`,
   snippet: `Đoạn trích của thư ${index}`,
   senders: [{ name: `Người gửi ${index}`, isSelf: false }],
