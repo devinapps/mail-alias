@@ -2,7 +2,7 @@
 id: SPEC-9
 title: Drive của alias
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: project
 depth: outline
@@ -10,9 +10,9 @@ risk: high
 review:
 parent: [BRIEF-1@1.0.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:25ea1c91f7401b32c6878108
 ---
 
 # SPEC-9: Drive của alias
@@ -173,3 +173,4 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-06 | Claude | Outline từ BRIEF-1 và SRC-1 |
 | 0.1.0 | 2026-11-06 | Claude | Áp câu trả lời SRC-55 |
+| 0.1.0 | 2026-11-06 | HoaNguyen | Approved as an outline (scope baseline) |
