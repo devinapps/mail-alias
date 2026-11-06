@@ -1,6 +1,7 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AliasCalendarRepository } from '../calendar/alias-calendar/alias-calendar.repository';
 import { AliasCalendarService } from '../calendar/alias-calendar/alias-calendar.service';
+import { AliasDriveRootService } from '../drive/alias-root/alias-root.service';
 import type { GoogleFlow } from '../google/google-flow';
 import { GoogleWorkspacePreparer } from './google-workspace-preparer';
 import { WORKSPACE_PREPARER, type DeferrableStep, type WorkspacePreparer } from './workspace-preparer.port';
@@ -38,10 +39,12 @@ export class DeferredWorkspacePreparer implements WorkspacePreparer {
       inject: [
         { token: AliasCalendarRepository, optional: true },
         { token: AliasCalendarService, optional: true },
+        { token: AliasDriveRootService, optional: true },
       ],
-      useFactory: (repository?: AliasCalendarRepository, calendars?: AliasCalendarService): WorkspacePreparer =>
+      // PLAN-10/TK-04: có AliasDriveRootService (DriveModule) thì bước `drive_folder` gọi Google thật (DSN-3/RZ-01), không thì vẫn hoãn.
+      useFactory: (repository?: AliasCalendarRepository, calendars?: AliasCalendarService, drive?: AliasDriveRootService): WorkspacePreparer =>
         repository !== undefined && calendars !== undefined
-          ? new GoogleWorkspacePreparer(repository, calendars, new DeferredWorkspacePreparer())
+          ? new GoogleWorkspacePreparer(repository, calendars, drive ?? new DeferredWorkspacePreparer())
           : new DeferredWorkspacePreparer(),
     },
   ],

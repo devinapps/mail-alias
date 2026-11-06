@@ -11,17 +11,20 @@ export class AliasAccountMissingError extends Error {
 }
 
 // PLAN-9/TK-03, DSN-2/RZ-01: bước `calendar` của DSN-1/RZ-25 gọi Google thật qua AliasCalendarService (mạo danh hub, calendars.insert,
-// INSERT alias_calendar trong khóa `cal:<account_id>`); hasCalendar đọc lại bằng calendars.get. `drive_folder` vẫn hoãn (DeferredWorkspacePreparer, truyền vào).
-// PLAN-9/TK-24: chỉ `drive_folder` mang DEFERRED_NOTE (dấu để chạy bù sau); bước calendar đã gọi Google nên không mang.
+// INSERT alias_calendar trong khóa `cal:<account_id>`); hasCalendar đọc lại bằng calendars.get.
+// PLAN-10/TK-04, DSN-3/RZ-01: `drive_folder` đi qua `drive` truyền vào; AliasDriveRootService gọi Google thật (SPEC-9/R-01), nên tập hoãn rỗng.
+// `drive` vẫn có thể là bản hoãn (khai deferredSteps gồm drive_folder) thì bước drive_folder mang DEFERRED_NOTE như PLAN-9/TK-24.
 export class GoogleWorkspacePreparer implements WorkspacePreparer {
-  readonly deferredSteps: ReadonlySet<DeferrableStep> = new Set<DeferrableStep>(['drive_folder']);
+  readonly deferredSteps: ReadonlySet<DeferrableStep>;
 
   constructor(
     private readonly repository: AliasCalendarRepository,
     private readonly calendars: AliasCalendarService,
-    // Bản hoãn cho drive_folder (DeferredWorkspacePreparer).
-    private readonly drive: Pick<WorkspacePreparer, 'ensureDriveFolder' | 'hasDriveFolder'>,
-  ) {}
+    // AliasDriveRootService (Google thật) hoặc bản hoãn DeferredWorkspacePreparer.
+    private readonly drive: Pick<WorkspacePreparer, 'ensureDriveFolder' | 'hasDriveFolder' | 'deferredSteps'>,
+  ) {
+    this.deferredSteps = new Set<DeferrableStep>(drive.deferredSteps?.has('drive_folder') === true ? ['drive_folder'] : []);
+  }
 
   async ensureCalendar(_flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<void> {
     // SPEC-8/R-01, SPEC-8/R-14: một lịch mỗi alias, múi giờ công ty.
@@ -32,6 +35,7 @@ export class GoogleWorkspacePreparer implements WorkspacePreparer {
     return this.calendars.exists(await this.accountId(target.address));
   }
 
+  // SPEC-9/R-01: một thư mục gốc mỗi alias, tạo lúc cấp phát.
   ensureDriveFolder(flow: GoogleFlow, target: { address: string; hubAddress: string }): Promise<void> {
     return this.drive.ensureDriveFolder(flow, target);
   }
