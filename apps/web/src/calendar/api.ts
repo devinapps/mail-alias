@@ -37,7 +37,8 @@ export type SendOutcome = 'sent' | 'partial' | 'no_guests' | 'already_cancelled'
 export type Scope = 'this' | 'all';
 export type RsvpResponse = 'accepted' | 'tentative' | 'declined';
 
-// Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`; vài fixture đặt ở `message`.
+// Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`. Lỗi không có câu riêng (500, 401, ...) đi qua bộ lọc lỗi chung,
+// chỉ có câu chung kèm mã tham chiếu ở `message` gốc (DSN-1/RZ-93): dùng câu đó khi thiếu `details.message`.
 export class CalendarActionError extends Error {
   constructor(
     readonly status: number,

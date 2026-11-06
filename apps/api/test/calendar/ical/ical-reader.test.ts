@@ -157,4 +157,16 @@ describe('iCalendar reader', () => {
     expect(event.start).toMatchObject({ timeZone: 'UTC', dateTime: '2026-11-12T02:00:00' });
     expect(shownAt(event.start, 'Asia/Ho_Chi_Minh')).toBe('09:00');
   });
+  it('SPEC-8/R-13 chuỗi lặp mang dòng RRULE, EXDATE, RDATE của VEVENT gốc; lần lặp riêng (RECURRENCE-ID) và sự kiện đơn không có', async () => {
+    const base = sample('google-invite.ics');
+    const series = base.replace('SEQUENCE:0', 'SEQUENCE:0\nRRULE:FREQ=WEEKLY;COUNT=6\nEXDATE;TZID=Asia/Ho_Chi_Minh:20261112T100000\nRDATE;TZID=Asia/Ho_Chi_Minh:20261221T100000');
+    const occurrence = base.replace('SEQUENCE:0', 'SEQUENCE:0\nRECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20261119T100000');
+    const events = await readInvitations({ mimeType: 'multipart/mixed', parts: [singleIcs(series), singleIcs(occurrence)] }, noAttachments, COMPANY_TZ);
+    expect(events.map((e) => e.recurrence)).toEqual([
+      ['RRULE:FREQ=WEEKLY;COUNT=6', 'EXDATE;TZID=Asia/Ho_Chi_Minh:20261112T100000', 'RDATE;TZID=Asia/Ho_Chi_Minh:20261221T100000'],
+      [],
+    ]);
+    const [single] = await readInvitations(singleIcs(base), noAttachments, COMPANY_TZ);
+    expect(single.recurrence).toEqual([]);
+  });
 });
