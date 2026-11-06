@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.3.0
+reviewed_hash: sha256:303a12dccd2e29de06c096c3
+---
+
 # Review DSN-1 0.3.0 (RZ-39, API-49..51, DM-48 theo SPEC-2/R-18 mới, SRC-63)
 
 - Reviewer: subagent Claude mới, chỉ đọc, không có lịch sử hội thoại

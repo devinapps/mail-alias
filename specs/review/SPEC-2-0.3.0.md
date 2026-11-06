@@ -1,3 +1,9 @@
+---
+review_of: SPEC-2
+version: 0.3.0
+reviewed_hash: sha256:6d4b89bcc53b67eb1d0bc9ea
+---
+
 # Review SPEC-2 0.3.0 (R-18 chuyển hộp thư nhân viên thành alias, SRC-63)
 
 - Reviewer: subagent Claude mới, chỉ đọc, không có lịch sử hội thoại
