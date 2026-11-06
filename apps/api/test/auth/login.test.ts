@@ -57,7 +57,7 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
       await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
     }
     dir = mkdtempSync(join(tmpdir(), 'login-'));
-    for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-4]|0009)_/.test(name))) {
+    for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-4]|0009|0043)_/.test(name))) {
       writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
     }
     await runMigrations(pool, { dir });
@@ -126,7 +126,7 @@ describe('đăng nhập, lõi (DSN-1/API-01, DSN-1/RZ-01, DSN-1/RZ-02, DSN-1/RZ-
     // Cookie mở được phiên thật qua SessionGuard: route thử trả đúng tài khoản và vai trò.
     const me = await fetch(`${baseUrl}/probe/whoami`, { headers: { cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toEqual({ accountId: account.id, role: 'alias', mustChangePassword: false });
+    expect(await me.json()).toEqual({ accountId: account.id, role: 'alias', mustChangePassword: false, createdAt: expect.any(String) });
   });
 
   it('SPEC-1/AC-02 admin enabled đăng nhập đúng mật khẩu: phiên mở, vai trò admin (không cần hub)', async () => {

@@ -81,7 +81,7 @@ export async function startHarness(extraModules: unknown[] = [], options: { with
     await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
   }
   const dir = mkdtempSync(join(tmpdir(), 'harness-'));
-  for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-5]|0009)_/.test(name))) writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
+  for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-5]|0009|0043)_/.test(name))) writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
   await runMigrations(pool, { dir });
   // PLAN-4/TK-61: test cần thư mục tạm riêng đặt mail.temp_dir; ứng dụng đọc nó từ cấu hình như môi trường thật.
   writeFileSync(join(dir, 'config.yaml'), options.tempDir === undefined ? CONFIG : CONFIG.replace(`temp_dir: ${BASE_CONFIG_VALUES.mailTempDir}`, `temp_dir: ${options.tempDir}`));

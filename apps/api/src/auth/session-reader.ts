@@ -23,6 +23,6 @@ export class CookieSessionReader implements SessionReader {
       else this.alerts.notifyHubUnreachable(live.hubId!);
       return null;
     }
-    return { accountId: live.accountId, role: live.role, mustChangePassword: live.mustChangePassword };
+    return { accountId: live.accountId, role: live.role, mustChangePassword: live.mustChangePassword, createdAt: live.createdAt };
   }
 }

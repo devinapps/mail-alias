@@ -125,12 +125,13 @@ describe('thông báo đặt lại mật khẩu (SPEC-1/R-14, SPEC-1/R-15, DSN-1
     await reset(adminSide.cookie, target.id, TEMP_A);
     at('2026-03-10T09:05:00Z');
     const session = cookieOf(await login(target.address, TEMP_A));
-    expect((await post('/api/auth/password', { currentPassword: TEMP_A, newPassword: NEW_PASSWORD }, session)).status).toBe(204);
-    const fresh = cookieOf(await login(target.address, NEW_PASSWORD));
+    // SPEC-1/AC-97 (SPEC-1 1.0.0): lần 11:00 là lần đầu bằng mật khẩu tự đặt; thử đóng bằng phiên mật khẩu tạm trước khi đổi.
+    const fresh = session;
     for (const path of ['/api/auth/reset-notices/close', '/api/auth/notices/dismiss', '/api/me/reset-notices']) {
       expect((await post(path, {}, fresh)).status, path).toBe(404);
       expect((await fetch(`${harness.baseUrl}${path}`, { method: 'DELETE', headers: { cookie: fresh } })).status, path).toBe(404);
     }
+    expect((await post('/api/auth/password', { currentPassword: TEMP_A, newPassword: NEW_PASSWORD }, session)).status).toBe(204);
     at('2026-03-10T11:00:00Z');
     const body = (await (await login(target.address, NEW_PASSWORD)).json()) as { resetNotices: Notice[] };
     expect(body.resetNotices.map((notice) => notice.at)).toEqual(['2026-03-10T09:00:00.000Z']);

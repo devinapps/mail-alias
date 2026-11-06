@@ -46,7 +46,7 @@ type Outcome =
   | { kind: 'locked'; lockedMinutes: number }
   | { kind: 'failed'; locksCreated: ThrottleScope[] }
   | { kind: 'hub'; hub: Exclude<HubUsability, 'usable'> }
-  | { kind: 'opened'; cookie: string };
+  | { kind: 'opened'; cookie: string; resetNotices: ResetNotice[] };
 
 @Injectable()
 export class AuthService {
@@ -122,6 +122,9 @@ export class AuthService {
       await this.throttle.recordSuccess(tx, countKey!, turn.now);
       if (rehashed !== null) await this.accounts.rehash(tx, account.id, rehashed);
       const session = await this.sessions.create(account.id, tx);
+      // SPEC-1/R-15, DSN-1/RZ-15: chỉ đăng nhập bằng mật khẩu alias tự đặt mới đánh dấu thông báo là đã báo; đọc sau UPDATE, cùng giao dịch.
+      if (!account.mustChangePassword) await this.notices.acknowledge(tx, account.id, session.createdAt);
+      const resetNotices = await this.notices.forSession(account.id, session.createdAt, tx);
       // SPEC-1/R-19: đúng một bản ghi audit cho lần đăng nhập, cùng giao dịch với phiên; SPEC-1/R-15: một dòng lịch sử bảo mật.
       await this.audit.append({ actor: account.address, target: account.address, sourceIp: source, action: LOGIN_AUDIT.action, result: LOGIN_AUDIT.success }, tx);
       // `at` theo đồng hồ app (cùng mốc `$t` của lượt), như thông báo và lịch sử của TK-12.
@@ -132,7 +135,7 @@ export class AuthService {
         // security_history.source_ip NOT NULL: request không có IP hợp lệ (không xảy ra sau Caddy) thì ghi cùng khóa nguồn chung.
         source ?? UNKNOWN_SOURCE_KEY,
       ]);
-      return { kind: 'opened', cookie: session.cookie };
+      return { kind: 'opened', cookie: session.cookie, resetNotices };
     });
 
     // Lỗi chỉ ném sau khi giao dịch đã commit: ném trong giao dịch sẽ rollback dòng thất bại và audit.
@@ -151,7 +154,7 @@ export class AuthService {
       role: account!.role,
       displayName: account!.displayName,
       mustChangePassword: account!.mustChangePassword,
-      resetNotices: await this.notices.forAccount(account!.id),
+      resetNotices: outcome.resetNotices,
       cookie: outcome.cookie,
     };
   }

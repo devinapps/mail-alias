@@ -53,7 +53,7 @@ export class AuthController {
       displayName: account.displayName,
       role: account.role,
       mustChangePassword: account.mustChangePassword,
-      resetNotices: await this.notices.forAccount(account.id),
+      resetNotices: await this.notices.forSession(account.id, session!.createdAt ?? new Date()),
     };
   }
 }

@@ -64,7 +64,7 @@ describe('khóa tạm theo tài khoản (SPEC-1/R-12, DSN-1/RZ-12, DSN-1/DM-11)'
       await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
     }
     dir = mkdtempSync(join(tmpdir(), 'throttle-'));
-    for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^000[1-4]_/.test(name))) {
+    for (const file of readdirSync(MIGRATIONS_DIR).filter((name) => /^(000[1-4]|0043)_/.test(name))) {
       writeFileSync(join(dir, file), readFileSync(join(MIGRATIONS_DIR, file)));
     }
     await runMigrations(pool, { dir });

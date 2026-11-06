@@ -15,6 +15,8 @@ export interface OpenedSession {
   // Giá trị duy nhất ra khỏi máy chủ, nằm trong cookie; DB chỉ giữ băm của nó.
   token: string;
   expiresAt: Date;
+  // DSN-1/DM-09: cùng mốc với acknowledged_at của thông báo được báo trong phiên này (DSN-1/RZ-15).
+  createdAt: Date;
   cookie: string;
 }
 
@@ -38,7 +40,7 @@ export class SessionService {
     const createdAt = this.clock.now();
     const expiresAt = new Date(createdAt.getTime() + this.ttlSeconds * 1000);
     await this.repository.insert(hashToken(token), accountId, createdAt, expiresAt, tx);
-    return { token, expiresAt, cookie: sessionCookie(token, expiresAt) };
+    return { token, expiresAt, createdAt, cookie: sessionCookie(token, expiresAt) };
   }
 
   // DSN-1/RZ-10: kết thúc mọi phiên của một tài khoản. PHẢI gọi trong cùng giao dịch với đổi hoặc đặt lại mật khẩu, đổi vai trò, đổi hub, tắt

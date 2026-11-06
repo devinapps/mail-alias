@@ -15,6 +15,8 @@ export interface Session {
   role: Role;
   // SPEC-1/R-14: đọc từ account.must_change_password ở mỗi request; MustChangePasswordGuard dùng.
   mustChangePassword?: boolean;
+  // DSN-1/DM-13: thông báo đặt lại đã báo trong phiên này còn hiện tới khi phiên kết thúc.
+  createdAt?: Date;
 }
 
 // Cổng đọc phiên được tiêm (nghiệp vụ cookie, token_hash, hub dùng được thuộc PLAN-2). Nhận chính request để tự lấy cookie phiên của app (SPEC-1/R-07).
@@ -56,7 +58,7 @@ export class SessionGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<object>();
     const session = await this.reader.read(request);
     if (!isSession(session)) throw unauthorized();
-    (request as { [SESSION_KEY]?: Session })[SESSION_KEY] = { accountId: session.accountId, role: session.role, mustChangePassword: session.mustChangePassword === true };
+    (request as { [SESSION_KEY]?: Session })[SESSION_KEY] = { accountId: session.accountId, role: session.role, mustChangePassword: session.mustChangePassword === true, createdAt: session.createdAt };
     return true;
   }
 }
