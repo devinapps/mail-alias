@@ -149,6 +149,8 @@ describe('CalendarScreen', () => {
     await screen.findByText('Họp kế hoạch');
     clickSlot('2026-11-12', '14:00');
     await waitFor(() => expect(search().get('new')).toBe('2026-11-12T14:00'));
+    const dialog = await screen.findByRole('dialog', { name: 'Sự kiện mới' });
+    expect(within(dialog).getByLabelText('Bắt đầu')).toHaveProperty('value', '2026-11-12T14:00');
   });
 
   it('SPEC-8/AC-70: 10:00–11:00 và 10:30–11:30 mỗi cái nửa cột; 14:00–15:00 rộng cả cột', async () => {

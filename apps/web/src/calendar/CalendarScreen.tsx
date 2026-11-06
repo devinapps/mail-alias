@@ -10,7 +10,8 @@ import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import { fetchEvents, type CalendarEvents, type CalendarEventSummary } from './api';
 import { EventDetail, MeetMarker } from './EventDetail';
-import { EventForm } from './EventForm';
+import { EventForm, eventFormStrings } from './EventForm';
+import '../admin/accounts/dialogs.css';
 import { postSync, singleFlight, summaryLine, syncStrings, type SyncSummary } from './sync-trigger';
 import './calendar.css';
 
@@ -330,7 +331,14 @@ export function CalendarScreen({ now = () => new Date() }: CalendarScreenProps) 
         />
       </div>
       {/* PLAN-9/TK-19: form tạo đọc `new`, chi tiết đọc `event`. */}
-      {newStart !== null && <EventForm key={newStart} start={newStart} timeZone={timeZone} onClose={close} onSaved={saved} />}
+      {/* SPEC-8/AC-69: bấm ô trống mở form tạo trong hộp thoại, start điền sẵn giờ của ô. */}
+      {newStart !== null && (
+        <div className="dialog-overlay" onClick={(event) => event.target === event.currentTarget && close()}>
+          <div role="dialog" aria-modal="true" aria-label={eventFormStrings.heading} className="dialog-box cal-form-dialog">
+            <EventForm key={newStart} start={newStart} timeZone={timeZone} onClose={close} onSaved={saved} />
+          </div>
+        </div>
+      )}
       {eventId !== null && <EventDetail key={eventId} id={eventId} timeZone={timeZone} onClose={close} onChanged={saved} />}
     </section>
   );
