@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.2.0
+reviewed_hash: sha256:79cce2265b08d48b2696446e
+---
+
 # Review DSN-1 0.2.0 (realize SPEC-1/R-15 1.0.0, SRC-59)
 
 - Reviewer: subagent Claude mới, chỉ đọc, không có lịch sử hội thoại

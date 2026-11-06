@@ -1,3 +1,9 @@
+---
+review_of: SPEC-1
+version: 1.0.0
+reviewed_hash: sha256:d794dd4602f339b77bf7cd1e
+---
+
 # Review SPEC-1 1.0.0 (revision major: R-15 thông báo đặt lại báo 1 lần, SRC-59)
 
 - Reviewer: subagent Claude mới, chỉ đọc, không có lịch sử hội thoại
