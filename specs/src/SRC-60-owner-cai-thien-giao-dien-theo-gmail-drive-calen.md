@@ -2,15 +2,15 @@
 id: SRC-60
 title: Owner: cải thiện giao diện theo Gmail, Drive, Calendar (chỉ UI)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-06
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-06
+approved_hash: sha256:e6d99a0fbcba57eb666a56b7
 ---
 Owner (HoaNguyen), chat ngày 2026-11-06, về cải thiện giao diện.
 
