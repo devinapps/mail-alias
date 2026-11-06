@@ -15,10 +15,63 @@
   align-items: center;
   gap: var(--space-3);
 }
-.cal-nav,
-.cal-views {
+/* SRC-60#L22, SRC-60#L24: thanh bên trái (nền surface-muted như sidebar SRC-39) với nút Tạo sự kiện và AppNav. */
+.cal-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.cal-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--gutter);
+  border-right: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+.cal-create {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-2);
+}
+.cal-nav {
   display: flex;
   gap: var(--space-2);
+}
+.cal-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* SRC-60#L24: Ngày/Tuần/Tháng dạng nút gộp. */
+.cal-views {
+  display: flex;
+}
+.cal-views > .ui-button {
+  border-radius: 0;
+}
+.cal-views > .ui-button:not(:first-child) {
+  margin-left: -1px;
+}
+.cal-views > .ui-button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.cal-views > .ui-button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+/* SRC-60#L24: dòng đồng bộ thu nhỏ, chữ 12 muted cạnh nút Làm mới. */
+.cal-sync-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cal-sync {
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.cal-sync p {
+  margin: 0;
 }
 .cal-title {
   flex: 1;
@@ -79,6 +132,25 @@
 @media (max-width: 600px) {
   .cal-screen {
     padding: var(--space-2);
+  }
+  /* SRC-60#L24, SRC-39 nav w375: thanh bên ẩn, Tạo sự kiện thành nút nổi. */
+  .cal-layout {
+    display: block;
+  }
+  .cal-side {
+    display: contents;
+  }
+  .cal-app-nav {
+    display: none;
+  }
+  .cal-create {
+    position: fixed;
+    right: var(--gutter);
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    z-index: 11;
+    padding: var(--space-3) var(--space-5);
+    border-radius: 999px;
+    box-shadow: 0 10px 30px rgb(15 23 42 / 15%);
   }
 }
 
