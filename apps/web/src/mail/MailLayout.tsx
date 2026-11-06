@@ -55,13 +55,18 @@ export function MailLayout() {
             />
           </form>
           <nav aria-label={mailStrings.navLabel} className="mail-nav">
-            {mailViews.map((view) => (
-              <NavLink key={view} to={viewPath(view)} end>
-                {mailStrings.viewLabels[view]}
-              </NavLink>
-            ))}
+            {/* Năm view là mục con của "Hộp thư" (thụt một cấp trên desktop); "Lịch" ngang cấp "Hộp thư". */}
+            <div role="group" aria-label={strings.inbox.title} className="mail-nav-group">
+              {mailViews.map((view) => (
+                <NavLink key={view} to={viewPath(view)} end>
+                  {mailStrings.viewLabels[view]}
+                </NavLink>
+              ))}
+            </div>
             {/* SPEC-8/F-06: lối vào Lịch, cùng thanh bên (desktop) và thanh dưới (mobile) với năm view. */}
-            <NavLink to="/calendar">Lịch</NavLink>
+            <NavLink to="/calendar" className="mail-nav-top">
+              Lịch
+            </NavLink>
           </nav>
           <Link to={composePath()} className="mail-compose">
             {strings.compose.link}

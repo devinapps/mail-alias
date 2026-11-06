@@ -74,6 +74,10 @@ describe('khung màn hình mail', () => {
     const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
     const calendarLink = within(nav).getByRole('link', { name: 'Lịch' });
     expect(calendarLink.getAttribute('href')).toBe('/calendar');
+    // "Lịch" ngang cấp "Hộp thư"; năm view là mục con của nhóm "Hộp thư".
+    const mailboxGroup = within(nav).getByRole('group', { name: 'Hộp thư' });
+    expect(within(mailboxGroup).getAllByRole('link')).toHaveLength(5);
+    expect(mailboxGroup.contains(calendarLink)).toBe(false);
     fireEvent.click(calendarLink);
     await screen.findByRole('button', { name: calendarStrings.today });
     expect(router.state.location.pathname).toBe('/calendar');

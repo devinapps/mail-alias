@@ -63,6 +63,10 @@
   color: var(--muted);
   text-decoration: none;
 }
+/* Thanh dưới (mobile): nhóm "Hộp thư" không tạo hộp riêng, sáu mục chia đều như trước. */
+.mail-nav-group {
+  display: contents;
+}
 .mail-nav a[aria-current='page'] {
   color: var(--accent);
   font-weight: 700;
@@ -109,6 +113,21 @@
   .mail-nav a[aria-current='page'] {
     background: var(--surface-muted);
     box-shadow: none;
+  }
+  /* Desktop: năm view thụt một cấp dưới "Hộp thư"; "Lịch" ngang cấp tiêu đề "Hộp thư". */
+  .mail-nav-group {
+    display: flex;
+    flex-direction: column;
+  }
+  .mail-nav-group a {
+    padding-left: calc(var(--space-4) + var(--space-5));
+  }
+  .mail-nav a.mail-nav-top {
+    margin-top: var(--space-3);
+    padding-left: 0;
+    color: var(--text);
+    font-size: var(--font-size-title);
+    font-weight: 700;
   }
   .mail-compose {
     position: static;
