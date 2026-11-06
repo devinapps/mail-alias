@@ -28,9 +28,9 @@ export type ReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE';
 
 export type CalendarMessageInput =
   // REQUEST, CANCEL: `organizer` là địa chỉ alias (SPEC-8/R-04).
-  | { method: 'REQUEST' | 'CANCEL'; organizer: string; event: OutgoingEvent; now?: Date }
+  | { method: 'REQUEST' | 'CANCEL'; organizer: string; event: OutgoingEvent; now?: Date; timeZone?: string }
   // REPLY: `organizer` là người tổ chức của sự kiện đã nhận, `reply.attendee` là địa chỉ alias đang trả lời.
-  | { method: 'REPLY'; organizer: string; event: OutgoingEvent; reply: { attendee: string; partstat: ReplyPartstat }; now?: Date };
+  | { method: 'REPLY'; organizer: string; event: OutgoingEvent; reply: { attendee: string; partstat: ReplyPartstat }; now?: Date; timeZone?: string };
 
 export interface CalendarMessage {
   subject: string;
@@ -97,10 +97,28 @@ function withMeet(event: OutgoingEvent): string | null {
   return [event.description, event.meetUrl].filter((part): part is string => !!part).join('\n\n');
 }
 
+// SPEC-8/R-14: phần chữ ghi giờ theo múi giờ công ty: "09:00 – 10:00, 10/11/2026 (Asia/Ho_Chi_Minh)"; khác ngày thì ghi ngày ở cả hai đầu.
+function whenLine(start: OutgoingTime, end: OutgoingTime, timeZone: string | undefined): string {
+  if (timeZone === undefined) {
+    const raw = (t: OutgoingTime): string => (t.allDay ? t.date : t.instant);
+    return `${raw(start)} – ${raw(end)}`;
+  }
+  const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  if (start.allDay || end.allDay) return `${dmy(start.allDay ? start.date : start.instant)} – ${dmy(end.allDay ? end.date : end.instant)}`;
+  const parts = (instant: string): { time: string; date: string } => {
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(instant));
+    const get = (type: string): string => p.find((entry) => entry.type === type)?.value ?? '';
+    return { time: `${get('hour')}:${get('minute')}`, date: `${get('day')}/${get('month')}/${get('year')}` };
+  };
+  const a = parts(start.instant);
+  const b = parts(end.instant);
+  const range = a.date === b.date ? `${a.time} – ${b.time}, ${a.date}` : `${a.time}, ${a.date} – ${b.time}, ${b.date}`;
+  return `${range} (${timeZone})`;
+}
+
 function plainText(input: CalendarMessageInput, subject: string): string {
   const event = { ...input.event, description: withMeet(input.event) };
-  const when = (t: OutgoingTime): string => (t.allDay ? t.date : t.instant);
-  const lines = [subject, '', event.summary, `${when(event.start)} – ${when(event.end)}`];
+  const lines = [subject, '', event.summary, whenLine(event.start, event.end, input.timeZone)];
   if (event.location) lines.push(event.location);
   if (event.description) lines.push('', event.description);
   return lines.join('\n');

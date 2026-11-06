@@ -136,6 +136,14 @@ describe('Calendar mailer', () => {
     expect(ics).toContain('METHOD:REQUEST');
   });
 
+  it('SPEC-8/AC-45 múi giờ công ty Asia/Ho_Chi_Minh: phần chữ của lời mời ghi giờ theo múi giờ công ty (09:00 – 10:00, 10/11/2026), không phải giờ UTC', async () => {
+    const vn = new CalendarMailer(new GmailMailClient({ getAccessToken: async () => 'token-test' }, { baseUrl: fake.baseUrl }), 'Asia/Ho_Chi_Minh');
+    await vn.send({ ref: HUB_REF, alias: { address: ALIAS_A, displayName: 'Alias A' }, calendarId: CALENDAR_ID, guests: [OUTSIDE], message: event(0, [OUTSIDE]) });
+    const [text] = parts(fake.mailbox(HUB).sent[0]!.raw);
+    expect(text!.body).toContain('09:00 – 10:00, 10/11/2026 (Asia/Ho_Chi_Minh)');
+    expect(text!.body).not.toContain('T02:00:00');
+  });
+
   it('SPEC-8/AC-13 alias A không có send-as trên hub, lưu "Họp nhóm" có 1 khách: lỗi "Alias chưa sẵn sàng gửi thư, liên hệ admin", không thư nào đi từ địa chỉ hub', async () => {
     fake.mailbox(HUB).setSendAs([]);
 

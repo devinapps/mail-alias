@@ -127,7 +127,7 @@ export class CalendarWriteService {
     @Optional() @Inject(CalendarClient) private readonly client?: CalendarClient,
     @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
   ) {
-    this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail);
+    this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail, this.config.company.timezone);
     this.guests = new EventGuestRepository(pool);
     this.pending = new PendingEmailRepository(pool);
     this.resender = new ResendService(this.pending);

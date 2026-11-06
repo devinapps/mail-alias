@@ -46,7 +46,7 @@ export class RsvpService {
     @Optional() @Inject(CalendarClient) private readonly client?: CalendarClient,
     @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
   ) {
-    this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail);
+    this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail, this.config.company.timezone);
     this.pending = new PendingEmailRepository(pool);
     this.resender = new ResendService(this.pending);
   }

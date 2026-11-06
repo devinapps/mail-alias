@@ -63,7 +63,11 @@ function buildRaw(from: CalendarMailInput['alias'], to: string, mail: CalendarMe
 
 // DSN-2/CMP-07: gửi thư lịch từ alias qua send-as của hub.
 export class CalendarMailer {
-  constructor(private readonly client: Pick<GmailMailClient, 'listSendAs' | 'sendMessage'>) {}
+  // SPEC-8/R-14: timeZone là múi giờ công ty, dùng cho giờ trong phần chữ của thư.
+  constructor(
+    private readonly client: Pick<GmailMailClient, 'listSendAs' | 'sendMessage'>,
+    private readonly timeZone?: string,
+  ) {}
 
   // SPEC-8/R-06: gọi trước mọi thao tác sẽ gửi thư (trước cả khi ghi Google).
   async assertCanSend(ref: GmailMailboxRef, alias: string): Promise<void> {
@@ -87,6 +91,7 @@ export class CalendarMailer {
     );
     const mail = buildCalendarMessage({
       ...message,
+      ...(this.timeZone === undefined ? {} : { timeZone: this.timeZone }),
       event: { ...message.event, attendees: message.event.attendees.filter((a) => attendees.includes(a.email.trim())) },
     });
     // SPEC-8/R-06: gửi từ alias tới từng khách.
