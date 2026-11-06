@@ -209,6 +209,23 @@ export const OBJECT_KINDS: ObjectKind[] = [
     snapshot: driveState,
   },
   {
+    // PLAN-10/TK-08, DSN-3/API-06, API-07: thao tác Trash theo lô trả 200 với id hỏng nằm trong `failed`;
+    // id của alias khác phải nằm trong `failed` y như id không tồn tại (cùng status, cùng khóa thân).
+    name: 'mục Drive (lô Trash)',
+    scope: 'alias',
+    missingStatus: 200,
+    create: (context, owner) => seedDrive(context, owner),
+    missingId: 'khong-co-muc-nay',
+    malformedId: '!!!',
+    operations: [
+      { name: 'chuyển vào Trash', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/items/trash', body: { ids: [id] } }) },
+      { name: 'khôi phục', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/items/restore', body: { ids: [id] } }) },
+      { name: 'xóa vĩnh viễn', category: 'delete', request: (id) => ({ method: 'POST', path: '/api/drive/items/delete-forever', body: { ids: [id] } }) },
+    ],
+    notApplicable: { read: 'đọc ở loại mục Drive', share: 'chia sẻ ở loại mục Drive' },
+    snapshot: driveState,
+  },
+  {
     // SPEC-9: link nội dung Drive (token ký do chính chủ cấp).
     name: 'link nội dung Drive',
     scope: 'alias',
