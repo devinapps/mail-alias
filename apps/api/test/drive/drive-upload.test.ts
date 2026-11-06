@@ -11,6 +11,7 @@ import { AliasDriveRootService } from '../../src/drive/alias-root/alias-root.ser
 import { DriveReadService } from '../../src/drive/drive-read.service';
 import { UploadSessionJob } from '../../src/drive/upload/upload-session.job';
 import { DriveClient } from '../../src/google/drive.client';
+import { JobRegistry } from '../../src/jobs/job-registry';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
 import { FakeDrive, type FakeDriveFile } from '../support/fake-drive';
@@ -263,5 +264,10 @@ describe('Tải lên Drive: GET /api/drive/usage, POST /api/drive/uploads, POST 
     expect((await sessionRow(old.sessionId))?.status).toBe('failed');
     expect((await sessionRow(fresh.sessionId))?.status).toBe('open');
     expect((await open(root, 'tiep.bin', 600)).status).toBe(201);
+  });
+
+  it('DSN-3/DM-14 job dọn phiên tải được đăng ký vào JobRegistry', () => {
+    const names = harness.app.get(JobRegistry, { strict: false }).list().map((job) => job.name);
+    expect(names).toContain('drive-upload-session-cleanup');
   });
 });
