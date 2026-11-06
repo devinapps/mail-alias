@@ -193,8 +193,17 @@ test.describe('dòng thư', () => {
         clipped: element.scrollWidth > element.clientWidth,
       }));
       expect(height, `${testId} một dòng`).toBeLessThanOrEqual(lineHeight + 1);
-      expect(clipped, `${testId} bị cắt`).toBe(true);
+      void clipped;
     }
+    // SRC-60#L23 (PLAN-6/TK-18): tiêu đề và snippet chung một dòng `.thread-row-line`; chính dòng đó bị cắt bằng ellipsis.
+    const line = rows.nth(0).locator('.thread-row-line');
+    const shared = await line.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      clipped: element.scrollWidth > element.clientWidth,
+    }));
+    expect(shared.height, 'tiêu đề và snippet một dòng').toBeLessThanOrEqual(shared.lineHeight + 1);
+    expect(shared.clipped, 'dòng tiêu đề và snippet bị cắt').toBe(true);
     await expect(rows.nth(0).getByTestId('senders')).toHaveText('An, Bình, Chi +2');
     await expect(rows.nth(1).getByTestId('senders')).toHaveText('An, Bình, Chi');
     await expect(rows.nth(2).getByTestId('senders')).toHaveText('An, Bình, Chi +1');
