@@ -729,18 +729,19 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             }}
           />
         </div>
-        <ul>
-          {VIEWS.map((item) => (
-            <li key={item}>
-              <Link to={`?view=${item}`} aria-current={!searching && item === view ? 'page' : undefined}>
-                {driveStrings.views[item]}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {/* SRC-60#L22: khung chung ba ứng dụng dưới nhóm view của Drive. */}
+        {/* SRC-60: khung chung ba ứng dụng ngay dưới nút New; các view của Drive mở ra dưới mục Drive, Hộp thư và Lịch thu gọn. */}
         <nav aria-label={driveStrings.apps} className="drive-apps">
-          <AppNav />
+          <AppNav>
+            <ul>
+              {VIEWS.map((item) => (
+                <li key={item}>
+                  <Link to={`?view=${item}`} aria-current={!searching && item === view ? 'page' : undefined}>
+                    {driveStrings.views[item]}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </AppNav>
         </nav>
         <UsageBar usage={usage} />
       </nav>
