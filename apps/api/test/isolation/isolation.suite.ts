@@ -34,7 +34,9 @@ const NOW = 1_800_000_000_000;
 // Route không nhắm id của đối tượng nào (alias lấy từ phiên) hoặc nhắm token ký đã có ca riêng ở mail-isolation.test.ts.
 const NOT_ID_TARGETED = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST /api/mail/send', 'POST /api/mail/uploads', 'POST /api/mail/drafts', 'POST /api/mail/undo/:undoToken',
   // PLAN-10/TK-19: danh sách và tìm Drive không nhận id; cô lập của chúng chứng minh ở SPEC-9/AC-07 (test/drive/drive-list.test.ts).
-  'GET /api/drive/items', 'GET /api/drive/search'];
+  'GET /api/drive/items', 'GET /api/drive/search',
+  // PLAN-10/TK-09: dung lượng chỉ của alias đăng nhập, không nhận id (SPEC-9/R-08, DSN-3/API-03).
+  'GET /api/drive/usage'];
 const SCANNED_PREFIXES = ['/api/mail', '/api/files', '/api/drive'];
 
 interface Reply {

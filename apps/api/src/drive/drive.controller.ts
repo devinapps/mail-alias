@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
 import type { Pool } from 'pg';
+import { CONFIG } from '../common/config/config.module';
+import type { AppConfig } from '../common/config/config.schema';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
 import { getSession, unauthorized } from '../common/guards/session.guard';
@@ -10,6 +12,8 @@ import { DRIVE_SORTS, DRIVE_VIEWS, DriveReadService, type DriveItem, type DriveL
 import { DriveTrashService, type DeleteOutcome, type TrashOutcome } from './drive-trash.service';
 import { DriveWriteService } from './drive-write.service';
 import { StarRepository } from './star.repository';
+import { UploadService } from './upload/upload.service';
+import { DriveUsageService, type DriveUsage } from './usage.service';
 
 // DSN-3/API-01: fixtures/drive-list.request.json. SPEC-9/R-03: view chỉ nhận một trong bốn giá trị; lạ hay thiếu là 400 (ValidationPipe).
 export class DriveListQueryDto {
@@ -83,6 +87,20 @@ export class DriveItemIdsDto {
   ids!: string[];
 }
 
+// DSN-3/API-08: fixtures/drive-upload-open.request.json. Cỡ quá tối đa là 413 do UploadService (SPEC-9/R-07), không phải 400.
+export class DriveUploadOpenDto {
+  @IsString()
+  @Length(1, 1024)
+  parentId!: string;
+
+  @IsString()
+  name!: string;
+
+  @IsInt()
+  @Min(0)
+  size!: number;
+}
+
 // DSN-3/CMP-01, RZ-03. SPEC-9/R-03, SPEC-1/R-16: SessionGuard toàn cục (401 không phiên) và @Roles('alias') (admin 403) trước mọi lời gọi Google.
 @Roles('alias')
 @Controller('api/drive')
@@ -90,14 +108,24 @@ export class DriveController {
   private readonly searches: DriveSearchService;
   private readonly writes: DriveWriteService;
   private readonly trashes: DriveTrashService;
+  private readonly usages: DriveUsageService;
+  private readonly uploads: UploadService;
 
   constructor(
     private readonly reads: DriveReadService,
     @Inject(PG_POOL) pool: Pool,
+    @Inject(CONFIG) config: AppConfig,
   ) {
     this.searches = new DriveSearchService(reads);
     this.writes = new DriveWriteService(reads, new StarRepository(pool));
     this.trashes = new DriveTrashService(reads);
+    // DSN-3/DM-12, DM-13: giới hạn đọc từ cấu hình mỗi lần dùng.
+    this.usages = new DriveUsageService(reads, () => config.limits.drive_quota_per_alias_bytes);
+    this.uploads = new UploadService(pool, reads, this.usages, () => ({
+      maxBytes: config.limits.drive_upload_bytes,
+      capBytes: config.limits.drive_quota_per_alias_bytes,
+      origin: config.web.origin,
+    }));
   }
 
   @Get('items')
@@ -160,5 +188,31 @@ export class DriveController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return this.trashes.deleteForever(session.accountId, body.ids);
+  }
+
+  // DSN-3/API-03. SPEC-9/R-08, R-09.
+  @Get('usage')
+  usage(@Req() request: object): Promise<DriveUsage> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.usages.usage(session.accountId);
+  }
+
+  // DSN-3/API-08. SPEC-9/R-07, R-08, R-10.
+  @Post('uploads')
+  @HttpCode(201)
+  openUpload(@Req() request: object, @Body() body: DriveUploadOpenDto): Promise<{ sessionId: string; uploadUrl: string }> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.uploads.open(session.accountId, body.parentId, body.name, body.size);
+  }
+
+  // DSN-3/API-09. SPEC-9/R-07, R-20.
+  @Post('uploads/:sessionId/complete')
+  @HttpCode(200)
+  completeUpload(@Req() request: object, @Param('sessionId') sessionId: string): Promise<{ item: DriveItem }> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.uploads.complete(session.accountId, sessionId);
   }
 }

@@ -204,9 +204,45 @@ export const OBJECT_KINDS: ObjectKind[] = [
       // POST /api/drive/folders nhắm id qua parentId trong thân: cha của alias khác trả như id lạ.
       { name: 'tạo thư mục con', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/folders', body: { parentId: id, name: 'con' } }) },
       { name: 'gắn sao', category: 'modify', request: (id) => ({ method: 'PATCH', path: `/api/drive/items/${id}`, body: { starred: true } }) },
+      // PLAN-10/TK-09, DSN-3/API-08: mở phiên tải nhắm thư mục qua parentId trong thân: cha của alias khác trả như id lạ, không mở phiên Google.
+      { name: 'mở phiên tải lên', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/uploads', body: { parentId: id, name: 'moi.pdf', size: 1 } }) },
     ],
     notApplicable: { delete: 'route xóa thêm ở PLAN-10/TK-08' },
     snapshot: driveState,
+  },
+  {
+    // PLAN-10/TK-08, DSN-3/API-06, API-07: thao tác Trash theo lô trả 200 với id hỏng nằm trong `failed`;
+    // id của alias khác phải nằm trong `failed` y như id không tồn tại (cùng status, cùng khóa thân).
+    name: 'mục Drive (lô Trash)',
+    scope: 'alias',
+    missingStatus: 200,
+    create: (context, owner) => seedDrive(context, owner),
+    missingId: 'khong-co-muc-nay',
+    malformedId: '!!!',
+    operations: [
+      { name: 'chuyển vào Trash', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/items/trash', body: { ids: [id] } }) },
+      { name: 'khôi phục', category: 'modify', request: (id) => ({ method: 'POST', path: '/api/drive/items/restore', body: { ids: [id] } }) },
+      { name: 'xóa vĩnh viễn', category: 'delete', request: (id) => ({ method: 'POST', path: '/api/drive/items/delete-forever', body: { ids: [id] } }) },
+    ],
+    notApplicable: { read: 'đọc ở loại mục Drive', share: 'chia sẻ ở loại mục Drive' },
+    snapshot: driveState,
+  },
+  {
+    // PLAN-10/TK-09, DSN-3/API-09: phiên tải lên của alias (drive_upload_session); phiên của alias khác trả như id lạ.
+    name: 'phiên tải Drive',
+    scope: 'alias',
+    create: async (context, owner) => {
+      // Cha là thư mục gốc của chủ (cha của tệp vừa gieo).
+      const folder = context.drive.file(await seedDrive(context, owner))!.parents[0]!;
+      const opened = await context.call(owner, { method: 'POST', path: '/api/drive/uploads', body: { parentId: folder, name: 'tai.pdf', size: 1 } });
+      if (opened.status !== 201) throw new Error(`Mở phiên tải lỗi ${opened.status}: ${opened.body}`);
+      return (JSON.parse(opened.body) as { sessionId: string }).sessionId;
+    },
+    missingId: ZERO_UUID,
+    malformedId: '!!!',
+    operations: [{ name: 'xác nhận tải xong', category: 'modify', request: (id) => ({ method: 'POST', path: `/api/drive/uploads/${id}/complete`, body: {} }) }],
+    notApplicable: { read: 'phiên tải không có route đọc', share: 'phiên tải không chia sẻ được', delete: 'phiên tải không có route xóa; job dọn đánh failed sau 24 giờ' },
+    snapshot: async (pool, drive) => ({ sessions: (await pool.query('SELECT * FROM drive_upload_session ORDER BY id')).rows, drive: await driveState(pool, drive) }),
   },
   {
     // SPEC-9: link nội dung Drive (token ký do chính chủ cấp).
