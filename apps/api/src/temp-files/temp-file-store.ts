@@ -1,5 +1,5 @@
-import { open, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 // SPEC-3/R-19: giới hạn một thư 25 MB, 1 MB là 1 048 576 byte.
 export const MAX_UPLOAD_BYTES = 25 * 1_048_576;
@@ -48,6 +48,8 @@ export class TempFileStore {
 
   // Ghi nối tiếp từng đoạn và đếm byte thực. `room` là số byte còn được nhận; đoạn làm vượt thì không ghi và dừng đọc.
   async append(path: string, source: AsyncIterable<Buffer>, room: number): Promise<AppendResult> {
+    // Thư mục tạm có thể chưa có (container hay volume mới): tạo trước khi mở, không thì PATCH đầu tiên lỗi 500.
+    await mkdir(dirname(path), { recursive: true });
     const file = await open(path, 'a');
     // Lặp tay: thoát for-await sớm sẽ hủy luồng request và đóng socket trước khi client kịp đọc 413.
     const iterator = source[Symbol.asyncIterator]();

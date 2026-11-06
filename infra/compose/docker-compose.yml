@@ -49,6 +49,8 @@ x-app-volumes: &app-volumes
     source: ${CONFIG_HOST_PATH:?CONFIG_HOST_PATH là tệp cấu hình của môi trường trên máy chủ}
     target: /etc/mail-alias/config.yaml
     read_only: true
+  # Bản tạm tệp đính kèm (mail.temp_dir = /var/lib/mail-alias/uploads): api ghi, worker dọn; giữ qua lần khởi động lại để tải tiếp được.
+  - upload-tmp:/var/lib/mail-alias/uploads
 
 services:
   api:
@@ -142,5 +144,6 @@ services:
 
 volumes:
   web:
+  upload-tmp:
   caddy-data:
   caddy-config:

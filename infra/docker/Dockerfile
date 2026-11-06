@@ -46,6 +46,8 @@ COPY --from=build /repo/apps/web/dist /opt/web
 COPY --chmod=755 infra/docker/web-static-entrypoint.sh /usr/local/bin/web-static-entrypoint.sh
 # Thư mục volume web dùng chung với Caddy: volume mới thừa hưởng chủ sở hữu của thư mục này.
 RUN mkdir -p /srv/web && chown node:node /srv/web
+# Thư mục bản tạm tệp đính kèm (mail.temp_dir), volume upload-tmp: volume mới thừa hưởng chủ node để USER node ghi được.
+RUN mkdir -p /var/lib/mail-alias/uploads && chown node:node /var/lib/mail-alias/uploads
 # Không có giá trị mặc định: thiếu hoặc không phải git SHA thì build hỏng. Đặt ở cuối để đổi phiên bản
 # chỉ làm lại các lớp từ đây.
 ARG RELEASE_VERSION
