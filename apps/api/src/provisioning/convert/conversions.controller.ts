@@ -15,6 +15,9 @@ class ConvertDto {
   display_name?: unknown;
   @Allow()
   password?: unknown;
+  // DSN-1/API-50, SPEC-2/R-18: id thư lỗi admin chấp nhận bỏ khi chạy lại.
+  @Allow()
+  accepted_message_ids?: unknown;
 }
 
 class DeleteOldAccountDto {

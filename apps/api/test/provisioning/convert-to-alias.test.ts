@@ -54,15 +54,42 @@ const gmail = new FakeGmail();
 let hub2Box: FakeMailbox;
 let probeBox: FakeMailbox;
 const routed = new Set<string>();
+// PLAN-3/TK-57: thư thử của chuyển đổi (header X-Mail-Alias-Probe "<job>:<bước>") tới hộp thư đang giữ địa chỉ: hub khi đã có group, tài khoản
+// nhân viên khi chưa đổi tên, tài khoản đã đổi tên sau đó. `holdProbe` trả true thì giữ thư lại (chưa tới); `onProbeDelivered` quan sát thư tới.
+const probeTag = (raw: string): string | undefined => /^X-Mail-Alias-Probe: *(.+)$/im.exec(raw.split('\r\n\r\n')[0]!)?.[1]?.trim();
+let holdProbe: (step: number) => boolean = () => false;
+let onProbeDelivered: (step: number, box: FakeMailbox) => void = () => {};
+// Tên đã đổi thành công gần nhất (qua bản bọc DirectoryClient bên dưới).
+let renamedTo: string | undefined;
+const boxOf = (address: string): FakeMailbox => {
+  try {
+    return gmail.mailbox(address);
+  } catch {
+    return gmail.addMailbox(address, { token: `token-${address}` });
+  }
+};
+const probeHolder = (): FakeMailbox => (google.hasGroup(EM) ? hub2Box : boxOf(renamedTo ?? EM));
+// Google còn liệt kê "em.vo" là alias của tài khoản đã đổi tên khi đồng hồ giả lập nhỏ hơn mốc này (SPEC-2/AC-160..163).
+let listedUntil = 0;
 const deliverPending = (): void => {
   for (const message of probeBox.sent) {
-    if (routed.has(message.id)) continue;
-    routed.add(message.id);
+    if (routed.has(`probe:${message.id}`)) continue;
+    const tag = probeTag(message.raw);
+    if (tag !== undefined) {
+      const step = Number(tag.split(':')[1]);
+      if (holdProbe(step)) continue;
+      routed.add(`probe:${message.id}`);
+      const box = probeHolder();
+      box.deliver({ raw: message.raw });
+      onProbeDelivered(step, box);
+      continue;
+    }
+    routed.add(`probe:${message.id}`);
     hub2Box.deliver({ raw: message.raw });
   }
   for (const message of hub2Box.sent) {
-    if (routed.has(message.id)) continue;
-    routed.add(message.id);
+    if (routed.has(`hub:${message.id}`)) continue;
+    routed.add(`hub:${message.id}`);
     probeBox.deliver({ raw: message.raw });
   }
 };
@@ -84,12 +111,15 @@ const tokens = { getAccessToken: async (request: { mailbox: string }): Promise<s
 class ScriptedCopy implements CopyPort {
   readonly requests: CopyRequest[] = [];
   script: string[][] = [];
+  // Phần chưa chép trả mỗi lượt khi hết kịch bản (thư lỗi mọi lần chạy lại, SPEC-2/AC-165).
+  always: string[] = [];
   minutesPerPass = 0;
   onCopy: ((request: CopyRequest) => Promise<void>) | undefined;
 
   reset(): void {
     this.requests.length = 0;
     this.script = [];
+    this.always = [];
     this.minutesPerPass = 0;
     this.onCopy = undefined;
   }
@@ -98,7 +128,7 @@ class ScriptedCopy implements CopyPort {
     this.requests.push(request);
     await this.onCopy?.(request);
     clock.advance(this.minutesPerPass * MINUTE);
-    return { uncopied: this.script.shift() ?? [] };
+    return { uncopied: this.script.shift() ?? [...this.always] };
   }
 }
 const copy = new ScriptedCopy();
@@ -122,8 +152,20 @@ const alerts = { sent: [] as { subject: string; text: string }[], send: async (c
     {
       provide: ConvertToAliasService,
       inject: [PG_POOL, DirectoryClient, GmailMailClient, GmailSendAsClient, SlotReservationService],
-      useFactory: (pool: Pool, directory: DirectoryClient, mail: GmailMailClient, sendAs: GmailSendAsClient, slots: SlotReservationService) =>
-        new ConvertToAliasService({
+      useFactory: (pool: Pool, real: DirectoryClient, mail: GmailMailClient, sendAs: GmailSendAsClient, slots: SlotReservationService) => {
+        const directory = Object.create(real) as DirectoryClient;
+        directory.updateUserPrimaryEmail = async (...args: Parameters<DirectoryClient['updateUserPrimaryEmail']>) => {
+          const result = await real.updateUserPrimaryEmail(...args);
+          renamedTo = args[2];
+          boxOf(args[2]);
+          return result;
+        };
+        directory.listUserAliases = async (...args: Parameters<DirectoryClient['listUserAliases']>) => {
+          const listed = await real.listUserAliases(...args);
+          if (clock.now() < listedUntil && !listed.some((entry) => entry.alias === EM)) return [...listed, { alias: EM } as (typeof listed)[number]];
+          return listed;
+        };
+        return new ConvertToAliasService({
           pool,
           addressLock: new AddressLock(pool),
           slots,
@@ -134,11 +176,13 @@ const alerts = { sent: [] as { subject: string; text: string }[], send: async (c
           group: new GroupStep(directory, new DirectoryConflictChecker(directory)),
           sendAs: new SendAsStep(sendAs),
           ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, PROBE), new ProbeOutboundStep(mail, PROBE)),
+          probes: { mail, mailbox: PROBE },
           copy,
           alerts,
           clock: timer,
           timeZone: TIME_ZONE,
-        }),
+        });
+      },
     },
   ],
   exports: [DirectoryClient, GmailSendAsClient, GmailMailClient, AdminJobRepository, SlotReservationService, ConvertToAliasService],
@@ -168,6 +212,8 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     // Bảng job (0044) và conversion (0045) không nằm trong nhóm migration của harness: áp riêng trên DB của harness.
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0044_admin_job.sql'), 'utf8'));
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0045_conversion.sql'), 'utf8'));
+    // PLAN-3/TK-57: import_run (0006, FK của 0048), message_index (0007, thư thật tới alias của DSN-1/API-51) và cột bước (0048).
+    for (const file of ['0006_import_staged.sql', '0007_mail.sql', '0048_conversion_steps.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
     const admin = (await seedAccount(pool, { role: 'admin', hubId: null })).account;
     cookie = await login(admin.address);
   }, 240_000);
@@ -183,6 +229,10 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     copy.reset();
     alerts.sent.length = 0;
     routed.clear();
+    holdProbe = () => false;
+    onProbeDelivered = () => {};
+    renamedTo = undefined;
+    listedUntil = 0;
     for (const hub of [HUB1, HUB2]) {
       google.addUser(hub);
       google.addMailbox(hub, { token: `token-${hub}` });
@@ -190,7 +240,8 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     google.addUser(EM);
     hub2Box = gmail.addMailbox(HUB2, { token: `token-${HUB2}` });
     probeBox = gmail.addMailbox(PROBE, { token: `token-${PROBE}` });
-    for (const table of ['admin_job', 'provisioning_step', 'slot_reservation']) await pool.query(`DELETE FROM ${table}`);
+    boxOf(EM);
+    for (const table of ['admin_job', 'provisioning_step', 'slot_reservation', 'message_index', 'alert_incident']) await pool.query(`DELETE FROM ${table}`);
     await pool.query("DELETE FROM session WHERE account_id IN (SELECT id FROM account WHERE role = 'alias')");
     await pool.query("DELETE FROM account WHERE role = 'alias'");
     await pool.query('DELETE FROM hub');
@@ -227,6 +278,21 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     (await pool.query('SELECT renamed_address, hub_holds, copy_verified, deleted_at FROM conversion WHERE job_id = $1', [jobId])).rows[0] as
       | { renamed_address: string | null; hub_holds: boolean; copy_verified: boolean; deleted_at: Date | null }
       | undefined;
+
+  // PLAN-3/TK-57: một thư thật (không phải thư thử) tới alias trên hub sau hub_holds_at, như CMP-07 đã ghi vào message_index.
+  const seedRealMail = async (jobId: string): Promise<void> => {
+    const { rows } = await pool.query<{ hub_holds_at: Date }>(
+      'SELECT c.hub_holds_at FROM conversion c WHERE c.job_id = $1 OR c.account_id = (SELECT account_id FROM admin_job_item WHERE job_id = $1)',
+      [jobId],
+    );
+    const id = `real-${Math.random().toString(36).slice(2)}`;
+    await pool.query("INSERT INTO message_index (hub_id, id, thread_id, internal_date, to_addresses, labels) VALUES ($1, $2, $2, $3, $4, '{INBOX}')", [
+      hub2Id,
+      id,
+      rows[0]!.hub_holds_at.getTime() + 1_000,
+      [EM],
+    ]);
+  };
 
   it('SPEC-2/AC-156 lần chép đầu còn 1 thư: chưa đổi tên tới khi lần chép sau không còn phần chưa chép; đổi tên theo ngày lúc đổi tên ở giờ công ty', async () => {
     at('2026-11-05T23:50:00+07:00');
@@ -373,8 +439,10 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
 
   it('SPEC-2/AC-85 kiểm ready không đạt: alias ở setup_incomplete, không gửi được, hub chưa tính là giữ địa chỉ', async () => {
     at('2026-11-06T11:00:00+07:00');
-    gmail.failNext('messages.send', { status: 500 });
-    gmail.failNext('messages.send', { status: 500 });
+    // Thư thử 1 và 2 của chuyển đổi tới đủ; hai lần gửi của kiểm ready sau đó lỗi.
+    onProbeDelivered = (step) => {
+      if (step === 2) gmail.failNext('messages.send', { status: 500 }, { status: 500 });
+    };
 
     const { jobId, job } = await convert();
 
@@ -413,6 +481,7 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect(google.callCount('users.delete')).toBe(0);
     expect(await primaryOf(RENAMED)).toBe(RENAMED);
 
+    await seedRealMail(jobId);
     const confirmed = await post(`/api/admin/conversions/${jobId}/delete-old-account`, { confirm_file_ownership_warning: true });
     expect(confirmed.status).toBe(200);
     expect(await primaryOf(RENAMED)).toBeUndefined();
@@ -499,6 +568,313 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect(response.status).toBe(400);
     const body = (await response.json()) as { details?: { errors?: { password?: string[] } } };
     expect(body.details?.errors?.password).toEqual(['too_short', 'missing_uppercase', 'missing_special']);
+    expect(writes()).toEqual([]);
+    expect((await pool.query('SELECT 1 FROM admin_job')).rowCount).toBe(0);
+  });
+
+  // PLAN-3/TK-57 (DSN-1/RZ-39): các AC dưới dùng giờ trong ngày 06/11 theo giờ công ty; đồng hồ giả lập đặt lại ở đầu mỗi test
+  // (Google và Gmail giả đã reset). Lượt chép tức thì, thư thử 1 tới sau 10 giây nên đổi tên xong đúng 22:00:00 khi bắt đầu lúc 21:59:50.
+  const startAt = (iso: string): void => clock.advance(Date.parse(iso) - clock.now());
+  const local = (time: string): number => Date.parse(`2026-11-06T${time}+07:00`);
+  const run = async (extra: Record<string, unknown> = {}): Promise<{ jobId: string; job: JobBody }> => {
+    const response = await post('/api/admin/conversions/to-alias', { employee_address: EM, target_hub_id: hub2Id, display_name: 'Em Vo', ...extra });
+    expect(response.status).toBe(202);
+    const jobId = ((await response.json()) as { job_id: string }).job_id;
+    return { jobId, job: await waitForJob(jobId) };
+  };
+  const conversions = async () =>
+    (
+      await pool.query<{ step: string | null; step_error: string | null; renamed_at: Date | null; wait_started_at: Date | null; accepted_message_ids: string[] }>(
+        'SELECT step, step_error, renamed_at, wait_started_at, accepted_message_ids FROM conversion WHERE employee_address = $1',
+        [EM],
+      )
+    ).rows;
+  const incidents = async () =>
+    (
+      await pool.query<{ subject_kind: string; check_name: string; resolved: boolean }>(
+        'SELECT subject_kind, check_name, resolved_at IS NOT NULL AS resolved FROM alert_incident ORDER BY started_at',
+      )
+    ).rows;
+  const probeSteps = (): number[] =>
+    probeBox.sent
+      .map((message) => probeTag(message.raw))
+      .filter((tag): tag is string => tag !== undefined)
+      .map((tag) => Number(tag.split(':')[1]));
+  const deleteOld = (jobId: string) => post(`/api/admin/conversions/${jobId}/delete-old-account`, { confirm_file_ownership_warning: true });
+
+  it('SPEC-2/AC-160 Google còn liệt kê "em.vo" sau 22:10:00: dừng ngay sau 22:10:00, chưa gắn vào hub, một cảnh báo; chạy lại lúc 22:20:00 đi tiếp từ bước gắn vào hub', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    listedUntil = local('22:15:00');
+
+    const first = await run({ password: PASSWORD });
+
+    expect((await conversions())[0]!.renamed_at?.getTime()).toBe(local('22:00:00'));
+    expect(first.job.items).toMatchObject([{ result: 'error' }]);
+    expect(first.job.items[0]!.error).toContain('released');
+    expect(clock.now()).toBe(local('22:10:00'));
+    expect(google.hasGroup(EM)).toBe(false);
+    expect(alerts.sent).toHaveLength(1);
+    expect(await conversions()).toMatchObject([{ step: 'probe2', step_error: expect.stringContaining('CONVERT_AUTO_ALIAS_REMAINS') }]);
+    expect(await incidents()).toEqual([{ subject_kind: 'account', check_name: 'convert:released', resolved: false }]);
+
+    at('2026-11-06T22:20:00+07:00');
+    const copiesBefore = copy.requests.length;
+    const probesBefore = probeSteps().length;
+    const second = await run();
+
+    expect(second.job.items).toMatchObject([{ result: 'done' }]);
+    expect(google.callCount('users.update')).toBe(1);
+    expect(await primaryOf(RENAMED)).toBe(RENAMED);
+    expect(google.membersOf(EM)).toEqual([HUB2]);
+    expect(copy.requests.slice(copiesBefore).every((request) => request.fromHubAddress === RENAMED)).toBe(true);
+    expect(probeSteps().slice(probesBefore)).toEqual([3]);
+    const rows = await conversions();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ step: 'caught_up' });
+    expect(rows[0]!.wait_started_at?.getTime()).toBe(local('22:20:00'));
+    expect(await incidents()).toEqual([{ subject_kind: 'account', check_name: 'convert:released', resolved: true }]);
+    expect(alerts.sent).toHaveLength(1);
+  });
+
+  it('SPEC-2/AC-162 địa chỉ hết trỏ và Google hết liệt kê đúng lúc 22:10:00: job không dừng, gắn vào hub', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    listedUntil = local('22:10:00');
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(google.membersOf(EM)).toEqual([HUB2]);
+  });
+
+  it('SPEC-2/AC-163 dừng ở bước chờ lúc 22:10:00, Google liệt kê tới 22:25:00: chạy lại lúc 22:20:00 không đổi tên lần nữa, gắn vào hub sau 22:25:00', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    listedUntil = local('22:25:00');
+    await run({ password: PASSWORD });
+    expect(google.hasGroup(EM)).toBe(false);
+
+    at('2026-11-06T22:20:00+07:00');
+    let groupSeenAt: number | undefined;
+    copy.onCopy = async () => {
+      if (google.hasGroup(EM)) groupSeenAt ??= clock.now();
+    };
+    const { job } = await run();
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(google.callCount('users.update')).toBe(1);
+    expect(groupSeenAt).toBeGreaterThanOrEqual(local('22:25:00'));
+    expect(groupSeenAt).toBeLessThanOrEqual(local('22:30:00'));
+  });
+
+  it('SPEC-2/AC-163 chạy lại lúc 22:20:00 mà Google còn liệt kê sau 22:30:00: job dừng lại ở bước chờ', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    listedUntil = local('22:31:00');
+    await run({ password: PASSWORD });
+
+    at('2026-11-06T22:20:00+07:00');
+    const { job } = await run();
+
+    expect(job.items).toMatchObject([{ result: 'error' }]);
+    expect(clock.now()).toBe(local('22:30:00'));
+    expect(google.callCount('users.update')).toBe(1);
+    expect(google.hasGroup(EM)).toBe(false);
+    expect(await conversions()).toMatchObject([{ step: 'probe2' }]);
+  });
+
+  it('SPEC-2/AC-161 thư thử gửi lúc 22:00:00 chưa tới sau 22:05:00: dừng ngay sau 22:05:00, chưa gắn vào hub, báo thư thử không tới, một cảnh báo', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    holdProbe = (step) => step === 2;
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'error' }]);
+    expect(job.items[0]!.error).toContain('Thư thử 2 không tới');
+    expect(clock.now()).toBe(local('22:05:00'));
+    expect(google.hasGroup(EM)).toBe(false);
+    expect(alerts.sent).toHaveLength(1);
+    expect(await conversions()).toMatchObject([{ step: 'renamed' }]);
+    // Gửi lại mỗi phút cho tới khi thấy.
+    expect(probeSteps().filter((step) => step === 2).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('SPEC-2/AC-164 thư thử gửi lúc 22:00:00 tới đúng lúc 22:05:00: job không dừng ở bước thư thử', async () => {
+    startAt('2026-11-06T21:59:50+07:00');
+    holdProbe = (step) => step === 2 && clock.now() < local('22:05:00');
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(google.membersOf(EM)).toEqual([HUB2]);
+  });
+
+  it('SPEC-2/AC-167 mọi bước đạt: ba thư thử tới hộp thư đang giữ địa chỉ, 0 thư bị trả về; chép bù từ tài khoản đã đổi tên sau khi hub giữ địa chỉ', async () => {
+    startAt('2026-11-06T18:00:00+07:00');
+    const delivered: [number, string][] = [];
+    onProbeDelivered = (step, box) => delivered.push([step, box.address]);
+    let holdsAtCatchUp: boolean | undefined;
+    copy.onCopy = async (request) => {
+      if (request.fromHubAddress === RENAMED) holdsAtCatchUp ??= google.hasGroup(EM);
+    };
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(delivered).toEqual([
+      [1, EM],
+      [2, RENAMED],
+      [3, HUB2],
+    ]);
+    expect(probeSteps()).toEqual([1, 2, 3]);
+    expect(holdsAtCatchUp).toBe(true);
+    expect(await conversions()).toMatchObject([{ step: 'caught_up' }]);
+  });
+
+  it('SPEC-3/AC-83 chuyển đổi gửi 1 thư thử sau khi chép, sau khi đổi tên, sau khi thêm alias: cả 3 tới nơi, 0 thư bị trả về', async () => {
+    startAt('2026-11-06T18:30:00+07:00');
+    const order: string[] = [];
+    onProbeDelivered = (step) => order.push(`probe${step}:${google.callCount('users.update')}:${google.hasGroup(EM)}`);
+    copy.onCopy = async (request) => {
+      order.push(request.fromHubAddress === EM ? 'copy' : 'catch_up');
+    };
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(order).toEqual(['copy', 'probe1:0:false', 'probe2:1:false', 'probe3:1:true', 'catch_up']);
+    expect(gmail.calls.filter((call) => call.operation === 'messages.send' && call.status !== 200)).toEqual([]);
+  });
+
+  it('SPEC-3/AC-126 thư tới tài khoản cũ khi địa chỉ chưa hết trỏ: alias chỉ thêm vào hub sau khi địa chỉ không còn trỏ về tài khoản cũ, rồi chép bù', async () => {
+    startAt('2026-11-06T19:00:00+07:00');
+    listedUntil = local('19:04:00');
+    const order: string[] = [];
+    copy.onCopy = async (request) => {
+      order.push(`${request.fromHubAddress}:${google.hasGroup(EM)}:${clock.now() >= listedUntil}`);
+    };
+
+    const { job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect(order).toEqual([`${EM}:false:false`, `${RENAMED}:true:true`]);
+  });
+
+  it('SPEC-2/AC-165 thư m7 lỗi mọi lần: dừng ở bước chép, liệt kê m7; chạy lại không xác nhận vẫn dừng; chạy lại xác nhận bỏ m7 thì đổi tên, m7 vẫn ở tài khoản đã đổi tên', async () => {
+    startAt('2026-11-06T20:00:00+07:00');
+    copy.always = ['mail:m7'];
+
+    const first = await run({ password: PASSWORD });
+    expect(first.job.items).toMatchObject([{ result: 'error', uncopied: ['mail:m7'] }]);
+    expect(google.callCount('users.update')).toBe(0);
+
+    const second = await run();
+    expect(second.job.items).toMatchObject([{ result: 'error', uncopied: ['mail:m7'] }]);
+    expect(google.callCount('users.update')).toBe(0);
+
+    const third = await run({ accepted_message_ids: ['m7'] });
+    expect(third.job.items).toMatchObject([{ result: 'done' }]);
+    expect(google.callCount('users.update')).toBe(1);
+    expect(await primaryOf(RENAMED)).toBe(RENAMED);
+    expect(google.callCount('users.delete')).toBe(0);
+    expect(await conversions()).toMatchObject([{ accepted_message_ids: ['m7'] }]);
+  });
+
+  it('SPEC-2/AC-165 lần chạy có xác nhận bỏ m7 mà thư m8 mới cũng lỗi: job vẫn dừng và liệt kê m8', async () => {
+    startAt('2026-11-06T20:30:00+07:00');
+    copy.always = ['mail:m7'];
+    await run({ password: PASSWORD });
+
+    copy.always = ['mail:m7', 'mail:m8'];
+    const again = await run({ accepted_message_ids: ['m7'] });
+
+    expect(again.job.items).toMatchObject([{ result: 'error', uncopied: ['mail:m8'] }]);
+    expect(google.callCount('users.update')).toBe(0);
+  });
+
+  it('DSN-1/API-50 accepted_message_ids chỉ nhận id đã liệt kê lỗi ở job này: id khác bị từ chối 400', async () => {
+    startAt('2026-11-06T20:45:00+07:00');
+    copy.always = ['mail:m7'];
+    await run({ password: PASSWORD });
+
+    const response = await post('/api/admin/conversions/to-alias', { employee_address: EM, target_hub_id: hub2Id, display_name: 'Em Vo', accepted_message_ids: ['m9'] });
+
+    expect(response.status).toBe(400);
+    expect(await conversions()).toMatchObject([{ accepted_message_ids: [] }]);
+  });
+
+  it('SPEC-2/AC-166 hub giữ địa chỉ, bản sao đã kiểm, chưa có thư thật tới alias: xóa bị từ chối, còn nguyên; sau khi một thư thật tới alias thì xóa được', async () => {
+    startAt('2026-11-06T21:00:00+07:00');
+    const { jobId } = await run({ password: PASSWORD });
+    expect(await conversionRow(jobId)).toMatchObject({ hub_holds: true, copy_verified: true });
+
+    expect((await deleteOld(jobId)).status).toBe(409);
+    expect(google.callCount('users.delete')).toBe(0);
+    expect(await primaryOf(RENAMED)).toBe(RENAMED);
+
+    await seedRealMail(jobId);
+    expect((await deleteOld(jobId)).status).toBe(200);
+    expect(await primaryOf(RENAMED)).toBeUndefined();
+  });
+
+  it('SPEC-3/AC-82 đã là alias: bản chép thiếu 5 thư thì từ chối; số đếm khớp mà chưa thấy mail thật thì từ chối; đủ ba điều kiện thì xóa được', async () => {
+    startAt('2026-11-06T21:10:00+07:00');
+    const five = ['mail:1', 'mail:2', 'mail:3', 'mail:4', 'mail:5'];
+    copy.script = [[], five, five, five, five, five];
+    const { jobId } = await run({ password: PASSWORD });
+    expect(await conversionRow(jobId)).toMatchObject({ hub_holds: true, copy_verified: false });
+    await seedRealMail(jobId);
+
+    // Trường hợp 1: bản chép thiếu 5 thư.
+    expect((await deleteOld(jobId)).status).toBe(409);
+    // Chạy lại, chép bù đủ: trường hợp 2 (chưa thấy mail thật sau hub_holds_at), rồi trường hợp 3.
+    await pool.query('DELETE FROM message_index');
+    const again = await run();
+    expect(again.job.items).toMatchObject([{ result: 'done' }]);
+    expect(await conversionRow(jobId)).toMatchObject({ copy_verified: true });
+    expect((await deleteOld(jobId)).status).toBe(409);
+    await seedRealMail(jobId);
+    expect((await deleteOld(jobId)).status).toBe(200);
+    expect(google.callCount('users.delete')).toBe(1);
+  });
+
+  it('SPEC-3/AC-56 địa chỉ chưa là alias trên hub: xóa tài khoản cũ bị từ chối, tài khoản cũ vẫn khôi phục được', async () => {
+    startAt('2026-11-06T21:20:00+07:00');
+    google.failNext('groups.insert', { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 });
+    const { jobId } = await run({ password: PASSWORD });
+
+    expect((await deleteOld(jobId)).status).toBe(409);
+    expect(google.callCount('users.delete')).toBe(0);
+    expect(await primaryOf(RENAMED)).toBe(RENAMED);
+  });
+
+  it('SPEC-2/AC-87 job có 2 thư được xác nhận bỏ: hộp thoại thêm dòng "2 thư không chép được sẽ mất cùng tài khoản này" và vẫn xóa được', async () => {
+    startAt('2026-11-06T21:30:00+07:00');
+    copy.always = ['mail:m1', 'mail:m2'];
+    await run({ password: PASSWORD });
+    const { jobId } = await run({ accepted_message_ids: ['m1', 'm2'] });
+    await seedRealMail(jobId);
+
+    const missing = await post(`/api/admin/conversions/${jobId}/delete-old-account`, {});
+    expect(missing.status).toBe(400);
+    expect(((await missing.json()) as { details: unknown }).details).toEqual({
+      confirm_text: `${DIALOG}\n2 thư không chép được sẽ mất cùng tài khoản này`,
+      confirm_button: 'Xóa',
+    });
+
+    expect((await deleteOld(jobId)).status).toBe(200);
+    expect(await primaryOf(RENAMED)).toBeUndefined();
+  });
+
+  it('SPEC-3/AC-60 phiên alias: gọi chép mail từ hộp thư nhân viên (chuyển đổi) và gọi xóa tài khoản cũ đều bị từ chối', async () => {
+    startAt('2026-11-06T21:40:00+07:00');
+    const alias = (await seedAccount(pool, { role: 'alias', hubId: hub2Id })).account;
+    const aliasCookie = await login(alias.address);
+    const asAlias = (path: string, body: unknown) =>
+      fetch(`${harness.baseUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: aliasCookie }, body: JSON.stringify(body) });
+
+    const started = await asAlias('/api/admin/conversions/to-alias', { employee_address: EM, target_hub_id: hub2Id, display_name: 'Em Vo', password: PASSWORD });
+    const deleted = await asAlias('/api/admin/conversions/00000000-0000-0000-0000-000000000000/delete-old-account', { confirm_file_ownership_warning: true });
+
+    expect([started.status, deleted.status]).toEqual([403, 403]);
+    expect(copy.requests).toEqual([]);
     expect(writes()).toEqual([]);
     expect((await pool.query('SELECT 1 FROM admin_job')).rowCount).toBe(0);
   });
