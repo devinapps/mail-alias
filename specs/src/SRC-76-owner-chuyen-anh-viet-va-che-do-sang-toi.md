@@ -2,15 +2,15 @@
 id: SRC-76
 title: Owner: chuyển Anh/Việt và chế độ sáng/tối
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:c59b0a113a11c7ff4c47ab50
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, trên staging chọn menu tài khoản (Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất), gửi kèm ảnh, và viết:
 "thêm en\vi và light/dark mode"
