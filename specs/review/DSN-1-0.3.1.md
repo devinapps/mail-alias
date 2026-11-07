@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.3.1
+reviewed_hash: sha256:90156cf43a5c6b0ae9fb3a05
+---
+
 # Review DSN-1 0.3.1 (patch DM-48: bỏ unique index một phần, dựa vào khóa địa chỉ RZ-25/RZ-39)
 
 - Reviewer: subagent Claude mới, chỉ đọc, không có lịch sử hội thoại

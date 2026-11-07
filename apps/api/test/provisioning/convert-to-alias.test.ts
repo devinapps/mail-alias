@@ -491,4 +491,15 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect((await pool.query('SELECT 1 FROM admin_job')).rowCount).toBe(0);
     expect(hub1Id).not.toBe(hub2Id);
   });
+
+  it('SPEC-2/AC-07 chuyển đổi với mật khẩu "abc123": từ chối 400 nêu từng luật mật khẩu bị vi phạm, không ghi gì, không gọi Google', async () => {
+    at('2026-11-07T03:00:00+07:00');
+    const response = await post('/api/admin/conversions/to-alias', { employee_address: EM, target_hub_id: hub2Id, display_name: 'Em Vo', password: 'abc123' });
+
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { details?: { errors?: { password?: string[] } } };
+    expect(body.details?.errors?.password).toEqual(['too_short', 'missing_uppercase', 'missing_special']);
+    expect(writes()).toEqual([]);
+    expect((await pool.query('SELECT 1 FROM admin_job')).rowCount).toBe(0);
+  });
 });

@@ -1,6 +1,8 @@
 import type { Pool } from 'pg';
 import type { AlertSender } from '../../alerts/alert-sender';
 import type { PasswordHasher } from '../../auth/password-hasher';
+import { validatePasswordPolicy } from '../../auth/password-policy';
+import { invalidAccountInput } from '../../accounts/create-account.validator';
 import { ACCOUNT_ADDRESS_EXISTS } from '../../accounts/admin-login.service';
 import { AppError, ErrorCode } from '../../common/errors/error-codes';
 import { withTransaction } from '../../db/transaction';
@@ -399,7 +401,10 @@ function parseAccountFields(body: unknown): { displayName: string; password: str
   const value = body as { display_name?: unknown; password?: unknown } | undefined;
   const displayName = typeof value?.display_name === 'string' ? value.display_name.trim() : '';
   const password = typeof value?.password === 'string' ? value.password : '';
-  if (displayName === '' || password === '') throw new AppError(ErrorCode.BAD_REQUEST, 400);
+  if (displayName === '') throw new AppError(ErrorCode.BAD_REQUEST, 400);
+  // SPEC-2/R-02, SPEC-1/R-04: chuyển đổi tạo tài khoản alias nên mật khẩu qua cùng chính sách; 400 nêu từng luật, trước mọi ghi và mọi lời gọi Google.
+  const violations = validatePasswordPolicy(password);
+  if (violations.length > 0) throw invalidAccountInput({ password: violations });
   return { displayName, password };
 }
 
