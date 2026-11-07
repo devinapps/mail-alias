@@ -1,12 +1,16 @@
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { AlertIncidentModule } from '../alerts/alerts.module';
+import { AuditService } from '../audit/audit.service';
 import { IncidentReminderJob } from '../alerts/incident-reminder.job';
 import { ConfigModule, CONFIG } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
 import { createLogger } from '../common/logging/logger';
-import { DbModule } from '../db/db.module';
+import { DbModule, PG_POOL } from '../db/db.module';
+import { inviteProofParameterName } from '../ops-cli/invite-proof-switch.command';
+import { createSsmHistorySource, InviteProofAuditJob } from './invite-proof-audit.job';
 import { JobRegistry, JobScheduler } from './job-registry';
 import { JobRunRepository } from './job-run.repository';
+import type { Pool } from 'pg';
 
 // DSN-1/CMP-13: module của tiến trình worker (apps/api/src/worker.ts), không thuộc AppModule. Module của từng job đăng ký
 // job của mình vào JobRegistry khi khởi tạo (onModuleInit), trước khi worker gọi JobScheduler.start().
@@ -15,6 +19,16 @@ import { JobRunRepository } from './job-run.repository';
   providers: [
     JobRegistry,
     JobRunRepository,
+    // Cung cấp thẳng, không nhập AuditModule: audit.module.ts nhập tệp này (AuditJobsModule), nhập ngược thành vòng.
+    AuditService,
+    {
+      // DSN-1/RZ-99: tham số `/<env>/settings/invite_proof_enabled`; env lấy từ tiền tố `/<env>/secrets/` của mail.signing_key_param
+      // (cấu hình không có trường tên env riêng), region là google.aws_region như client SSM của mail.module.ts.
+      provide: InviteProofAuditJob,
+      inject: [PG_POOL, AuditService, CONFIG],
+      useFactory: (pool: Pool, audit: AuditService, config: AppConfig) =>
+        new InviteProofAuditJob(pool, audit, createSsmHistorySource(config.google.aws_region), inviteProofParameterName(config.mail.signing_key_param.split('/')[1]!)),
+    },
     {
       provide: JobScheduler,
       inject: [JobRegistry, JobRunRepository, CONFIG],
@@ -33,10 +47,13 @@ export class JobsModule implements OnModuleInit {
   constructor(
     @Inject(JobRegistry) private readonly registry: JobRegistry,
     @Inject(IncidentReminderJob) private readonly incidentReminder: IncidentReminderJob,
+    @Inject(InviteProofAuditJob) private readonly inviteProofAudit: InviteProofAuditJob,
   ) {}
 
   // DSN-1/RZ-87: job nhắc sự cố mỗi phút, đăng ký cùng registry.
   onModuleInit(): void {
     this.registry.register(this.incidentReminder);
+    // SPEC-4/R-23, DSN-1/RZ-99: audit đổi công tắc bằng chứng mời mail mỗi phút.
+    this.registry.register(this.inviteProofAudit);
   }
 }
