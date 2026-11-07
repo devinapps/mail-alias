@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../../api/client';
-import { strings } from '../../i18n/vi';
+import { currentStrings, useStrings } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 
@@ -11,7 +11,7 @@ interface ErrorBody {
 
 // SPEC-6/R-10: máy chủ trả mã (DSN-1/API-40), web viết chữ. Thứ tự xét: mã đã nêu, rồi lỗi máy chủ, rồi mọi lỗi 4xx khác.
 async function messageFor(response: Response): Promise<string> {
-  const { errors } = strings.admin.hubs.add;
+  const { errors } = currentStrings().admin.hubs.add;
   const body = (await response.json().catch(() => ({}))) as ErrorBody;
   const explanation = body.details?.explanation;
   if (body.code === 'HUB_IMPERSONATION_FAILED' && typeof explanation === 'string' && explanation.trim() !== '') return explanation;
@@ -23,6 +23,7 @@ async function messageFor(response: Response): Promise<string> {
 
 // SPEC-6/R-10: thêm thành công thì ô được xóa và `onAdded` tải lại danh sách; bị từ chối thì banner ngay dưới form, mất khi gõ lại hoặc gửi lại.
 export function AddHubForm({ onAdded }: { onAdded: () => void }) {
+  const strings = useStrings();
   const text = strings.admin.hubs.add;
   const [address, setAddress] = useState('');
   const [pending, setPending] = useState(false);

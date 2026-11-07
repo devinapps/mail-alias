@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
-import { strings } from '../../i18n/vi';
+import { useStrings } from '../../i18n';
 import { EmptyState } from '../../ui/EmptyState';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import { Skeleton } from '../../ui/Skeleton';
@@ -20,6 +20,7 @@ type Status = 'loading' | 'ready' | 'failed';
 
 // SPEC-6/R-09, R-10, SPEC-2/R-13: mọi hub (kể cả hub đã tắt) theo thứ tự thêm như API trả; chỉ đọc, không có nút ở từng hàng.
 export function HubsPage() {
+  const strings = useStrings();
   const text = strings.admin.hubs;
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [status, setStatus] = useState<Status>('loading');

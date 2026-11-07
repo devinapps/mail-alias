@@ -110,15 +110,17 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
     await choose(page, 'Ngôn ngữ', /English/);
-    await choose(page, 'Giao diện', /Tối/);
-    // Chữ English của giao diện là TK-25; ở đây kiểm lang của trang.
+    await choose(page, 'Theme', /Dark/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('link', { name: 'Compose' })).toBeVisible();
+    await expect(page.getByPlaceholder('Search mail')).toBeVisible();
     await expect.poll(() => pageBg(page)).toBe(PAGE_DARK);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-68') });
     await page.reload();
     await expect(page.locator('.thread-list-rows')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+    await expect(page.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
     expect(await page.locator('html').getAttribute('data-theme')).toBeNull();
     expect(await pageBg(page)).toBe(PAGE_LIGHT);
   });
@@ -151,16 +153,16 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await openInbox(page);
     await choose(page, 'Ngôn ngữ', /English/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await choose(page, 'Ngôn ngữ', /Tiếng Việt/);
+    await choose(page, 'Language', /Tiếng Việt/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   });
 
-  test('SPEC-5/AC-79 chế độ Tối: nút tạo thư nền #cf4416 chữ #ffffff, tương phản ≥ 4.5', async ({ page }) => {
+  test('SPEC-5/AC-79 chế độ Tối: nút "Compose" nền #cf4416 chữ #ffffff, tương phản ≥ 4.5', async ({ page }) => {
     await openInbox(page);
-    await choose(page, 'Giao diện', /Tối/);
+    await choose(page, 'Ngôn ngữ', /English/);
+    await choose(page, 'Theme', /Dark/);
     if (page.viewportSize()!.width < 1280) await page.getByRole('button', { name: '☰' }).click();
-    // Chữ "Compose" là bản dịch của TK-25; nút tạo thư ở chế độ tối là nút chính.
-    const create = page.locator('a.app-create').first();
+    const create = page.getByRole('link', { name: 'Compose' }).first();
     await expect.poll(() => bg(create)).toBe('rgb(207, 68, 22)');
     expect(await fg(create)).toBe('rgb(255, 255, 255)');
     expect(contrast('rgb(207, 68, 22)', 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5);
@@ -244,6 +246,165 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
       await expect.poll(() => pageBg(page)).toBe(PAGE_DARK);
       await page.waitForLoadState('networkidle');
       await page.screenshot({ path: shot(page, `SPEC-5-R-18-dark-${path.slice(1)}`) });
+    }
+  });
+});
+
+// PLAN-6/TK-25, SPEC-5/R-18: chữ English theo bản dịch đã duyệt SRC-77; dữ liệu người dùng không dịch.
+const VI_CHAR = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i;
+const english = (page: Page) => page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'system' })));
+const fixtureNames = (name: string) => [...JSON.stringify(fixtureBody(name)).matchAll(/"name":"([^"]*)"/g)].map((match) => match[1]);
+// Chữ trên trang sau khi bỏ dữ liệu người dùng: phần còn lại là chữ giao diện.
+const uiText = async (page: Page, userData: string[]) => userData.reduce((text, data) => text.split(data).join(' '), await page.locator('body').innerText());
+
+test.describe('giao diện tiếng Anh', () => {
+  test('SPEC-5/AC-62 đang soạn thư "Báo cáo", chọn English: không tải lại; "Compose", "Search mail", menu "Change password", "Security history", "Sign out"; thư giữ tiêu đề', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail/compose');
+    const subject = page.getByLabel('Tiêu đề');
+    await subject.fill('Báo cáo');
+    await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+    await choose(page, 'Ngôn ngữ', /English/);
+    await expect(page.getByRole('link', { name: 'Compose' })).toBeVisible();
+    await expect(page.getByPlaceholder('Search mail')).toBeVisible();
+    await openMenu(page);
+    await expect(page.getByRole('menuitem')).toHaveText(['Change password', 'Security history', 'Sign out']);
+    await page.keyboard.press('Escape');
+    await expect(subject).toHaveValue('Báo cáo');
+    expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-62') });
+  });
+
+  test('SPEC-5/AC-63 đã chọn English: tải lại vẫn English; đăng xuất rồi /login có tiêu đề "Sign in" và nút "Sign in"', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await openInbox(page);
+    await choose(page, 'Ngôn ngữ', /English/);
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Compose' })).toBeVisible();
+    await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }));
+    await page.route('**/api/auth/session', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"code":"UNAUTHENTICATED"}' }));
+    await openMenu(page);
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-63') });
+  });
+
+  test('SPEC-5/AC-64 English: thư "Họp giao ban" và tệp "bao-cao-q3.pdf" giữ nguyên; nhãn thời gian, tên cột tiếng Anh; không còn chữ tiếng Việt của giao diện', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await english(page);
+    await mockAppsApi(page);
+    const yesterday9 = new Date();
+    yesterday9.setDate(yesterday9.getDate() - 1);
+    yesterday9.setHours(9, 0, 0, 0);
+    const row = thread(1, { subject: 'Họp giao ban', snippet: 'Nội dung', senders: [{ name: 'Lê Bình', isSelf: false }], internalDate: yesterday9.getTime() });
+    await mockApi(page, { threads: () => ({ threads: [row], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByTestId('subject')).toHaveText('Họp giao ban');
+    await expect(page.getByTestId('time')).toHaveText(/^(just now|\d+ min ago|\d+h ago|\d{2}\/\d{2})$/);
+    expect(await uiText(page, ['Họp giao ban', 'Nội dung', 'Lê Bình'])).not.toMatch(VI_CHAR);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-64-inbox') });
+    await page.goto('/drive');
+    await expect(page.getByText('bao-cao-q3.pdf')).toBeVisible();
+    await expect(page.getByRole('columnheader')).toContainText(['Name', 'Owner', 'Last modified', 'Size']);
+    expect(await uiText(page, fixtureNames('drive-list.response'))).not.toMatch(VI_CHAR);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-64-drive') });
+  });
+
+  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #1f2020', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await mockAppsApi(page);
+    await mockApi(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/calendar?date=2026-11-07');
+    await page.getByRole('button', { name: 'Tạo sự kiện' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Tiêu đề').fill('Họp nhóm');
+    // Lớp phủ của hộp thoại che thanh trên nên chọn bằng bàn phím: Enter trên nút menu rồi trên mục chọn.
+    const chooseByKeyboard = async (group: string, item: RegExp) => {
+      await page.locator('header.session-bar [data-session-part="menu"]').focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('group', { name: group }).getByRole('menuitemradio', { name: item }).focus();
+      await page.keyboard.press('Enter');
+    };
+    await chooseByKeyboard('Ngôn ngữ', /English/);
+    await chooseByKeyboard('Theme', /Dark/);
+    await expect(form).toBeVisible();
+    await expect(form.getByRole('heading', { name: 'New event' })).toBeVisible();
+    await expect(form.getByLabel('Title')).toHaveValue('Họp nhóm');
+    await expect.poll(() => bg(page.locator('.cal-form-dialog'))).toBe(SURFACE_DARK);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-69') });
+  });
+
+  test('SPEC-5/AC-72 phiên buộc đổi mật khẩu: menu có "Ngôn ngữ", "Giao diện"; chọn English thì nút thành "Change password"', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await mockApi(page);
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: true, resetNotices: [] }),
+      }),
+    );
+    await page.goto('/change-password');
+    await openMenu(page);
+    await expect(page.getByRole('group', { name: 'Ngôn ngữ' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Giao diện' })).toBeVisible();
+    await page.getByRole('group', { name: 'Ngôn ngữ' }).getByRole('menuitemradio', { name: /English/ }).click();
+    await expect(page.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-72') });
+  });
+
+  test('SPEC-5/AC-73 English, sai mật khẩu: thông báo "Incorrect address or password."', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await english(page);
+    await mockAuth(page, { session: 'anonymous', login: () => 401 });
+    await page.goto('/login');
+    await page.getByLabel('Email address').fill('an@example.test');
+    await page.getByLabel('Password').fill('sai-mat-khau');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Incorrect address or password.');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-73') });
+  });
+
+  test('SPEC-5/AC-74 English, tuần có 7/11/2026: tên thứ tiếng Anh, ngày "07/11"; tiêu đề tháng "November 2026"', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await english(page);
+    await mockAppsApi(page);
+    await mockApi(page);
+    await page.goto('/calendar?date=2026-11-07&view=week');
+    await expect(page.locator('.fc-col-header-cell').filter({ hasText: '07/11' })).toHaveText(/^(Sat|Saturday) 07\/11$/);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-74') });
+    await page.goto('/calendar?date=2026-11-07&view=month');
+    await expect(page.getByText('November 2026')).toBeVisible();
+  });
+
+  test('SPEC-5/AC-75 hai tab Tiếng Việt, tab 1 chọn English: tab 2 đổi sang English không tải lại', async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await openInbox(page);
+    const second = await context.newPage();
+    await mockApi(second, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await second.goto('/inbox');
+    await expect(second.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+    await second.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+    await choose(page, 'Ngôn ngữ', /English/);
+    await expect(second.getByRole('link', { name: 'Compose' })).toBeVisible();
+    expect(await second.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+  });
+
+  test('SPEC-5/R-18 English ở /inbox, /drive, /calendar: ảnh chụp 1280', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await english(page);
+    await mockAppsApi(page);
+    await openInbox(page);
+    await logoLoaded(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-R-18-en-inbox') });
+    for (const path of ['/drive', '/calendar']) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: shot(page, `SPEC-5-R-18-en-${path.slice(1)}`) });
     }
   });
 });

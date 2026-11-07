@@ -1,8 +1,8 @@
-import { strings } from '../i18n/vi';
+import { liveStrings } from '../i18n';
 import { type ComposeMode, MailApiError, type SendRequest } from './api';
 
 // Trạng thái thuần của màn hình soạn thư (SPEC-3/R-10, R-13..R-15, DSN-1/API-76, API-77).
-export const composeStrings = strings.compose;
+export const composeStrings = liveStrings((s) => s.compose);
 
 export const COMPOSE_MODES: readonly ComposeMode[] = ['reply', 'replyAll', 'forward'];
 

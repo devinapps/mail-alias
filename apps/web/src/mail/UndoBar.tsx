@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import { UNDO_VISIBLE_MS } from './thread-actions-state';
 
 interface UndoBarProps {
@@ -11,6 +11,7 @@ interface UndoBarProps {
 
 // SPEC-3/R-17, F-05: Undo hiện ngay sau khi xóa trong 10 giây; mất khi hết hạn, tải lại trang hay rời màn hình (thanh bị gỡ cùng màn hình).
 export function UndoBar({ onUndo, onExpire, busy }: UndoBarProps) {
+  const strings = useStrings();
   useEffect(() => {
     const timer = setTimeout(onExpire, UNDO_VISIBLE_MS);
     return () => clearTimeout(timer);

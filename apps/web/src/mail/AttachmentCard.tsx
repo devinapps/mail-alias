@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { useStrings } from '../i18n';
 import { Button } from '../ui/Button';
 import { attachmentLink } from './api';
-import { type AttachmentData, conversationStrings, formatSize } from './conversation-state';
+import { type AttachmentData, formatSize } from './conversation-state';
 
-// SPEC-5/R-14: bốn loại biểu tượng (ASM-03) theo kiểu MIME; kiểu đầy đủ nằm trong title để vẫn đọc được (SPEC-3/R-20).
+// SPEC-5/R-14: bốn loại biểu tượng (ASM-03) theo kiểu MIME, nhãn theo ngôn ngữ (SRC-77); kiểu đầy đủ nằm trong title để vẫn đọc được (SPEC-3/R-20).
 type FileKind = 'pdf' | 'image' | 'doc' | 'other';
 const kindOf = (mimeType: string): FileKind => {
   const type = mimeType.toLowerCase();
@@ -12,7 +13,6 @@ const kindOf = (mimeType: string): FileKind => {
   if (type.startsWith('text/') || /word|excel|spreadsheet|presentation|powerpoint|opendocument|rtf|csv/.test(type)) return 'doc';
   return 'other';
 };
-const KIND_LABEL: Record<FileKind, string> = { pdf: 'PDF', image: 'ẢNH', doc: 'TÀI LIỆU', other: 'TỆP' };
 
 // Trình duyệt tải qua link ký (Content-Disposition: attachment, PLAN-4/TK-43), không rời trang.
 function startDownload(url: string, name: string): void {
@@ -27,6 +27,7 @@ function startDownload(url: string, name: string): void {
 
 // SPEC-5/R-14, SPEC-3/R-20: thẻ tệp; bấm "Tải về" hay bấm thẻ đều tải; lỗi thì dòng lỗi trong thẻ.
 export function AttachmentCard({ messageId, attachment }: { messageId: string; attachment: AttachmentData }) {
+  const conversationStrings = useStrings().conversation;
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const kind = kindOf(attachment.mimeType);
@@ -45,7 +46,7 @@ export function AttachmentCard({ messageId, attachment }: { messageId: string; a
   return (
     <div className="attachment-card" data-testid="attachment-card" onClick={() => void download()}>
       <span className="attachment-icon" data-kind={kind} title={attachment.mimeType} aria-label={attachment.mimeType}>
-        {KIND_LABEL[kind]}
+        {conversationStrings.kinds[kind]}
       </span>
       <span className="attachment-meta">
         <span className="attachment-name">{attachment.name}</span>

@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { formatCompanyTime } from '../format-time';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -30,6 +30,7 @@ const label = (labels: Record<string, string>, key: string, fallback: string): s
 
 // DSN-1/API-11, SPEC-1/R-19: chỉ đọc, lọc theo tài khoản và ngày (máy chủ tính ngày theo múi giờ công ty); không có thao tác sửa hay xóa.
 export function AuditPage() {
+  const strings = useStrings();
   const text = strings.admin.audit;
   const [form, setForm] = useState<Filter>({ account: '', from: '', to: '' });
   const [applied, setApplied] = useState<Filter>(form);

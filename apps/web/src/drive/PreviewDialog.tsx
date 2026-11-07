@@ -5,15 +5,10 @@ import { Skeleton } from '../ui/Skeleton';
 import { DriveApiError, type DrivePreview, fetchPreview } from './api';
 import { formatBytes } from './DriveScreen';
 import '../admin/accounts/dialogs.css';
+import { liveStrings, useStrings } from '../i18n';
 
 // PLAN-10/TK-15: chữ tự chọn chờ owner xác nhận khi duyệt giao diện; "Download" theo SPEC-9/AC-68.
-export const previewStrings = {
-  download: 'Download',
-  close: 'Đóng',
-  loading: 'Đang tải bản xem trước…',
-  noPreview: 'Không xem trước được loại tệp này. Hãy tải về để mở.',
-  loadError: 'Chưa mở được bản xem trước.',
-};
+export const previewStrings = liveStrings((s) => s.drivePreview);
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif']);
 const TEXTS = new Set(['text/plain', 'text/csv', 'text/markdown']);
@@ -22,6 +17,7 @@ const TEXTS = new Set(['text/plain', 'text/csv', 'text/markdown']);
 const baseType = (kind: string | undefined) => (kind ?? '').split(';')[0].trim().toLowerCase();
 
 function Body({ preview }: { preview: DrivePreview }) {
+  const previewStrings = useStrings().drivePreview;
   const [text, setText] = useState<string>();
   const type = baseType(preview.kind);
   const url = preview.previewUrl;
@@ -50,6 +46,7 @@ interface PreviewDialogProps {
 
 // SPEC-9/F-04, R-16: xem trước có tên, cỡ, loại và nút Tải về.
 export function PreviewDialog({ id, onClose, onDownload }: PreviewDialogProps) {
+  const previewStrings = useStrings().drivePreview;
   const [state, setState] = useState<{ preview?: DrivePreview; error?: string }>({});
   useEffect(() => {
     setState({});

@@ -344,5 +344,301 @@ export const strings = {
   logout: {
     button: 'Đăng xuất',
     failed: 'Không đăng xuất được. Hãy thử lại.',
+    failedStatus: (status: number) => `Đăng xuất thất bại (${status})`,
+  },
+  // PLAN-6/TK-25, SPEC-5/R-18: hai nhóm chọn của menu tài khoản; tên ngôn ngữ viết bằng chính ngôn ngữ đó ở cả hai bản.
+  preferences: {
+    language: 'Ngôn ngữ',
+    theme: 'Giao diện',
+    langs: { vi: 'Tiếng Việt', en: 'English' },
+    themes: { light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống' },
+  },
+  // SPEC-5/R-17: cột ứng dụng.
+  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', back: 'Quay lại' },
+  // SPEC-3/R-07: nhãn thời gian của danh sách thư.
+  time: {
+    justNow: 'vừa xong',
+    minutesAgo: (n: number) => `${n} phút trước`,
+    hoursAgo: (n: number) => `${n} giờ trước`,
+  },
+  // SPEC-4/R-08.
+  limits: { fileTooLarge: (limit: string) => `Tệp vượt giới hạn ${limit}.` },
+  // SPEC-3/T-03, R-29.
+  mailView: {
+    navLabel: 'Các danh sách thư',
+    viewLabels: { inbox: 'Inbox', sent: 'Sent', spam: 'Spam', trash: 'Trash', imported: 'Imported' },
+    adminNoMailbox: 'Tài khoản admin không có hộp thư.',
+    // 403 dưới phiên alias không phải do admin (ví dụ CSRF, tường lửa): lỗi chung, thử lại được.
+    forbiddenGeneric: 'Yêu cầu bị từ chối, chưa tải được hộp thư.',
+    retry: 'Thử lại',
+  },
+  // SPEC-3/R-07, R-09, R-18; "Load more" và "Try again" là nguyên văn SPEC-3; câu rỗng theo PLAN-6/DEC-02.
+  threadList: {
+    spamNotice: 'Thư trong Spam sẽ tự động bị xóa sau 30 ngày.',
+    loading: 'Đang tải…',
+    loadError: 'Chưa tải được danh sách thư. Google đang tạm thời gặp lỗi.',
+    tryAgain: 'Try again',
+    loadMore: 'Load more',
+    emptyByView: {
+      inbox: 'Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.',
+      sent: 'Bạn chưa gửi thư nào.',
+      spam: 'Không có thư rác.',
+      trash: 'Thùng rác trống. Thư đã xóa được giữ 30 ngày.',
+      imported: 'Chưa có thư nào được nhập vào.',
+    },
+    unread: 'Chưa đọc',
+    to: 'To:',
+  },
+  // SPEC-3/R-04, R-09, R-16, SPEC-5/R-14; "This message is not available.", "Try again", "Sent", "Mark unread" là nguyên văn SPEC-3.
+  conversation: {
+    loading: 'Đang tải…',
+    notAvailable: 'This message is not available.',
+    loadError: 'Chưa tải được hội thoại. Google đang tạm thời gặp lỗi.',
+    bodyError: 'Chưa tải được nội dung thư này.',
+    tryAgain: 'Try again',
+    sent: 'Sent',
+    markUnread: 'Mark unread',
+    markUnreadError: 'Chưa đánh dấu chưa đọc được. Hãy thử lại.',
+    noSubject: '(Không có tiêu đề)',
+    from: 'Từ:',
+    to: 'Tới:',
+    cc: 'Cc:',
+    date: 'Ngày:',
+    attachments: 'Đính kèm',
+    attachmentsTitle: (count: number) => `Đính kèm (${count})`,
+    download: 'Tải về',
+    downloadError: 'Không tải được tệp. Hãy thử lại.',
+    // SPEC-5/R-14: nhãn bốn loại tệp đính kèm.
+    kinds: { pdf: 'PDF', image: 'ẢNH', doc: 'TÀI LIỆU', other: 'TỆP' },
+  },
+  invitation: {
+    heading: 'Đây là lời mời họp',
+    open: 'Mở trên lịch',
+    syncing: 'Đang đồng bộ lịch…',
+    failed: 'Không mở được lịch, thử lại sau',
+  },
+  // Màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
+  calendar: {
+    title: 'Lịch',
+    invitationMissing: 'Lời mời chưa có trên lịch',
+    today: 'Hôm nay',
+    previous: 'Trước',
+    next: 'Sau',
+    views: { day: 'Ngày', week: 'Tuần', month: 'Tháng' },
+    allDay: 'Cả ngày',
+    loading: 'Đang tải lịch…',
+    loadError: 'Không tải được lịch. Hãy thử lại.',
+    retry: 'Thử lại',
+    create: 'Tạo sự kiện',
+    detail: 'Chi tiết sự kiện',
+    weekdays: ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'],
+    weekdaysShort: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+    monthTitle: (month: number, year: number) => `Tháng ${month}/${year}`,
+  },
+  // Form tạo sự kiện; câu thiếu trường là chữ tạm của PLAN-9/TK-08, câu end trước start lấy từ fixtures/calendar-create.invalid.response.json.
+  eventForm: {
+    heading: 'Sự kiện mới',
+    editHeading: 'Sửa sự kiện',
+    repeat: 'Lặp lại',
+    repeatNone: 'Không lặp',
+    repeatDaily: 'Hằng ngày',
+    repeatWeekly: 'Hằng tuần',
+    repeatMonthly: 'Hằng tháng',
+    repeatEnd: 'Kết thúc lặp',
+    endDate: 'Vào ngày',
+    endCount: 'Sau số lần',
+    until: 'Ngày kết thúc lặp',
+    count: 'Số lần',
+    missingRepeatEnd: 'Thiếu ngày hoặc số lần kết thúc lặp',
+    close: 'Đóng',
+    title: 'Tiêu đề',
+    start: 'Bắt đầu',
+    end: 'Kết thúc',
+    allDay: 'Cả ngày',
+    guests: 'Khách (cách nhau bằng dấu phẩy)',
+    location: 'Địa điểm',
+    description: 'Mô tả',
+    meet: 'Thêm Google Meet',
+    adminSteps:
+      'Họp truy cập mở chưa được bật. Để bật, admin Workspace vào Admin console > Apps > Google Workspace > Google Meet > Meet safety settings và cho phép người không có tài khoản Google tham gia không cần chờ cho vào.',
+    save: 'Lưu',
+    cancel: 'Hủy',
+    sentFrom: (address: string) => `Lời mời sẽ được gửi từ ${address}`,
+    missingTitle: 'Thiếu tiêu đề',
+    missingStart: 'Thiếu giờ bắt đầu',
+    missingEnd: 'Thiếu giờ kết thúc',
+    endBeforeStart: 'Giờ kết thúc trước giờ bắt đầu',
+    saveError: 'Không lưu được sự kiện. Hãy thử lại.',
+  },
+  // "Đã lưu, nhưng gửi lời mời lỗi" là chữ của SPEC-8/F-01 bước 8; "Gửi lại", "lần này", "mọi lần" theo SPEC-8/R-18, R-13.
+  eventActions: {
+    edit: 'Sửa',
+    cancelEvent: 'Hủy sự kiện',
+    cancelTitle: 'Hủy sự kiện?',
+    cancelQuestion: (count: number, address: string) => `Thư hủy sẽ được gửi tới ${count} khách từ ${address}.`,
+    confirmCancel: 'Xác nhận hủy',
+    keep: 'Không hủy',
+    scope: 'Áp dụng cho',
+    scopeThis: 'Lần này',
+    scopeAll: 'Mọi lần',
+    rsvp: 'Trả lời',
+    partial: 'Đã lưu, nhưng gửi lời mời lỗi',
+    resend: 'Gửi lại',
+    actionError: 'Không thực hiện được. Hãy thử lại.',
+  },
+  // "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
+  eventDetail: {
+    join: 'Join',
+    meetingCode: 'Mã cuộc họp',
+    dialIn: 'Số quay số',
+    pin: 'PIN',
+    noMeet: 'Không có cuộc họp video',
+    addMeet: 'Thêm Meet',
+    admitNote: 'Khách không có tài khoản Google có thể phải được cho vào',
+    fromText: 'Link lấy từ nội dung lời mời',
+    meetMarker: 'Có cuộc họp video',
+    location: 'Địa điểm',
+    organizer: 'Người tổ chức',
+    guests: 'Khách',
+    close: 'Đóng',
+    loadError: 'Không tải được sự kiện. Hãy thử lại.',
+    retry: 'Thử lại',
+  },
+  // Ý theo SPEC-8/F-05 bước 1 và 2.
+  meetActions: {
+    removeMeet: 'Gỡ Meet',
+    removeTitle: 'Gỡ Meet?',
+    removeWarning: 'Người có link sẽ không vào được cuộc họp nữa.',
+    confirmRemove: 'Xác nhận gỡ',
+    keep: 'Không gỡ',
+    sendUpdatePrompt: 'Đã gỡ Meet. Hãy gửi cập nhật cho khách.',
+    sendUpdate: 'Gửi cập nhật',
+  },
+  // SPEC-8/R-19, R-09: đồng bộ lời mời; tóm tắt "Đã đồng bộ HH:mm" kèm các bộ đếm.
+  calendarSync: {
+    refresh: 'Làm mới',
+    spamPrompt: 'Có lời mời bị xếp vào Spam, hãy xem thư mục Spam.',
+    indexLag: 'Lời mời vừa tới có thể vài phút sau mới hiện.',
+    failed: 'Chưa đồng bộ được lời mời. Hãy bấm Làm mới.',
+    summary: (time: string, c: { created: number; updatedAnswers: number; cancelled: number; failed: number; fromSpam: number }) =>
+      `Đã đồng bộ ${time}: ${c.created} mới, ${c.updatedAnswers} câu trả lời cập nhật, ${c.cancelled} đã hủy, ${c.failed} lỗi, ${c.fromSpam} từ Spam`,
+  },
+  // DSN-1/RZ-10, PLAN-10/TK-12, TK-13: màn hình Drive.
+  drive: {
+    sidebar: 'Drive',
+    views: { folder: 'My Drive', recent: 'Recent', starred: 'Starred', trash: 'Trash' },
+    breadcrumb: 'Đường dẫn thư mục',
+    searchLabel: 'Tìm trong Drive',
+    columns: { star: 'Gắn sao', name: 'Name', location: 'Location', owner: 'Owner', modified: 'Last modified', size: 'Size' },
+    owner: 'tôi',
+    shared: 'Shared',
+    starred: 'Đã gắn sao',
+    kind: { folder: 'Thư mục', file: 'Tệp' } as Record<string, string>,
+    apps: 'Ứng dụng',
+    loading: 'Đang tải…',
+    loadError: 'Chưa tải được danh sách Drive. Google đang tạm thời gặp lỗi.',
+    tryAgain: 'Try again',
+    loadMore: 'Load more',
+    usageUnavailable: 'Storage usage unavailable',
+    folderGone: 'Thư mục này không còn. Đã quay về My Drive.',
+    emptyByView: {
+      folder: 'Thư mục này chưa có mục nào.',
+      recent: 'Chưa có tệp nào được sửa gần đây.',
+      starred: 'Bạn chưa gắn sao mục nào.',
+      trash: 'Thùng rác trống.',
+    },
+    emptySearch: 'Không tìm thấy mục nào khớp.',
+    star: 'Gắn sao',
+    selectionBar: 'Mục đang chọn',
+    selectedCount: (n: number) => `Đã chọn ${n}`,
+    confirm: {
+      trashText: (n: number) => `Chuyển ${n} mục vào Trash? Có thể khôi phục từ Trash.`,
+      trashAction: 'Move to trash',
+      // SPEC-9/R-12: xác nhận rõ "không hoàn tác được".
+      deleteText: (n: number) => `Xóa vĩnh viễn ${n} mục? Việc này không hoàn tác được.`,
+      deleteAction: 'Delete forever',
+      cancel: 'Hủy',
+    },
+    rename: { label: 'Tên mới', save: 'Rename' },
+    // DSN-3/RZ-21: thao tác hàng loạt báo "N trong M không … được".
+    failed: {
+      trash: (n: number, m: number) => `${n} trong ${m} không chuyển được`,
+      restore: (n: number, m: number) => `${n} trong ${m} không khôi phục được`,
+      star: (n: number, m: number) => `${n} trong ${m} không gắn sao được`,
+      delete: (n: number, m: number) => `${n} trong ${m} không xóa được`,
+      move: (n: number, m: number) => `${n} trong ${m} không di chuyển được`,
+    },
+    restoredToRoot: (n: number) => `${n} mục đã về My Drive vì thư mục cũ không còn.`,
+    // PLAN-10/TK-15, SPEC-9/R-15.
+    missing: (names: string[]) => `Không đưa vào tệp nén được: ${names.join(', ')}`,
+  },
+  driveMove: {
+    title: 'Move to',
+    confirm: 'Move here',
+    cancel: 'Hủy',
+    loading: 'Đang tải…',
+    empty: 'Không có thư mục con.',
+    loadError: 'Chưa tải được danh sách thư mục.',
+  },
+  // "Download" theo SPEC-9/AC-68.
+  drivePreview: {
+    download: 'Download',
+    close: 'Đóng',
+    loading: 'Đang tải bản xem trước…',
+    noPreview: 'Không xem trước được loại tệp này. Hãy tải về để mở.',
+    loadError: 'Chưa mở được bản xem trước.',
+  },
+  // Tên vai trò theo SPEC-9/DF-11.
+  driveShare: {
+    title: (name: string) => `Share "${name}"`,
+    email: 'Email',
+    role: 'Vai trò',
+    note: 'Lời nhắn',
+    submit: 'Share',
+    close: 'Đóng',
+    people: 'Người có quyền',
+    owner: 'Chủ lưu trữ',
+    remove: 'Gỡ quyền',
+    loading: 'Đang tải danh sách quyền…',
+    shared: 'Đã chia sẻ.',
+    // SPEC-9/R-13, AC-38: báo riêng hai việc.
+    mailNotSent: 'Đã cấp quyền, nhưng thư báo chưa gửi được.',
+    error: 'Chưa chia sẻ được. Google đang tạm thời gặp lỗi.',
+  },
+  // Tóm tắt theo đúng chữ SPEC-9/F-02; cỡ tệp truyền vào đã định dạng.
+  driveUpload: {
+    newButton: 'New',
+    newFolder: 'New folder',
+    fileUpload: 'File upload',
+    folderName: 'Untitled folder',
+    title: 'Tải lên',
+    dropHint: 'Thả tệp vào đây để tải lên',
+    done: 'Xong',
+    progress: (percent: number) => `${percent}%`,
+    summary: (failed: number, total: number) => `${failed} trong ${total} lượt tải lỗi`,
+    close: 'Đóng',
+    errors: {
+      // SPEC-9/R-07, AC-18: nêu cỡ tối đa.
+      fileTooLarge: (max: string) => `Tệp lớn hơn cỡ tối đa ${max}.`,
+      // SPEC-9/R-08, AC-21: nêu cỡ cần, chỗ còn lại, hạn mức và Trash vẫn tính.
+      quotaExceeded: (needed: string, left: string, cap: string) =>
+        `Không đủ dung lượng: cần ${needed}, còn ${left} trong hạn mức ${cap} (mục trong Trash vẫn tính).`,
+      usageUnavailable: 'Không kiểm được dung lượng nên chưa tải lên.',
+      sizeMismatch: 'Cỡ tệp đã lưu không khớp, tệp đã bị gỡ.',
+      orgStorageFull: 'Kho lưu trữ chung của công ty đã đầy.',
+      other: 'Tải lên không thành công.',
+    },
   },
 } as const;
+
+// Hình dạng chung của vi.ts và en.ts: cùng khóa, chữ là string.
+type Widen<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends (...args: infer A) => infer R
+      ? (...args: A) => Widen<R>
+      : T extends readonly (infer U)[]
+        ? readonly Widen<U>[]
+        : { [K in keyof T]: Widen<T[K]> };
+export type Strings = Widen<typeof strings>;

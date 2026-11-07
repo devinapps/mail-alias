@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { formatCompanyTime } from '../format-time';
-import { strings } from '../i18n/vi';
+import { currentStrings, useStrings } from '../i18n';
 import { MailFrame } from '../mail/MailLayout';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
@@ -19,10 +19,11 @@ interface Entry {
 // Khớp DEFAULT_LIMIT của apps/api/src/auth/security-history.controller.ts: trả đủ một trang thì có thể còn trang sau.
 const PAGE_SIZE = 50;
 
-const kindLabel = (kind: string): string => (strings.securityHistory.kinds as Record<string, string>)[kind] ?? strings.securityHistory.otherKind;
+const kindLabel = (kind: string): string => (currentStrings().securityHistory.kinds as Record<string, string>)[kind] ?? currentStrings().securityHistory.otherKind;
 
 // DSN-1/API-05, SPEC-1/R-15: chỉ đọc lịch sử của chính mình; không có thao tác sửa hay xóa.
 export function SecurityHistoryPage() {
+  const strings = useStrings();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [more, setMore] = useState(false);
   const [loaded, setLoaded] = useState(false);

@@ -1,19 +1,19 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import { searchMail } from './api';
 import { loadCompanyTimezone } from './company-config';
 import { conversationPath } from './conversation-state';
 import { initialSearchState, parseSearchPage, searchErrorKind, searchReducer } from './search-state';
 import { formatMailTime } from './time-format';
 
-const t = strings.mailSearch;
 const systemNow = () => new Date();
 
 // SPEC-3/AC-53, DSN-1/API-80: ô tìm, kết quả từng thư, Load more; `q` nằm trong URL (?q=) nên tải lại và nút Back giữ nguyên kết quả.
 // Mỗi kết quả mở trong màn hình hội thoại, focus vào đúng thư tìm thấy.
 export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
   const [params] = useSearchParams();
+  const t = useStrings().mailSearch;
   const q = params.get('q') ?? '';
   const [state, dispatch] = useReducer(searchReducer, initialSearchState);
   const [timeZone, setTimeZone] = useState('');

@@ -4,17 +4,10 @@ import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import { removeMeet } from './api';
 import { actionErrorText } from './EventActions';
+import { liveStrings, useStrings } from '../i18n';
 
 // Chữ gỡ Meet tự chọn (chờ owner), ý theo SPEC-8/F-05 bước 1 và 2.
-export const meetActionStrings = {
-  removeMeet: 'Gỡ Meet',
-  removeTitle: 'Gỡ Meet?',
-  removeWarning: 'Người có link sẽ không vào được cuộc họp nữa.',
-  confirmRemove: 'Xác nhận gỡ',
-  keep: 'Không gỡ',
-  sendUpdatePrompt: 'Đã gỡ Meet. Hãy gửi cập nhật cho khách.',
-  sendUpdate: 'Gửi cập nhật',
-} as const;
+export const meetActionStrings = liveStrings((s) => s.meetActions);
 
 interface RemoveMeetDialogProps {
   eventId: string;
@@ -24,6 +17,7 @@ interface RemoveMeetDialogProps {
 
 // SPEC-8/R-20: gỡ chỉ sau khi xác nhận cảnh báo người có link không vào được nữa; chỉ nút xác nhận gọi API-08 DELETE.
 export function RemoveMeetDialog({ eventId, onClose, onRemoved }: RemoveMeetDialogProps) {
+  const meetActionStrings = useStrings().meetActions;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const confirm = async () => {
@@ -57,6 +51,7 @@ export function RemoveMeetDialog({ eventId, onClose, onRemoved }: RemoveMeetDial
 
 // SPEC-8/F-05 bước 2: sau khi gỡ, nhắc gửi cập nhật; nút mở form sửa để người tổ chức gửi bản cập nhật.
 export function SendUpdatePrompt({ onSendUpdate }: { onSendUpdate: () => void }) {
+  const meetActionStrings = useStrings().meetActions;
   return (
     <div role="status">
       <p>{meetActionStrings.sendUpdatePrompt}</p>

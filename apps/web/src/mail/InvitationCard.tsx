@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { apiFetch } from '../api/client';
 import { Button } from '../ui/Button';
+import { liveStrings, useStrings } from '../i18n';
 
 export interface Invitation {
   title: string | null;
@@ -9,12 +10,7 @@ export interface Invitation {
   messageId: string;
 }
 
-export const invitationStrings = {
-  heading: 'Đây là lời mời họp',
-  open: 'Mở trên lịch',
-  syncing: 'Đang đồng bộ lịch…',
-  failed: 'Không mở được lịch, thử lại sau',
-};
+export const invitationStrings = liveStrings((s) => s.invitation);
 
 // DSN-2/API-11: trường invitation của chi tiết hội thoại hay nội dung thư; sai hình dạng thì coi như không có.
 export function invitationOf(raw: unknown): Invitation | undefined {
@@ -42,6 +38,7 @@ interface InvitationCardProps {
 
 // SPEC-8/R-25: thẻ lời mời trong thư chỉ dẫn tới lịch, không có nút Yes/Maybe/No; bấm link thì API-10 đồng bộ trước rồi trả sự kiện hay ngày.
 export function InvitationCard({ invitation, timeZone }: InvitationCardProps) {
+  const invitationStrings = useStrings().invitation;
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

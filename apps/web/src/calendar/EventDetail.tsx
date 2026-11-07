@@ -4,30 +4,15 @@ import { SafeLink } from '../security/SafeLink';
 import { SafeText } from '../security/SafeText';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
-import { CancelDialog, PartialResult, RsvpButtons, actionErrorText, eventActionStrings } from './EventActions';
+import { CancelDialog, PartialResult, RsvpButtons, actionErrorText } from './EventActions';
 import { EventForm } from './EventForm';
 import { addMeet as putMeet, type MeetInfo } from './api';
-import { RemoveMeetDialog, SendUpdatePrompt, meetActionStrings } from './MeetActions';
+import { RemoveMeetDialog, SendUpdatePrompt } from './MeetActions';
 import { dialDigits, meetLink } from './meet-link';
+import { liveStrings, useStrings } from '../i18n';
 
 // Chữ của chi tiết sự kiện; "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
-export const eventDetailStrings = {
-  join: 'Join',
-  meetingCode: 'Mã cuộc họp',
-  dialIn: 'Số quay số',
-  pin: 'PIN',
-  noMeet: 'Không có cuộc họp video',
-  addMeet: 'Thêm Meet',
-  admitNote: 'Khách không có tài khoản Google có thể phải được cho vào',
-  fromText: 'Link lấy từ nội dung lời mời',
-  meetMarker: 'Có cuộc họp video',
-  location: 'Địa điểm',
-  organizer: 'Người tổ chức',
-  guests: 'Khách',
-  close: 'Đóng',
-  loadError: 'Không tải được sự kiện. Hãy thử lại.',
-  retry: 'Thử lại',
-} as const;
+export const eventDetailStrings = liveStrings((s) => s.eventDetail);
 
 type Meet = MeetInfo;
 
@@ -51,6 +36,7 @@ interface EventDetailData {
 
 // SPEC-8/R-21: dấu cuộc họp trên lưới cho sự kiện có Meet.
 export function MeetMarker() {
+  const eventDetailStrings = useStrings().eventDetail;
   return (
     <span role="img" aria-label={eventDetailStrings.meetMarker} className="cal-meet-marker">
       ▶
@@ -70,6 +56,7 @@ function formatRange(event: EventDetailData, timeZone: string): string {
 
 // SPEC-8/R-21, F-05 bước 3: phần Meet của chi tiết sự kiện.
 function MeetSection({ meet }: { meet: Meet }) {
+  const eventDetailStrings = useStrings().eventDetail;
   const href = meetLink(meet.code);
   const dial = meet.dialIn.map((number) => dialDigits(number, '').number).filter((number) => number !== '');
   const pin = meet.pin === null ? '' : dialDigits('', meet.pin).pin;
@@ -107,6 +94,9 @@ interface EventDetailProps {
 
 // DSN-2/CMP-09: chi tiết sự kiện đọc DSN-2/API-02; mọi giá trị lời mời là text node (SPEC-8/R-16).
 export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: EventDetailProps) {
+  const eventDetailStrings = useStrings().eventDetail;
+  const eventActionStrings = useStrings().eventActions;
+  const meetActionStrings = useStrings().meetActions;
   const [mode, setMode] = useState<'view' | 'edit' | 'cancel' | 'cancel-partial'>('view');
   const [event, setEvent] = useState<EventDetailData | null>(null);
   const [failed, setFailed] = useState(false);

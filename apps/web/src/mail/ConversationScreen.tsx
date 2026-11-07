@@ -1,11 +1,11 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { useStrings } from '../i18n';
 import { MailApiError } from './api';
 import { loadCompanyTimezone } from './company-config';
 import {
   conversationReducer,
-  conversationStrings,
   fetchMessageBody,
   fetchThreadDetail,
   initialConversationState,
@@ -37,11 +37,12 @@ interface ConversationScreenProps {
 }
 
 const systemNow = () => new Date();
-// conversation-state.ts nằm ngoài Files của PLAN-6/TK-18 nên chuỗi của nút quay lại ở đây.
-const backLabel = 'Quay lại';
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
 export function ConversationScreen({ threadId, focus, view = 'inbox', now = systemNow }: ConversationScreenProps) {
+  const strings = useStrings();
+  const conversationStrings = strings.conversation;
+  const backLabel = strings.nav.back;
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
   const [timeZone, setTimeZone] = useState<string>();
   const [attempt, setAttempt] = useState(0);

@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { useSupportContactEmail } from '../config/runtime-config';
-import { strings } from '../i18n/vi';
+import { currentStrings, useStrings } from '../i18n';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import './auth-form.css';
@@ -22,7 +22,7 @@ interface LoginResult {
 
 // DSN-1/API-01: dựng câu tiếng Việt từ mã lỗi của máy chủ (máy chủ trả mã, client viết chữ: SPEC-1/R-10).
 async function messageFor(response: Response): Promise<string> {
-  const { errors } = strings.login;
+  const { errors } = currentStrings().login;
   const body = (await response.json().catch(() => ({}))) as ErrorBody;
   const reference = body.referenceId;
   switch (body.code) {
@@ -41,6 +41,7 @@ async function messageFor(response: Response): Promise<string> {
 }
 
 export function LoginPage() {
+  const strings = useStrings();
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();

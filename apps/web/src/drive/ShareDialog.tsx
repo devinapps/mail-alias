@@ -3,24 +3,10 @@ import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
 import { DriveApiError, type DriveItem, fetchPermissions, type Permission, removePermission, sharePermission, type ShareRole } from './api';
 import '../admin/accounts/dialogs.css';
+import { liveStrings, useStrings } from '../i18n';
 
 // PLAN-10/TK-15: chữ tự chọn chờ owner xác nhận khi duyệt giao diện; tên vai trò theo SPEC-9/DF-11.
-export const shareStrings = {
-  title: (name: string) => `Share "${name}"`,
-  email: 'Email',
-  role: 'Vai trò',
-  note: 'Lời nhắn',
-  submit: 'Share',
-  close: 'Đóng',
-  people: 'Người có quyền',
-  owner: 'Chủ lưu trữ',
-  remove: 'Gỡ quyền',
-  loading: 'Đang tải danh sách quyền…',
-  shared: 'Đã chia sẻ.',
-  // SPEC-9/R-13, AC-38: báo riêng hai việc.
-  mailNotSent: 'Đã cấp quyền, nhưng thư báo chưa gửi được.',
-  error: 'Chưa chia sẻ được. Google đang tạm thời gặp lỗi.',
-};
+export const shareStrings = liveStrings((s) => s.driveShare);
 
 const ROLES: { value: ShareRole; label: string }[] = [
   { value: 'reader', label: 'Viewer' },
@@ -34,6 +20,7 @@ const ownerLast = (list: Permission[]) => [...list.filter((p) => !p.isOwner), ..
 
 // SPEC-9/F-06, R-13: thêm người với vai trò và lời nhắn, xem và gỡ quyền; danh sách luôn là bản đọc lại từ server.
 export function ShareDialog({ item, onClose }: { item: DriveItem; onClose: () => void }) {
+  const shareStrings = useStrings().driveShare;
   const [permissions, setPermissions] = useState<Permission[]>();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<ShareRole>('reader');

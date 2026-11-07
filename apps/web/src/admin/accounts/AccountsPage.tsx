@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ACCOUNT_PAGE_SIZE, type AccountItem, type ApiFailure, listAccounts, setLogin } from '../api';
-import { strings } from '../../i18n/vi';
+import { currentStrings, useStrings } from '../../i18n';
 import { AccountDetail } from './AccountDetail';
 import { CreateAliasForm } from './CreateAliasForm';
 import { DeleteDialog } from './DeleteDialog';
@@ -13,7 +13,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import './accounts.css';
 
 function loginErrorText(failure: ApiFailure): string | undefined {
-  const { stateErrors } = strings.admin.accounts;
+  const { stateErrors } = currentStrings().admin.accounts;
   if (failure.status === 401) return undefined;
   if (failure.code === 'ACCOUNT_NOT_ENABLED') return stateErrors.notEnabled;
   if (failure.code === 'ACCOUNT_NOT_DISABLED') return stateErrors.notDisabled;
@@ -25,6 +25,7 @@ function loginErrorText(failure: ApiFailure): string | undefined {
 
 // SPEC-2/P-01..P-03: danh sách tài khoản, tạo alias, xóa, tắt và bật lại login. Mọi quyết định (trạng thái, hub, xác nhận) do máy chủ; màn hình chỉ hiện kết quả.
 export function AccountsPage() {
+  const strings = useStrings();
   const text = strings.admin.accounts;
   const [filterInput, setFilterInput] = useState('');
   const [filter, setFilter] = useState('');

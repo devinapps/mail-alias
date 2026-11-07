@@ -7,26 +7,29 @@ import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
 import { HomeRedirect, RedirectIfSignedIn, RequireSession } from './auth/RequireSession';
 import { SecurityHistoryPage } from './auth/SecurityHistoryPage';
-import { strings } from './i18n/vi';
+import { useStrings } from './i18n';
 
 // Chỗ giữ chỗ: Inbox thật do PLAN của mail.
-const InboxPage = () => <h1>{strings.inbox.title}</h1>;
-export const AdminPage = () => (
-  <main className="admin-home">
-    <h1>{strings.admin.title}</h1>
-    <div className="admin-cards">
-      <Link className="admin-card" to="/admin/accounts">
-        {strings.admin.accountsLink}
-      </Link>
-      <Link className="admin-card" to="/admin/hubs">
-        {strings.admin.hubsLink}
-      </Link>
-      <Link className="admin-card" to="/admin/audit">
-        {strings.admin.auditLink}
-      </Link>
-    </div>
-  </main>
-);
+const InboxPage = () => <h1>{useStrings().inbox.title}</h1>;
+export function AdminPage() {
+  const strings = useStrings();
+  return (
+    <main className="admin-home">
+      <h1>{strings.admin.title}</h1>
+      <div className="admin-cards">
+        <Link className="admin-card" to="/admin/accounts">
+          {strings.admin.accountsLink}
+        </Link>
+        <Link className="admin-card" to="/admin/hubs">
+          {strings.admin.hubsLink}
+        </Link>
+        <Link className="admin-card" to="/admin/audit">
+          {strings.admin.auditLink}
+        </Link>
+      </div>
+    </main>
+  );
+}
 
 export const routes: RouteObject[] = [
   {

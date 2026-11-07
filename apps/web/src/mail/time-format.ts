@@ -1,3 +1,5 @@
+import { currentStrings } from '../i18n';
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -15,9 +17,11 @@ export function formatMailTime(iso: string, now: Date, timeZone: string): string
   const then = new Date(iso);
   const elapsed = now.getTime() - then.getTime();
   if (Number.isNaN(elapsed)) return ''; // iso không hợp lệ: không ném để một dòng lỗi không làm hỏng cả danh sách
-  if (elapsed < MINUTE_MS) return 'vừa xong'; // gồm cả thư có giờ lệch tới tương lai do đồng hồ lệch
-  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)} phút trước`;
-  if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)} giờ trước`;
+  // SPEC-5/R-18: nhãn theo ngôn ngữ đang chọn; ngày giữ dạng dd/mm ở cả hai ngôn ngữ.
+  const t = currentStrings().time;
+  if (elapsed < MINUTE_MS) return t.justNow; // gồm cả thư có giờ lệch tới tương lai do đồng hồ lệch
+  if (elapsed < HOUR_MS) return t.minutesAgo(Math.floor(elapsed / MINUTE_MS));
+  if (elapsed < DAY_MS) return t.hoursAgo(Math.floor(elapsed / HOUR_MS));
   const shown = dateParts(then, timeZone);
   const today = dateParts(now, timeZone);
   const dayMonth = `${shown.day}/${shown.month}`;
