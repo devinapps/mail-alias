@@ -12,6 +12,7 @@ import { GmailMailClient } from '../google/gmail-mail.client';
 import { GoogleAuthService } from '../google/google-auth.service';
 import { googleOptionsFromConfig } from '../google/google-runtime';
 import { ImpersonationGate } from '../google/impersonation-gate';
+import { LegacyStateInit } from '../mail-index/legacy-state-init';
 import { systemClock } from '../google/read-back';
 import { TokenProvider } from '../google/token-provider';
 import { AddressLock } from '../provisioning/address-lock';
@@ -34,6 +35,7 @@ import { createDynamoScanner } from './legacy/dynamodb-scanner';
 import { createHashFormatReportCommand } from './legacy/hash-format-report';
 import type { LegacyAccountSource } from './legacy/legacy-account-source';
 import { createMigrateAccountsCommand } from './migrate-accounts.command';
+import { createMigrateMailStateCommand } from './migrate-mail-state.command';
 import { createMigrateCommand } from './migrate/migrate.command';
 import type { MigrateGoogle } from './migrate/migrate.service';
 import { DynamoOldAppReader, type OldAppReader } from './migrate/old-app.reader';
@@ -118,6 +120,20 @@ export function legacyOldAppReader(env: Record<string, string | undefined>): Old
 // PLAN-3/TK-53, DSN-1/DEC-11: Google cho `migrate --apply`, dựng từ cấu hình môi trường (CONFIG_FILE) và pool của lệnh, cùng cách của GoogleModule.registerFromConfig
 // (WIF của role IAM, hub đọc từ bảng hub). Không dùng NestJS: lệnh chỉ cần cổng giữ chỗ, khóa địa chỉ và kiểm ready.
 export function migrateGoogle(env: Record<string, string | undefined>, pool: Pool, logger: Logger): MigrateGoogle {
+  const { config, options, auth } = googleAuth(env, pool, logger);
+  const directory = new DirectoryClient(auth, { directoryAdmin: options.directoryAdmin });
+  const mail = new GmailMailClient(auth);
+  const probeMailbox = config.google.probe_mailboxes[0]!;
+  return {
+    lock: new AddressLock(pool),
+    slots: new SlotReservationService(pool, new HubRepository(pool), new HubLoadReader(directory)),
+    ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
+    clock: systemClock,
+  };
+}
+
+// Xác thực Google từ CONFIG_FILE, chung cho `migrate --apply` và `migrate-mail-state`; thiếu CONFIG_FILE thì ném (fail-closed).
+function googleAuth(env: Record<string, string | undefined>, pool: Pool, logger: Logger) {
   if (!env.CONFIG_FILE) throw new Error('CONFIG_FILE missing');
   const config = loadConfig(env.CONFIG_FILE);
   const options = googleOptionsFromConfig(config, pool);
@@ -131,15 +147,7 @@ export function migrateGoogle(env: Record<string, string | undefined>, pool: Poo
     }),
     new TokenProvider({ serviceAccount: options.serviceAccount, federatedToken: options.federatedToken, logger }),
   );
-  const directory = new DirectoryClient(auth, { directoryAdmin: options.directoryAdmin });
-  const mail = new GmailMailClient(auth);
-  const probeMailbox = config.google.probe_mailboxes[0]!;
-  return {
-    lock: new AddressLock(pool),
-    slots: new SlotReservationService(pool, new HubRepository(pool), new HubLoadReader(directory)),
-    ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, probeMailbox), new ProbeOutboundStep(mail, probeMailbox)),
-    clock: systemClock,
-  };
+  return { config, options, auth };
 }
 
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
@@ -201,6 +209,19 @@ export function defaultCommands(
         return { pool, close: () => pool.end() };
       },
       google: () => migrateGoogle(env, migratePool!, logger),
+    }),
+    // SPEC-3/R-31, DSN-1/RZ-75: trạng thái mail từ label chung của app cũ; cần DATABASE_URL và CONFIG_FILE (Gmail của hub), thiếu thì exit 1.
+    createMigrateMailStateCommand({
+      logger,
+      open: () => {
+        const pool = createPoolFromEnv(env, { logger });
+        try {
+          return { init: new LegacyStateInit(pool, new GmailMailClient(googleAuth(env, pool, logger).auth)), close: () => pool.end() };
+        } catch (error) {
+          void pool.end();
+          throw error;
+        }
+      },
     }),
   ];
 }
