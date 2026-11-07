@@ -243,7 +243,7 @@ describe('MailIndexModule mang Gmail push và job đồng bộ (DSN-1/API-81)', 
         body: JSON.stringify(envelope({ emailAddress: HUB, historyId: 1 })),
       });
       expect(response.status).toBe(401);
-      expect(wired.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toEqual(['mail-sync']);
+      expect(wired.get(JobRegistry, { strict: false }).list().map((job) => job.name)).toContain('mail-sync');
     } finally {
       await wired.close();
     }

@@ -28,7 +28,8 @@ export class AlertIncidentService {
 
   constructor(
     private readonly repository: AlertIncidentRepository,
-    @Inject(SESSION_CLOCK) private readonly clock: SessionClock,
+    // Tùy chọn: JobsModule dựng độc lập (không có AuthModule cấp SESSION_CLOCK) thì dùng đồng hồ hệ thống.
+    @Optional() @Inject(SESSION_CLOCK) private readonly clock: SessionClock = { now: () => new Date() },
     // Chưa nối vào AppModule: cần khóa cấu hình From và region của SES do owner chốt (AlertsModule.register). Thiếu thì chỉ ghi sự cố và log.
     @Optional() private readonly sender?: AlertSender,
   ) {}

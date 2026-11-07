@@ -23,15 +23,15 @@ import type { Pool } from 'pg';
     JobRunRepository,
     ScopeCheckService,
     ScopeCheckJob,
-    // Cung cấp thẳng, không nhập AuditModule: audit.module.ts nhập tệp này (AuditJobsModule), nhập ngược thành vòng.
-    AuditService,
     {
       // DSN-1/RZ-99: tham số `/<env>/settings/invite_proof_enabled`; env lấy từ tiền tố `/<env>/secrets/` của mail.signing_key_param
       // (cấu hình không có trường tên env riêng), region là google.aws_region như client SSM của mail.module.ts.
+      // AuditService dựng riêng ở đây (không nhập AuditModule vì audit.module.ts nhập tệp này, thành vòng), và không đăng ký làm
+      // provider AuditService để `app.get(AuditService)` vẫn trả bản của AuditModule.
       provide: InviteProofAuditJob,
-      inject: [PG_POOL, AuditService, CONFIG],
-      useFactory: (pool: Pool, audit: AuditService, config: AppConfig) =>
-        new InviteProofAuditJob(pool, audit, createSsmHistorySource(config.google.aws_region), inviteProofParameterName(config.mail.signing_key_param.split('/')[1]!)),
+      inject: [PG_POOL, CONFIG],
+      useFactory: (pool: Pool, config: AppConfig) =>
+        new InviteProofAuditJob(pool, new AuditService(pool), createSsmHistorySource(config.google.aws_region), inviteProofParameterName(config.mail.signing_key_param.split('/')[1]!)),
     },
     {
       provide: JobScheduler,

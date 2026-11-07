@@ -567,8 +567,8 @@ describe('CMP-13: lệnh worker', () => {
     ...extra,
   });
 
-  it('CMP-13: registry lệnh worker chỉ có live-check (TK-35)', () => {
-    expect(workerCommands.map((command) => command.name)).toEqual(['live-check']);
+  it('CMP-13: registry lệnh worker có live-check (TK-35) và scope-check (PLAN-5/TK-08, DSN-1/API-93)', () => {
+    expect(workerCommands.map((command) => command.name)).toEqual(['live-check', 'scope-check']);
   });
 
   it('CMP-13: lệnh lạ thì in usage và exit 2, không chạy scheduler', async () => {
