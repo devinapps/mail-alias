@@ -1,7 +1,7 @@
 ---
 review_of: SPEC-5
 version: 1.4.0
-reviewed_hash: sha256:1627c87290dd5286bc1ab3b1
+reviewed_hash: sha256:fcd5c0907d9b74efcf32a504
 ---
 
 # Review SPEC-5 1.4.0 (R-18 Anh/Việt và chế độ tối, R-04, R-09, AC-61..79; SRC-76, SRC-77, SRC-78)
@@ -24,3 +24,9 @@ Còn mở: chữ trắng trên nút #ef5023 đạt 3.6 (dưới 4.5 cho chữ th
 1. Hành vi có nguồn owner: đã sửa.
 2. AC trạng thái: đã thêm.
 3. Tương phản nút chính tối: còn mở, owner quyết.
+
+## Re-stamps
+
+| Date | From | To | Note |
+| --- | --- | --- | --- |
+| 2026-11-07 | sha256:1627c87290dd5286bc1ab3b1 | sha256:fcd5c0907d9b74efcf32a504 | Chỉ đổi màu nút chính tối #ef5023→#cf4416 theo SRC-76#L46; tương phản do Claude tính lại (4.68) |
