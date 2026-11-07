@@ -75,7 +75,7 @@ export function LoginPage() {
   };
 
   return (
-    <main className="auth-page">
+    <main className="auth-page auth-page-login">
       <div className="auth-card">
         <h1>{strings.login.title}</h1>
         {passwordUpdated && (

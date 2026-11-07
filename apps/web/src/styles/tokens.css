@@ -1,4 +1,4 @@
-/* PLAN-6/TK-01, PLAN-6/TK-19, SPEC-5/R-04: bảng màu Hướng B (SRC-62), chỉ chế độ sáng. */
+/* PLAN-6/TK-01, PLAN-6/TK-19, PLAN-6/TK-24, SPEC-5/R-04, R-18: bảng màu Hướng B (SRC-78) ở chế độ sáng, bộ "Chế độ tối" của SRC-78 khi Tối hay Theo hệ thống trên máy tối. */
 :root {
   color-scheme: light;
 
@@ -9,8 +9,9 @@
   --muted: #5c5d5d;
   --primary: #3f4040;
   --primary-hover: #2b2c2c;
-  --accent: #c93f1a;
-  --accent-hover: #b93a16;
+  --on-primary: #ffffff;
+  --accent: #b8380f;
+  --accent-hover: #9a2f0c;
   --accent-soft: #fff4ed;
   --accent-soft-text: #9a3412;
   --focus-ring: rgb(201 63 26 / 20%);
@@ -18,6 +19,9 @@
   --danger-soft: #fef2f2;
   --danger-soft-text: #991b1b;
   --border: #e5e5e5;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
+  --shadow-popup: 0 10px 30px rgb(15 23 42 / 15%);
+  --overlay: rgb(43 44 44 / 40%);
 
   --font: 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-size-small: 12px;
@@ -33,4 +37,56 @@
   --space-5: 24px;
   --gutter: 16px;
   --radius: 8px;
+}
+
+/* SPEC-5/R-18 (SRC-78 Chế độ tối): đã chọn Tối. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface: #1f2020;
+  --page: #141515;
+  --surface-muted: #2a2b2b;
+  --text: #e8e6e3;
+  --muted: #a6a8a8;
+  --primary: #cf4416;
+  --primary-hover: #b83c13;
+  --on-primary: #ffffff;
+  --accent: #f0754f;
+  --accent-hover: #f48a6a;
+  --accent-soft: #3a2119;
+  --accent-soft-text: #ffb59a;
+  --focus-ring: rgb(240 117 79 / 35%);
+  --danger: #f87171;
+  --danger-soft: #3b1515;
+  --danger-soft-text: #fca5a5;
+  --border: #3a3b3b;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+}
+
+/* SPEC-5/R-18: Theo hệ thống (không có data-theme) thì máy tối dùng cùng bộ màu tối, đổi ngay khi máy đổi. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --surface: #1f2020;
+    --page: #141515;
+    --surface-muted: #2a2b2b;
+    --text: #e8e6e3;
+    --muted: #a6a8a8;
+    --primary: #cf4416;
+    --primary-hover: #b83c13;
+    --on-primary: #ffffff;
+    --accent: #f0754f;
+    --accent-hover: #f48a6a;
+    --accent-soft: #3a2119;
+    --accent-soft-text: #ffb59a;
+    --focus-ring: rgb(240 117 79 / 35%);
+    --danger: #f87171;
+    --danger-soft: #3b1515;
+    --danger-soft-text: #fca5a5;
+    --border: #3a3b3b;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+  }
 }
