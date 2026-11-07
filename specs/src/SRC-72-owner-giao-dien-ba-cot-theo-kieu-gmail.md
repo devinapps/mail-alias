@@ -2,15 +2,15 @@
 id: SRC-72
 title: Owner: giao diện ba cột theo kiểu Gmail
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:fe5baf467d821da4e38818db
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, gửi kèm ảnh chụp màn hình Gmail (cột icon Mail, Chat, Meet bên trái; cột menu Compose, Inbox, Starred, Snoozed, Sent, Drafts, Categories, More, Labels; danh sách thư ở giữa; ô "Ask Gmail" ở thanh trên).
 
