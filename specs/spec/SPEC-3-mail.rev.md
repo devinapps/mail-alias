@@ -405,6 +405,7 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | AC-139 | Tài khoản cũ lan.old-20261106@ còn; lan@ sở hữu thư m1 đã chép tới lan@ khi chuyển thành alias (gắn sao ở nguồn) và thư m2 tới sau (không sao) | Admin đưa alias về hộp thư thật | m2 được chép vào lan.old-20261106@ không sao trong lúc alias còn trên hub; m1 có sao ở đó | R-32 |
 | AC-140 | Tài khoản cũ lan.old-20261106@ còn, đã có bản gốc của thư m1 (Inbox, chưa đọc) cùng Message-ID; trong app lan@ đã đọc m1 rồi xóa vào Trash | Admin đưa alias về hộp thư thật | m1 không bị chép thêm bản thứ hai; bản gốc ở lan.old-20261106@ thành đã đọc và nằm ở Trash | R-32 |
 | AC-143 | Tài khoản cũ lan.old-20261106@ còn bản gốc của thư m2 (Inbox, chưa đọc); trong app m2 của lan@ đã quá 30 ngày ở Trash và đã bị xóa hẳn | Admin đưa alias về hộp thư thật | m2 không được chép; bản gốc m2 ở lan.old-20261106@ nằm ở Trash | R-32 |
+| AC-144 | Tài khoản cũ của lan@ đã bị xóa | Admin đưa alias về hộp thư thật | Tài khoản mới lan@ được tạo với mật khẩu ngẫu nhiên không ai được báo, và bị buộc đổi mật khẩu ở lần đăng nhập đầu | R-32 |
 
 ## 9. Non-functional
 
