@@ -2,15 +2,15 @@
 id: SRC-79
 title: Bổ sung bản dịch tiếng Anh: đồng bộ lịch, nhãn cột ứng dụng
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: standing-decisions
 received: 2026-11-07
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:9176385e40b6c223e8a9179c
 ---
 Bổ sung bản dịch do Claude soạn cho SRC-77 (chuỗi bị sót, phát hiện khi làm PLAN-6/TK-25), chờ owner duyệt.
 
