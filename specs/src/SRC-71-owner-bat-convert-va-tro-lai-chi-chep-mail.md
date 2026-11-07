@@ -2,15 +2,15 @@
 id: SRC-71
 title: Owner: bật convert và trở lại, chỉ chép mail
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:00749db5eb61ee42fec2257b
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, sau khi PLAN-4/TK-63 merge.
 
