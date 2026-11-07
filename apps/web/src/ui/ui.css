@@ -224,6 +224,13 @@
   .session-bar:has(.app-shell-toggle) .app-shell-toggle {
     margin-right: auto;
   }
+  /* SRC-74: cột menu đang hiện thì ☰ nằm ở mép phải cột menu, ngay trước ô tìm; thu gọn thì ☰ ngay bên phải logo. */
+  .session-bar .app-shell-toggle[aria-expanded='true'] {
+    position: absolute;
+    left: 276px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
   .session-bar:has(.app-shell-toggle) {
     position: relative;
   }

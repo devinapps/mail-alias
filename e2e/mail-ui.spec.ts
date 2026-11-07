@@ -694,6 +694,13 @@ test.describe('thanh phiên', () => {
     const toggleBox = (await header.getByRole('button', { name: '☰' }).boundingBox())!;
     expect(brand.x).toBeLessThan(toggleBox.x);
     expect(toggleBox.x).toBeLessThan(menu.x);
+    // SRC-74: cột menu đang hiện thì ☰ ở mép phải cột menu (ngay trước ô tìm ở 328px); thu gọn thì ☰ sát logo.
+    expect(toggleBox.x + toggleBox.width).toBeGreaterThan(300);
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(328);
+    await header.getByRole('button', { name: '☰' }).click();
+    const collapsed = (await header.getByRole('button', { name: '☰' }).boundingBox())!;
+    expect(collapsed.x - (brand.x + brand.width)).toBeLessThanOrEqual(16);
+    await header.getByRole('button', { name: '☰' }).click();
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
     expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(229, 229, 229)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
