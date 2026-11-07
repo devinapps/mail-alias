@@ -78,7 +78,7 @@ Cùng tên token với chế độ sáng ở trên; chỉ đổi giá trị màu
 - text: #e8e6e3, tương phản 13.1 trên surface, 14.7 trên page (đề xuất: Claude, trung tính ấm)
 - muted: #a6a8a8, tương phản 6.8 trên surface (đề xuất: Claude, trung tính)
 - border: #3a3b3b (đề xuất: Claude, dẫn từ #3F4040)
-- primary: #ef5023, hover #d9461d; nền nút chính, chữ #ffffff (SRC-76#L40, SRC-76#L42); tương phản chữ 3.6 (hover 4.3), nút nổi trên page 5.1; chữ nút đậm cỡ 14 trở lên (hover: đề xuất Claude, #EF5023 làm tối)
+- primary: #cf4416, hover #b83c13; nền nút chính, chữ #ffffff (cam logo #EF5023 làm đậm để chữ đạt 4.5: SRC-76#L42, SRC-76#L46); tương phản chữ 4.68 (hover 5.6), nút trên surface 3.5, trên page 3.9 (giá trị cụ thể và hover: đề xuất Claude)
 - brand-gradient: #f39748 → #ec503e như chế độ sáng (SRC-61#L20)
 - accent: #f0754f, hover #f48a6a; tương phản 5.7 trên surface (đề xuất: Claude, dẫn từ #EF5023 làm sáng)
 - accent-soft: #3a2119 nền (token accent-soft), #ffb59a chữ (token accent-soft-text), tương phản 8.7 (đề xuất: Claude, dẫn từ #EF5023)

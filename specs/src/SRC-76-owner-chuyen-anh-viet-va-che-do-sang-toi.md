@@ -40,3 +40,7 @@ Owner chọn:
 Claude hỏi: "Nút chính ở chế độ tối (#5a5c5c) hơi chìm trên nền tối (tương phản 2.4, dưới mức 3 cho nút). Đổi thế nào?" với hai lựa chọn: nút cam logo #ef5023, chữ trắng (nút chính ở chế độ tối dùng màu cam của logo, nổi rõ trên nền tối), hoặc nút xám sáng #e8e6e3, chữ tối.
 Owner chọn:
 "Nút cam logo #ef5023, chữ trắng (Recommended)"
+
+Claude báo: chữ trắng trên nút cam #ef5023 chỉ đạt tương phản 3.6, dưới mức 4.5; hỏi "Giữ nút cam #ef5023 dù chữ trắng chỉ đạt 3.6?" với hai lựa chọn: đậm hơn, đạt 4.5, hoặc giữ #ef5023.
+Owner trả lời:
+"Đậm hơn, đạt 4.5"
