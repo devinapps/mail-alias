@@ -2,15 +2,15 @@
 id: SRC-67
 title: Owner: gộp chuyển địa chỉ về SPEC-2
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:9b95b74241c22acac7b7724c
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, sau lượt review thứ hai của SPEC-2 0.4.0, SPEC-3 0.3.0, DSN-1 0.4.0.
 

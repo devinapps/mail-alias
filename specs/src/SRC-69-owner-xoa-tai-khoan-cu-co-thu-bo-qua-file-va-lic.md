@@ -2,15 +2,15 @@
 id: SRC-69
 title: Owner: xóa tài khoản cũ có thư bỏ qua, file và lịch chiều ngược, thư đã xóa hẳn
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:df7cec0d3faaa891f702edf1
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, trả lời câu hỏi sau lượt review thứ tư của SPEC-2 0.4.0, SPEC-3 0.3.0, DSN-1 0.4.0.
 

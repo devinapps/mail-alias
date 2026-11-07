@@ -2,15 +2,15 @@
 id: SRC-65
 title: Owner: chép mail, chuyển địa chỉ, trở lại hộp thư thật
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:272804d9612877c81467d762
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, trả lời câu hỏi cho PLAN-4/TK-50, TK-52, TK-53, TK-55.
 

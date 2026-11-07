@@ -2,15 +2,15 @@
 id: SRC-68
 title: Owner: chiều ngược, chạy lại, thư hỏng
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:0f1256ec916df41a89c155a1
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, trả lời câu hỏi sau lượt review thứ ba của SPEC-2 0.4.0, SPEC-3 0.3.0, DSN-1 0.4.0.
 

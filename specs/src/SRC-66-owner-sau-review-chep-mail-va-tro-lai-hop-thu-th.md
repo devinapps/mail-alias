@@ -2,15 +2,15 @@
 id: SRC-66
 title: Owner: sau review chép mail và trở lại hộp thư thật
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:401e5dba37a3b3bf8b5dc311
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, trả lời câu hỏi sau review SPEC-3 0.3.0 và DSN-1 0.4.0.
 
