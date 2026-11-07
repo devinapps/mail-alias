@@ -163,7 +163,7 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
   // PLAN-6/TK-08, SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập.
-  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng và duy nhất: ☰ rồi logo InApps (chữ thay thế InApps), bên phải nút "Nguyen An ▾"; không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp', async () => {
+  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng và duy nhất: logo InApps (chữ thay thế InApps) rồi ☰, bên phải nút "Nguyen An ▾"; không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp', async () => {
     sessionStore.set(alias);
     fetchMock.mockImplementation(async () => respond(200, { threads: [], nextCursor: null }));
     const { container } = render(<RouterProvider router={createMemoryRouter([...mailRoutes, ...routes], { initialEntries: ['/inbox'] })} />);
@@ -171,7 +171,8 @@ describe('route guard theo phiên và vai trò', () => {
     const bar = container.querySelector('header.session-bar')!;
     expect(container.querySelectorAll('header')).toHaveLength(1);
     expect(container.firstElementChild).toBe(bar);
-    expect(bar.firstElementChild!.textContent).toBe('☰');
+    expect(bar.firstElementChild!.getAttribute('data-session-part')).toBe('brand');
+    expect(bar.children[1]!.textContent).toBe('☰');
     const parts = Array.from(bar.querySelectorAll('[data-session-part]')).map(
       (element) => `${element.getAttribute('data-session-part')}:${element.querySelector('img')?.getAttribute('alt') ?? element.textContent}`,
     );

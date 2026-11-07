@@ -6,11 +6,6 @@
   padding: var(--space-4) var(--gutter) var(--space-5);
 }
 
-.mail-title {
-  margin: 0;
-  font-size: var(--font-size-title);
-}
-
 /* SPEC-5/R-12: ô "Tìm thư" là ô nhập thật. */
 .mail-search input {
   box-sizing: border-box;
@@ -33,20 +28,6 @@
 }
 
 /* Cột menu: nút Soạn thư (nền primary, SRC-62#L39) rồi năm view có icon; mục đang chọn nền accent-soft chữ accent-soft-text (SRC-72#L43). */
-.mail-compose {
-  display: block;
-  margin-bottom: var(--space-2);
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius);
-  background: var(--primary);
-  color: var(--surface);
-  font-weight: 700;
-  text-align: center;
-  text-decoration: none;
-}
-.mail-compose:hover {
-  background: var(--primary-hover);
-}
 .mail-nav-group {
   display: flex;
   flex-direction: column;

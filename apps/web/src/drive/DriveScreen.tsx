@@ -670,7 +670,7 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
         <div className="drive-sidebar">
           {/* SPEC-5/R-17: cột menu của Drive: nút New rồi My Drive, Recent, Starred, Trash; thanh dung lượng (SPEC-9/R-09) cuối cột. */}
           <div style={{ position: 'relative' }}>
-            <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+            <Button variant="primary" className="app-create" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
               <Plus size={20} aria-hidden="true" />
               {uploadStrings.newButton}
             </Button>
@@ -770,7 +770,7 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
         <main className="drive-main">
           {notice !== undefined && <p className="drive-notice">{notice}</p>}
           {!searching && state.status === 'ready' && <Breadcrumb key={folder ?? view} path={state.page.breadcrumb} />}
-          <section className="drive-list" style={{ position: 'relative' }}>
+          <section className="drive-list app-card" style={{ position: 'relative' }}>
             {list}
             {/* DSN-3/RZ-21: thanh chọn nằm phủ, không đẩy danh sách. */}
             {chosen.length > 0 && (

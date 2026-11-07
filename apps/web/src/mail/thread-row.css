@@ -8,7 +8,7 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--border);
-  background: var(--page); /* page, SRC-62 */
+  background: var(--surface); /* PLAN-6/TK-22 (SRC-73): hàng nằm trong thẻ surface trên nền page */
 }
 
 .thread-row-unread {

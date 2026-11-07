@@ -126,6 +126,51 @@
 }
 .app-shell-content {
   min-width: 0;
+  background: var(--page); /* PLAN-6/TK-22 (SRC-73): cùng nền trang cho cột nội dung ba ứng dụng. */
+}
+
+/* PLAN-6/TK-22 (SRC-73): nút tạo ở đầu cột menu ("Soạn thư", "Tạo sự kiện", "New"): viên thuốc nền primary, icon "+" trước chữ. */
+.app-create,
+.ui-button[data-variant].app-create {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: 48px;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--primary);
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--surface);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-create:hover,
+.ui-button[data-variant].app-create:hover {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+.app-create svg {
+  flex: none;
+}
+
+/* PLAN-6/TK-22 (SRC-73): khung danh sách chung (thẻ surface viền border bo radius) và tiêu đề chung của cột nội dung. */
+.app-card,
+.thread-list-rows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.app-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-title);
+  font-weight: 700;
 }
 
 .app-shell-overlay {
@@ -170,11 +215,16 @@
 }
 
 @media (min-width: 768px) {
+  /* PLAN-6/TK-22 (SRC-73): ô tìm bắt đầu ở 328px = mép trái cột nội dung khi cột menu hiện (72 + 256), giữ vị trí khi thu gọn.
+     328 = lề 16 + khối logo 248 + khoảng 12 + ☰ 40 + khoảng 12. */
+  .session-bar:has(.app-shell-toggle) .session-bar-brand {
+    width: 248px;
+  }
   .session-bar > [role='search'] {
     order: 0;
     flex: 1 1 auto;
     max-width: 720px;
-    margin-left: var(--space-5);
+    margin-left: 0;
   }
   .app-shell {
     grid-template-columns: 72px 256px minmax(0, 1fr);

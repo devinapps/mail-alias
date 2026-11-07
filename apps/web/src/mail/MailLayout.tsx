@@ -4,7 +4,7 @@ import { sessionStore } from '../auth/session-store';
 import { strings } from '../i18n/vi';
 import { onMailForbidden } from './api';
 import { composePath } from './compose-state';
-import { Archive, Inbox, type LucideIcon, Send, ShieldAlert, Trash2 } from 'lucide-react';
+import { Archive, Inbox, type LucideIcon, Plus, Send, ShieldAlert, Trash2 } from 'lucide-react';
 import { AppShell } from '../ui/AppShell';
 import { type MailView, mailStrings, mailViews, viewPath } from './view-route';
 import './mail-layout.css';
@@ -15,7 +15,8 @@ const viewIcons: Record<MailView, LucideIcon> = { inbox: Inbox, sent: Send, spam
 export function MailMenu() {
   return (
     <>
-      <Link to={composePath()} className="mail-compose">
+      <Link to={composePath()} className="app-create">
+        <Plus size={20} aria-hidden="true" />
         {strings.compose.link}
       </Link>
       {/* SRC-39 nav w1280: mỗi view có icon. */}
@@ -77,7 +78,7 @@ export function MailLayout() {
   if (forbidden && isAdmin)
     return (
       <main className="mail-shell">
-        <h1 className="mail-title">{strings.inbox.title}</h1>
+        <h1 className="mail-title app-title">{strings.inbox.title}</h1>
         <p role="alert" className="mail-content">
           {mailStrings.adminNoMailbox}
         </p>
@@ -103,7 +104,7 @@ export function MailLayout() {
       }
     >
       <main className="mail-shell">
-        <h1 className="mail-title">{strings.inbox.title}</h1>
+        <h1 className="mail-title app-title">{strings.inbox.title}</h1>
         <div className="mail-content">
           {forbidden ? (
             <div role="alert">
