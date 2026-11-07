@@ -216,9 +216,24 @@
 
 @media (min-width: 768px) {
   /* PLAN-6/TK-22 (SRC-73): ô tìm bắt đầu ở 328px = mép trái cột nội dung khi cột menu hiện (72 + 256), giữ vị trí khi thu gọn.
-     328 = lề 16 + khối logo 248 + khoảng 12 + ☰ 40 + khoảng 12. */
+     ☰ nằm ngay bên phải logo (SRC-73#L22); phần còn lại tới 328 là khoảng trống sau ☰:
+     lề 16 + logo + khoảng 12 + ☰ 40 + khoảng trống = 328. */
   .session-bar:has(.app-shell-toggle) .session-bar-brand {
-    width: 248px;
+    flex: none;
+  }
+  .session-bar:has(.app-shell-toggle) .app-shell-toggle {
+    margin-right: auto;
+  }
+  .session-bar:has(.app-shell-toggle) {
+    position: relative;
+  }
+  .session-bar:has(.app-shell-toggle) > [role='search'] {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 328px;
+    right: calc(var(--gutter, 16px) + 12px + var(--account-width, 160px));
+    max-width: 720px;
   }
   .session-bar > [role='search'] {
     order: 0;
