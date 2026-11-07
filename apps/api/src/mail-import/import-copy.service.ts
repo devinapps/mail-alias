@@ -5,6 +5,8 @@ import { DEFAULT_GMAIL_BASE_URL, GmailApiError, type GmailMailClient } from '../
 import { GOOGLE_FLOW } from '../google/google-flow';
 import type { ImpersonationGate } from '../google/impersonation-gate';
 import { GOOGLE_SCOPES } from '../google/scopes';
+import { isRateLimited, type Sleep, withBackoff } from './backoff';
+import { ImportDedupe } from './import-dedupe';
 import type { ImportCounts, ImportRunRepository } from './import-run.repository';
 import { importLabelsOf, placementOf } from './import-view-mapping';
 
@@ -16,16 +18,18 @@ type RunError = { sourceMessageId: string; code: string };
 // (ngày gốc theo header Date, không qua bộ lọc spam), rồi ghi bản ghi sở hữu import_run và trạng thái đầu cho alias đích.
 export class ImportCopyService {
   private readonly gmailBaseUrl: string;
+  private readonly sleep: Sleep | undefined;
 
   constructor(
     private readonly pool: Pool,
     private readonly runs: ImportRunRepository,
-    private readonly mail: Pick<GmailMailClient, 'listMessages' | 'batchGetMetadata' | 'importMessage'>,
+    private readonly mail: Pick<GmailMailClient, 'listMessages' | 'batchGetMetadata' | 'getMessageMetadata' | 'importMessage'>,
     private readonly gate: Pick<ImpersonationGate, 'grantConversionMailbox'>,
     private readonly auth: Pick<GoogleAuthService, 'getAccessToken'>,
-    options: { gmailBaseUrl?: string } = {},
+    options: { gmailBaseUrl?: string; sleep?: Sleep } = {},
   ) {
     this.gmailBaseUrl = options.gmailBaseUrl ?? DEFAULT_GMAIL_BASE_URL;
+    this.sleep = options.sleep;
   }
 
   async start(body: { source_mailbox?: unknown; target_alias_id?: unknown }): Promise<string> {
@@ -60,7 +64,8 @@ export class ImportCopyService {
   private async copy(runId: string, source: string, aliasId: string, hubAddress: string): Promise<{ counts: ImportCounts; errors: RunError[] }> {
     const from = { flow: GOOGLE_FLOW.conversion, mailbox: source };
     const to = { flow: GOOGLE_FLOW.hub, mailbox: hubAddress };
-    const copied = await this.runs.copiedKeys(source);
+    const dedupe = await ImportDedupe.load(this.pool, this.mail, to, aliasId, this.sleep);
+    const retry = <T>(fn: () => Promise<T>): Promise<T> => withBackoff(fn, { sleep: this.sleep });
     const counts: ImportCounts = {
       sourceCounts: { inbox: 0, sent: 0, archived: 0, spam: 0, trash: 0 },
       viewCounts: { inbox: 0, sent: 0, imported: 0 },
@@ -70,13 +75,17 @@ export class ImportCopyService {
     const errors: RunError[] = [];
     let pageToken: string | undefined;
     do {
-      const page = await this.mail.listMessages(from, { includeSpamTrash: true, maxResults: PAGE_SIZE, ...(pageToken === undefined ? {} : { pageToken }) });
-      const items = await this.mail.batchGetMetadata(
-        from,
-        page.messages.map((message) => message.id),
-        ['Message-ID'],
+      const page = await retry(() => this.mail.listMessages(from, { includeSpamTrash: true, maxResults: PAGE_SIZE, ...(pageToken === undefined ? {} : { pageToken }) }));
+      const items = await retry(() =>
+        this.mail.batchGetMetadata(
+          from,
+          page.messages.map((message) => message.id),
+          ['Message-ID'],
+        ),
       );
-      for (const item of items) {
+      for (const entry of items) {
+        // SPEC-3/R-27: phần tử batch bị giới hạn tần suất thì lùi rồi đọc lại riêng thư đó.
+        const item = 'error' in entry && isRateLimited(entry.error) ? await this.metadataAgain(from, entry.id) : entry;
         if ('error' in item) {
           errors.push({ sourceMessageId: item.id, code: item.error instanceof GmailApiError ? item.error.reason : 'error' });
           continue;
@@ -88,18 +97,33 @@ export class ImportCopyService {
           counts.drafts += 1;
           continue;
         }
-        const key = item.message.payload?.headers?.find((header) => header.name.toLowerCase() === 'message-id')?.value ?? item.id;
-        if (copied.has(key)) {
-          counts.skipped += 1;
+        // SPEC-3/R-27: số đếm theo thư mục nguồn tính mọi thư đọc được, để so với đã chép + bỏ qua + lỗi.
+        counts.sourceCounts[placement.folder] += 1;
+        const messageId = item.message.payload?.headers?.find((header) => header.name.toLowerCase() === 'message-id')?.value;
+        // SPEC-3/R-27: thư không có Message-ID dùng id thư nguồn làm khóa import_run_item.
+        const key = messageId ?? item.id;
+        let imported: { id: string };
+        try {
+          // SPEC-3/R-27, DSN-1/RZ-71: kiểm trùng trước mỗi thư, chỉ trong thư đã thuộc alias đích.
+          if (await dedupe.has(key, messageId !== undefined)) {
+            counts.skipped += 1;
+            continue;
+          }
+          const raw = await retry(() => this.raw(from, item.id));
+          // SPEC-3/R-26: giữ ngày gốc (internalDateSource dateHeader), không để Gmail xếp lại vào Spam; label theo importLabelsOf.
+          imported = await retry(() =>
+            this.mail.importMessage(to, raw, {
+              internalDateSource: 'dateHeader',
+              neverMarkSpam: true,
+              labelIds: importLabelsOf(labelIds, placement.view),
+            }),
+          );
+        } catch (error) {
+          // SPEC-3/R-27: lỗi Gmail của một thư được ghi vào import_run_error rồi chép tiếp; lỗi khác (tiến trình ngắt) dừng lượt chạy.
+          if (!(error instanceof GmailApiError)) throw error;
+          errors.push({ sourceMessageId: item.id, code: error.reason });
           continue;
         }
-        const raw = await this.raw(from, item.id);
-        // SPEC-3/R-26: giữ ngày gốc (internalDateSource dateHeader), không để Gmail xếp lại vào Spam; label theo importLabelsOf.
-        const imported = await this.mail.importMessage(to, raw, {
-          internalDateSource: 'dateHeader',
-          neverMarkSpam: true,
-          labelIds: importLabelsOf(labelIds, placement.view),
-        });
         await this.runs.recordImported({
           runId,
           aliasId,
@@ -110,13 +134,20 @@ export class ImportCopyService {
           // SPEC-3/R-26: view imported không có cửa sổ 30 ngày; thời điểm vào view là ngày gốc của thư.
           enteredViewAt: new Date(Number(item.message.internalDate ?? Date.now())),
         });
-        copied.add(key);
-        counts.sourceCounts[placement.folder] += 1;
+        dedupe.add(key);
         counts.viewCounts[placement.view] += 1;
       }
       pageToken = page.nextPageToken;
     } while (pageToken !== undefined);
     return { counts, errors };
+  }
+
+  private async metadataAgain(ref: { flow: typeof GOOGLE_FLOW.conversion; mailbox: string }, id: string) {
+    try {
+      return { id, message: await withBackoff(() => this.mail.getMessageMetadata(ref, id, ['Message-ID']), { sleep: this.sleep }) };
+    } catch (error) {
+      return { id, error };
+    }
   }
 
   // Byte RFC 5322 nguyên vẹn của thư nguồn (format=raw). GmailMailClient chưa có thao tác này; token vẫn xin qua cổng mạo danh ở mỗi lần.
