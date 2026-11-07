@@ -499,9 +499,9 @@ export const strings: Strings = {
     spamPrompt: 'An invitation went to Spam. Check your Spam folder.',
     indexLag: 'A new invitation may take a few minutes to appear.',
     failed: "Couldn't sync invitations. Click Refresh.",
-    // SPEC GAP: SRC-77 chưa có bản dịch câu tóm tắt đồng bộ; tạm giữ chữ tiếng Việt cho tới khi owner bổ sung.
+    // SRC-79.
     summary: (time: string, c: { created: number; updatedAnswers: number; cancelled: number; failed: number; fromSpam: number }) =>
-      `Đã đồng bộ ${time}: ${c.created} mới, ${c.updatedAnswers} câu trả lời cập nhật, ${c.cancelled} đã hủy, ${c.failed} lỗi, ${c.fromSpam} từ Spam`,
+      `Synced ${time}: ${c.created} new, ${c.updatedAnswers} updated responses, ${c.cancelled} cancelled, ${c.failed} failed, ${c.fromSpam} from Spam`,
   },
   drive: {
     sidebar: 'Drive',

@@ -48,9 +48,9 @@ describe('menu tài khoản: ngôn ngữ và giao diện', () => {
     fireEvent.click(within(group(openMenu(), 'Ngôn ngữ')).getByRole('menuitemradio', { name: /English/ }));
     expect(document.documentElement.lang).toBe('en');
     cleanup();
-    expect(checked(group(openMenu(), 'Ngôn ngữ'))).toEqual(['✓English']);
+    expect(checked(group(openMenu(), 'Language'))).toEqual(['✓English']);
     cleanup();
-    fireEvent.click(within(group(openMenu(), 'Ngôn ngữ')).getByRole('menuitemradio', { name: /Tiếng Việt/ }));
+    fireEvent.click(within(group(openMenu(), 'Language')).getByRole('menuitemradio', { name: /Tiếng Việt/ }));
     expect(document.documentElement.lang).toBe('vi');
   });
 

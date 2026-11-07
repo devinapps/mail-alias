@@ -2,6 +2,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useEff
 import { ResetNotices } from '../auth/ResetNotices';
 import { SessionBar, ShellClaimContext } from '../auth/RequireSession';
 import { sessionStore } from '../auth/session-store';
+import { useStrings } from '../i18n';
 import { AppNav } from './AppNav';
 import './ui.css';
 
@@ -51,6 +52,8 @@ interface AppShellProps {
 // SPEC-5/R-17, T-02: khung ứng dụng ba cột (cột icon, cột menu, cột nội dung) dưới thanh phiên có ☰, logo, ô tìm của ứng dụng, nút tài khoản.
 export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
   const claim = useContext(ShellClaimContext);
+  // SPEC-5/R-18, SRC-79: nhãn cột ứng dụng theo ngôn ngữ.
+  const apps = useStrings().drive.apps;
   useLayoutEffect(() => {
     claim(true);
     return () => claim(false);
@@ -116,7 +119,7 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
           onClick={onPanelClick}
           onKeyDown={onPanelKeyDown}
         >
-          <nav aria-label="Ứng dụng" className="app-shell-rail">
+          <nav aria-label={apps} className="app-shell-rail">
             <AppNav />
           </nav>
           {showMenu && (

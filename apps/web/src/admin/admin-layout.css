@@ -1,5 +1,7 @@
 /* PLAN-7/TK-01, SPEC-6/R-01, R-06: khung quản trị; điều hướng một hàng, thẻ lớn ở trang chủ admin. */
+/* SPEC-5/AC-67: nền trang theo token --page ở cả hai chế độ. */
 .admin-shell {
+  background: var(--page);
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-4) var(--gutter) var(--space-5);
