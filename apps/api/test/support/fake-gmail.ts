@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 
 // PLAN-4/TK-01, DSN-1/CMP-05, DSN-1/DEC-12: máy chủ Gmail giả qua HTTP thật cho test của PLAN-4 (client Gmail, chỉ mục từ history, gửi, nhập, đồng bộ bù).
-// Chỉ mô phỏng phần Gmail API v1 mà mail dùng: list, get (minimal, metadata, full, raw), batch, history, modify, send, import, đọc send-as, labels.list và labels.create.
+// Chỉ mô phỏng phần Gmail API v1 mà mail dùng: list, get (minimal, metadata, full, raw), batch, history, modify, send, import, delete (xóa hẳn), đọc send-as, labels.list và labels.create.
 // Chọn có chủ ý (ghi lại để TK sau không ngạc nhiên):
 //  - q của list chỉ hiểu `rfc822msgid:<giá trị>`; q khác trả 400 thay vì lặng lẽ bỏ qua.
 //  - một lời gọi modify là MỘT bản ghi history (có thể mang cả labelsAdded và labelsRemoved), và không ghi gì khi label không đổi.
@@ -20,6 +20,7 @@ export type FakeOperation =
   | 'messages.modify'
   | 'messages.send'
   | 'messages.import'
+  | 'messages.delete'
   | 'settings.sendAs.list'
   | 'labels.list'
   | 'labels.create'
@@ -279,6 +280,11 @@ export class FakeMailbox {
     return message;
   }
 
+  /** @internal xóa hẳn một thư (messages.delete). */
+  remove(id: string): boolean {
+    return this.store.delete(id);
+  }
+
   /** @internal */
   changeLabels(id: string, add: string[], remove: string[]): FakeMessage | undefined {
     const message = this.store.get(id);
@@ -463,6 +469,7 @@ export class FakeGmail {
     if (incoming.method === 'POST' && /^messages\/[^/]+\/modify$/.test(rest)) return { operation: 'messages.modify', user };
     if (incoming.method === 'GET' && /^messages\/[^/]+\/attachments\/[^/]+$/.test(rest)) return { operation: 'messages.attachments.get', user };
     if (incoming.method === 'GET' && /^messages\/[^/]+$/.test(rest)) return { operation: 'messages.get', user };
+    if (incoming.method === 'DELETE' && /^messages\/[^/]+$/.test(rest)) return { operation: 'messages.delete', user };
     if (incoming.method === 'GET' && rest === 'history') return { operation: 'history.list', user };
     if (incoming.method === 'GET' && rest === 'settings/sendAs') return { operation: 'settings.sendAs.list', user };
     if (incoming.method === 'GET' && rest === 'labels') return { operation: 'labels.list', user };
@@ -495,6 +502,8 @@ export class FakeGmail {
         const message = mailbox.message(decodeURIComponent(rest.split('/')[1]!));
         return message ? { status: 200, body: this.resource(message, params.get('format') ?? 'full', params.getAll('metadataHeaders')) } : errorReply(404);
       }
+      case 'messages.delete':
+        return mailbox.remove(decodeURIComponent(rest.split('/')[1]!)) ? { status: 204, body: '' } : errorReply(404);
       case 'messages.attachments.get': {
         const [, id, , attachmentId] = rest.split('/');
         const message = mailbox.message(decodeURIComponent(id!));

@@ -9,7 +9,9 @@ import { PasswordHasher } from '../../src/auth/password-hasher';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
 import { PG_POOL } from '../../src/db/db.module';
 import { DirectoryClient } from '../../src/google/directory.client';
-import { GmailMailClient } from '../../src/google/gmail-mail.client';
+import { GmailApiError, GmailMailClient } from '../../src/google/gmail-mail.client';
+import { ImportCopyService } from '../../src/mail-import/import-copy.service';
+import { ImportRunRepository } from '../../src/mail-import/import-run.repository';
 import { GmailSendAsClient } from '../../src/google/gmail.client';
 import { type ReadBackClock } from '../../src/google/read-back';
 import { AddressLock } from '../../src/provisioning/address-lock';
@@ -61,14 +63,16 @@ let holdProbe: (step: number) => boolean = () => false;
 let onProbeDelivered: (step: number, box: FakeMailbox) => void = () => {};
 // Tên đã đổi thành công gần nhất (qua bản bọc DirectoryClient bên dưới).
 let renamedTo: string | undefined;
+// PLAN-3/TK-58: đổi tên giữ nguyên hộp thư, nên tên đã đổi trỏ cùng hộp thư giả của nhân viên (token của nhân viên).
 const boxOf = (address: string): FakeMailbox => {
+  if (address === renamedTo) address = EM;
   try {
     return gmail.mailbox(address);
   } catch {
     return gmail.addMailbox(address, { token: `token-${address}` });
   }
 };
-const probeHolder = (): FakeMailbox => (google.hasGroup(EM) ? hub2Box : boxOf(renamedTo ?? EM));
+const probeHolder = (): FakeMailbox => (google.hasGroup(EM) ? hub2Box : boxOf(EM));
 // Google còn liệt kê "em.vo" là alias của tài khoản đã đổi tên khi đồng hồ giả lập nhỏ hơn mốc này (SPEC-2/AC-160..163).
 let listedUntil = 0;
 const deliverPending = (): void => {
@@ -105,7 +109,10 @@ const at = (iso: string): void => {
   if (target < clock.now()) throw new Error(`đồng hồ giả lập đã qua ${iso}`);
   clock.advance(target - clock.now());
 };
-const tokens = { getAccessToken: async (request: { mailbox: string }): Promise<string> => `token-${request.mailbox}` };
+const tokens = { getAccessToken: async (request: { mailbox: string }): Promise<string> => `token-${request.mailbox === renamedTo ? EM : request.mailbox}` };
+// PLAN-3/TK-58: thư mang header này bị Gmail từ chối khi import ở mọi lần (thư lỗi của SPEC-2/AC-165).
+const FAIL_IMPORT_HEADER = 'X-Test-Import-Fails: yes';
+const deliverFailing = (id: string): void => void boxOf(EM).deliver({ id, raw: `Message-ID: <${id}@ext.example>\r\n${FAIL_IMPORT_HEADER}\r\nSubject: ${id}\r\n\r\nbody` });
 
 // Cổng chép theo kịch bản: mỗi lượt lấy một phần chưa chép kế tiếp (hết kịch bản thì chép đủ) và tốn `minutesPerPass` phút.
 class ScriptedCopy implements CopyPort {
@@ -153,11 +160,20 @@ const alerts = { sent: [] as { subject: string; text: string }[], send: async (c
       provide: ConvertToAliasService,
       inject: [PG_POOL, DirectoryClient, GmailMailClient, GmailSendAsClient, SlotReservationService],
       useFactory: (pool: Pool, real: DirectoryClient, mail: GmailMailClient, sendAs: GmailSendAsClient, slots: SlotReservationService) => {
+        // PLAN-3/TK-58: mail chép bằng bộ chép PLAN-4 thật trên Gmail giả; thư mang FAIL_IMPORT_HEADER bị từ chối khi import.
+        const importMail = Object.create(mail) as GmailMailClient;
+        importMail.importMessage = async (...args: Parameters<GmailMailClient['importMessage']>) => {
+          if (Buffer.from(args[1]).toString('utf8').includes(FAIL_IMPORT_HEADER)) throw new GmailApiError(400, 'failedPrecondition');
+          return mail.importMessage(...args);
+        };
+        const mailCopy = new ImportCopyService(pool, new ImportRunRepository(pool), importMail, { grantConversionMailbox: () => () => {} }, tokens, {
+          gmailBaseUrl: gmail.baseUrl,
+          sleep: async () => {},
+        });
         const directory = Object.create(real) as DirectoryClient;
         directory.updateUserPrimaryEmail = async (...args: Parameters<DirectoryClient['updateUserPrimaryEmail']>) => {
           const result = await real.updateUserPrimaryEmail(...args);
           renamedTo = args[2];
-          boxOf(args[2]);
           return result;
         };
         directory.listUserAliases = async (...args: Parameters<DirectoryClient['listUserAliases']>) => {
@@ -178,6 +194,7 @@ const alerts = { sent: [] as { subject: string; text: string }[], send: async (c
           ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, PROBE), new ProbeOutboundStep(mail, PROBE)),
           probes: { mail, mailbox: PROBE },
           copy,
+          mailCopy,
           alerts,
           clock: timer,
           timeZone: TIME_ZONE,
@@ -718,11 +735,13 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     const { job } = await run({ password: PASSWORD });
 
     expect(job.items).toMatchObject([{ result: 'done' }]);
+    // Tài khoản đã đổi tên giữ nguyên hộp thư của nhân viên (hộp thư giả của EM).
     expect(delivered).toEqual([
       [1, EM],
-      [2, RENAMED],
+      [2, EM],
       [3, HUB2],
     ]);
+    expect(renamedTo).toBe(RENAMED);
     expect(probeSteps()).toEqual([1, 2, 3]);
     expect(holdsAtCatchUp).toBe(true);
     expect(await conversions()).toMatchObject([{ step: 'caught_up' }]);
@@ -757,9 +776,48 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect(order).toEqual([`${EM}:false:false`, `${RENAMED}:true:true`]);
   });
 
+  // PLAN-3/TK-58: thư thật tới hộp thư cũ ở một bước thư thử; sau job hub có đúng một bản mỗi thư, alias thấy chúng, không còn thư thử nào.
+  const catchUpScenario = async (deliverAtProbe: 1 | 2): Promise<void> => {
+    boxOf(EM).deliver({ raw: 'Message-ID: <before@ext.example>\r\nSubject: before\r\n\r\nx' });
+    onProbeDelivered = (step, box) => {
+      if (step === deliverAtProbe) box.deliver({ raw: 'Message-ID: <late@ext.example>\r\nSubject: late\r\n\r\nx' });
+    };
+
+    const { jobId, job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    const subjects = hub2Box
+      .messages()
+      .map((message) => /^Subject: (.*)$/im.exec(message.raw)?.[1]?.trim())
+      .filter((subject) => subject === 'before' || subject === 'late');
+    expect(subjects.sort()).toEqual(['before', 'late']);
+    const { rows } = await pool.query<{ shown: number; run: string | null; cutover_ok: boolean }>(
+      `SELECT (SELECT COUNT(*)::int FROM alias_message_state s WHERE s.alias_id = c.account_id) AS shown, c.import_run_id AS run,
+              (SELECT r.cutover_at = c.hub_holds_at FROM import_run r WHERE r.id = c.import_run_id) AS cutover_ok
+       FROM conversion c WHERE c.job_id = $1`,
+      [jobId],
+    );
+    expect(rows[0]).toMatchObject({ shown: 2, cutover_ok: true });
+    expect(rows[0]!.run).not.toBeNull();
+    // Thư thử bị xóa hẳn ngay khi thấy: không còn ở hub, không còn ở hộp thư cũ, nên không bị chép bù.
+    expect([...hub2Box.messages(), ...boxOf(EM).messages()].filter((message) => probeTag(message.raw) !== undefined)).toEqual([]);
+  };
+
+  it('SPEC-3/AC-126 thư tới tài khoản cũ sau khi chép xong, trước khi địa chỉ hết trỏ: chép bù sang hub, hiện cho alias, 0 bản trùng; thư thử không còn ở hub', async () => {
+    startAt('2026-11-06T19:30:00+07:00');
+    await catchUpScenario(1);
+    expect(hub2Box.messages().length).toBeGreaterThan(0);
+  });
+
+  it('SPEC-2/AC-167 thư người ngoài tới tài khoản đã đổi tên trong lúc chờ: chép bù sang hub, 0 bản trùng; ba thư thử đã bị xóa', async () => {
+    startAt('2026-11-06T19:40:00+07:00');
+    await catchUpScenario(2);
+    expect(hub2Box.messages().length).toBeGreaterThan(0);
+  });
+
   it('SPEC-2/AC-165 thư m7 lỗi mọi lần: dừng ở bước chép, liệt kê m7; chạy lại không xác nhận vẫn dừng; chạy lại xác nhận bỏ m7 thì đổi tên, m7 vẫn ở tài khoản đã đổi tên', async () => {
     startAt('2026-11-06T20:00:00+07:00');
-    copy.always = ['mail:m7'];
+    deliverFailing('m7');
 
     const first = await run({ password: PASSWORD });
     expect(first.job.items).toMatchObject([{ result: 'error', uncopied: ['mail:m7'] }]);
@@ -779,10 +837,10 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
 
   it('SPEC-2/AC-165 lần chạy có xác nhận bỏ m7 mà thư m8 mới cũng lỗi: job vẫn dừng và liệt kê m8', async () => {
     startAt('2026-11-06T20:30:00+07:00');
-    copy.always = ['mail:m7'];
+    deliverFailing('m7');
     await run({ password: PASSWORD });
 
-    copy.always = ['mail:m7', 'mail:m8'];
+    deliverFailing('m8');
     const again = await run({ accepted_message_ids: ['m7'] });
 
     expect(again.job.items).toMatchObject([{ result: 'error', uncopied: ['mail:m8'] }]);
@@ -791,7 +849,7 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
 
   it('DSN-1/API-50 accepted_message_ids chỉ nhận id đã liệt kê lỗi ở job này: id khác bị từ chối 400', async () => {
     startAt('2026-11-06T20:45:00+07:00');
-    copy.always = ['mail:m7'];
+    deliverFailing('m7');
     await run({ password: PASSWORD });
 
     const response = await post('/api/admin/conversions/to-alias', { employee_address: EM, target_hub_id: hub2Id, display_name: 'Em Vo', accepted_message_ids: ['m9'] });
@@ -847,7 +905,8 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
 
   it('SPEC-2/AC-87 job có 2 thư được xác nhận bỏ: hộp thoại thêm dòng "2 thư không chép được sẽ mất cùng tài khoản này" và vẫn xóa được', async () => {
     startAt('2026-11-06T21:30:00+07:00');
-    copy.always = ['mail:m1', 'mail:m2'];
+    deliverFailing('m1');
+    deliverFailing('m2');
     await run({ password: PASSWORD });
     const { jobId } = await run({ accepted_message_ids: ['m1', 'm2'] });
     await seedRealMail(jobId);
