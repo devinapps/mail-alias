@@ -5,6 +5,7 @@ import { ClockModule } from '../common/clock.module';
 import { createLogger } from '../common/logging/logger';
 import { DelegationCheckService, DelegationIncidentRepository } from './delegation-check.service';
 import { DelegationHealthController } from './delegation-health.controller';
+import { HubCheckService } from './hub-check.service';
 import { HubReachabilityRepository } from './hub-reachability.repository';
 import { HubReachabilityService } from './hub-reachability.service';
 import {
@@ -16,11 +17,11 @@ import {
 } from './health.controller';
 
 // SPEC-1/T-07, DSN-1/RZ-08: đặt và gỡ dấu hub không truy cập được. Tách khỏi HealthModule vì cần cấu hình (qua AlertIncidentModule) mà HealthModule đứng riêng
-// thì không. Route health chạy tay và job delegation-health nhập module này và gọi HubReachabilityService.applyDelegationResults.
+// thì không. HubCheckService (SPEC-4/R-12) là hàm kiểm một hub dùng chung cho job và lượt tay. Route health chạy tay và job delegation-health nhập module này và gọi HubReachabilityService.applyDelegationResults.
 @Module({
   imports: [ClockModule, AlertIncidentModule],
-  providers: [HubReachabilityRepository, HubReachabilityService],
-  exports: [HubReachabilityService],
+  providers: [HubReachabilityRepository, HubReachabilityService, HubCheckService],
+  exports: [HubReachabilityService, HubCheckService],
 })
 export class HubReachabilityModule {}
 
