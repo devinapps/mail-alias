@@ -35,58 +35,10 @@ import { uploadErrorText, uploadFile, UploadPanel, type UploadRow, uploadStrings
 import { clickSelect, contextSelect, emptySelection, type ItemAction, menuActions, type Selection } from './selection';
 import { useDriveShortcuts } from './shortcuts';
 import './drive.css';
+import { liveStrings, useStrings } from '../i18n';
 
 // Chuỗi hiện cho người dùng của màn hình Drive (DSN-1/RZ-10: chuỗi gom một chỗ).
-export const driveStrings = {
-  sidebar: 'Drive',
-  views: { folder: 'My Drive', recent: 'Recent', starred: 'Starred', trash: 'Trash' },
-  breadcrumb: 'Đường dẫn thư mục',
-  searchLabel: 'Tìm trong Drive',
-  columns: { star: 'Gắn sao', name: 'Name', location: 'Location', owner: 'Owner', modified: 'Last modified', size: 'Size' },
-  owner: 'tôi',
-  shared: 'Shared',
-  starred: 'Đã gắn sao',
-  kind: { folder: 'Thư mục', file: 'Tệp' } as Record<string, string>,
-  apps: 'Ứng dụng',
-  loading: 'Đang tải…',
-  loadError: 'Chưa tải được danh sách Drive. Google đang tạm thời gặp lỗi.',
-  tryAgain: 'Try again',
-  loadMore: 'Load more',
-  usageUnavailable: 'Storage usage unavailable',
-  folderGone: 'Thư mục này không còn. Đã quay về My Drive.',
-  // PLAN-10/TK-12: câu báo rỗng mỗi view (Claude viết, owner xác nhận khi duyệt giao diện).
-  emptyByView: {
-    folder: 'Thư mục này chưa có mục nào.',
-    recent: 'Chưa có tệp nào được sửa gần đây.',
-    starred: 'Bạn chưa gắn sao mục nào.',
-    trash: 'Thùng rác trống.',
-  },
-  emptySearch: 'Không tìm thấy mục nào khớp.',
-  // PLAN-10/TK-13: chữ tự chọn chờ owner xác nhận khi duyệt giao diện.
-  star: 'Gắn sao',
-  selectionBar: 'Mục đang chọn',
-  selectedCount: (n: number) => `Đã chọn ${n}`,
-  confirm: {
-    trashText: (n: number) => `Chuyển ${n} mục vào Trash? Có thể khôi phục từ Trash.`,
-    trashAction: 'Move to trash',
-    // SPEC-9/R-12: xác nhận rõ "không hoàn tác được".
-    deleteText: (n: number) => `Xóa vĩnh viễn ${n} mục? Việc này không hoàn tác được.`,
-    deleteAction: 'Delete forever',
-    cancel: 'Hủy',
-  },
-  rename: { label: 'Tên mới', save: 'Rename' },
-  // DSN-3/RZ-21: thao tác hàng loạt báo "N trong M không … được".
-  failed: {
-    trash: (n: number, m: number) => `${n} trong ${m} không chuyển được`,
-    restore: (n: number, m: number) => `${n} trong ${m} không khôi phục được`,
-    star: (n: number, m: number) => `${n} trong ${m} không gắn sao được`,
-    delete: (n: number, m: number) => `${n} trong ${m} không xóa được`,
-    move: (n: number, m: number) => `${n} trong ${m} không di chuyển được`,
-  },
-  restoredToRoot: (n: number) => `${n} mục đã về My Drive vì thư mục cũ không còn.`,
-  // PLAN-10/TK-15, SPEC-9/R-15: mục không đưa vào tệp nén được thì báo, không bỏ im lặng.
-  missing: (names: string[]) => `Không đưa vào tệp nén được: ${names.join(', ')}`,
-};
+export const driveStrings = liveStrings((s) => s.drive);
 
 // DSN-3/API-04 (PLAN-10/TK-14): tạo thư mục, tên mặc định "Untitled folder" (SPEC-9/F-03).
 const createFolder = (parentId: string, name: string) => send<{ item: DriveItem }>('POST', '/api/drive/folders', { parentId, name });
@@ -122,6 +74,7 @@ type ListState =
   | { status: 'ready'; page: DrivePage; loadingMore: boolean; moreError?: string };
 
 function UsageBar({ usage }: { usage: DriveUsage | undefined }) {
+  const driveStrings = useStrings().drive;
   if (usage === undefined) return null;
   // SPEC-9/R-09: không biết dung lượng thì ghi rõ, Drive vẫn dùng được.
   if ('unavailable' in usage) return <p className="drive-usage-text">{driveStrings.usageUnavailable}</p>;
@@ -141,6 +94,7 @@ const folderLink = (id: string) => `?${new URLSearchParams({ view: 'folder', fol
 
 // SPEC-9/R-17, DSN-3/RZ-17: sâu hơn 4 cấp thì phần giữa thành dấu ba chấm, tooltip liệt kê mọi thư mục; bấm thì mở ra.
 function Breadcrumb({ path }: { path: Crumb[] }) {
+  const driveStrings = useStrings().drive;
   const [expanded, setExpanded] = useState(false);
   if (path.length === 0) return null;
   const last = path[path.length - 1];
@@ -182,6 +136,7 @@ function kindIcon(kind: string): LucideIcon {
 }
 
 function KindIcon({ kind }: { kind: string }) {
+  const driveStrings = useStrings().drive;
   const Icon = kindIcon(kind);
   return <Icon className="drive-kind" role="img" aria-label={driveStrings.kind[kind] ?? driveStrings.kind.file} size={18} />;
 }
@@ -203,6 +158,7 @@ interface DriveRowProps extends Partial<RowHandlers> {
 
 // Một dòng mục: click chọn, double-click mở, chuột phải mở menu (PLAN-10/TK-13).
 export function DriveRow({ item, timeZone, showLocation, selected = false, inTrash = false, onSelect, onOpen, onMenu, onStar }: DriveRowProps) {
+  const driveStrings = useStrings().drive;
   return (
     <tr
       data-item-id={item.id}
@@ -258,6 +214,7 @@ interface DriveTableProps extends RowHandlers {
 
 // SPEC-9/R-17: cột sao, tên, chủ, sửa lần cuối, cỡ; sắp ở máy chủ khi bấm tiêu đề cột. Kết quả tìm thêm cột vị trí và không sắp.
 function DriveTable({ items, timeZone, search, sort, onSort, selectedIds, inTrash, ...handlers }: DriveTableProps) {
+  const driveStrings = useStrings().drive;
   const columns: Column[] = search ? ['star', 'name', 'location', 'owner', 'modified', 'size'] : ['star', 'name', 'owner', 'modified', 'size'];
   return (
     <table className="drive-table">
@@ -310,6 +267,7 @@ function startDownload(url: string, name: string) {
 }
 
 function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onCancel: () => void; onConfirm: (name?: string) => void }) {
+  const driveStrings = useStrings().drive;
   const [name, setName] = useState(pending.kind === 'rename' ? pending.item.name : '');
   const c = driveStrings.confirm;
   return (
@@ -339,6 +297,7 @@ function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onC
 
 // SPEC-9/F-01, R-17, R-18, R-21, DSN-3/RZ-17, RZ-21: màn hình Drive; trạng thái ở URL ?view=&folder=&q=&preview=.
 export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = {}) {
+  const driveStrings = useStrings().drive;
   const [params, setParams] = useSearchParams();
   const rawView = params.get('view');
   const view: DriveView = VIEWS.includes(rawView as DriveView) ? (rawView as DriveView) : 'folder';

@@ -1,26 +1,8 @@
-import type { MailView } from './view-route';
+import { liveStrings } from '../i18n';
 
 // Trạng thái và kiểu dữ liệu của màn hình danh sách hội thoại (DSN-1/API-60, SPEC-3/R-07).
-// Chuỗi giao diện nằm ở đây vì apps/web/src/i18n/vi.ts nằm ngoài Files của TK-18; "Load more" và "Try again" là nguyên văn SPEC-3 chỉ định.
-export const threadListStrings = {
-  // SPEC-3/R-18, DSN-1/RZ-62: view Spam báo thư tự xóa sau 30 ngày.
-  spamNotice: 'Thư trong Spam sẽ tự động bị xóa sau 30 ngày.',
-  loading: 'Đang tải…',
-  // SPEC-3/R-09: lỗi Google tạm thời không được hiện thành danh sách rỗng.
-  loadError: 'Chưa tải được danh sách thư. Google đang tạm thời gặp lỗi.',
-  tryAgain: 'Try again',
-  loadMore: 'Load more',
-  // PLAN-6/DEC-02, SPEC-5/R-02: câu giải thích khi view rỗng, mỗi view một câu (Claude viết, owner xem lại khi duyệt giao diện).
-  emptyByView: {
-    inbox: 'Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.',
-    sent: 'Bạn chưa gửi thư nào.',
-    spam: 'Không có thư rác.',
-    trash: 'Thùng rác trống. Thư đã xóa được giữ 30 ngày.',
-    imported: 'Chưa có thư nào được nhập vào.',
-  } satisfies Record<MailView, string>,
-  unread: 'Chưa đọc',
-  to: 'To:',
-} as const;
+// Chữ giao diện ở i18n (PLAN-6/TK-25), đọc theo ngôn ngữ đang chọn.
+export const threadListStrings = liveStrings((s) => s.threadList);
 
 export interface ThreadRowData {
   threadId: string;

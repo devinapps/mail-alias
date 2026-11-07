@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { type AccountItem, type ApiFailure, setTemporaryPassword } from '../api';
-import { strings } from '../../i18n/vi';
+import { currentStrings, useStrings } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import './dialogs.css';
@@ -9,13 +9,14 @@ import './dialogs.css';
 function errorLines(failure: ApiFailure): string[] {
   if (failure.status === 401) return [];
   const violations = (failure.details as { violations?: string[] } | undefined)?.violations;
-  if (failure.status === 400 && violations !== undefined && violations.length > 0) return violations.map((rule) => strings.admin.accounts.create.passwordRule(rule));
-  return [strings.admin.accounts.reset.failed];
+  if (failure.status === 400 && violations !== undefined && violations.length > 0) return violations.map((rule) => currentStrings().admin.accounts.create.passwordRule(rule));
+  return [currentStrings().admin.accounts.reset.failed];
 }
 
 // SPEC-6/R-11 (2.0.0): popup trên lớp phủ như hộp thoại xóa; chỉ đóng bằng "Hủy" hoặc "Đóng" (lớp phủ và Esc không đóng).
 // Mỗi lần mở là một component mới nên ô luôn trống; mật khẩu gửi nguyên văn, không cắt dấu cách (SPEC-1/R-04).
 export function ResetPasswordDialog({ account, onClose }: { account: AccountItem; onClose: () => void }) {
+  const strings = useStrings();
   const text = strings.admin.accounts.reset;
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);

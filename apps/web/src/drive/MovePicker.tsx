@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { type Crumb, DriveApiError, fetchItems } from './api';
+import { liveStrings, useStrings } from '../i18n';
 
 // PLAN-10/TK-14: chữ tự chọn chờ owner xác nhận khi duyệt giao diện.
-export const moveStrings = {
-  title: 'Move to',
-  confirm: 'Move here',
-  cancel: 'Hủy',
-  loading: 'Đang tải…',
-  empty: 'Không có thư mục con.',
-  loadError: 'Chưa tải được danh sách thư mục.',
-};
+export const moveStrings = liveStrings((s) => s.driveMove);
 
 interface MovePickerProps {
   // Thư mục đang được di chuyển: không chọn được làm đích (SPEC-9/R-19).
@@ -23,6 +17,7 @@ type PickerState = { status: 'loading' } | { status: 'error'; message: string } 
 
 // SPEC-9/R-19, AC-62, DSN-3/RZ-19: chỉ thư mục của alias (API-01 view=folder), bắt đầu ở My Drive; bấm để chọn thư mục, double-click để vào; Move here dùng thư mục đã chọn, chưa chọn thì thư mục đang mở.
 export function MovePicker({ movingIds, onCancel, onConfirm }: MovePickerProps) {
+  const moveStrings = useStrings().driveMove;
   const [folder, setFolder] = useState<string>();
   const [picked, setPicked] = useState<string>();
   const [state, setState] = useState<PickerState>({ status: 'loading' });

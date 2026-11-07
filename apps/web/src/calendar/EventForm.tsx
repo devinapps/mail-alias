@@ -5,42 +5,10 @@ import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
 import { updateEvent, type Scope } from './api';
 import { PartialResult, ScopeChoice, actionErrorText } from './EventActions';
+import { liveStrings, useStrings } from '../i18n';
 
 // Chữ của form tạo sự kiện; câu thiếu trường là chữ tạm của PLAN-9/TK-08 (chờ owner), câu end trước start lấy từ fixtures/calendar-create.invalid.response.json.
-export const eventFormStrings = {
-  heading: 'Sự kiện mới',
-  editHeading: 'Sửa sự kiện',
-  repeat: 'Lặp lại',
-  repeatNone: 'Không lặp',
-  repeatDaily: 'Hằng ngày',
-  repeatWeekly: 'Hằng tuần',
-  repeatMonthly: 'Hằng tháng',
-  repeatEnd: 'Kết thúc lặp',
-  endDate: 'Vào ngày',
-  endCount: 'Sau số lần',
-  until: 'Ngày kết thúc lặp',
-  count: 'Số lần',
-  missingRepeatEnd: 'Thiếu ngày hoặc số lần kết thúc lặp',
-  close: 'Đóng',
-  title: 'Tiêu đề',
-  start: 'Bắt đầu',
-  end: 'Kết thúc',
-  allDay: 'Cả ngày',
-  guests: 'Khách (cách nhau bằng dấu phẩy)',
-  location: 'Địa điểm',
-  description: 'Mô tả',
-  meet: 'Thêm Google Meet',
-  adminSteps:
-    'Họp truy cập mở chưa được bật. Để bật, admin Workspace vào Admin console > Apps > Google Workspace > Google Meet > Meet safety settings và cho phép người không có tài khoản Google tham gia không cần chờ cho vào.',
-  save: 'Lưu',
-  cancel: 'Hủy',
-  sentFrom: (address: string) => `Lời mời sẽ được gửi từ ${address}`,
-  missingTitle: 'Thiếu tiêu đề',
-  missingStart: 'Thiếu giờ bắt đầu',
-  missingEnd: 'Thiếu giờ kết thúc',
-  endBeforeStart: 'Giờ kết thúc trước giờ bắt đầu',
-  saveError: 'Không lưu được sự kiện. Hãy thử lại.',
-} as const;
+export const eventFormStrings = liveStrings((s) => s.eventForm);
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -111,6 +79,7 @@ interface EventFormProps {
 
 // DSN-2/CMP-09, SPEC-8/F-01: form tạo sự kiện gọi DSN-2/API-03.
 export function EventForm({ start: initialStart, timeZone, event: editing, onClose, onSaved }: EventFormProps) {
+  const eventFormStrings = useStrings().eventForm;
   const initialAllDay = editing?.allDay ?? initialStart.length === 10;
   const [title, setTitle] = useState(editing?.title ?? '');
   const [allDay, setAllDay] = useState(initialAllDay);

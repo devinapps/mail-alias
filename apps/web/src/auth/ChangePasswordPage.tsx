@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
-import { strings } from '../i18n/vi';
+import { currentStrings, useStrings } from '../i18n';
 import { MailFrame } from '../mail/MailLayout';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -19,7 +19,7 @@ const isRule = (value: string): value is PasswordRule => (PASSWORD_RULES as read
 
 // DSN-1/API-04: máy chủ trả mã, client viết chữ. 401 không xử lý ở đây: apiFetch đã xóa phiên và route guard đưa về đăng nhập.
 async function failureFor(response: Response): Promise<Failure> {
-  const { errors } = strings.changePassword;
+  const { errors } = currentStrings().changePassword;
   const body = (await response.json().catch(() => ({}))) as ErrorBody;
   switch (body.code) {
     case 'CURRENT_PASSWORD_INCORRECT':
@@ -36,6 +36,7 @@ async function failureFor(response: Response): Promise<Failure> {
 }
 
 export function ChangePasswordPage() {
+  const strings = useStrings();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');

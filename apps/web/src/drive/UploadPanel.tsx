@@ -1,32 +1,18 @@
 import { apiFetch } from '../api/client';
 import type { DriveItem } from './api';
 import { formatBytes as bytes } from './DriveScreen';
+import { liveStrings, useStrings, type Strings } from '../i18n';
 
-// PLAN-10/TK-14: chữ tự chọn chờ owner xác nhận khi duyệt giao diện; tóm tắt theo đúng chữ SPEC-9/F-02.
-export const uploadStrings = {
-  newButton: 'New',
-  newFolder: 'New folder',
-  fileUpload: 'File upload',
-  folderName: 'Untitled folder',
-  title: 'Tải lên',
-  dropHint: 'Thả tệp vào đây để tải lên',
-  done: 'Xong',
-  progress: (percent: number) => `${percent}%`,
-  summary: (failed: number, total: number) => `${failed} trong ${total} lượt tải lỗi`,
-  close: 'Đóng',
-  errors: {
-    // SPEC-9/R-07, AC-18: nêu cỡ tối đa.
-    FILE_TOO_LARGE: (max: number) => `Tệp lớn hơn cỡ tối đa ${bytes(max)}.`,
-    // SPEC-9/R-08, AC-21: nêu cỡ cần, chỗ còn lại, hạn mức và Trash vẫn tính.
-    QUOTA_EXCEEDED: (d: { needed: number; left: number; cap: number }) =>
-      `Không đủ dung lượng: cần ${bytes(d.needed)}, còn ${bytes(d.left)} trong hạn mức ${bytes(d.cap)} (mục trong Trash vẫn tính).`,
-    // SPEC-9/R-08, AC-22.
-    USAGE_UNAVAILABLE: 'Không kiểm được dung lượng nên chưa tải lên.',
-    SIZE_MISMATCH: 'Cỡ tệp đã lưu không khớp, tệp đã bị gỡ.',
-    ORG_STORAGE_FULL: 'Kho lưu trữ chung của công ty đã đầy.',
-    other: 'Tải lên không thành công.',
-  },
-};
+// PLAN-10/TK-14, PLAN-6/TK-25: chữ ở vi.ts/en.ts; lỗi có mã của server hiện theo ngôn ngữ đang chọn, cỡ tệp định dạng ở đây.
+const errorsOf = (e: Strings['driveUpload']['errors']) => ({
+  FILE_TOO_LARGE: (max: number) => e.fileTooLarge(bytes(max)),
+  QUOTA_EXCEEDED: (d: { needed: number; left: number; cap: number }) => e.quotaExceeded(bytes(d.needed), bytes(d.left), bytes(d.cap)),
+  USAGE_UNAVAILABLE: e.usageUnavailable,
+  SIZE_MISMATCH: e.sizeMismatch,
+  ORG_STORAGE_FULL: e.orgStorageFull,
+  other: e.other,
+});
+export const uploadStrings = liveStrings((s) => ({ ...s.driveUpload, errors: errorsOf(s.driveUpload.errors) }));
 
 export type UploadRow = { key: string; name: string } & ({ status: 'uploading'; percent: number } | { status: 'done' } | { status: 'failed'; error: string });
 
@@ -78,6 +64,7 @@ export const uploadErrorText = (error: unknown) => (error instanceof UploadError
 
 // SPEC-9/R-20: tiến độ và kết quả từng file; tóm tắt "N trong M lượt tải lỗi" khi cả lượt xong.
 export function UploadPanel({ rows, onClose }: { rows: UploadRow[]; onClose: () => void }) {
+  const uploadStrings = useStrings().driveUpload;
   if (rows.length === 0) return null;
   const finished = rows.every((row) => row.status !== 'uploading');
   const failed = rows.filter((row) => row.status === 'failed').length;

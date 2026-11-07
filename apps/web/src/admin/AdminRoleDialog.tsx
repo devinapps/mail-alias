@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { apiFetch } from '../api/client';
-import { strings } from '../i18n/vi';
+import { currentStrings, useStrings } from '../i18n';
 
 interface Props {
   accountId: string;
@@ -16,7 +16,7 @@ type Outcome = { kind: 'done' } | { kind: 'unchanged' } | { kind: 'text'; text: 
 
 // DSN-1/API-09, API-10: máy chủ trả mã, client viết chữ. 401 không xử lý ở đây: apiFetch đã xóa phiên và route guard đưa về đăng nhập.
 async function outcomeFor(response: Response): Promise<Outcome | 'confirm'> {
-  const { errors } = strings.admin.adminRole;
+  const { errors } = currentStrings().admin.adminRole;
   const body = (await response.json().catch(() => ({}))) as { code?: string; changed?: boolean };
   if (response.ok) return body.changed === false ? { kind: 'unchanged' } : { kind: 'done' };
   if (response.status === 409 && body.code === 'CONFIRMATION_REQUIRED') return 'confirm';
@@ -29,6 +29,7 @@ async function outcomeFor(response: Response): Promise<Outcome | 'confirm'> {
 
 // SPEC-1/R-17, F-05, DSN-1/RZ-17: xác nhận do máy chủ kiểm; hộp thoại chỉ hỏi trước khi biết (inUse) hoặc khi máy chủ đòi (409).
 export function AdminRoleDialog({ accountId, address, inUse, action, onClose, onChanged }: Props) {
+  const strings = useStrings();
   const text = strings.admin.adminRole;
   const [confirming, setConfirming] = useState(action === 'grant' && inUse);
   const [outcome, setOutcome] = useState<Outcome>();

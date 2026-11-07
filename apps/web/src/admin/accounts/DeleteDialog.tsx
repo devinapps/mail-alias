@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { type AccountItem, type ApiFailure, deleteAccount } from '../api';
-import { strings } from '../../i18n/vi';
+import { currentStrings, useStrings } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import './dialogs.css';
@@ -12,7 +12,7 @@ interface Props {
 }
 
 const failureText = (failure: ApiFailure): string | undefined => {
-  const { errors } = strings.admin.accounts.dialog;
+  const { errors } = currentStrings().admin.accounts.dialog;
   // 401: apiFetch đã xóa phiên và route guard đưa về đăng nhập.
   if (failure.status === 401) return undefined;
   if (failure.status === 400 && failure.code === 'CONFIRM_ADDRESS') return errors.confirmAddress;
@@ -26,6 +26,7 @@ const failureText = (failure: ApiFailure): string | undefined => {
 
 // SPEC-2/R-08, AC-20, AC-24: hộp thoại nêu địa chỉ ở MỌI lần mở; chỉ nút xác nhận mới gọi API. Trang gắn hộp thoại theo từng lần bấm Xóa nên trạng thái luôn mới.
 export function DeleteDialog({ account, onClose, onChanged }: Props) {
+  const strings = useStrings();
   const text = strings.admin.accounts.dialog;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();

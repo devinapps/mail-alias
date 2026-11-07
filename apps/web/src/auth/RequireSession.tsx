@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import { AccountMenu } from './AccountMenu';
 import { ResetNotices } from './ResetNotices';
 import './session-bar.css';
@@ -20,6 +20,7 @@ function useSessionState() {
 
 // Máy chủ không trả lời dùng được (mất kết nối, 5xx): không đẩy người dùng ra đăng nhập vì chưa biết họ còn phiên hay không.
 function SessionUnavailable() {
+  const strings = useStrings();
   return (
     <div role="alert">
       <p>{strings.sessionUnavailable.message}</p>
@@ -35,6 +36,7 @@ const LOGO_URL = 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg'
 
 // SPEC-5/R-17: khung ba cột (AppShell) dựng thanh phiên của chính nó, thêm nút ☰ trước logo và ô tìm của ứng dụng sau logo.
 export function SessionBar({ displayName, home, menuButton, search }: { displayName: string; home: string; menuButton?: ReactNode; search?: ReactNode }) {
+  const strings = useStrings();
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
   // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập. Lỗi: thông báo ngay dưới thanh phiên.
@@ -70,6 +72,7 @@ export const ShellClaimContext = createContext<(claimed: boolean) => void>(() =>
 const MUST_CHANGE_PATHS = ['/change-password', '/security-history'];
 
 export function RequireSession({ role }: { role?: Role }) {
+  const strings = useStrings();
   const state = useSessionState();
   const { pathname } = useLocation();
   const [shellClaimed, setShellClaimed] = useState(false);
@@ -90,6 +93,7 @@ export function RequireSession({ role }: { role?: Role }) {
 
 // Gốc `/`: tới trang của vai trò, hoặc về đăng nhập.
 export function HomeRedirect() {
+  const strings = useStrings();
   const state = useSessionState();
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;

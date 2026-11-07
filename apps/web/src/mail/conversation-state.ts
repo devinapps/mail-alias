@@ -1,32 +1,11 @@
 import { mailFetch } from './api';
 import type { ContentType } from './MessageBody';
 import type { MailView } from './view-route';
+import { liveStrings } from '../i18n';
 
 // Trạng thái, kiểu dữ liệu và lời gọi API của màn hình hội thoại (DSN-1/API-61..64, SPEC-3/R-09, R-16).
-// Chuỗi giao diện và các lời gọi API nằm ở đây vì apps/web/src/i18n/vi.ts và api.ts nằm ngoài Files của TK-19;
-// "This message is not available.", "Try again", "Sent" và "Mark unread" là nguyên văn SPEC-3 chỉ định.
-export const conversationStrings = {
-  loading: 'Đang tải…',
-  // SPEC-3/R-04, R-09: cùng một câu cho thư không thuộc alias, không tồn tại hay id sai định dạng.
-  notAvailable: 'This message is not available.',
-  // SPEC-3/R-09: lỗi Google tạm thời không được hiện thành hội thoại rỗng.
-  loadError: 'Chưa tải được hội thoại. Google đang tạm thời gặp lỗi.',
-  bodyError: 'Chưa tải được nội dung thư này.',
-  tryAgain: 'Try again',
-  sent: 'Sent',
-  markUnread: 'Mark unread',
-  markUnreadError: 'Chưa đánh dấu chưa đọc được. Hãy thử lại.',
-  noSubject: '(Không có tiêu đề)',
-  from: 'Từ:',
-  to: 'Tới:',
-  cc: 'Cc:',
-  date: 'Ngày:',
-  attachments: 'Đính kèm',
-  // SPEC-5/R-14 (0.6.0), ASM-03.
-  attachmentsTitle: (count: number) => `Đính kèm (${count})`,
-  download: 'Tải về',
-  downloadError: 'Không tải được tệp. Hãy thử lại.',
-} as const;
+// Lời gọi API nằm ở đây vì api.ts nằm ngoài Files của TK-19; chữ giao diện ở i18n (PLAN-6/TK-25), đọc theo ngôn ngữ đang chọn.
+export const conversationStrings = liveStrings((s) => s.conversation);
 
 export interface AttachmentData {
   id: string;

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import { preferencesStore, usePreferences, type Prefs } from '../ui/preferences';
 
-// PLAN-6/TK-24, SPEC-5/R-18: chữ của hai nhóm chọn. TK-25 chuyển vào vi.ts và en.ts (vi.ts nằm ngoài Files của TK-24).
+// PLAN-6/TK-24, TK-25, SPEC-5/R-18: hai nhóm chọn; chữ ở vi.ts và en.ts.
 const choiceGroups = [
-  { key: 'lang', label: 'Ngôn ngữ', options: [{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }] },
-  { key: 'theme', label: 'Giao diện', options: [{ value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }, { value: 'system', label: 'Theo hệ thống' }] },
+  { key: 'lang', options: ['vi', 'en'] },
+  { key: 'theme', options: ['light', 'dark', 'system'] },
 ] as const;
 
 interface AccountMenuProps {
@@ -22,6 +22,8 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
   const root = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const prefs = usePreferences();
+  const strings = useStrings();
+  const labels = { lang: { label: strings.preferences.language, options: strings.preferences.langs }, theme: { label: strings.preferences.theme, options: strings.preferences.themes } };
 
   // SPEC-5/AC-23: yêu cầu đăng xuất kết thúc (lỗi) thì menu đóng, kể cả khi người dùng mở lại menu trong lúc chờ.
   const wasPending = useRef(logoutPending);
@@ -76,25 +78,25 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
           </button>
           {/* SPEC-5/R-09, R-18: hai nhóm "Ngôn ngữ" và "Giao diện" phía trên "Đăng xuất"; mục đang chọn có dấu chọn, đổi áp ngay. */}
           {choiceGroups.map((group) => (
-            <div key={group.key} role="group" aria-label={group.label} className="account-menu-group">
+            <div key={group.key} role="group" aria-label={labels[group.key].label} className="account-menu-group">
               <span aria-hidden="true" className="account-menu-group-label">
-                {group.label}
+                {labels[group.key].label}
               </span>
-              {group.options.map((option) => {
-                const selected = prefs[group.key] === option.value;
+              {group.options.map((value) => {
+                const selected = prefs[group.key] === value;
                 return (
                   <button
-                    key={option.value}
+                    key={value}
                     type="button"
                     role="menuitemradio"
                     aria-checked={selected}
                     onClick={() => {
                       setOpen(false);
-                      preferencesStore.set({ [group.key]: option.value } as Partial<Prefs>);
+                      preferencesStore.set({ [group.key]: value } as Partial<Prefs>);
                     }}
                   >
                     {selected && <span aria-hidden="true">✓</span>}
-                    {option.label}
+                    {(labels[group.key].options as Record<string, string>)[value]}
                   </button>
                 );
               })}

@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { PASSWORD_RULES, type PasswordRule } from '../auth/password-rules';
-import { strings } from '../i18n/vi';
+import { currentStrings, useStrings } from '../i18n';
 
 interface Props {
   accountId: string;
@@ -15,7 +15,7 @@ const isRule = (value: string): value is PasswordRule => (PASSWORD_RULES as read
 
 // DSN-1/API-08: máy chủ trả mã, client viết chữ. 401 không xử lý ở đây: apiFetch đã xóa phiên và route guard đưa về đăng nhập.
 async function outcomeFor(response: Response): Promise<Outcome> {
-  const { errors } = strings.admin.temporaryPassword;
+  const { errors } = currentStrings().admin.temporaryPassword;
   if (response.ok) return { kind: 'done' };
   const body = (await response.json().catch(() => ({}))) as { code?: string; details?: { violations?: string[] } };
   if (response.status === 403) return { kind: 'text', text: errors.forbidden };
@@ -29,6 +29,7 @@ async function outcomeFor(response: Response): Promise<Outcome> {
 
 // SPEC-1/R-14, DSN-1/RZ-14: admin gõ mật khẩu tạm, máy chủ kiểm chính sách. Gắn vào danh sách tài khoản của PLAN-3.
 export function TemporaryPasswordDialog({ accountId, address, onClose }: Props) {
+  const strings = useStrings();
   const text = strings.admin.temporaryPassword;
   const [password, setPassword] = useState('');
   const [outcome, setOutcome] = useState<Outcome>();

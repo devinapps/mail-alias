@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { strings } from '../i18n/vi';
+import { currentStrings } from '../i18n';
 import { MailApiError, moveThreadToInboxRequest, postThreadAction, trashThread, undoTrashRequest } from './api';
 import type { MailView } from './view-route';
 
@@ -15,7 +15,7 @@ export const actionsForView: Record<MailView, ThreadAction[]> = {
   imported: ['moveToInbox'],
 };
 
-export const actionLabel = (action: ThreadAction): string => (action === 'trash' ? strings.mailActions.delete : strings.mailActions[action]);
+export const actionLabel = (action: ThreadAction): string => (action === 'trash' ? currentStrings().mailActions.delete : currentStrings().mailActions[action]);
 
 // Server giữ hạn Undo 10 giây (giây thứ 10 còn dùng được, quá thì 410); thanh ẩn sau 10,5 giây để nút còn ở đúng giây thứ 10 và chắc chắn mất trước giây thứ 11.
 export const UNDO_VISIBLE_MS = 10_500;
@@ -40,7 +40,7 @@ export async function runThreadAction(action: ThreadAction, threadId: string, vi
 export const undoTrash = undoTrashRequest;
 
 export function actionErrorMessage(error: unknown): string {
-  const messages = strings.mailActions.errors;
+  const messages = currentStrings().mailActions.errors;
   if (error instanceof MailApiError) {
     if (error.status === 404) return messages.notFound;
     if (error.status === 409) return messages.conflict;

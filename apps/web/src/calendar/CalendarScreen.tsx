@@ -16,31 +16,19 @@ import {
   type CalendarEventSummary,
 } from "./api";
 import { EventDetail, MeetMarker } from "./EventDetail";
-import { EventForm, eventFormStrings } from "./EventForm";
+import { EventForm } from "./EventForm";
 import "../admin/accounts/dialogs.css";
 import {
   postSync,
   singleFlight,
   summaryLine,
-  syncStrings,
   type SyncSummary,
 } from "./sync-trigger";
 import "./calendar.css";
+import { currentLang, liveStrings, useStrings } from "../i18n";
 
 // Chuỗi giao diện của màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
-export const calendarStrings = {
-  title: "Lịch",
-  invitationMissing: "Lời mời chưa có trên lịch",
-  today: "Hôm nay",
-  previous: "Trước",
-  next: "Sau",
-  views: { day: "Ngày", week: "Tuần", month: "Tháng" },
-  allDay: "Cả ngày",
-  loading: "Đang tải lịch…",
-  loadError: "Không tải được lịch. Hãy thử lại.",
-  retry: "Thử lại",
-  create: "Tạo sự kiện",
-} as const;
+export const calendarStrings = liveStrings((s) => s.calendar);
 
 type View = "day" | "week" | "month";
 const VIEWS: readonly View[] = ["day", "week", "month"];
@@ -49,16 +37,6 @@ const FC_VIEW: Record<View, string> = {
   week: "timeGridWeek",
   month: "dayGridMonth",
 };
-const WEEKDAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-const WEEKDAY_LONG = [
-  "Chủ nhật",
-  "Thứ Hai",
-  "Thứ Ba",
-  "Thứ Tư",
-  "Thứ Năm",
-  "Thứ Sáu",
-  "Thứ Bảy",
-];
 const DAY_MS = 86_400_000;
 
 // Ngày dạng YYYY-MM-DD tính trên UTC: FullCalendar chạy với timeZone 'UTC' và nhận giờ đã quy về múi giờ công ty.
@@ -69,7 +47,12 @@ const addDays = (day: string, days: number) =>
 // SPEC-8/R-23: tuần bắt đầu thứ Hai.
 const mondayOf = (day: string) =>
   addDays(day, -((parseDay(day).getUTCDay() + 6) % 7));
-const dm = (date: Date) => `${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
+// SPEC-5/R-18, AC-74: English hiện ngày dạng dd/mm ("07/11"); tên thứ, tên tháng theo ngôn ngữ đang chọn.
+const pad2 = (value: number) => String(value).padStart(2, "0");
+const dm = (date: Date) =>
+  currentLang() === "en"
+    ? `${pad2(date.getUTCDate())}/${pad2(date.getUTCMonth() + 1)}`
+    : `${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
 const dmy = (day: string) => `${dm(parseDay(day))}/${day.slice(0, 4)}`;
 
 // DSN-2/API-01: khoảng ngày của view; tháng là 6 tuần (42 ngày) từ thứ Hai trước ngày 1.
@@ -90,9 +73,12 @@ function shift(view: View, day: string, step: 1 | -1): string {
 
 function titleOf(view: View, day: string): string {
   if (view === "day")
-    return `${WEEKDAY_LONG[parseDay(day).getUTCDay()]} ${dmy(day)}`;
+    return `${calendarStrings.weekdays[parseDay(day).getUTCDay()]} ${dmy(day)}`;
   if (view === "month")
-    return `Tháng ${Number(day.slice(5, 7))}/${day.slice(0, 4)}`;
+    return calendarStrings.monthTitle(
+      Number(day.slice(5, 7)),
+      Number(day.slice(0, 4)),
+    );
   const { from, to } = rangeOf(view, day);
   return `${dmy(from)} – ${dmy(to)}`;
 }
@@ -181,6 +167,10 @@ interface CalendarScreenProps {
 export function CalendarScreen({
   now = () => new Date(),
 }: CalendarScreenProps) {
+  const strings = useStrings();
+  const calendarStrings = strings.calendar;
+  const eventFormStrings = strings.eventForm;
+  const syncStrings = strings.calendarSync;
   const [search, setSearch] = useSearchParams();
   const [companyTimeZone, setCompanyTimeZone] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -308,8 +298,8 @@ export function CalendarScreen({
     dayOf(date) === day ? ["cal-selected"] : [];
   const headerOf = (arg: DayHeaderContentArg) =>
     arg.view.type === FC_VIEW.month
-      ? WEEKDAY_SHORT[arg.date.getUTCDay()]
-      : `${WEEKDAY_SHORT[arg.date.getUTCDay()]} ${dm(arg.date)}`;
+      ? calendarStrings.weekdaysShort[arg.date.getUTCDay()]
+      : `${calendarStrings.weekdaysShort[arg.date.getUTCDay()]} ${dm(arg.date)}`;
 
   const newStart = search.get("new");
   const eventId = search.get("event");
@@ -506,7 +496,7 @@ export function CalendarScreen({
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Chi tiết sự kiện"
+                aria-label={calendarStrings.detail}
                 className="dialog-box cal-form-dialog"
               >
                 <EventDetail

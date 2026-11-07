@@ -786,3 +786,47 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-55'), fullPage: true });
   });
 });
+
+// PLAN-6/TK-25, SPEC-5/R-18: quản trị bằng English (SRC-77).
+test.describe('quản trị tiếng Anh', () => {
+  const prefs = (page: Page, value: { lang: string; theme: string }) =>
+    page.addInitScript((saved) => localStorage.setItem('mailalias.prefs', JSON.stringify(saved)), value);
+
+  test('SPEC-5/AC-67 admin đã chọn English và Tối: trang Tài khoản có tiêu đề "Accounts", nút "Create alias", nền #141515', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await prefs(page, { lang: 'en', theme: 'dark' });
+    await mockAdmin(page, { accounts: () => ({ items: [account(1)], total: 1 }) });
+    await page.goto('/admin/accounts');
+    await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create alias' })).toBeVisible();
+    // Nền trang: màu nền đầu tiên không trong suốt tính từ vùng nội dung trở ra.
+    const pageBg = await page.getByRole('heading', { name: 'Accounts' }).evaluate((el) => {
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        const color = getComputedStyle(node).backgroundColor;
+        if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
+      }
+      return getComputedStyle(document.documentElement).backgroundColor;
+    });
+    expect(pageBg).toBe('rgb(20, 21, 21)');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-67') });
+  });
+
+  test('SPEC-5/AC-70 admin ở /admin chọn English: menu có "Language" và "Theme"; trang đổi sang English ngay, không tải lại', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await mockAdmin(page);
+    await page.goto('/admin');
+    await expect(page.getByRole('heading', { name: 'Quản trị' })).toBeVisible();
+    await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+    const menu = page.locator('header.session-bar [data-session-part="menu"]');
+    await menu.click();
+    await page.getByRole('group', { name: 'Ngôn ngữ' }).getByRole('menuitemradio', { name: /English/ }).click();
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+    await expect(page.locator('a.admin-card')).toHaveText(['Accounts', 'Hub', 'Audit log']);
+    await menu.click();
+    await expect(page.getByRole('group', { name: 'Language' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+    await page.keyboard.press('Escape');
+    await page.screenshot({ path: shot(page, 'SPEC-5-R-18-en-admin') });
+  });
+});

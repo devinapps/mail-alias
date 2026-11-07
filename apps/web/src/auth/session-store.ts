@@ -1,4 +1,5 @@
 import { apiFetch, onUnauthorized } from '../api/client';
+import { currentStrings } from '../i18n';
 
 export type Role = 'alias' | 'admin';
 
@@ -89,6 +90,6 @@ export function restoreSession(): Promise<void> {
 // SPEC-1/R-09, SPEC-1/R-06: chỉ xóa dữ liệu phiên sau khi máy chủ xác nhận (204; 401 cũng là "không còn phiên"). Lỗi khác ném ra, phiên giữ nguyên.
 export async function logout(): Promise<void> {
   const response = await apiFetch('/api/auth/logout', { method: 'POST' });
-  if (response.status !== 204 && response.status !== 401) throw new Error(`Đăng xuất thất bại (${response.status})`);
+  if (response.status !== 204 && response.status !== 401) throw new Error(currentStrings().logout.failedStatus(response.status));
   sessionStore.clear();
 }

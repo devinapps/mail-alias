@@ -1,9 +1,10 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { strings } from '../i18n/vi';
+import { useStrings } from '../i18n';
 import './admin-layout.css';
 
 // SPEC-6/R-01: điều hướng quản trị trên mọi trang con; trang chủ /admin dùng ba thẻ lớn (AdminPage) thay cho thanh này.
 export function AdminLayout() {
+  const strings = useStrings();
   const { pathname } = useLocation();
   return (
     <div className="admin-shell">
