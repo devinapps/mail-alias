@@ -1,3 +1,9 @@
+---
+review_of: SPEC-5
+version: 1.4.0
+reviewed_hash: sha256:1627c87290dd5286bc1ab3b1
+---
+
 # Review SPEC-5 1.4.0 (R-18 Anh/Việt và chế độ tối, R-04, R-09, AC-61..79; SRC-76, SRC-77, SRC-78)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07)
