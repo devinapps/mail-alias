@@ -140,8 +140,8 @@ test.describe('Drive của alias', () => {
 
     // R-06: hiện tên Drive đã lưu (bản đọc lại).
     await openMenu(page, 'bao-cao-q3.pdf');
-    await page.getByRole('menuitem', { name: 'Rename' }).click();
-    await page.getByLabel('Tên mới').fill('bao-cao-quy-3.pdf');
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Tên mới' }).fill('bao-cao-quy-3.pdf');
     await page.getByRole('button', { name: 'Rename' }).click();
     await expect(row(page, 'bao-cao-quy-3.pdf')).toHaveCount(1);
     await page.screenshot({ path: shot(page, 'SPEC-9-F-03') });
@@ -149,15 +149,15 @@ test.describe('Drive của alias', () => {
     // Drive nhận mà không áp dụng thì báo riêng.
     notApplied = true;
     await openMenu(page, 'bao-cao-quy-3.pdf');
-    await page.getByRole('menuitem', { name: 'Rename' }).click();
-    await page.getByLabel('Tên mới').fill('khac.pdf');
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Tên mới' }).fill('khac.pdf');
     await page.getByRole('button', { name: 'Rename' }).click();
     await expect(page.getByText('Drive đã nhận nhưng chưa áp dụng thay đổi.')).toBeVisible();
 
     // Di chuyển bằng chọn thư mục: mục rời danh sách đang xem.
     notApplied = false;
     await openMenu(page, 'bao-cao-quy-3.pdf');
-    await page.getByRole('menuitem', { name: 'Move' }).click();
+    await page.getByRole('menuitem', { name: 'Move', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Move to' });
     await picker.getByRole('button', { name: 'Báo cáo' }).click();
     await picker.getByRole('button', { name: 'Move here' }).click();
