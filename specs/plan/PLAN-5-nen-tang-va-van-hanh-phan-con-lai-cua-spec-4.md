@@ -4,7 +4,7 @@ title: Nền tảng và vận hành: phần còn lại của SPEC-4
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-1@0.4.0]
+parent: [DSN-1@0.5.0]
 supersedes:
 approved_by:
 approved_at:

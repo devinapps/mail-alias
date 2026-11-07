@@ -2,15 +2,15 @@
 id: SRC-70
 title: Owner: mật khẩu tài khoản tạo lại khi trở lại hộp thư thật
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:9e3d9717d72434d85a641287
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, sau khi PLAN-4/TK-56 merge.
 
