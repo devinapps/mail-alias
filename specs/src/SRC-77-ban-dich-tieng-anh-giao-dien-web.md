@@ -2,15 +2,15 @@
 id: SRC-77
 title: Bản dịch tiếng Anh giao diện web
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: standing-decisions
 received: 2026-11-07
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:dbe1e5245575de87c145eb66
 ---
 Bản dịch do Claude soạn theo SRC-76#L22 và SRC-76#L24 ("Claude dịch, bạn duyệt"), chờ owner duyệt. Ngày soạn 2026-11-07.
 

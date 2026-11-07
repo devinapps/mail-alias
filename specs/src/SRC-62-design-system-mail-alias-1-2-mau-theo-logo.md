@@ -2,7 +2,7 @@
 id: SRC-62
 title: Design system Mail Alias 1.2 màu theo logo
 version: 1.0.0
-status: approved
+status: superseded
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-06

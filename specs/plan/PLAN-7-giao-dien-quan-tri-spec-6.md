@@ -4,7 +4,7 @@ title: Giao diện quản trị (SPEC-6)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-6@2.1.0]
+parent: [SPEC-6@2.2.0]
 supersedes:
 approved_by:
 approved_at:
@@ -80,7 +80,7 @@ Dựng giao diện cho các trang quản trị theo design system hướng A (SR
 | [x] | TK-07 | Trang Hub, form thêm hub: ô địa chỉ, nút khóa khi trống hoặc đang gửi, thành công quay về skeleton, banner theo từng lỗi, banner xuống dòng ở 375 | SPEC-6/AC-31, SPEC-6/AC-32, SPEC-6/AC-33, SPEC-6/AC-34, SPEC-6/AC-35, SPEC-6/AC-36, SPEC-6/AC-37, SPEC-6/AC-38, SPEC-6/AC-39 | apps/web/src/admin/hubs/AddHubForm.tsx, apps/web/src/admin/hubs/HubsPage.tsx, apps/web/src/admin/hubs/hubs.css, apps/web/src/admin/hubs/hubs.test.tsx, apps/web/src/i18n/vi.ts, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-06 |
 | [x] | TK-08 | Form tạo alias dạng popup trên lớp phủ như hộp thoại xóa; chỉ đóng bằng Hủy hoặc khi tạo xong (danh sách tải lại đúng trang và bộ lọc), lỗi thì popup mở và giữ nội dung, khóa nút khi đang gửi, mở lại thì form trống, cuộn được ở 375 | SPEC-6/AC-12, SPEC-6/AC-42, SPEC-6/AC-43, SPEC-6/AC-44, SPEC-6/AC-45, SPEC-6/AC-46, SPEC-6/AC-47 | apps/web/src/admin/accounts/CreateAliasForm.tsx, apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/dialogs.css, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts | TK-03 |
 | [x] | TK-09 | Đặt lại mật khẩu dạng popup (SPEC-6/R-11), bỏ nút "Chi tiết", bấm địa chỉ (chuột và bàn phím) để mở chi tiết, ẩn nút đặt lại ở dòng của chính mình (SPEC-6/R-03) | SPEC-6/AC-09, SPEC-6/AC-16, SPEC-6/AC-48, SPEC-6/AC-49, SPEC-6/AC-50, SPEC-6/AC-51, SPEC-6/AC-52, SPEC-6/AC-53, SPEC-6/AC-54, SPEC-6/AC-55, SPEC-6/AC-56 | apps/web/src/admin/accounts/AccountsPage.tsx, apps/web/src/admin/accounts/ResetPasswordDialog.tsx, apps/web/src/admin/accounts/accounts.css, apps/web/src/admin/api.ts, apps/web/src/i18n/vi.ts, apps/web/src/admin/accounts/accounts.test.tsx, e2e/admin-ui.spec.ts, e2e/support/admin-mock.ts | TK-08 |
-| [x] | TK-10 | Test nút khóa đọc nền nhạt mới #f1f5f9 sau PLAN-6/TK-09 (SRC-62#L36) | SPEC-6/AC-10 | e2e/admin-ui.spec.ts | TK-09 |
+| [x] | TK-10 | Test nút khóa đọc nền nhạt mới #f1f5f9 sau PLAN-6/TK-09 (SRC-78#L36) | SPEC-6/AC-10 | e2e/admin-ui.spec.ts | TK-09 |
 
 ## 8. Notes
 

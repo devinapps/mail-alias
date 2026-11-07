@@ -1,0 +1,336 @@
+---
+id: SPEC-8
+title: Lịch (Calendar & Meet)
+version: 0.2.2
+status: draft
+owner: HoaNguyen
+flow: project
+depth: full
+risk: high
+review:
+parent: [BRIEF-1@1.0.0]
+supersedes:
+approved_by:
+approved_at:
+approved_hash:
+revises: 0.2.1
+revision_reason: đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi
+---
+
+# SPEC-8: Lịch (Calendar & Meet)
+
+<!-- Skyline SPEC (project flow, outline): the trunk. Scope, glossary, key data, states and main transitions, rules with their conditions, permissions, main flows and stated NFR, every row with its Source: enough to agree scope and estimate. Acceptance criteria, decision tables, exact guards and boundaries come with skyline:detail (depth: full), required before design or planning. One row, one fact. Bare codes (R-01) are this SPEC; anything else is qualified (BRIEF-1/C-02). Each unknown becomes a CLARIFY marker; never guess. -->
+
+## 1. Scope
+
+Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-27, BRIEF-1/C-28, BRIEF-1/C-29, BRIEF-1/C-30, BRIEF-1/C-32, BRIEF-1/C-33, và áp các ràng buộc BRIEF-1/K-09, BRIEF-1/K-11, BRIEF-1/K-12, BRIEF-1/K-13, BRIEF-1/K-14. BRIEF-1/C-31 (địa chỉ alias là Google Group) đã được SPEC-2/R-05 phủ; SPEC này chỉ dựa vào nó.
+
+## 2. Glossary
+
+| Code | Term | Definition | Source |
+| --- | --- | --- | --- |
+| T-01 | Lịch alias | Lịch riêng của một alias trên hub của nó; không bao giờ là lịch riêng của hộp thư hub | SRC-1#L148 |
+| T-02 | Địa chỉ nội bộ của lịch | Địa chỉ Google gán cho lịch alias, khác địa chỉ hub và địa chỉ alias | SRC-1#L409, SRC-1#L411 |
+| T-03 | Sự kiện | Cuộc họp trên lịch alias, do alias tổ chức hoặc nhận qua lời mời | SRC-1#L152, SRC-1#L159 |
+| T-04 | Người tổ chức | Alias đã tạo sự kiện, hoặc người gửi lời mời với sự kiện nhận được | SRC-1#L43, SRC-1#L410 |
+| T-05 | Lời mời | Thư mang dữ liệu lịch (iCalendar) gửi tới alias: lời mời mới, bản sửa, phản hồi của khách hay lệnh hủy | SRC-1#L159, SRC-1#L162 |
+| T-06 | Đồng bộ lời mời | Một lượt tìm lời mời của alias trong hộp thư hub và áp vào lịch alias | SRC-1#L159, SRC-1#L161 |
+| T-07 | RSVP | Câu trả lời Yes, Maybe hoặc No của alias cho một lời mời | SRC-1#L164 |
+| T-08 | Múi giờ công ty | Một múi giờ IANA cấu hình được, dùng để lưu và hiển thị mọi thời gian | SRC-1#L165 |
+| T-09 | Kết quả một phần | Thay đổi sự kiện hay RSVP đã lưu nhưng thư gửi đi bị lỗi | SRC-1#L158 |
+| T-10 | Link Meet | Link https://meet.google.com dựng lại từ mã cuộc họp | SRC-1#L170, SRC-1#L275 |
+
+## 3. Data
+
+| Code | Field | Type | Required | Constraint | Source |
+| --- | --- | --- | --- | --- | --- |
+| DF-01 | AliasCalendar.alias | alias sở hữu | có | mỗi alias đúng một lịch (R-01) | SRC-1#L148 |
+| DF-02 | AliasCalendar.time_zone | tên múi giờ IANA | có | múi giờ công ty (R-14) | SRC-1#L165 |
+| DF-03 | Event.title | văn bản | có | R-05 | SRC-1#L152 |
+| DF-04 | Event.start, Event.end | thời điểm, hoặc ngày khi cả ngày | có | end không trước start (R-05) | SRC-1#L152 |
+| DF-05 | Event.all_day | boolean | có | | SRC-1#L152 |
+| DF-06 | Event.location, Event.description | văn bản | không | hiển thị dạng văn bản thuần (R-16) | SRC-1#L152, SRC-1#L274 |
+| DF-07 | Event.organizer | địa chỉ | có | R-03 | SRC-1#L152, SRC-1#L410 |
+| DF-08 | Event.guest_list | danh sách địa chỉ đúng như nhập, app tự giữ | không | R-07 | SRC-1#L155, SRC-1#L410 |
+| DF-09 | Event.uid | id duy nhất của lời mời | có | nhập lại cùng uid thì cập nhật, không nhân bản (R-10) | SRC-1#L409 |
+| DF-10 | Event.recurrence | quy tắc lặp: ngày, tuần, tháng; kết thúc theo ngày hoặc số lần | không | R-13 | SRC-1#L168, SRC-1#L169 |
+| DF-11 | Event.meet_code | mã cuộc họp Meet | không | R-17 | SRC-1#L170, SRC-1#L275 |
+| DF-12 | Event.from_spam | boolean | có | lời mời tìm thấy trong Spam được đánh dấu cho người dùng (R-09) | SRC-1#L273 |
+| DF-13 | AppliedInvitation | alias, thư lời mời, kết quả (đã áp, lỗi tạm, bỏ hẳn) | có | ghi riêng theo alias (R-10, R-11) | SRC-1#L160, SRC-1#L339 |
+| DF-14 | Attendee.response | Yes, Maybe, No, chưa trả lời | có | R-12 | SRC-1#L164 |
+
+## 4. States
+
+| Code | Machine | State | Kind |
+| --- | --- | --- | --- |
+| S-01 | Sự kiện | active | initial |
+| S-02 | Sự kiện | cancelled | terminal |
+| S-03 | Lời mời theo alias | chưa áp | initial |
+| S-04 | Lời mời theo alias | đã áp | terminal |
+| S-05 | Lời mời theo alias | lỗi tạm | normal |
+| S-06 | Lời mời theo alias | bỏ hẳn | terminal |
+
+| Code | From | Event | Guard | To | Rules |
+| --- | --- | --- | --- | --- | --- |
+| X-01 | S-01 | người tổ chức hủy | R-03 | S-02 | R-06 |
+| X-02 | S-01 | nhận lệnh hủy từ người tổ chức | | S-02 | R-08 |
+| X-03 | S-03 | đồng bộ áp thành công | | S-04 | R-08, R-10 |
+| X-04 | S-03 | đồng bộ gặp lỗi tạm | | S-05 | R-11 |
+| X-05 | S-05 | đồng bộ sau áp thành công | | S-04 | R-11 |
+| X-06 | S-03 | lời mời không bao giờ áp được | | S-06 | R-11 |
+| X-07 | S-05 | lời mời không bao giờ áp được | | S-06 | R-11 |
+| X-08 | S-01 | người tổ chức sửa | R-03 | S-01 | R-06, R-07 |
+| X-09 | S-01 | nhận bản sửa từ người tổ chức | | S-01 | R-08 |
+
+## 5. Rules
+
+| Code | Rule | Source |
+| --- | --- | --- |
+| R-01 | Mỗi alias có đúng một lịch alias trên hub của nó, tạo lúc cấp phát alias (SPEC-2/R-04); lần đầu alias mở Calendar mà chưa có lịch, hoặc lịch đã bị xóa thẳng trong tài khoản hub, thì app tạo bù đúng một lịch và gắn vào alias mà không đổi thiết lập nào khác của alias; lần sau dùng lại lịch đó; app không bao giờ đọc hay ghi lịch riêng của hộp thư hub | SRC-1#L148, SRC-48#L20 |
+| R-02 | Chỉ alias đã đăng nhập dùng được chức năng lịch; admin bị từ chối; server tự chọn lịch theo alias đăng nhập, không theo bất cứ gì trình duyệt gửi; đối tượng không thuộc alias trả 404 như không tồn tại | SRC-1#L271, SRC-1#L318 |
+| R-03 | Chỉ alias tổ chức sự kiện được sửa, hủy hay đổi link Meet của nó; sửa chỉ đổi tiêu đề, thời gian, khách, địa điểm, mô tả, link Meet | SRC-1#L272 |
+| R-04 | Khách thấy alias là người tổ chức, người gửi và địa chỉ trả lời, không bao giờ thấy hộp thư hub | SRC-1#L43, SRC-1#L157 |
+| R-05 | Lưu sự kiện bị từ chối kèm thông báo rõ khi thiếu tiêu đề, start hoặc end, hoặc end trước start | SRC-1#L152 |
+| R-06 | App tự gửi mọi lời mời, cập nhật, phản hồi và lệnh hủy từ địa chỉ alias dạng iCalendar chuẩn (RFC 5545) mà Gmail, Outlook, Apple Mail hiện nút Accept/Decline; mọi lệnh ghi lịch yêu cầu Google không gửi thông báo; không gửi khi alias không có send-as trên hub; sửa sự kiện mời khách mới thêm và gửi hủy cho khách bị bỏ; hủy sự kiện cần xác nhận (nêu số khách sẽ được báo và địa chỉ gửi) và gửi hủy cho mọi khách trước khi xóa; tiêu đề thư bắt đầu bằng 'Invitation:', 'Updated:', 'Cancelled:', 'Accepted:', 'Declined:' hoặc 'Tentative:'; không dòng nào của phần lịch dài quá 75 byte | SRC-51#L22, SRC-1#L153, SRC-1#L154, SRC-1#L156, SRC-1#L157, SRC-1#L404, SRC-1#L405 |
+| R-07 | Cập nhật và hủy gửi theo danh sách khách app tự giữ; thư lịch không bao giờ gửi tới chính alias, hộp thư hub hay địa chỉ nội bộ của lịch | SRC-1#L155, SRC-1#L409 |
+| R-08 | Lời mời gửi tới alias (To hoặc Cc) được import, không tạo lại: lời mời mới hay bản sửa tạo hoặc cập nhật sự kiện, phản hồi của khách chỉ đổi câu trả lời của khách đó, lệnh hủy gỡ sự kiện; đọc được lời mời của Google Calendar, Outlook và Apple Calendar ở mọi vị trí trong thư, mỗi sự kiện tính một lần mỗi thư | SRC-1#L159, SRC-1#L162, SRC-1#L410, SRC-1#L414 |
+| R-09 | Chỉ tìm lời mời của alias trong Inbox và Spam của hub, chỉ trong thư gửi tới alias đó có dữ liệu lịch; từ chối tìm khi alias rỗng hoặc không rõ; lời mời trong Spam vẫn import và được đánh dấu cho người dùng | SRC-1#L273, SRC-1#L403 |
+| R-10 | Lời mời đã áp được ghi riêng theo alias: đồng bộ lặp lại không import trùng, và mọi alias có tên trong cùng một thư đều nhận sự kiện | SRC-1#L160, SRC-1#L409 |
+| R-11 | Một lời mời lỗi không dừng lượt đồng bộ; lỗi tạm được thử lại ở lượt sau; lời mời không bao giờ áp được thì để riêng, không báo lại; thư không đọc được dữ liệu lịch được báo một lần trong dòng tóm tắt, sau đó để riêng và không báo lại | SRC-1#L339, SRC-1#L414 , SRC-51#L20 |
+| R-12 | Alias trả lời Yes, Maybe hoặc No chỉ trên lời mời mà nó là khách; câu trả lời ghi trên lịch và được đọc lại trước khi báo thành công, kể cả khi người tổ chức là alias khác cùng hub; câu trả lời của khách khác giữ nguyên; người tổ chức nhận thư trả lời từ alias chỉ nêu alias và câu trả lời | SRC-1#L164, SRC-1#L340, SRC-1#L411 |
+| R-13 | Sự kiện lặp, nhận hay tạo, hiện ở mọi ngày diễn ra; sửa hay hủy một lần lặp chỉ ảnh hưởng lần đó; alias tạo và sửa được sự kiện lặp theo ngày, tuần, tháng, kết thúc theo ngày hoặc số lần | SRC-1#L168, SRC-1#L169, SRC-1#L417 |
+| R-14 | Mọi lịch và sự kiện lưu với múi giờ công ty đặt rõ, không dựa vào mặc định của hub; mọi thời gian hiển thị theo múi giờ công ty với quy tắc giờ mùa hè, bất kể thiết bị người xem | SRC-1#L165, SRC-1#L484 |
+| R-15 | Thời gian lời mời nhận được: chỉ có ngày là cả ngày, giờ UTC giữ UTC, múi giờ có tên giữ múi giờ đó (tên Windows ánh xạ sang IANA), không có hoặc không biết múi giờ thì dùng múi giờ công ty | SRC-1#L166, SRC-1#L416 |
+| R-16 | Mọi giá trị đến từ lời mời (tiêu đề, địa điểm, mô tả, tên và địa chỉ người tổ chức và khách) hiển thị dạng văn bản thuần, không bao giờ là markup | SRC-1#L274 |
+| R-17 | Link họp và link quay số từ dữ liệu sự kiện không bao giờ dùng nguyên: chỉ nhận mã cuộc họp từ link https có host đúng meet.google.com hoặc mã trần, dựng link mới từ mã; link quay số chỉ từ chữ số | SRC-1#L275 |
+| R-18 | Thay đổi sự kiện hay RSVP đã lưu mà thư gửi lỗi thì báo kết quả một phần, khác thành công, và cho người dùng gửi lại thư đó. Trong lúc đang gửi lại, nút Gửi lại bị khóa để khách chỉ nhận một thư; gửi lại vẫn lỗi thì giữ thông báo kết quả một phần và nút Gửi lại. | SRC-1#L158 , SRC-51#L24 |
+| R-19 | Đồng bộ lời mời chạy khi alias mở lịch, khi bấm Refresh và khi tab lịch hiện lại, rồi hiện tóm tắt ngắn; chuyển tuần chỉ đọc lịch, không đồng bộ. Lời mời vừa tới có thể chưa tìm thấy ngay vì Gmail lập chỉ mục chậm vài phút; giao diện nói rõ điều đó. Đồng bộ nền định kỳ không thuộc pha này. | SRC-1#L161, SRC-1#L415, SRC-48#L22 |
+| R-20 | Alias tổ chức thêm được link Meet khi tạo sự kiện (lấy link trước khi gửi lời mời), thêm vào sự kiện có sẵn hoặc gỡ sau khi xác nhận; kết quả được đọc lại; sự kiện đã có link thì trả lại link đó; Google từ chối tạo thì báo chờ rồi thử lại và để sự kiện nguyên; không gửi thư khi link còn đang chờ | SRC-1#L170, SRC-1#L171, SRC-1#L419, SRC-1#L420 |
+| R-21 | Lời mời nhận được giữ link Meet của người tổ chức; app không tạo cuộc họp riêng cho sự kiện của người khác; sự kiện có Meet hiện nút Join, mã cuộc họp, số quay số và PIN khi có, và ghi chú khách không có tài khoản Google có thể phải được cho vào; link chỉ tìm thấy trong nội dung lời mời được ghi rõ nguồn đó và không có nút gỡ; sự kiện có Meet có dấu cuộc họp trên lưới lịch | SRC-1#L172, SRC-1#L173, SRC-1#L418 |
+| R-22 | Sự kiện đã hủy coi như không tồn tại ở mọi nơi: không hiện, không sửa, không gửi thư cho khách lần nữa; hủy một sự kiện đã hủy trả thành công và không gửi thư nào | SRC-1#L154, SRC-1#L412 |
+| R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
+| R-24 | Khi truy cập mở chưa được bật, tùy chọn họp Meet truy cập mở được ẩn và app hiện hướng dẫn các bước admin cần làm; pha này không bật truy cập mở | SRC-1#L174, SRC-48#L26 |
+| R-26 | Lịch đang tải hiện lưới trống với skeleton ở vị trí sự kiện; tuần không có sự kiện giữ lưới trống, không thêm câu nào, vẫn bấm ô để tạo sự kiện | SRC-49#L20 |
+| R-25 | Thư lời mời trong màn hình mail hiện thẻ "Đây là lời mời họp" kèm link mở sự kiện trên lịch; trả lời Yes, Maybe, No làm ở lịch. Bấm link trên thẻ: app đồng bộ trước rồi mở đúng sự kiện; vẫn không thấy thì mở lịch đúng ngày đó kèm câu \"Lời mời chưa có trên lịch\". | SRC-48#L28 , SRC-51#L26 |
+
+<!-- decision: R-12 -->
+| C: Alias là khách của sự kiện | C: Alias là người tổ chức | A: Kết quả RSVP |
+| --- | --- | --- |
+| Y | N | ghi câu trả lời, đọc lại, gửi thư trả lời từ alias tới người tổ chức |
+| N | Y | không có nút trả lời; yêu cầu trả lời bị từ chối, không gửi thư |
+| N | N | không có nút trả lời; yêu cầu trả lời bị từ chối, không gửi thư |
+| Y | Y | không có nút trả lời; không gửi thư trả lời |
+
+<!-- decision: R-15 -->
+| C: Giá trị chỉ có ngày | C: Giá trị là UTC | C: Có tên múi giờ nhận ra được (IANA, hoặc Windows ánh xạ được) | A: Cách hiểu |
+| --- | --- | --- | --- |
+| Y | - | - | sự kiện cả ngày, ngày kết thúc không tính |
+| N | Y | - | giờ UTC |
+| N | N | Y | giờ theo múi giờ đó |
+| N | N | N | giờ theo múi giờ công ty |
+
+<!-- decision: R-17 -->
+| C: Là mã trần hợp lệ | C: Link https có host đúng meet.google.com | A: Kết quả |
+| --- | --- | --- |
+| Y | - | dựng link https://meet.google.com/ từ mã |
+| N | Y | lấy mã, dựng link mới, bỏ mọi tham số thêm |
+| N | N | từ chối link; sự kiện nhập không có link |
+
+<!-- decision: R-06 -->
+| C: Alias có send-as trên hub | C: Có khách nhận thư | A: Gửi thư lịch |
+| --- | --- | --- |
+| N | - | chặn gửi, báo lỗi, không thư nào đi từ địa chỉ hub; sự kiện không được lưu, người dùng thấy \"Alias chưa sẵn sàng gửi thư, liên hệ admin\" (SRC-51#L22) |
+| Y | Y | gửi từ alias tới từng khách |
+| Y | N | không gửi thư |
+
+## 6. Permissions
+
+| Code | Action | BRIEF-1/A-01 | BRIEF-1/A-02 | BRIEF-1/A-04 |
+| --- | --- | --- | --- | --- |
+| P-01 | Xem lịch alias của mình | R-02 | N | N |
+| P-02 | Tạo sự kiện | R-02 | N | N |
+| P-03 | Sửa, hủy, đổi link Meet của sự kiện | R-03 | N | N |
+| P-04 | Trả lời lời mời (RSVP) | R-12 | N | N |
+| P-05 | Đồng bộ lời mời | R-02 | N | N |
+
+## 7. Flows
+
+### F-01 Tạo sự kiện và mời khách
+
+1. Alias user bấm ô trống trên lưới tuần hoặc nút tạo; form mở với giờ bắt đầu là giờ của ô, có lựa chọn cả ngày và câu ghi lời mời gửi từ địa chỉ alias (R-23, R-06).
+2. Alias nhập tiêu đề, thời gian, khách, địa điểm, mô tả, tùy chọn lặp và Meet (R-13, R-20).
+3. App kiểm dữ liệu; thiếu hoặc sai thì báo rõ ngay trên form và không lưu (R-05).
+4. Nếu chọn Meet, app lấy link trước; không có link thì không gửi lời mời và báo người dùng kèm nút thử lại (R-20).
+5. App lưu sự kiện với múi giờ công ty, không để Google gửi thông báo (R-14, R-06).
+6. App gửi lời mời từ alias tới từng khách; người dùng thấy sự kiện trên lưới (R-06, R-04, R-07).
+7. Đường lỗi: alias không có send-as thì chặn gửi và báo lỗi (R-06).
+8. Đường lỗi: thư gửi lỗi thì người dùng thấy "Đã lưu, nhưng gửi lời mời lỗi" và nút gửi lại (R-18).
+
+### F-02 Sửa hoặc hủy sự kiện
+
+1. Người tổ chức mở sự kiện và sửa; alias khác không thấy nút sửa và server từ chối, không gửi thư (R-03).
+2. App lưu, gửi bản sửa tới khách, mời khách mới, gửi hủy cho khách bị bỏ, giữ link Meet (X-08, R-06, R-07).
+3. Với sự kiện lặp, người dùng chọn "lần này" hay "mọi lần"; thư gửi khớp lựa chọn (R-13).
+4. Hủy: người dùng xác nhận, thấy số khách sẽ được báo và địa chỉ gửi; app gửi hủy rồi gỡ sự kiện khỏi mọi view (X-01, R-06, R-22).
+5. Đường lỗi: thư lỗi thì kết quả một phần và nút gửi lại (R-18).
+
+### F-03 Nhận lời mời
+
+1. Alias mở lịch, bấm Refresh hoặc quay lại tab; app đồng bộ một lượt dù nhiều kích hoạt cùng lúc (R-19).
+2. App tìm thư gửi tới alias trong Inbox và Spam của hub; alias rỗng thì từ chối trước khi đọc hộp thư (R-09).
+3. App áp lời mời mới, bản sửa, phản hồi của khách, lệnh hủy, kể cả một lần lặp (R-08, R-13, X-03, X-09, X-02).
+4. Người dùng thấy dòng "Đã đồng bộ HH:mm" với số mới, câu trả lời cập nhật, đã hủy, lỗi và từ Spam; có từ Spam thì nhắc xem thư mục Spam (R-19, R-09).
+5. Đường lỗi: một lời mời lỗi không dừng lượt; lỗi tạm thử lại lượt sau; lời mời hỏng hoặc cũ hơn bản đang có để riêng, không báo lại (R-11, X-04, X-05, X-06, X-07).
+
+### F-04 Trả lời lời mời
+
+1. Alias mở sự kiện mà nó là khách và chọn Yes, Maybe hoặc No (R-12).
+2. App ghi câu trả lời, đọc lại, rồi gửi thư trả lời từ alias tới người tổ chức (R-12, R-06).
+3. Đường lỗi: không ghi được câu trả lời thì báo lỗi thay vì thành công (R-12).
+4. Đường lỗi: thư lỗi thì kết quả một phần và nút gửi lại (R-18).
+
+### F-05 Link Meet
+
+1. Người tổ chức thêm Meet vào sự kiện có sẵn, hoặc gỡ sau khi xác nhận cảnh báo người có link không vào được nữa (R-20).
+2. App đọc lại sự kiện rồi nhắc gửi cập nhật cho khách (R-20).
+3. Sự kiện có Meet hiện Join, mã, số quay số và PIN khi có, ghi chú khách không có tài khoản Google có thể phải chờ cho vào; không có Meet hiện "Không có cuộc họp video" và nút thêm chỉ cho người tổ chức (R-21, R-24).
+4. Đường lỗi: Google từ chối vì giới hạn tần suất thì người dùng thấy lời nhắc chờ một phút rồi thử lại, sự kiện giữ nguyên (R-20).
+
+### F-06 Xem lịch
+
+1. Alias mở Calendar; nếu chưa có lịch thì app tạo bù (R-01).
+2. Lịch hiện tuần hiện tại theo múi giờ công ty; người dùng chuyển ngày, tuần, tháng, giữ ngày đang chọn (R-23, R-14).
+3. Đường lỗi: đọc lịch lỗi thì banner trên lịch có nút Thử lại, giữ dữ liệu đã tải (SRC-78#L61).
+4. Đang tải hiện lưới trống có skeleton; tuần rỗng giữ lưới trống bấm được (R-26).
+
+## 8. Acceptance criteria
+
+| Code | Given | When | Then | Covers |
+| --- | --- | --- | --- | --- |
+| AC-01 | Alias A mới cấp phát, đã có lịch | A mở Calendar hai lần | Không lịch mới nào được tạo; cả hai lần dùng cùng một lịch | R-01, F-06 |
+| AC-02 | Lịch của A đã bị xóa thẳng trong tài khoản hub | A mở Calendar | Đúng một lịch mới được tạo và gắn cho A; vai trò và hub của A không đổi | R-01, F-06 |
+| AC-03 | Hub có sự kiện trên lịch riêng của hộp thư hub | A mở tuần chứa sự kiện đó | Sự kiện của hub không hiện | R-01 |
+| AC-04 | Không có phiên | Gọi xem lịch, tạo, sửa, RSVP, đồng bộ | Mọi yêu cầu bị từ chối, không chạm Google | R-02, P-01, P-02, P-03, P-04, P-05 |
+| AC-05 | Admin đã đăng nhập | Gọi xem lịch, tạo, sửa, RSVP, đồng bộ | Mọi yêu cầu bị từ chối, không chạm Google | R-02, P-01, P-02, P-03, P-04, P-05 |
+| AC-06 | Sự kiện E trên lịch alias B | Alias A gửi id của E để đọc | Trả "not found" giống id không tồn tại | R-02 |
+| AC-07 | Sự kiện E do người ngoài tổ chức, A là khách | A gửi yêu cầu sửa hoặc hủy E thẳng tới backend | Bị từ chối, không thư nào được gửi | R-03, P-03, F-02 |
+| AC-08 | Sự kiện E do A tổ chức | A gửi yêu cầu đổi người tổ chức và câu trả lời của khách khác | Người tổ chức và các câu trả lời giữ nguyên | R-03 |
+| AC-09 | A tạo sự kiện với 1 khách ngoài | Khách mở thư | Đúng 1 thư; From, người tổ chức và Reply-To là địa chỉ A, không có địa chỉ hub | R-04, R-06, F-01 |
+| AC-10 | Form tạo sự kiện | Lưu khi tiêu đề trống | Form báo thiếu tiêu đề; không lưu | R-05, F-01 |
+| AC-11 | Form tạo sự kiện, start 10:00, end 09:59 | Lưu | Form báo end trước start; không lưu | R-05, F-01 |
+| AC-12 | Form tạo sự kiện, start 10:00, end 10:00 | Lưu | Sự kiện được lưu | R-05, F-01 |
+| AC-13 | Alias A không có send-as trên hub | A lưu sự kiện "Họp nhóm" có 1 khách | Form hiện "Alias chưa sẵn sàng gửi thư, liên hệ admin"; sự kiện không có trên lịch; không thư nào đi từ địa chỉ hub | R-06, F-01 |
+| AC-14 | A tạo sự kiện có khách | Kiểm phía Google | Google được yêu cầu không gửi thông báo; không khách nào nhận thư từ địa chỉ hub | R-06 |
+| AC-15 | Sự kiện có tiêu đề tiếng Việt 200 ký tự | App gửi lời mời | Tiêu đề tới nguyên vẹn; tiêu đề thư bắt đầu bằng "Invitation:"; không dòng nào của phần lịch quá 75 byte; Gmail và Outlook hiện nút Accept/Decline | R-06 |
+| AC-16 | Sự kiện của A có khách K1, K2 | A bỏ K2, thêm K3, đổi giờ | K1 nhận bản sửa "Updated:" giờ mới; K3 nhận lời mời; K2 nhận "Cancelled:" và không nhận gì sau đó | R-06, R-07, X-08, F-02 |
+| AC-17 | A mời alias B cùng hub rồi sửa sự kiện | Kiểm hộp thư | B nhận bản sửa; hộp thư hub, địa chỉ nội bộ của lịch và chính A không nhận thư lịch nào | R-07 |
+| AC-18 | Sự kiện có 3 khách | A bấm hủy | Hộp xác nhận nêu 3 khách và địa chỉ A; sau xác nhận 3 khách nhận "Cancelled:" và sự kiện biến khỏi mọi view | R-06, R-22, X-01, F-02 |
+| AC-19 | Sự kiện đã hủy | A gửi hủy lần nữa | Trả thành công, không thư nào được gửi | R-22 |
+| AC-20 | Lời mời từ tài khoản ngoài gửi tới A | A đồng bộ | Sự kiện hiện trên lịch A, không trên lịch hub, giữ người tổ chức ngoài | R-08, X-03, F-03 |
+| AC-21 | Sự kiện đã nhập; khách K gửi phản hồi Accepted | A đồng bộ | Chỉ câu trả lời của K đổi | R-08, F-03 |
+| AC-22 | Phản hồi nêu 2 người tham dự, hoặc nêu người không phải khách | A đồng bộ | Phản hồi bị bỏ qua; sự kiện không đổi | R-08 |
+| AC-76 | Sự kiện nhập 10:00 ngày 12/11; người tổ chức gửi bản sửa cùng uid dời sang 15:00 | A đồng bộ | Sự kiện còn một bản, hiện 15:00 ngày 12/11 | R-08, X-09, F-03 |
+| AC-23 | Sự kiện đã nhập; người tổ chức gửi lệnh hủy cùng uid | A đồng bộ | Sự kiện biến khỏi lịch | R-08, X-02, F-03 |
+| AC-24 | Lời mời mẫu thật từ Google Calendar, Outlook, Apple Calendar | A đồng bộ | Cả ba nhập đúng tiêu đề, giờ, người tổ chức, khách; tên có dấu phẩy trong ngoặc và ký tự escape không làm hỏng trường | R-08 |
+| AC-25 | Lời mời Google có cùng sự kiện ở phần inline và tệp .ics | A đồng bộ | Tóm tắt ghi 1 mới, không phải 2 | R-08 |
+| AC-26 | Lời mời gửi tới A nằm trong Sent, Drafts, Trash, hoặc chỉ gửi tới alias B cùng hub | A đồng bộ | Không lời mời nào được nhập | R-09 |
+| AC-27 | Địa chỉ alias rỗng | Đồng bộ chạy | Bị từ chối trước khi đọc hộp thư | R-09 |
+| AC-28 | 1 lời mời tới A bị xếp vào Spam | A đồng bộ | Sự kiện được nhập, đánh dấu từ Spam; tóm tắt ghi "1 từ Spam" kèm nhắc xem thư mục Spam | R-09, F-03 |
+| AC-29 | 1 lời mời mới | A đồng bộ hai lần | Đúng 1 sự kiện | R-10, X-03 |
+| AC-30 | Alias A và B cùng hub được mời trong một thư | A đồng bộ rồi B đồng bộ | Cả hai lịch có sự kiện | R-10 |
+| AC-31 | 3 lời mời, lời mời thứ 2 hỏng | A đồng bộ | 2 sự kiện nhập; tóm tắt ghi 1 lỗi; lần đồng bộ sau không báo lại lời mời hỏng | R-11, X-06, F-03 |
+| AC-32 | 1 lời mời lỗi tạm ở lượt trước | Lượt sau Google trả kết quả thành công; A đồng bộ lại | Sự kiện được nhập | R-11, X-04, X-05 |
+| AC-33 | 1 lời mời đã lỗi tạm, lượt sau phát hiện không bao giờ áp được | A đồng bộ | Lời mời để riêng, không báo lại ở lượt sau nữa | R-11, X-07 |
+| AC-35 | A là khách của sự kiện do người ngoài tổ chức | A chọn Yes | Câu trả lời đọc lại là accepted; người tổ chức nhận "Accepted:" từ A chỉ nêu A; câu trả lời của khách khác giữ nguyên | R-12, F-04 |
+| AC-36 | Alias B cùng hub với A, B là khách sự kiện A tổ chức | B chọn Yes, chạy 5 lần liên tiếp | Mỗi lần câu trả lời đọc lại là accepted | R-12 |
+| AC-37 | A là người tổ chức | A mở sự kiện của mình | Không có nút Yes/Maybe/No; không thư trả lời nào được gửi | R-12, P-04 |
+| AC-38 | A không phải khách sự kiện | A gửi RSVP thẳng tới backend | Bị từ chối, không thư nào được gửi | R-12, P-04 |
+| AC-39 | Google ghi câu trả lời không thành | A chọn No | Người dùng thấy lỗi thay vì thành công | R-12, F-04 |
+| AC-40 | Lời mời lặp hằng tuần từ Google trong 6 tuần | A đồng bộ | Sự kiện hiện ở cả 6 tuần | R-13 |
+| AC-41 | Chuỗi đã nhập; người tổ chức dời lần thứ 3 | A đồng bộ | Chỉ lần thứ 3 dời; các lần khác giữ nguyên | R-13 |
+| AC-42 | Chuỗi đã nhập; người tổ chức hủy lần thứ 2 | A đồng bộ | Chỉ ngày đó biến mất | R-13 |
+| AC-43 | A tạo sự kiện hằng tuần 4 lần có 1 khách | Lưu | Lịch có 4 lần; khách nhận 1 lời mời cho cả chuỗi | R-13, F-01 |
+| AC-44 | Chuỗi của A có 1 khách | A hủy riêng lần thứ 2 | Khách nhận thư hủy chỉ cho ngày đó | R-13, F-02 |
+| AC-45 | Múi giờ công ty Asia/Ho_Chi_Minh; thiết bị người xem đặt UTC | A tạo sự kiện 09:00 và mở lịch | Sự kiện lưu 09:00 theo múi giờ công ty và hiện 09:00 | R-14 |
+| AC-46 | Lời mời Outlook với múi giờ "SE Asia Standard Time" 09:00 | A đồng bộ | Sự kiện hiện 09:00 | R-15 |
+| AC-47 | Lời mời có tên múi giờ không biết, 09:00 | A đồng bộ | Sự kiện vẫn nhập, 09:00 theo múi giờ công ty | R-15 |
+| AC-48 | Lời mời cả ngày 12/8 tới 14/8 (ngày kết thúc không tính) | A xem tuần | Sự kiện hiện ở 12/8 và 13/8, không ở 14/8 | R-15, R-23 |
+| AC-49 | Lời mời giờ UTC 02:00 | A đồng bộ | Sự kiện hiện 09:00 theo múi giờ công ty Asia/Ho_Chi_Minh | R-15 |
+| AC-50 | Lời mời có thẻ img với onerror trong địa chỉ người tổ chức (phần local có ngoặc), trong tiêu đề, địa điểm, mô tả và tên một khách | A mở sự kiện ở view tuần, ngày, tháng và chi tiết | Mọi trường hiện đúng văn bản đó; không mã nào chạy | R-16 |
+| AC-51 | Lời mời có link javascript:, data:, http:, host giả meet.google.com.evil.com, link Meet nằm trong địa chỉ trang khác, và host có user-info | A đồng bộ | Mọi link bị từ chối, sự kiện nhập không có link Meet | R-17 |
+| AC-52 | Lời mời có link https://meet.google.com/abc-defg-hij?authuser=1 | A đồng bộ | Link Join là https://meet.google.com/abc-defg-hij, không tham số thêm | R-17 |
+| AC-53 | Gửi thư đang lỗi | A tạo sự kiện có khách | Người dùng thấy "Đã lưu, nhưng gửi lời mời lỗi" thay vì thành công; sự kiện được giữ | R-18, F-01 |
+| AC-54 | Sự kiện ở kết quả một phần; gửi thư đã hoạt động lại | A bấm Gửi lại | Khách nhận lời mời một lần | R-18 |
+| AC-55 | A đang ở tuần hiện tại | A chuyển sang tuần sau | Không lượt đồng bộ nào chạy | R-19 |
+| AC-56 | A mở lịch, đồng thời tab hiện lại | Hai kích hoạt cùng lúc | Chỉ một lượt đồng bộ chạy; dòng tóm tắt "Đã đồng bộ HH:mm" | R-19, F-03 |
+| AC-57 | A tạo sự kiện có chọn Meet và 1 khách | Lưu | Sự kiện có link meet.google.com; lời mời có nút Join và link đúng một lần trong mô tả | R-20, F-01 |
+| AC-58 | Google không trả link Meet | A tạo sự kiện có Meet | Không lời mời nào được gửi; người dùng được báo kèm nút thử lại | R-20, F-01 |
+| AC-59 | Sự kiện của A đã có link Meet | A bấm thêm Meet | Trả lại link đang có, không tạo cuộc họp mới | R-20, F-05 |
+| AC-60 | Google từ chối tạo Meet vì giới hạn tần suất | A thêm Meet vào sự kiện | Người dùng thấy lời nhắc chờ một phút rồi thử lại; sự kiện không đổi | R-20, F-05 |
+| AC-61 | Sự kiện của A có Meet | A gỡ Meet | Hộp xác nhận cảnh báo người có link không vào được nữa; sau gỡ, đọc lại không còn cuộc họp; app nhắc gửi cập nhật | R-20, F-05 |
+| AC-62 | Lời mời có link Meet của người tổ chức | A đồng bộ và mở sự kiện | Cùng link đó và cùng người tổ chức; không có nút thêm Meet | R-21 |
+| AC-63 | Sự kiện có Meet kèm số quay số và PIN | A mở sự kiện | Hiện Join, mã cuộc họp, số quay số, PIN và ghi chú khách không có tài khoản Google có thể phải được cho vào; Join mở tab mới không có referrer và không với lại trang app | R-21, F-05 |
+| AC-64 | Sự kiện không có Meet | A là người tổ chức mở, rồi B là khách mở | Cả hai thấy "Không có cuộc họp video"; chỉ A thấy nút thêm | R-21, F-05 |
+| AC-65 | Truy cập mở chưa được bật; A mở form tạo sự kiện và chọn Meet | A xem phần tùy chọn Meet | Không có ô chọn "truy cập mở"; có dòng hướng dẫn các bước admin cần làm để bật | R-24 |
+| AC-66 | Thư lời mời "Họp kế hoạch" 10:00 ngày 12/11 trong Inbox của A | A mở thư rồi bấm link trên thẻ | Thẻ "Đây là lời mời họp" hiện trong thư, không có nút Yes/Maybe/No; bấm link mở lịch tại sự kiện "Họp kế hoạch" ngày 12/11 | R-25 |
+| AC-67 | Chủ nhật 8/11/2026 | A mở tuần chứa ngày đó | Tuần hiện từ thứ Hai 2/11/2026 tới Chủ nhật 8/11/2026 | R-23, F-06 |
+| AC-68 | A đang ở tuần khác | A bấm Hôm nay | Tuần hiện tại hiện, vạch giờ ở giờ hiện tại theo múi giờ công ty | R-23, F-06 |
+| AC-69 | Lưới tuần | A bấm ô trống 14:00 | Form tạo mở với start 14:00 | R-23, F-01 |
+| AC-70 | Hai sự kiện chồng nhau 10:00–11:00 và 10:30–11:30, một sự kiện 14:00–15:00 cùng ngày | A xem tuần | Hai sự kiện đầu mỗi cái nửa cột; sự kiện 14:00 rộng cả cột | R-23 |
+| AC-71 | Sự kiện 15 phút | A bấm vào nó | Chi tiết sự kiện mở | R-23 |
+| AC-72 | Sự kiện 22:00 tới 01:00 hôm sau | A xem tuần | Sự kiện hiện ở cả hai ngày | R-23 |
+| AC-73 | Ngày có 6 sự kiện, ô tháng chỉ vừa 3 | A xem tháng | Ô hiện 3 sự kiện và "+3 more"; bấm ngày mở view ngày đó | R-23, F-06 |
+| AC-74 | A đang chọn 12/11 ở view tuần | A chuyển sang view ngày rồi tháng | Ngày 12/11 được giữ ở cả hai view | R-23 |
+| AC-75 | Đọc lịch trả lỗi khi A đang xem tuần đã tải | A chuyển tuần | Banner lỗi trên lịch có nút Thử lại; tuần đã tải vẫn hiện | F-06 |
+| AC-77 | Alias A từ app cũ chưa có lịch | A mở Calendar lần đầu | Đúng một lịch được tạo bù và gắn cho A | R-01, F-06 |
+| AC-78 | Lời mời có số quay số "+84 28 1234 abc" và PIN "12#3" | A mở sự kiện | Link quay số chỉ chứa chữ số của số và PIN; ký tự khác bị bỏ | R-17 |
+| AC-79 | Lời mời có link Meet chỉ trong mô tả | A mở sự kiện | Link được ghi là lấy từ nội dung lời mời; không có nút gỡ | R-21 |
+| AC-80 | Sự kiện có Meet trên tuần đang xem | A xem lưới tuần | Sự kiện có dấu cuộc họp | R-21 |
+| AC-81 | Google trả Meet ở trạng thái chờ, chưa có link | A tạo sự kiện có Meet và 1 khách | Không lời mời nào được gửi khi link còn chờ; không báo thành công trước khi đọc lại được link | R-20 |
+| AC-82 | Chuỗi hằng tuần 4 lần của A có 1 khách | A sửa giờ, chọn "lần này" cho lần 2 | Chỉ lần 2 đổi giờ; khách nhận cập nhật cho lần 2 | R-13, F-02 |
+| AC-83 | Chuỗi hằng tuần 4 lần của A có 1 khách | A sửa giờ, chọn "mọi lần" | Cả 4 lần đổi giờ; khách nhận một cập nhật cho chuỗi | R-13, F-02 |
+| AC-84 | Múi giờ công ty Europe/Berlin | A tạo sự kiện 09:00 ngày 23/10/2026 và 09:00 ngày 26/10/2026 (sau đổi giờ mùa hè) | Cả hai hiện 09:00 | R-14 |
+| AC-85 | Alias mới | Lịch alias được tạo | Lịch có múi giờ là múi giờ công ty, không phải múi giờ mặc định của hub | R-14 |
+| AC-86 | Sự kiện E đã hủy | A gửi yêu cầu sửa hoặc RSVP cho E | Trả "not found"; không thư nào được gửi | R-22 |
+| AC-87 | Địa chỉ alias chứa ký tự "/"; alias khác cùng hub cùng được mời | Alias B đồng bộ trước, rồi alias A đồng bộ | Mỗi alias có bản ghi áp riêng và cả hai lịch có sự kiện | R-10 |
+| AC-88 | A mở lịch | Lượt đồng bộ chạy xong | Dòng tóm tắt kèm câu cho biết lời mời vừa tới có thể vài phút sau mới hiện | R-19 |
+| AC-89 | A mở Calendar, lịch đang tải | Trước khi dữ liệu về | Lưới tuần hiện với skeleton ở vị trí sự kiện | R-26, F-06 |
+| AC-90 | Tuần 16/11 tới 22/11 không có sự kiện | A mở tuần đó rồi bấm ô 10:00 thứ Ba | Lưới trống, không có câu báo rỗng; form tạo mở với start 10:00 ngày 17/11 | R-26, F-06 |
+| AC-34 | Thư có dữ liệu lịch không đọc được | A đồng bộ hai lần | Lượt đầu tóm tắt ghi 1 lỗi; lượt sau không báo lại thư đó | R-11 |
+| AC-91 | Sự kiện ở kết quả một phần | A bấm Gửi lại hai lần liên tiếp | Nút khóa trong lúc gửi; khách nhận đúng một thư | R-18 |
+| AC-92 | Sự kiện ở kết quả một phần; gửi thư vẫn lỗi | A bấm Gửi lại | Vẫn hiện "Đã lưu, nhưng gửi lời mời lỗi" và nút Gửi lại | R-18 |
+| AC-93 | Thư lời mời "Họp kế hoạch" ngày 12/11 chưa được đồng bộ vào lịch A | A bấm link trên thẻ | App đồng bộ rồi mở sự kiện "Họp kế hoạch" | R-25 |
+| AC-94 | Thư lời mời ngày 12/11 có dữ liệu lịch không đọc được | A bấm link trên thẻ | Lịch mở ngày 12/11 kèm câu "Lời mời chưa có trên lịch" | R-25 |
+
+## 9. Non-functional
+
+| Code | Quality | Measure | Target | Source |
+| --- | --- | --- | --- | --- |
+| N-01 | Hiệu năng | p95 thời gian phản hồi xem lịch tuần, tới gấp ba số người dùng ra mắt | ≤ 2 giây | SRC-1#L333 |
+| N-02 | Sẵn sàng | phần trăm thời gian lịch dùng được mỗi tháng | ≥ 99,5% | SRC-1#L352 |
+| N-03 | Kiểm tra định kỳ | thời gian giữa hai lần health check liệt kê lịch của mỗi hub | ≤ 15 phút | SRC-1#L370 |
+
+## 10. Assumptions
+
+| Code | Assumption | Validate by |
+| --- | --- | --- |
+| AS-01 | Mọi alias của pha này đã là Google Group theo SPEC-2/R-05, nên lời mời nội bộ giữ đúng địa chỉ alias (SRC-1#L406) | đối chiếu danh sách alias với Directory trước khi phát hành |
+| AS-02 | Hộp thư hub đã được tắt tự thêm lời mời, vì app bỏ qua lịch riêng của hub (SRC-1#L407) | checklist cài đặt hub của Workspace admin |
+
+## 11. Out of scope
+
+- Tạo địa chỉ alias dạng group và chuyển plain alias sang group: SPEC-2/R-05 và module chuyển đổi (SRC-1#L167, SRC-1#L360).
+- Đồng bộ lời mời nền định kỳ (SRC-1#L163): pha sau (SRC-48#L22).
+- Họp Meet truy cập mở (SRC-1#L174): pha sau; pha này ẩn tùy chọn và hiện hướng dẫn cho admin (R-24, SRC-48#L26).
+- Trả lời lời mời ngay trong màn hình mail: không làm; mail chỉ hiện thẻ lời mời dẫn tới lịch (R-25, SRC-48#L28).
+
+## Change log
+
+| Version | Date | By | Change |
+| --- | --- | --- | --- |
+| 0.1.0 | 2026-11-05 | Claude | Outline từ BRIEF-1 và SRC-1; áp câu trả lời SRC-48 (sự kiện lặp và Meet thuộc pha này, SRC-48#L24) |
+| 0.1.0 | 2026-11-05 | HoaNguyen | Approved as an outline (scope baseline) |
+| 0.2.0 | 2026-11-05 | Claude | Detail: lưới trạng thái, bảng quyết định R-06, R-12, R-15, R-17, luồng lỗi, F-06, 75 AC |
+| 0.2.0 | 2026-11-05 | Claude | Gộp review specs/review/SPEC-8-0.2.0.md và SRC-49 (R-26) |
+| 0.2.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
+| 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |

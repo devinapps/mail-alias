@@ -2,15 +2,15 @@
 id: SRC-78
 title: Design system Mail Alias 1.3 chế độ tối
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: design-system
 received: 2026-11-07
 from: Claude
 supersedes: SRC-62
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:6626a7a71f7b14e50eca296e
 ---
 Design system Mail Alias 1.3: thêm chế độ tối và tiếng Anh (SRC-76#L16), điều hướng ba cột (SRC-72#L45). Thay SRC-62; các dòng khác giữ nguyên giá trị và trích dẫn của SRC-62. SRC-62 là bản 1.2: màu theo logo InApps (SRC-61#L18, SRC-61#L20), thay SRC-39; mọi dòng không phải màu giữ nguyên giá trị của SRC-39 và trích nó. Owner chọn Hướng B (SRC-61#L26); font, thang chữ, khoảng cách, bán kính, bóng giữ như SRC-39 vì owner chỉ yêu cầu đổi màu (SRC-61#L18).
 
