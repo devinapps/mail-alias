@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AddressLock } from '../../src/provisioning/address-lock';
 import { runMigrations } from '../../src/db/migrate';
 import { GoogleAuthService } from '../../src/google/google-auth.service';
+import { DirectoryClient } from '../../src/google/directory.client';
 import { GoogleNotFoundError } from '../../src/google/google-errors';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { ImpersonationGate } from '../../src/google/impersonation-gate';
@@ -15,6 +16,7 @@ import { ReturnToMailboxService } from '../../src/mail-import/return-to-mailbox.
 import { BASE_CONFIG_VALUES } from '../support/base-config';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { FakeGmail, type FakeMailbox, type FakeMessage } from '../support/fake-gmail';
+import { FakeGoogle } from '../support/fake-google';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -168,6 +170,52 @@ describe('alias trở lại hộp thư thật, thứ tự bước (PLAN-4/TK-56)
     const status = await steps().status(lanId, runId);
     expect(status.steps.map((s) => s.step)).toEqual(['alias_removed', 'created', 'copied']);
     expect(status.status).toBe('done');
+  });
+
+  it('SPEC-3/AC-144 tài khoản cũ đã xóa: lan@ được tạo qua users.insert với mật khẩu ngẫu nhiên không ai được báo và buộc đổi mật khẩu ở lần đăng nhập đầu', async () => {
+    const google = new FakeGoogle();
+    await google.start();
+    const logged: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    const spies = [
+      vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown, ...rest: unknown[]) => (logged.push(String(chunk)), write(chunk as string, ...(rest as []))) as never),
+      ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' ')))),
+    ];
+    try {
+      oldExists = false;
+      await own();
+      const given = 'Nguyễn Thị';
+      const family = 'X'.repeat(70);
+      await pool.query('UPDATE account SET display_name = $1 WHERE id = $2', [`${given} ${family}`, lanId]);
+      const real = new DirectoryClient(auth, { directoryAdmin: BASE_CONFIG_VALUES.directoryAdmin, baseUrl: google.baseUrl });
+      const responses: unknown[] = [];
+      const viaGoogle = {
+        insertUser: async (flow: never, user: NewGoogleUser) => {
+          calls.push(`insertUser ${user.primaryEmail}`);
+          responses.push(await real.insertUser(flow, user));
+          addressOwned = true;
+          gmail.addMailbox(user.primaryEmail, { token: `token-${user.primaryEmail}` });
+        },
+      };
+      const runSteps = new ReturnStepsService(pool, directory, viaGoogle, { clock });
+      const runId = await new ReturnToMailboxService(pool, client, directory, gate, new AddressLock(pool), { sleep: async () => {}, steps: runSteps }).start(lanId);
+
+      const inserts = google.calls.filter((call) => call.operation === 'users.insert');
+      expect(inserts).toHaveLength(1);
+      expect(inserts[0]!.status).toBe(200);
+      const body = inserts[0]!.body as { primaryEmail: string; password: string; changePasswordAtNextLogin: boolean; name: { givenName: string; familyName: string } };
+      expect(body.primaryEmail).toBe(lanAddress);
+      expect(body.changePasswordAtNextLogin).toBe(true);
+      expect(body.name).toEqual({ givenName: given.slice(0, 60), familyName: 'X'.repeat(60) });
+      expect(Buffer.from(body.password, 'base64url')).toHaveLength(24);
+      const status = await runSteps.status(lanId, runId);
+      expect(status.status).toBe('done');
+      const rows = JSON.stringify((await pool.query('SELECT * FROM import_run')).rows);
+      for (const seen of [JSON.stringify(responses), JSON.stringify(status), rows, logged.join('\n')]) expect(seen).not.toContain(body.password);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      await google.stop();
+    }
   });
 
   it('SPEC-3/AC-129 thư tới giữa chép và gỡ alias được chép bù: thứ tự chép, gỡ, đổi tên, chép bù; 5 thư, 0 bản trùng', async () => {

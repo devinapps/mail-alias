@@ -15,6 +15,7 @@ import type { FailureStep } from './fake-gmail';
 
 export type FakeGoogleOperation =
   | 'users.get'
+  | 'users.insert'
   | 'users.update'
   | 'users.delete'
   | 'users.aliases.insert'
@@ -165,6 +166,7 @@ interface Route {
 }
 
 const ROUTES: { method: string; pattern: RegExp; operation: FakeGoogleOperation }[] = [
+  { method: 'POST', pattern: /^admin\/directory\/v1\/users$/, operation: 'users.insert' },
   { method: 'GET', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.get' },
   { method: 'PUT', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.update' },
   { method: 'DELETE', pattern: /^admin\/directory\/v1\/users\/([^/]+)$/, operation: 'users.delete' },
@@ -353,6 +355,20 @@ export class FakeGoogle {
       case 'users.get': {
         const user = this.findUser(key, now);
         return user ? { status: 200, body: this.userResource(user, now) } : errorReply(404, { message: 'Resource Not Found: userKey' });
+      }
+      case 'users.insert': {
+        // Như Google: primaryEmail, name.givenName, name.familyName, password bắt buộc; phản hồi không mang mật khẩu.
+        const email = typeof body?.primaryEmail === 'string' ? body.primaryEmail : '';
+        const name = body?.name as { givenName?: unknown; familyName?: unknown } | undefined;
+        if (email === '' || typeof name?.givenName !== 'string' || typeof name.familyName !== 'string' || typeof body?.password !== 'string') {
+          return errorReply(400, { message: 'Missing required field' });
+        }
+        if (name.givenName.length > 60 || name.familyName.length > 60) return errorReply(400, { message: 'Invalid Input: name' });
+        if (this.addressTaken(email)) return errorReply(409);
+        const id = this.nextId('u');
+        const user: UserRecord = { id, primaries: [{ at: effective, email }], isAdmin: false, isMailboxSetup: true, suspended: false, aliases: [] };
+        this.users.set(id, user);
+        return { status: 200, body: { ...this.userResource(user, LATEST), changePasswordAtNextLogin: body.changePasswordAtNextLogin === true } };
       }
       case 'users.update': {
         const user = this.findUser(key, LATEST);

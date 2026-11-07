@@ -28,12 +28,11 @@ export class ImportModule {
           useFactory: (pool: Pool, runs: ImportRunRepository, mail: GmailMailClient, gate: ImpersonationGate) => new ImportDryRunService(pool, runs, mail, gate),
         },
         // DSN-1/API-86, DSN-1/API-87, DSN-1/RZ-76: alias trở lại hộp thư thật, chép và thứ tự bước.
-        // DirectoryClient chưa có users.insert (google/ ngoài Files của PLAN-4/TK-56): chưa nối cổng tạo tài khoản, nên tài khoản cũ đã xóa thì 501
-        // trước mọi lệnh ghi Google.
+        // PLAN-4/TK-63, SPEC-3/R-32: DirectoryClient.insertUser là cổng tạo tài khoản mới khi tài khoản cũ đã xóa.
         {
           provide: ReturnStepsService,
           inject: [PG_POOL, DirectoryClient],
-          useFactory: (pool: Pool, directory: DirectoryClient) => new ReturnStepsService(pool, directory, undefined),
+          useFactory: (pool: Pool, directory: DirectoryClient) => new ReturnStepsService(pool, directory, directory),
         },
         {
           provide: ReturnToMailboxService,

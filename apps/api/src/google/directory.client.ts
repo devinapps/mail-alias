@@ -133,6 +133,24 @@ export class DirectoryClient {
     pathKey(primaryEmail);
     return this.send(flow, GOOGLE_SCOPES.directory_user, 'PUT', `users/${pathKey(userKey)}`, { primaryEmail });
   }
+  // SPEC-3/R-32, DSN-1/RZ-76: users.insert tạo tài khoản mới mang địa chỉ alias, mỗi trường tên cắt còn 60 ký tự theo giới hạn của Directory.
+  // Mật khẩu chỉ đi trong thân yêu cầu: client không lưu nó, không ghi log và không trả nó cho người gọi
+  // mật khẩu chỉ đi trong thân yêu cầu, client không lưu, không log, và không trả lại cho người gọi.
+  async insertUser(
+    flow: GoogleFlow,
+    user: { primaryEmail: string; name: { givenName: string; familyName: string }; password: string; changePasswordAtNextLogin: boolean },
+  ): Promise<DirectoryUser> {
+    pathKey(user.primaryEmail);
+    const name = { givenName: [...user.name.givenName].slice(0, 60).join(''), familyName: [...user.name.familyName].slice(0, 60).join('') };
+    const created = await this.send<DirectoryUser & { password?: unknown }>(flow, GOOGLE_SCOPES.directory_user, 'POST', 'users', {
+      primaryEmail: user.primaryEmail,
+      name,
+      password: user.password,
+      changePasswordAtNextLogin: user.changePasswordAtNextLogin,
+    });
+    const { password: _password, ...rest } = created;
+    return rest;
+  }
 
   // users.delete (SPEC-2/R-09, DSN-1/RZ-30): gỡ tài khoản Google liên kết của một địa chỉ; scope directory_user như các thao tác ghi user khác.
   async deleteUser(flow: GoogleFlow, userKey: string): Promise<void> {
