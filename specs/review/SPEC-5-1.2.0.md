@@ -1,3 +1,9 @@
+---
+review_of: SPEC-5
+version: 1.2.0
+reviewed_hash: sha256:e623fe2d35b6f728990dab2f
+---
+
 # Review SPEC-5 1.2.0 (bố cục ba cột: T-02, T-06, R-01, R-09, R-12, R-17, F-01, AC-01..03, AC-19, AC-20, AC-48..58; SRC-72)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07)
