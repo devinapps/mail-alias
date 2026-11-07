@@ -12,6 +12,7 @@ import { withTransaction } from '../../db/transaction';
 import type { DirectoryClient } from '../../google/directory.client';
 import { GoogleNotFoundError } from '../../google/google-errors';
 import { GOOGLE_FLOW } from '../../google/google-flow';
+import type { ImportCopyService } from '../../mail-import/import-copy.service';
 import { confirmWithReadBack, googleErrorInfo, retryWithBackoff, systemClock, type ReadBackClock } from '../../google/read-back';
 import type { AddressLock } from '../address-lock';
 import type { HubLoadReader } from '../hub-load.reader';
@@ -67,10 +68,12 @@ export interface ConvertToAliasDeps {
   group: ProvisioningStep;
   sendAs: ProvisioningStep;
   ready: Pick<ReadyService, 'check'>;
-  // Nguồn chép là hộp thư nhân viên (lượt đầu) rồi tài khoản đã đổi tên (chép bù): `fromHubAddress` mang địa chỉ hộp thư nguồn.
+  // Lịch và file (DSN-1/RZ-39): nguồn là hộp thư nhân viên (lượt đầu) rồi tài khoản đã đổi tên (chép bù): `fromHubAddress` mang địa chỉ hộp thư nguồn.
   copy: CopyPort;
+  // Mail qua CMP-08 (DSN-1/RZ-70, RZ-71): một import_run cho cả chuyển đổi, ghi ở conversion.import_run_id.
+  mailCopy: Pick<ImportCopyService, 'copyForConversion'>;
   // SPEC-2/R-18, R-07: thư thử 1, 2, 3 gửi từ hộp thư kiểm tra, tìm ở hộp thư đang giữ địa chỉ.
-  probes: { mail: Pick<GmailMailClient, 'sendMessage' | 'listMessages' | 'getMessageMetadata'>; mailbox: string };
+  probes: { mail: Pick<GmailMailClient, 'sendMessage' | 'listMessages' | 'getMessageMetadata' | 'deleteMessage'>; mailbox: string };
   alerts?: Pick<AlertSender, 'send'>;
   clock?: ReadBackClock;
   // company.timezone: ngày trong tên đổi (SPEC-2/R-18).
@@ -201,7 +204,7 @@ export class ConvertToAliasService {
   }
 
   // SPEC-2/R-18, DSN-1/RZ-39: ít nhất một thư thật (không phải thư gửi đi) thuộc alias trong message_index với internalDate sau hub_holds_at.
-  // message_index không lưu header X-Mail-Alias-Probe; thư thử 3 phải được xóa khỏi hub trước khi CMP-07 ghi chỉ mục (xem báo cáo TK-57).
+  // message_index không lưu header X-Mail-Alias-Probe: thư thử bị xóa hẳn ngay khi thấy (probeArrived) nên không bị tính là thư thật.
   private async realMailArrived(row: { account_id: string | null; employee_address: string; hub_holds_at: Date | null }): Promise<boolean> {
     if (row.hub_holds_at === null || row.account_id === null) return false;
     const { rowCount } = await this.deps.pool.query(
@@ -284,7 +287,7 @@ export class ConvertToAliasService {
     } else {
       accountId = previous.accountId;
       // DSN-1/API-50: chỉ nhận id thư đã được liệt kê lỗi ở các lần chạy trước của chuyển đổi này.
-      if (accepted.length > 0) await this.requireListedErrors(accountId, accepted);
+      if (accepted.length > 0) await this.requireListedErrors(previous.conversionId, accepted);
       if (stepIndex(previous.step) < stepIndex('attached')) {
         if (previous.hubId !== hub.id) await this.deps.pool.query("DELETE FROM slot_reservation WHERE account_id = $1 AND kind = 'convert'", [accountId]);
         await this.deps.slots.reserveExisting({ accountId, address: employee, hubId: hub.id, kind: 'convert' });
@@ -318,9 +321,13 @@ export class ConvertToAliasService {
     });
   }
 
-  private async requireListedErrors(accountId: string, accepted: string[]): Promise<void> {
-    const { rows } = await this.deps.pool.query<{ uncopied: string[] }>('SELECT uncopied FROM admin_job_item WHERE account_id = $1', [accountId]);
-    const listed = new Set(rows.flatMap((row) => row.uncopied).filter((item) => item.startsWith(MAIL_PREFIX)).map((item) => item.slice(MAIL_PREFIX.length)));
+  // DSN-1/RZ-39: id phải có trong import_run_error của import_run của chuyển đổi này (conversion.import_run_id).
+  private async requireListedErrors(conversionId: string, accepted: string[]): Promise<void> {
+    const { rows } = await this.deps.pool.query<{ source_message_id: string }>(
+      'SELECT e.source_message_id FROM import_run_error e JOIN conversion c ON c.import_run_id = e.run_id WHERE c.job_id = $1',
+      [conversionId],
+    );
+    const listed = new Set(rows.map((row) => row.source_message_id));
     if (accepted.some((id) => !listed.has(id))) throw new AppError(ErrorCode.BAD_REQUEST, 400);
   }
 
@@ -446,7 +453,10 @@ export class ConvertToAliasService {
       // DSN-1/RZ-25 bước 5 (a): ready thì tải Google đã gồm alias, nhả chỗ `convert`; DSN-1/RZ-39: ghi hub_holds, hub_holds_at.
       await withTransaction(this.deps.pool, async (tx) => {
         await this.deps.slots.releaseOnCompletion(tx, conversion.accountId);
-        await tx.query('UPDATE conversion SET hub_holds = true, hub_holds_at = $2 WHERE job_id = $1', [conversion.conversionId, new Date(this.clock.now())]);
+        const holdsAt = new Date(this.clock.now());
+        await tx.query('UPDATE conversion SET hub_holds = true, hub_holds_at = $2 WHERE job_id = $1', [conversion.conversionId, holdsAt]);
+        // DSN-1/RZ-39: import_run.cutover_at cùng thời điểm hub giữ địa chỉ.
+        await tx.query('UPDATE import_run SET cutover_at = $2 WHERE id = (SELECT import_run_id FROM conversion WHERE job_id = $1)', [conversion.conversionId, holdsAt]);
       });
     });
     // SPEC-2/R-18, SPEC-3/AC-83: thư thử 3 tới hub, riêng với probe của kiểm ready.
@@ -482,10 +492,18 @@ export class ConvertToAliasService {
   private async copyUntilClean(conversion: Conversion, source: string): Promise<void> {
     const startedAt = this.clock.now();
     const accepted = new Set(conversion.accepted.map((id) => `${MAIL_PREFIX}${id}`));
+    const { rows } = await this.deps.pool.query<{ import_run_id: string | null }>('SELECT import_run_id FROM conversion WHERE job_id = $1', [conversion.conversionId]);
+    let runId = rows[0]?.import_run_id ?? null;
     let remaining: string[] = [];
     for (let pass = 1; pass <= COPY_MAX_PASSES; pass += 1) {
+      // SPEC-3/R-27, DSN-1/RZ-71: mail qua ImportCopyService (kiểm trùng, lùi khi bị giới hạn), cùng import_run qua mọi lượt và lần chạy lại.
+      const mail = await this.deps.mailCopy.copyForConversion({ runId, source, targetAliasId: conversion.accountId });
+      if (runId === null) {
+        runId = mail.runId;
+        await this.deps.pool.query('UPDATE conversion SET import_run_id = $2 WHERE job_id = $1', [conversion.conversionId, runId]);
+      }
       const result: CopyResult = await this.deps.copy.copy({ accountId: conversion.accountId, address: conversion.employee, fromHubAddress: source, toHubAddress: conversion.hub.address });
-      remaining = result.uncopied.filter((item) => !accepted.has(item));
+      remaining = [...mail.errorIds.map((id) => `${MAIL_PREFIX}${id}`), ...result.uncopied].filter((item) => !accepted.has(item));
       if (remaining.length === 0) return;
       if (this.clock.now() - startedAt >= COPY_MAX_MS) break;
     }
@@ -521,8 +539,10 @@ export class ConvertToAliasService {
     }
   }
 
+  // DSN-1/RZ-39: thấy thì xóa hẳn mọi bản đã tới (messages.delete), để thư thử không bị chép bù hay tính là thư thật tới alias.
   private async probeArrived(holder: GmailMailboxRef, messageIds: string[], tag: string): Promise<boolean> {
     const { mail } = this.deps.probes;
+    const arrived: string[] = [];
     for (const messageId of messageIds) {
       let refs;
       try {
@@ -533,10 +553,11 @@ export class ConvertToAliasService {
       }
       for (const ref of refs) {
         const found = await mail.getMessageMetadata(holder, ref.id, [PROBE_HEADER]);
-        if (found.payload?.headers?.some((header) => header.name.toLowerCase() === PROBE_HEADER.toLowerCase() && header.value.trim() === tag)) return true;
+        if (found.payload?.headers?.some((header) => header.name.toLowerCase() === PROBE_HEADER.toLowerCase() && header.value.trim() === tag)) arrived.push(ref.id);
       }
     }
-    return false;
+    for (const id of arrived) await mail.deleteMessage(holder, id);
+    return arrived.length > 0;
   }
 
   private async isPrimary(address: string): Promise<boolean> {

@@ -61,6 +61,30 @@ export class ImportCopyService {
     return runId;
   }
 
+  // DSN-1/RZ-39, RZ-71: lối vào của job chuyển đổi (CMP-08). Đích là alias setup_incomplete của chính job, nên không qua kiểm 409 ở lối vào chung.
+  // Nguồn là hộp thư nhân viên, rồi tên đã đổi ở bước chép bù. Mọi lượt của một chuyển đổi ghi vào cùng một import_run, tạo mới khi chưa có.
+  // lỗi từng thư ghi import_run_error và trả về id thư nguồn của lượt này.
+  async copyForConversion(input: { runId: string | null; source: string; targetAliasId: string }): Promise<{ runId: string; errorIds: string[] }> {
+    const hub = await this.pool.query<{ address: string }>("SELECT h.address FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id = $1 AND a.role = 'alias'", [
+      input.targetAliasId,
+    ]);
+    const hubAddress = hub.rows[0]?.address;
+    if (hubAddress === undefined) throw new AppError(ErrorCode.BAD_REQUEST, 400);
+    const runId = input.runId ?? (await this.runs.create({ source: input.source, targetAliasId: input.targetAliasId, dryRun: false }));
+    // DSN-1/RZ-36: hộp thư nguồn chỉ được mạo danh trong luồng conversion, trong lúc lượt chạy diễn ra.
+    const release = this.gate.grantConversionMailbox(input.source);
+    try {
+      const { counts, errors } = await this.copy(runId, input.source, input.targetAliasId, hubAddress);
+      await this.runs.finish(runId, counts, errors);
+      return { runId, errorIds: errors.map((error) => error.sourceMessageId) };
+    } catch (error) {
+      await this.runs.fail(runId);
+      throw error;
+    } finally {
+      release();
+    }
+  }
+
   private async copy(runId: string, source: string, aliasId: string, hubAddress: string): Promise<{ counts: ImportCounts; errors: RunError[] }> {
     const from = { flow: GOOGLE_FLOW.conversion, mailbox: source };
     const to = { flow: GOOGLE_FLOW.hub, mailbox: hubAddress };

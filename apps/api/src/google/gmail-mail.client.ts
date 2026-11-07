@@ -159,6 +159,11 @@ export class GmailMailClient {
     return Buffer.from(body.raw, 'base64url');
   }
 
+  // PLAN-3/TK-58, DSN-1/RZ-39: messages.delete xóa hẳn một thư (không qua Trash), dùng cho thư thử của chuyển đổi.
+  async deleteMessage(ref: GmailMailboxRef, id: string): Promise<void> {
+    await this.http(ref, this.url(`messages/${encodeURIComponent(id)}`), { method: 'DELETE' });
+  }
+
   // PLAN-4/TK-55: labels.list và labels.create (nhãn người dùng, vd. "Imported" khi alias trở lại hộp thư thật).
   async listLabels(ref: GmailMailboxRef): Promise<GmailLabel[]> {
     const body = await this.json<{ labels?: GmailLabel[] }>(ref, this.url('labels'));
