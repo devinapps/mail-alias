@@ -1,6 +1,7 @@
 // Registry lệnh worker (DSN-1/CMP-13): `node dist/worker.js <lệnh> [tham số]`, chạy qua SSM Run Command hoặc Operator
 // (API-92 `live-check`, API-93 `scope-check`). Lệnh mới đăng ký bằng cách đưa một WorkerCommand vào `workerCommands`.
 import { createDefaultLiveCheckCommand } from './live-check';
+import { createDefaultScopeCheckCommand } from './scope-check';
 
 export interface WorkerCommandIo {
   out(line: string): void;
@@ -19,7 +20,7 @@ export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;
 export const EXIT_USAGE = 2;
 
-export const workerCommands: readonly WorkerCommand[] = [createDefaultLiveCheckCommand()];
+export const workerCommands: readonly WorkerCommand[] = [createDefaultLiveCheckCommand(), createDefaultScopeCheckCommand()];
 
 export function findWorkerCommand(commands: readonly WorkerCommand[], name: string): WorkerCommand | undefined {
   return commands.find((candidate) => candidate.name === name);
