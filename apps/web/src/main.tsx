@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+// PLAN-6/TK-24, SPEC-5/R-18: áp lang và data-theme đã lưu trước khi dựng App.
+import './ui/preferences';
 import { App } from './App';
 import './styles/tokens.css';
 import './styles/base.css';

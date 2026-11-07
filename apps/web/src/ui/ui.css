@@ -14,7 +14,7 @@
   /* PLAN-6/TK-19, SRC-62#L39: nút chính nền primary (than), chữ trắng. */
   border-color: var(--primary);
   background: var(--primary);
-  color: var(--surface);
+  color: var(--on-primary);
 }
 .ui-button:disabled {
   cursor: not-allowed;
@@ -143,7 +143,7 @@
   border: 1px solid var(--primary);
   border-radius: 9999px;
   background: var(--primary);
-  color: var(--surface);
+  color: var(--on-primary);
   font: inherit;
   font-size: var(--font-size-body);
   font-weight: 600;
@@ -177,7 +177,7 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgb(43 44 44 / 40%);
+  background: var(--overlay);
 }
 .app-shell-nav[data-drawer='open'] {
   position: fixed;
@@ -189,7 +189,7 @@
   width: min(328px, 85vw);
   overflow-y: auto;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
+  box-shadow: var(--shadow-popup);
 }
 .app-shell-nav[data-drawer='open']:focus {
   outline: none;

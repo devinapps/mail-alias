@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { strings } from '../i18n/vi';
+import { preferencesStore, usePreferences, type Prefs } from '../ui/preferences';
+
+// PLAN-6/TK-24, SPEC-5/R-18: chữ của hai nhóm chọn. TK-25 chuyển vào vi.ts và en.ts (vi.ts nằm ngoài Files của TK-24).
+const choiceGroups = [
+  { key: 'lang', label: 'Ngôn ngữ', options: [{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }] },
+  { key: 'theme', label: 'Giao diện', options: [{ value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }, { value: 'system', label: 'Theo hệ thống' }] },
+] as const;
 
 interface AccountMenuProps {
   displayName: string;
@@ -14,6 +21,7 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const prefs = usePreferences();
 
   // SPEC-5/AC-23: yêu cầu đăng xuất kết thúc (lỗi) thì menu đóng, kể cả khi người dùng mở lại menu trong lúc chờ.
   const wasPending = useRef(logoutPending);
@@ -66,6 +74,32 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
           <button type="button" role="menuitem" data-session-part="history" onClick={() => go('/security-history')}>
             {strings.securityHistory.link}
           </button>
+          {/* SPEC-5/R-09, R-18: hai nhóm "Ngôn ngữ" và "Giao diện" phía trên "Đăng xuất"; mục đang chọn có dấu chọn, đổi áp ngay. */}
+          {choiceGroups.map((group) => (
+            <div key={group.key} role="group" aria-label={group.label} className="account-menu-group">
+              <span aria-hidden="true" className="account-menu-group-label">
+                {group.label}
+              </span>
+              {group.options.map((option) => {
+                const selected = prefs[group.key] === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setOpen(false);
+                      preferencesStore.set({ [group.key]: option.value } as Partial<Prefs>);
+                    }}
+                  >
+                    {selected && <span aria-hidden="true">✓</span>}
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
           <button
             type="button"
             role="menuitem"

@@ -68,7 +68,7 @@
 /* SRC-39 card: lưới nằm trong thẻ surface trên nền page. */
 .cal-grid {
   overflow-x: auto;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+  box-shadow: var(--shadow-card);
 }
 
 .cal-grid .fc {

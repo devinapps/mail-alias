@@ -2,7 +2,14 @@
 .auth-page {
   display: flex;
   justify-content: center;
+  min-height: calc(100vh - 57px); /* dưới thanh phiên, như .app-shell (ui.css) */
   padding: var(--space-5) var(--gutter);
+  background: var(--page); /* PLAN-6/TK-24, SPEC-5/R-18: thẻ surface trên nền page ở cả hai chế độ (SRC-78 card). */
+}
+
+/* Trang đăng nhập không có thanh phiên: nền page phủ cả khung nhìn. */
+.auth-page-login {
+  min-height: 100vh;
 }
 
 .auth-card {
