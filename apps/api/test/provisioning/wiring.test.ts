@@ -146,6 +146,32 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     expect((await call(cookie, 'POST', '/api/admin/upgrades/preview', { addresses: ['x@inapps.net'] })).status).not.toBe(501);
     expect((await call(cookie, 'POST', '/api/admin/moves/preview', {})).status).toBe(501);
     expect((await call(cookie, 'POST', `/api/admin/hubs/${jobId}/retire/preview`, {})).status).toBe(501);
-    expect((await call(cookie, 'POST', '/api/admin/conversions/to-alias/preview', {})).status).toBe(501);
+  });
+
+  it('PLAN-3/TK-59: POST /api/admin/conversions/to-alias/preview và POST /api/admin/aliases/:id/return-to-mailbox khác 501 (ConvertToAliasService, ImportModule đã nối)', async () => {
+    const cookie = await adminCookie();
+    const id = '00000000-0000-4000-8000-000000000000';
+    expect((await call(cookie, 'POST', '/api/admin/conversions/to-alias/preview', {})).status).not.toBe(501);
+    expect((await call(cookie, 'POST', `/api/admin/aliases/${id}/return-to-mailbox`, {})).status).not.toBe(501);
+  });
+
+  it('SPEC-2/AC-169 hub-1 có 3 alias: chuyển alias sang hub-2 hay retire hub-1 trả 501, không có thay đổi nào', async () => {
+    const hub1 = await seedHub(pool, { address: hubAddress });
+    const hub2 = await seedHub(pool, { address: testAddress('hub-wiring-2') });
+    const aliases = [];
+    for (let i = 0; i < 3; i += 1) aliases.push((await seedAccount(pool, { hubId: hub1 })).account.id);
+    const cookie = await adminCookie();
+    const snapshot = async () => [
+      (await pool.query('SELECT id, hub_id, state FROM account ORDER BY id')).rows,
+      (await pool.query('SELECT id, state, retiring FROM hub ORDER BY id')).rows,
+      (await pool.query('SELECT count(*)::int AS n FROM admin_job')).rows,
+    ];
+    const before = await snapshot();
+
+    expect((await call(cookie, 'POST', '/api/admin/moves/preview', { account_ids: aliases, target_hub_id: hub2 })).status).toBe(501);
+    expect((await call(cookie, 'POST', '/api/admin/moves', { account_ids: aliases, target_hub_id: hub2 })).status).toBe(501);
+    expect((await call(cookie, 'POST', `/api/admin/hubs/${hub1}/retire/preview`, {})).status).toBe(501);
+    expect((await call(cookie, 'POST', `/api/admin/hubs/${hub1}/retire`, {})).status).toBe(501);
+    expect(await snapshot()).toEqual(before);
   });
 });

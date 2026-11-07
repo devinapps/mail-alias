@@ -18,6 +18,7 @@ import { ThreadListRepository } from './mail/thread-list.repository';
 import { IndexedThreadListSource, THREAD_LIST_SOURCE } from './mail/thread-list.service';
 import { ThreadMetadataService } from './mail/thread-metadata.service';
 import { TempFilesModule } from './temp-files/temp-files.module';
+import { ImportModule } from './mail-import/import.module';
 import { ProvisioningModule } from './provisioning/provisioning.module';
 import { ReconciliationModule } from './provisioning/reconciliation.controller';
 
@@ -44,6 +45,8 @@ export function createAppModule(google: Type<unknown> | DynamicModule = realGoog
     CalendarModule,
     // PLAN-10/TK-04, DSN-3/CMP-02: thư mục gốc Drive của alias (toàn cục, cấp AliasDriveRootService cho bước cấp phát `drive_folder`).
     DriveModule,
+    // PLAN-3/TK-59, DSN-1/CMP-08: trở lại hộp thư thật (API-86, API-87); toàn cục, cấp ImportCopyService cho chuyển đổi (DSN-1/RZ-39).
+    ImportModule.register(google, { importRoute: false }),
     ProvisioningModule,
     ReconciliationModule,
     ...(options.announcements === false ? [] : [AnnouncementsSendingModule.register({ imports: [google as DynamicModule] })]),

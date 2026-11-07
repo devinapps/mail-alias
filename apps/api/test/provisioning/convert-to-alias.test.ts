@@ -17,13 +17,14 @@ import { type ReadBackClock } from '../../src/google/read-back';
 import { AddressLock } from '../../src/provisioning/address-lock';
 import { AdminJobRepository } from '../../src/provisioning/admin-job.repository';
 import { ConversionsController } from '../../src/provisioning/convert/conversions.controller';
-import { ConvertToAliasService } from '../../src/provisioning/convert/convert-to-alias.service';
+import { ConvertToAliasService, NO_CALENDAR_FILE_COPY } from '../../src/provisioning/convert/convert-to-alias.service';
 import { DirectoryConflictChecker } from '../../src/provisioning/directory-conflict.checker';
 import { HubLoadReader } from '../../src/provisioning/hub-load.reader';
 import { HubRepository } from '../../src/provisioning/hub.repository';
 import { JobsController } from '../../src/provisioning/jobs.controller';
 import type { CopyPort, CopyRequest, CopyResult } from '../../src/provisioning/move/copy.port';
 import { ProvisioningStepRepository } from '../../src/provisioning/provisioning-step.repository';
+import { ProvisioningModule } from '../../src/provisioning/provisioning.module';
 import { ReadyService } from '../../src/provisioning/ready.service';
 import { SlotReservationService } from '../../src/provisioning/slot-reservation.service';
 import { GroupStep } from '../../src/provisioning/steps/group.step';
@@ -49,6 +50,9 @@ const EM = 'em.vo@inapps.net';
 const RENAMED = 'em.vo.old-20261106@inapps.net';
 const MINUTE = 60_000;
 const DIALOG = `Xóa tài khoản ${RENAMED} (trước đây là ${EM})? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace.`;
+
+// SPEC-2/AC-168: câu cảnh báo lịch và file chưa chép (job chạy với NO_CALENDAR_FILE_COPY).
+const CALENDAR_FILES_WARNING = 'Lịch và file chưa chép';
 
 const clock = new FakeClock(Date.parse('2026-11-05T00:00:00+07:00'));
 const google = new FakeGoogle({ clock });
@@ -139,9 +143,11 @@ class ScriptedCopy implements CopyPort {
   }
 }
 const copy = new ScriptedCopy();
+// PLAN-3/TK-59: true thì job chạy với NO_CALENDAR_FILE_COPY như ProvisioningModule cấp cho MVP (SPEC-2/AC-168).
+let mvpCopy = false;
 const alerts = { sent: [] as { subject: string; text: string }[], send: async (content: { subject: string; text: string }) => (alerts.sent.push(content), true) };
 
-// ProvisioningModule chưa nối các lớp chuyển đổi (provisioning.module.ts nằm ngoài Files của TK-45): test cấp bản dựng từ chính các lớp thật.
+// Test cấp bản dựng từ chính các lớp thật, với cổng chép theo kịch bản và đồng hồ giả lập (bản của ProvisioningModule bị bỏ lúc dựng, xem beforeAll).
 @Global()
 @Module({
   imports: [AuditModule],
@@ -193,7 +199,9 @@ const alerts = { sent: [] as { subject: string; text: string }[], send: async (c
           sendAs: new SendAsStep(sendAs),
           ready: new ReadyService(pool, new ProvisioningStepRepository(pool), new ProbeInboundStep(mail, PROBE), new ProbeOutboundStep(mail, PROBE)),
           probes: { mail, mailbox: PROBE },
-          copy,
+          get copy() {
+            return mvpCopy ? NO_CALENDAR_FILE_COPY : copy;
+          },
           mailCopy,
           alerts,
           clock: timer,
@@ -224,13 +232,21 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
   beforeAll(async () => {
     await google.start();
     await gmail.start();
-    harness = await startHarness([ConvertTestModule]);
+    // PLAN-3/TK-59: ProvisioningModule cấp ConvertToAliasService (NO_CALENDAR_FILE_COPY, ImportCopyService thật); ở đây bỏ provider đó lúc dựng để
+    // ConversionsController nhận bản toàn cục của ConvertTestModule (cổng chép theo kịch bản, đồng hồ giả lập). Metadata được trả lại ngay sau khi dựng.
+    const providers = Reflect.getMetadata('providers', ProvisioningModule) as unknown[];
+    Reflect.defineMetadata('providers', providers.filter((provider) => (provider as { provide?: unknown }).provide !== ConvertToAliasService), ProvisioningModule);
+    try {
+      harness = await startHarness([ConvertTestModule]);
+    } finally {
+      Reflect.defineMetadata('providers', providers, ProvisioningModule);
+    }
     pool = harness.pool;
     // Bảng job (0044) và conversion (0045) không nằm trong nhóm migration của harness: áp riêng trên DB của harness.
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0044_admin_job.sql'), 'utf8'));
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0045_conversion.sql'), 'utf8'));
     // PLAN-3/TK-57: import_run (0006, FK của 0048), message_index (0007, thư thật tới alias của DSN-1/API-51) và cột bước (0048).
-    for (const file of ['0006_import_staged.sql', '0007_mail.sql', '0048_conversion_steps.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    for (const file of ['0006_import_staged.sql', '0007_mail.sql', '0048_conversion_steps.sql', '0050_conversion_calendar_files.sql']) await pool.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
     const admin = (await seedAccount(pool, { role: 'admin', hubId: null })).account;
     cookie = await login(admin.address);
   }, 240_000);
@@ -244,6 +260,7 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     google.propagationMs = 0;
     gmail.reset();
     copy.reset();
+    mvpCopy = false;
     alerts.sent.length = 0;
     routed.clear();
     holdProbe = () => false;
@@ -901,6 +918,19 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect((await deleteOld(jobId)).status).toBe(409);
     expect(google.callCount('users.delete')).toBe(0);
     expect(await primaryOf(RENAMED)).toBe(RENAMED);
+  });
+
+  it('SPEC-2/AC-168 MVP: chuyển đổi xong, kết quả job ghi lịch và file chưa chép, không chép lịch và file; hộp thoại xóa có câu cảnh báo lịch và file chưa chép', async () => {
+    startAt('2026-11-06T21:30:00+07:00');
+    mvpCopy = true;
+    const { jobId, job } = await run({ password: PASSWORD });
+
+    expect(job.items).toMatchObject([{ result: 'done' }]);
+    expect((job as JobBody & { calendar_files_not_copied?: boolean }).calendar_files_not_copied).toBe(true);
+    expect(copy.requests).toEqual([]);
+    const dialog = await post(`/api/admin/conversions/${jobId}/delete-old-account`, {});
+    expect(dialog.status).toBe(400);
+    expect(((await dialog.json()) as { details: { confirm_text: string } }).details.confirm_text).toBe(`${DIALOG}\n${CALENDAR_FILES_WARNING}`);
   });
 
   it('SPEC-2/AC-87 job có 2 thư được xác nhận bỏ: hộp thoại thêm dòng "2 thư không chép được sẽ mất cùng tài khoản này" và vẫn xóa được', async () => {

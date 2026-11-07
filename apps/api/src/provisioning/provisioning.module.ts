@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { AlertSender } from '../alerts/alert-sender';
 import { AuditModule } from '../audit/audit.module';
+import { PasswordHasher } from '../auth/password-hasher';
 import { CONFIG } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
 import { DbModule, PG_POOL } from '../db/db.module';
@@ -11,7 +13,9 @@ import { AddressLock } from './address-lock';
 import type { ReadBackClock } from '../google/read-back';
 import { READ_BACK_CLOCK } from './cleanup/resource-remover';
 import { AdminJobRepository } from './admin-job.repository';
+import { ImportCopyService } from '../mail-import/import-copy.service';
 import { ConversionsController } from './convert/conversions.controller';
+import { ConvertToAliasService, NO_CALENDAR_FILE_COPY } from './convert/convert-to-alias.service';
 import { JobsController } from './jobs.controller';
 import { MovesController } from './move/moves.controller';
 import { RetireController } from './retire/retire.controller';
@@ -43,6 +47,8 @@ import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer
 // DeferredWorkspacePreparer (hoãn cho MVP, ghi done không gọi Google); không bao giờ mặc định InMemoryWorkspacePreparer.
 // PLAN-3/TK-56 (SRC-64#L19): cấp AdminJobRepository và UpgradeService; chuyển hub, retire và convert chỉ đăng ký controller, không cấp service
 // và COPY_PORT nên trả 501 cho tới khi PLAN-4 có bộ chép thật (bản chép giả báo đã chép mà không chép gì).
+// PLAN-3/TK-59 (SRC-71#L19, DSN-1/RZ-39): cấp ConvertToAliasService, chỉ chép mail qua ImportCopyService (ImportModule toàn cục của AppModule) và
+// NO_CALENDAR_FILE_COPY thay CopyPort; chuyển hub và retire vẫn không cấp service nên trả 501 (SPEC-2/R-18, SPEC-2/AC-169).
 @Module({
   imports: [DbModule, AuditModule, WorkspacePreparerModule],
   controllers: [HubsController, StepsController, JobsController, UpgradeController, MovesController, RetireController, ConversionsController],
@@ -108,6 +114,62 @@ import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer
               inbound: new ProbeInboundStep(mail, probeMailbox),
               jobs,
               ...(clock === undefined ? {} : { clock }),
+            }),
+    },
+    // SPEC-2/R-18, DSN-1/RZ-39: thiếu client Google hay ImportCopyService thì không cấp, route trả 501.
+    {
+      provide: ConvertToAliasService,
+      inject: [
+        PG_POOL,
+        CONFIG,
+        AddressLock,
+        SlotReservationService,
+        HubRepository,
+        HubLoadReader,
+        PROBE_MAILBOX,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: ReadyService, optional: true },
+        { token: ImportCopyService, optional: true },
+        { token: AlertSender, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+      ],
+      useFactory: (
+        pool: Pool,
+        config: AppConfig,
+        addressLock: AddressLock,
+        slots: SlotReservationService,
+        hubs: HubRepository,
+        loads: HubLoadReader,
+        probeMailbox: string,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        ready?: ReadyService,
+        mailCopy?: ImportCopyService,
+        alerts?: AlertSender,
+        clock?: ReadBackClock,
+      ): ConvertToAliasService | undefined =>
+        directory === undefined || mail === undefined || sendAs === undefined || ready === undefined || mailCopy === undefined
+          ? undefined
+          : new ConvertToAliasService({
+              pool,
+              addressLock,
+              slots,
+              hubs,
+              loads,
+              hasher: new PasswordHasher(),
+              directory,
+              group: new GroupStep(directory, new DirectoryConflictChecker(directory)),
+              sendAs: new SendAsStep(sendAs),
+              ready,
+              copy: NO_CALENDAR_FILE_COPY,
+              mailCopy,
+              probes: { mail, mailbox: probeMailbox },
+              ...(alerts === undefined ? {} : { alerts }),
+              ...(clock === undefined ? {} : { clock }),
+              timeZone: config.company.timezone,
             }),
     },
   ],

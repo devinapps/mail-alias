@@ -49,6 +49,11 @@ const PROBE_POLL_MS = 10_000;
 // Phần chưa chép là thư mang dạng "mail:<id thư nguồn>"; accepted_message_ids lưu id không có tiền tố.
 const MAIL_PREFIX = 'mail:';
 
+// SPEC-2/R-18, DSN-1/RZ-39 (MVP): ProvisioningModule cấp bản này thay CopyPort; không chép lịch và file, job ghi conversion.calendar_files_not_copied.
+export const NO_CALENDAR_FILE_COPY: CopyPort = { copy: async () => ({ uncopied: [] }) };
+// SPEC-2/AC-168: câu cảnh báo của hộp thoại xóa tài khoản cũ khi lịch và file chưa chép.
+const CALENDAR_FILES_NOT_COPIED_LINE = 'Lịch và file chưa chép';
+
 export type ConversionStep =
   | { step: 'copy' | 'catch_up_copy'; from: string; to: string; items: string[] }
   | { step: 'rename'; from: string; to: string }
@@ -184,6 +189,8 @@ export class ConvertToAliasService {
       ];
       // SPEC-2/R-18 (SRC-69#L17): thư đã được xác nhận bỏ sẽ mất cùng tài khoản.
       if (row.accepted_message_ids.length > 0) lines.push(`${row.accepted_message_ids.length} thư không chép được sẽ mất cùng tài khoản này`);
+      // SPEC-2/R-18, SPEC-2/AC-168: job chạy với NO_CALENDAR_FILE_COPY.
+      if (row.calendar_files_not_copied) lines.push(CALENDAR_FILES_NOT_COPIED_LINE);
       throw new AppError(ErrorCode.BAD_REQUEST, 400, { confirm_text: lines.join('\n'), confirm_button: 'Xóa' });
     }
     await this.deps.addressLock.run(row.employee_address, async () => {
@@ -230,8 +237,10 @@ export class ConvertToAliasService {
       copy_verified: boolean;
       accepted_message_ids: string[];
       deleted_at: Date | null;
+      calendar_files_not_copied: boolean;
     }>(
-      `SELECT c.job_id, c.account_id, c.employee_address, c.renamed_address, c.hub_holds, c.hub_holds_at, c.copy_verified, c.accepted_message_ids, c.deleted_at
+      `SELECT c.job_id, c.account_id, c.employee_address, c.renamed_address, c.hub_holds, c.hub_holds_at, c.copy_verified, c.accepted_message_ids, c.deleted_at,
+              c.calendar_files_not_copied
        FROM conversion c
        WHERE c.job_id = $1
           OR c.account_id = (SELECT i.account_id FROM admin_job_item i JOIN admin_job j ON j.id = i.job_id WHERE i.job_id = $1 AND j.kind = 'convert' LIMIT 1)
@@ -417,7 +426,11 @@ export class ConvertToAliasService {
   private async convert(conversion: Conversion): Promise<{ result: 'done' }> {
     const { employee, hub } = conversion;
     // SPEC-2/R-18, SPEC-2/AC-156, AC-165: chép từ hộp thư nhân viên khi địa chỉ còn nhận thư; thư lỗi đã được xác nhận bỏ không chặn bước.
-    await this.step(conversion, 'copied', () => this.copyUntilClean(conversion, employee));
+    await this.step(conversion, 'copied', async () => {
+      await this.copyUntilClean(conversion, employee);
+      // SPEC-2/R-18, DSN-1/RZ-39: MVP không chép lịch và file, ghi ngay ở bước `copied`.
+      if (this.deps.copy === NO_CALENDAR_FILE_COPY) await this.deps.pool.query('UPDATE conversion SET calendar_files_not_copied = true WHERE job_id = $1', [conversion.conversionId]);
+    });
     // SPEC-2/R-18, SPEC-3/AC-83: thư thử 1 tới hộp thư nhân viên.
     await this.step(conversion, 'probe1', () => this.probe(conversion, 1, { flow: GOOGLE_FLOW.conversion, mailbox: employee }));
     await this.step(conversion, 'renamed', async () => {

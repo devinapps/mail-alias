@@ -14,9 +14,11 @@ export interface JobItem {
 }
 
 export interface JobView {
-  kind: JobKind;
+  kind: JobKind | 'convert';
   status: 'running' | 'done';
   items: JobItem[];
+  // DSN-1/API-48, SPEC-2/R-18: chỉ job kind convert.
+  calendar_files_not_copied?: boolean;
 }
 
 export interface ItemOutcome {
@@ -58,9 +60,17 @@ export class AdminJobRepository {
   }
 
   async find(jobId: string): Promise<JobView | undefined> {
-    const job = (await this.pool.query<{ kind: JobKind; status: 'running' | 'done' }>('SELECT kind, status FROM admin_job WHERE id = $1', [jobId])).rows[0];
+    const job = (await this.pool.query<{ kind: JobKind | 'convert'; status: 'running' | 'done' }>('SELECT kind, status FROM admin_job WHERE id = $1', [jobId])).rows[0];
     if (job === undefined) return undefined;
     const { rows } = await this.pool.query<JobItem>('SELECT account_id, result, error, downtime_ms, uncopied FROM admin_job_item WHERE job_id = $1 ORDER BY position', [jobId]);
-    return { kind: job.kind, status: job.status, items: rows };
+    if (job.kind !== 'convert') return { kind: job.kind, status: job.status, items: rows };
+    // DSN-1/API-48: dòng conversion mà job trỏ tới qua conversion.job_id hay, với job chạy lại, qua admin_job_item.account_id (SPEC-2/R-18).
+    const conversion = await this.pool.query<{ calendar_files_not_copied: boolean }>(
+      `SELECT c.calendar_files_not_copied FROM conversion c
+       WHERE c.job_id = $1 OR c.account_id = (SELECT i.account_id FROM admin_job_item i WHERE i.job_id = $1 LIMIT 1)
+       ORDER BY c.job_id = $1 DESC LIMIT 1`,
+      [jobId],
+    );
+    return { kind: job.kind, status: job.status, items: rows, calendar_files_not_copied: conversion.rows[0]?.calendar_files_not_copied ?? false };
   }
 }
