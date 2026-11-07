@@ -161,4 +161,11 @@ describe('chạy thử chép hộp thư nhân viên (PLAN-4/TK-50)', () => {
     expect((await post({ source_mailbox: EM, dry_run: true }, aliasCookie)).status).toBe(403);
     expect((await getRun('00000000-0000-4000-8000-000000000000')).status).toBe(404);
   });
+  // SRC-67#L20: chuyển địa chỉ và xóa tài khoản cũ sang PLAN-3/TK-57; hai route cũ không còn.
+  it('DSN-1/API-84 DSN-1/API-85 gỡ route: POST /api/admin/imports/{runId}/cutover và DELETE /api/admin/imports/{runId}/old-account trả 404', async () => {
+    const runId = '00000000-0000-4000-8000-000000000000';
+    const headers = { 'content-type': 'application/json', cookie };
+    expect((await fetch(`${harness.baseUrl}/api/admin/imports/${runId}/cutover`, { method: 'POST', headers, body: '{}' })).status).toBe(404);
+    expect((await fetch(`${harness.baseUrl}/api/admin/imports/${runId}/old-account`, { method: 'DELETE', headers })).status).toBe(404);
+  });
 });
