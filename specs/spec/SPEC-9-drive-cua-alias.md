@@ -1,7 +1,7 @@
 ---
 id: SPEC-9
 title: Drive của alias
-version: 0.2.1
+version: 0.2.2
 status: approved
 owner: HoaNguyen
 flow: project
@@ -11,8 +11,8 @@ review:
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-06
-approved_hash: sha256:2afd60069198c384d70b6819
+approved_at: 2026-11-07
+approved_hash: sha256:995fafd5590a58cc3c70df8e
 ---
 
 # SPEC-9: Drive của alias
@@ -142,7 +142,7 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 2. Alias thấy nội dung thư mục (thư mục trước, sửa mới nhất trước), breadcrumb từ My Drive, dung lượng ở thanh bên (R-17, R-09).
 3. Alias sắp theo cột, tải thêm trang tới mục cuối (R-17).
 4. Alias chuyển Recent, Starred, Trash, hoặc tìm theo tên và nội dung (R-18, R-11, R-22).
-5. Đang tải: danh sách hiện dòng skeleton (SRC-62#L59) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view, không nút (SRC-62#L60). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-62#L61).
+5. Đang tải: danh sách hiện dòng skeleton (SRC-78#L59) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view, không nút (SRC-78#L60). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-78#L61).
 6. Đường lỗi: thư mục không còn tồn tại thì báo và quay về My Drive (R-17).
 
 ### F-02 Tải lên
@@ -311,3 +311,4 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | 0.2.0 | 2026-11-06 | Claude | Gộp review specs/review/SPEC-9-0.2.0.md và SRC-56 |
 | 0.2.0 | 2026-11-06 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
 | 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
+| 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
