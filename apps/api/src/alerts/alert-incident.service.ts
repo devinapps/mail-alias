@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Logger } from 'pino';
 import { SESSION_CLOCK, type SessionClock } from '../auth/session.service';
-import { AlertIncidentRepository } from './alert-incident.repository';
+import { AlertIncidentRepository, type IncidentKey } from './alert-incident.repository';
 import { AlertSender } from './alert-sender';
 import { createLogger } from '../common/logging/logger';
 
@@ -16,6 +16,8 @@ const DEDUPE_MAX_ENTRIES = 10_000;
 
 // DSN-1/CMP-10, DSN-1/RZ-08, SPEC-1/R-08: cảnh báo khi alias không có hub dùng được. Gửi SAU khi đã trả phản hồi (setImmediate), không bao giờ làm hỏng
 // request: lỗi chỉ ghi log. Nhắc mỗi giờ và đóng sự cố hub theo SPEC-4/R-11 là việc của PLAN của SPEC-4, mở rộng cùng service này.
+const incidentId = (key: IncidentKey): string => `${key.kind}:${key.subject}:${key.check}`;
+
 @Injectable()
 export class AlertIncidentService {
   private readonly pending = new Set<Promise<void>>();
@@ -65,6 +67,47 @@ export class AlertIncidentService {
   resolveHubUnreachable(hubId: string): void {
     this.recent.delete(`hub:${hubId}`);
     this.schedule(`hub:${hubId}`, () => this.repository.resolve('hub', hubId, HUB_UNREACHABLE_CHECK, this.clock.now()));
+  }
+
+  // SPEC-4/R-11, DSN-1/RZ-87: mở sự cố theo khóa (hub hoặc tài khoản cùng bước hoặc scope), started_at = lúc lỗi đầu tiên. Chỉ lời gọi chèn được dòng mới gửi
+  // thư bắt đầu, ngay, không await trong request; request và lượt kiểm sau của sự cố đang mở không tạo thư (không thư theo từng request hay từng lượt kiểm).
+  openIncident(key: IncidentKey, startedAt: Date): void {
+    const id = incidentId(key);
+    if (this.seenRecently(id)) return;
+    this.schedule(id, async () => {
+      if (!(await this.repository.open(key.kind, key.subject, key.check, startedAt))) return;
+      await this.deliver(await this.content(key, 'bắt đầu', startedAt));
+    });
+  }
+
+  // DSN-1/RZ-87: sự cố hết thì đặt resolved_at và gửi thư hết (chỉ khi thật sự đóng một sự cố đang mở). Bỏ khóa chống lặp để lần lỗi kế tiếp mở sự cố mới.
+  resolveIncident(key: IncidentKey): void {
+    const id = incidentId(key);
+    this.recent.delete(id);
+    this.schedule(id, async () => {
+      const startedAt = await this.repository.resolveOpen(key, this.clock.now());
+      if (startedAt) await this.deliver(await this.content(key, 'đã hết', startedAt));
+    });
+  }
+
+  // DSN-1/RZ-87: lượt nhắc của job mỗi phút, mốc neo vào started_at. Lượt đã thử vẫn được tính; lỗi gửi chỉ ghi log.
+  async sendDueReminders(): Promise<void> {
+    const due = await this.repository.claimDueReminders(this.clock.now(), { kind: 'account', check: NO_HUB_CHECK });
+    for (const incident of due) {
+      try {
+        await this.deliver(await this.content(incident, 'nhắc lại', incident.startedAt));
+      } catch (error) {
+        this.logger.error({ err: error }, 'Không gửi được thư nhắc sự cố');
+      }
+    }
+  }
+
+  private async content(key: IncidentKey, phase: string, startedAt: Date): Promise<{ subject: string; text: string }> {
+    const label = key.kind === 'hub' ? `hub ${(await this.repository.hubAddress(key.subject)) ?? key.subject}` : `${key.kind} ${key.subject}`;
+    return {
+      subject: `Sự cố ${label} (${key.check}): ${phase}`,
+      text: `Sự cố ${label}, bước ${key.check}, bắt đầu lúc ${startedAt.toISOString()}: ${phase}.`,
+    };
   }
 
   // Chờ mọi cảnh báo đang chờ gửi xong (dùng trong test).

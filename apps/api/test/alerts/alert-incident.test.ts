@@ -7,6 +7,7 @@ import { startHarness, type Harness } from '../support/app-harness';
 import { seedAccount, seedHub } from '../support/accounts';
 import { SESSION_CLOCK } from '../../src/auth/session.service';
 import { BASE_CONFIG } from '../support/base-config';
+import { IncidentReminderJob } from '../../src/alerts/incident-reminder.job';
 
 const T = (clock: string): Date => new Date(`2026-03-10T${clock}.000Z`);
 
@@ -124,6 +125,74 @@ describe('sự cố cảnh báo theo hub và theo alias (DSN-1/DM-46, DSN-1/RZ-0
     await alertAccount('10:00:00', account);
     (service as unknown as { sender: unknown }).sender = { send };
     expect((await pool.query('SELECT 1 FROM alert_incident WHERE subject = $1', [account.id])).rowCount).toBe(1);
+  });
+
+  it('SPEC-4/AC-101 hub H2 sự cố 10:00:00 tới 12:30:00, 500 request và 10 lượt kiểm báo lỗi: đúng 4 thư (bắt đầu trước 10:05:00, nhắc 11:00:00 và 12:00:00, hết 12:30:00)', async () => {
+    const hubId = await seedHub(pool);
+    const key = { kind: 'hub' as const, subject: hubId, check: 'impersonation' };
+    const job = harness.app.get(IncidentReminderJob, { strict: false });
+    const sentAt: Date[] = [];
+    send.mockImplementation(async () => {
+      sentAt.push(clock.now());
+      return true;
+    });
+    let requests = 0;
+    let checks = 0;
+    for (let minute = 0; minute <= 150; minute += 1) {
+      const now = new Date(T('10:00:00').getTime() + minute * 60_000);
+      clock.now = () => now;
+      if (minute < 150) {
+        for (let i = 0; i < (minute < 50 ? 4 : 3) && requests < 500; i += 1, requests += 1) service.openIncident(key, now);
+        if (minute % 15 === 0 && checks < 10) {
+          service.openIncident(key, now);
+          checks += 1;
+        }
+      } else {
+        service.resolveIncident(key);
+      }
+      await service.settled();
+      await job.run({ job: job.name, scheduledFor: now, logger: undefined as never });
+    }
+    expect(requests).toBe(500);
+    expect(checks).toBe(10);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(sentAt[0]!.getTime()).toBeLessThanOrEqual(T('10:05:00').getTime());
+    expect(sentAt.slice(1)).toEqual([T('11:00:00'), T('12:00:00'), T('12:30:00')]);
+    expect(send.mock.calls.map(([content]) => content.subject)).toEqual([
+      expect.stringContaining('bắt đầu'),
+      expect.stringContaining('nhắc lại'),
+      expect.stringContaining('nhắc lại'),
+      expect.stringContaining('đã hết'),
+    ]);
+  });
+
+  it('DSN-1/RZ-87 sự cố hết đúng mốc nhắc 11:00:00 chỉ nhận thư hết; worker dừng lâu không dồn thư nhắc', async () => {
+    const job = harness.app.get(IncidentReminderJob, { strict: false });
+    const tick = async (time: string) => {
+      at(time);
+      await job.run({ job: job.name, scheduledFor: T(time), logger: undefined as never });
+    };
+    const a = { kind: 'hub' as const, subject: await seedHub(pool), check: 'gmail' };
+    at('10:00:00');
+    service.openIncident(a, T('10:00:00'));
+    await service.settled();
+    at('11:00:00');
+    service.resolveIncident(a);
+    await service.settled();
+    await tick('11:00:00');
+    expect(send.mock.calls.map(([content]) => content.subject)).toEqual([expect.stringContaining('bắt đầu'), expect.stringContaining('đã hết')]);
+
+    send.mockClear();
+    const b = { kind: 'hub' as const, subject: await seedHub(pool), check: 'gmail' };
+    at('10:00:00');
+    service.openIncident(b, T('10:00:00'));
+    await service.settled();
+    await tick('13:30:00');
+    await tick('13:31:00');
+    await tick('13:59:00');
+    await tick('14:00:00');
+    expect(send).toHaveBeenCalledTimes(3);
+    expect((await pool.query('SELECT reminders_sent FROM alert_incident WHERE subject = $1', [b.subject])).rows).toEqual([{ reminders_sent: 4 }]);
   });
 
   it('DSN-1/CMP-10 khóa alerts.from_address và alerts.ses_region đọc được, tùy chọn, và địa chỉ gửi phải là email', () => {
