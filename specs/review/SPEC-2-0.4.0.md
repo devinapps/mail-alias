@@ -1,3 +1,9 @@
+---
+review_of: SPEC-2
+version: 0.4.0
+reviewed_hash: sha256:bc889f06a34be2c27266479f
+---
+
 # Review SPEC-2 0.4.0 (R-18 một đường chuyển đổi, R-15, AC-160..167; SRC-65..69)
 
 - Reviewer: subagent Claude mới, chỉ đọc, bốn lượt (2026-11-07), chung với SPEC-3 0.3.0 và DSN-1 0.4.0

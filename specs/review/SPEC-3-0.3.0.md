@@ -1,3 +1,9 @@
+---
+review_of: SPEC-3
+version: 0.3.0
+reviewed_hash: sha256:2189996f66628fbf997bedc8
+---
+
 # Review SPEC-3 0.3.0 (R-27, R-32, F-04, F-11, AC-55, AC-128, AC-139, AC-140, AC-143; SRC-65..69)
 
 - Reviewer: subagent Claude mới, chỉ đọc, bốn lượt (2026-11-07), chung với SPEC-2 0.4.0 và DSN-1 0.4.0

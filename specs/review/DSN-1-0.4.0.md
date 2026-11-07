@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.4.0
+reviewed_hash: sha256:7238e15d86df511acb62ec73
+---
+
 # Review DSN-1 0.4.0 (RZ-36, RZ-39, RZ-71, RZ-76, DM-33, DM-48, API-50..52, API-82, API-84..86; SRC-65..69)
 
 - Reviewer: subagent Claude mới, chỉ đọc, bốn lượt (2026-11-07), chung với SPEC-2 0.4.0 và SPEC-3 0.3.0
