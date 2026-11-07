@@ -45,6 +45,11 @@ import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
 import { createReleaseStateCommand } from './release/release-state.command';
+import { awsCliInstanceEndpoint, awsCliRestoreRds, createRestoreBackupCommand } from './restore-backup.command';
+import { RestoreService } from './restore/restore.service';
+import { AuditService } from '../audit/audit.service';
+import { StagedFileCleanerImpl } from '../temp-files/staged-file.cleaner';
+import { TempFileStore } from '../temp-files/temp-file-store';
 
 // Mỗi lệnh đăng ký một OpsCommand vào danh sách.
 export interface CliIo {
@@ -227,6 +232,28 @@ export function defaultCommands(
     }),
     // DSN-1/API-96, DSN-1/RZ-99: công tắc bằng chứng mời mail, chạy trên máy Operator bằng phiên Identity Center có MFA.
     createInviteProofSwitchCommand({ session: awsCliSessionIdentity, ssm: awsCliParameterStore() }),
+    // DSN-1/API-95, DSN-1/RZ-83: khôi phục theo thời điểm ra instance mới rồi áp lên DB đang chạy (DATABASE_URL). Instance nguồn
+    // của môi trường lấy từ RESTORE_SOURCE_DB_INSTANCE; instance mới dùng cùng thông tin đăng nhập, khác host. Thiếu thì exit 1.
+    createRestoreBackupCommand({
+      session: awsCliSessionIdentity,
+      now: () => new Date(),
+      rds: awsCliRestoreRds(() => {
+        if (!env.RESTORE_SOURCE_DB_INSTANCE) throw new Error('RESTORE_SOURCE_DB_INSTANCE missing');
+        return env.RESTORE_SOURCE_DB_INSTANCE;
+      }),
+      apply: async (instance, input) => {
+        if (!env.DATABASE_URL) throw new Error('DATABASE_URL missing');
+        const sourceUrl = new URL(env.DATABASE_URL);
+        sourceUrl.hostname = await awsCliInstanceEndpoint(instance);
+        const live = createPoolFromEnv(env, { logger });
+        const source = createPoolFromEnv({ DATABASE_URL: sourceUrl.toString() }, { logger });
+        try {
+          await new RestoreService(live, new AuditService(live), new StagedFileCleanerImpl(new TempFileStore(''))).apply(source, input);
+        } finally {
+          await Promise.all([live.end(), source.end()]);
+        }
+      },
+    }),
   ];
 }
 
