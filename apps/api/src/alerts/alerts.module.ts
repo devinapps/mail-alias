@@ -1,6 +1,7 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { AlertIncidentRepository } from './alert-incident.repository';
 import { AlertIncidentService } from './alert-incident.service';
+import { IncidentReminderJob } from './incident-reminder.job';
 import { z } from 'zod';
 import { loadConfig } from '../common/config/config.loader';
 import type { AppConfig } from '../common/config/config.schema';
@@ -69,7 +70,7 @@ export class AlertSenderModule {
 
 // SPEC-1/R-08: sự cố cảnh báo theo hub và theo alias. AlertSender (nếu có) do AlertSenderModule cấp; thiếu thì chỉ ghi sự cố.
 @Module({
-  providers: [AlertIncidentRepository, AlertIncidentService],
-  exports: [AlertIncidentService],
+  providers: [AlertIncidentRepository, AlertIncidentService, IncidentReminderJob],
+  exports: [AlertIncidentService, IncidentReminderJob],
 })
 export class AlertIncidentModule {}
