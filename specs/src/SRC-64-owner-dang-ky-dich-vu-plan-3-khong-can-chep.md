@@ -2,15 +2,15 @@
 id: SRC-64
 title: Owner: đăng ký dịch vụ PLAN-3 không cần chép
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-07
+approved_hash: sha256:0bcb05eacc4b9db87f3de954
 ---
 Owner (HoaNguyen), chat ngày 2026-11-07, sau khi DSN-1 0.3.1 được duyệt.
 
