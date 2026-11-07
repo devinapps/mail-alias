@@ -39,6 +39,8 @@ import { createMigrateMailStateCommand } from './migrate-mail-state.command';
 import { createMigrateCommand } from './migrate/migrate.command';
 import type { MigrateGoogle } from './migrate/migrate.service';
 import { DynamoOldAppReader, type OldAppReader } from './migrate/old-app.reader';
+import { awsCliParameterStore, createInviteProofSwitchCommand } from './invite-proof-switch.command';
+import { awsCliSessionIdentity } from './mfa-session';
 import { createPipelineAlertCommand } from './pipeline-alert.command';
 import { PostgresReleaseLockRepository } from './release/release-lock.repository';
 import { PostgresReleaseRepository } from './release/release.repository';
@@ -223,6 +225,8 @@ export function defaultCommands(
         }
       },
     }),
+    // DSN-1/API-96, DSN-1/RZ-99: công tắc bằng chứng mời mail, chạy trên máy Operator bằng phiên Identity Center có MFA.
+    createInviteProofSwitchCommand({ session: awsCliSessionIdentity, ssm: awsCliParameterStore() }),
   ];
 }
 
