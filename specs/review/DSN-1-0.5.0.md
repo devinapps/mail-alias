@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.5.0
+reviewed_hash: sha256:e94b9cbbcc5507d13d37e55e
+---
+
 # Review DSN-1 0.5.0 (RZ-76 users.insert, DM-33 return_step_at; SRC-70)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07), chung với SPEC-3 0.4.0

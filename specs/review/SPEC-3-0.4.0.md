@@ -1,3 +1,9 @@
+---
+review_of: SPEC-3
+version: 0.4.0
+reviewed_hash: sha256:18346dc7cf51c8735f15c1c8
+---
+
 # Review SPEC-3 0.4.0 (R-32 mật khẩu tài khoản tạo lại, AC-144; SRC-70)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07), chung với DSN-1 0.5.0
