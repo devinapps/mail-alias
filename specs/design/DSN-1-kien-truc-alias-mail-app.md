@@ -1,16 +1,16 @@
 ---
 id: DSN-1
 title: Kiến trúc Alias Mail App
-version: 0.3.0
+version: 0.3.1
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-1-0.3.0.md
+review: specs/review/DSN-1-0.3.1.md
 parent: [SPEC-1@1.0.0, SPEC-2@0.3.0, SPEC-3@0.2.1, SPEC-4@0.1.1]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-06
-approved_hash: sha256:3eb17c303301f917251cec85
+approved_at: 2026-11-07
+approved_hash: sha256:b7d6705c6fa07456564cc7ce
 ---
 
 # DSN-1: Kiến trúc Alias Mail App
@@ -97,7 +97,7 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | DM-45 | SPEC-4/DF-10 | Cột `state` của bảng `release` (PostgreSQL RDS production), enum: built, passed_staging, live, live_check_failed, failed, rolled_back, replaced; cột `run_id` (text, id của GitHub run tạo bản), `previous_release_id` (uuid NULL FK → `release.id` ON DELETE RESTRICT), `rolled_back_once`; bảng `release_lock` (`env` text PRIMARY KEY, `holder_run_id` text NOT NULL, `kind` 'release'\|'rollback'\|'rerun_live_check', `acquired_at` timestamptz, `heartbeat_at` timestamptz) với tối đa một dòng mỗi môi trường; khóa cấu hình bắt buộc `release.lock_stale_after` trong tệp DM-37, không có giá trị mặc định | Ghi bởi bước pipeline qua API-97; nguồn để tính bản trước (SPEC-4/T-11) và đích rollback; `release_lock` là khóa bền thay cho khóa tư vấn phiên, giữ qua các lệnh ops-cli riêng lẻ (RZ-78); `heartbeat_at` quá `release.lock_stale_after` thì lần `begin` kế tiếp được tiếp quản khóa; giá trị `release.lock_stale_after` phải lớn hơn thời gian dài nhất giữa hai lần gọi API-97 của một run, và DSN chưa có số đo nào nên giá trị do owner chốt sau khi đo ở staging |
 | DM-46 | SPEC-4/DF-11 | Bảng `alert_incident` (PostgreSQL RDS): `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`, khóa sự cố gồm ba cột giá trị, không có khóa ngoại, để sự cố còn sau khi hub hay tài khoản đổi trạng thái hoặc bị xóa và truy vấn được theo từng phần: `subject_kind text NOT NULL` (CHECK trong 'hub', 'account', 'environment'), `subject text NOT NULL` (id của hub hoặc tài khoản dạng chuỗi, hoặc tên môi trường), `check_name text NOT NULL` (bước kiểm hoặc scope, hoặc chỉ số tài nguyên `cpu` hay `memory`); `started_at timestamptz NOT NULL` (không có DEFAULT: ứng dụng đặt tường minh theo thời điểm request đầu tiên gặp lỗi hay lần đo thứ 5, RZ-87, RZ-100), `reminders_sent integer NOT NULL DEFAULT 0` (CHECK không âm), `last_notified_at timestamptz NULL` (NULL trước lần gửi đầu tiên; gửi lỗi chỉ ghi log nên cột này ghi nhận lần gửi đã thử), `resolved_at timestamptz NULL`; chỉ mục duy nhất từng phần `(subject_kind, subject, check_name) WHERE resolved_at IS NULL` (một sự cố chưa hết mỗi khóa); mốc nhắc neo vào `started_at` chứ không vào `last_notified_at`; bảng `resource_alert_state` (PostgreSQL RDS của môi trường): `metric` ('cpu'\|'memory', PRIMARY KEY), `above_streak` smallint NOT NULL DEFAULT 0, `below_streak` smallint NOT NULL DEFAULT 0, `last_measured_at` timestamptz NOT NULL (dòng của một chỉ số chỉ sinh ra khi có lần đo đầu tiên); thư cảnh báo đi qua kênh DEC-13 tới địa chỉ `ops.mailbox` trong cấu hình | Một dòng mỗi sự cố để gửi bắt đầu, nhắc mỗi giờ, kết thúc (SPEC-4/R-11, SPEC-4/R-24); mốc nhắc kế tiếp là started_at + (reminders_sent + 1) giờ, theo RZ-87; lỗi gửi chỉ ghi log; `resource_alert_state` giữ bộ đếm lần đo liên tiếp của RZ-100 trong PostgreSQL, mỗi chỉ số một dòng, để bộ đếm không mất khi worker khởi động lại; tên môi trường của chuỗi lấy từ cấu hình (IC-07), mỗi môi trường có cơ sở dữ liệu riêng (SPEC-4/T-01); các cột `id`, `subject_kind`, `subject`, `check_name`, `reminders_sent`, chỉ mục duy nhất từng phần của `alert_incident` và NOT NULL, DEFAULT của `resource_alert_state` do DSN-1 0.1.2 thêm vì DM-46 bản 0.1.1 không nêu tên cột, kiểu và khóa (k của RZ-87 là `reminders_sent`, không suy từ `last_notified_at`) |
 | DM-47 | SPEC-4/DF-12 | Bảng `audit_entry` chung (cùng DM của SPEC-1/DF-12), PostgreSQL RDS | Thêm loại sự kiện `feature_switch_changed`, `invite_proof_switch_changed`, `backup_restored` |
-| DM-48 | SPEC-2/R-18 | Bảng `conversion` (PostgreSQL RDS): `job_id` PRIMARY KEY, FK admin_job ON DELETE CASCADE (một dòng mỗi job), `employee_address` text, `renamed_address` text NULL, `account_id` uuid NULL FK account ON DELETE SET NULL (NULL cho tới khi tài khoản alias được tạo), `hub_holds` boolean DEFAULT false, `copy_verified` boolean DEFAULT false, `deleted_at` timestamptz NULL; `admin_job_kind` thêm giá trị 'convert' | Một dòng mỗi lần chuyển đổi; API-51 đọc `hub_holds` và `copy_verified` (SPEC-2/R-18, SRC-63#L23); unique index một phần trên `employee_address` khi `deleted_at IS NULL` và job chưa kết thúc |
+| DM-48 | SPEC-2/R-18 | Bảng `conversion` (PostgreSQL RDS): `job_id` PRIMARY KEY, FK admin_job ON DELETE CASCADE (một dòng mỗi job), `employee_address` text, `renamed_address` text NULL, `account_id` uuid NULL FK account ON DELETE SET NULL (NULL cho tới khi tài khoản alias được tạo), `hub_holds` boolean DEFAULT false, `copy_verified` boolean DEFAULT false, `deleted_at` timestamptz NULL; `admin_job_kind` thêm giá trị 'convert' | Một dòng mỗi lần chuyển đổi; API-51 đọc `hub_holds` và `copy_verified` (SPEC-2/R-18, SRC-63#L23); không có unique index (điều kiện "job chưa kết thúc" nằm ở bảng `admin_job`); hai lần chuyển đổi cùng địa chỉ không chạy song song nhờ khóa địa chỉ RZ-25 giữ suốt job (RZ-39), lần thứ hai trả 409 đang xử lý (SPEC-2/R-04) |
 
 ## 4. Interfaces
 
@@ -141,7 +141,7 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | API-47 | POST /api/admin/moves | {account_ids[], target_hub_id} | 202 {job_id} | 409 SPEC-2/R-19; 409 SPEC-2/R-11 | SPEC-2/R-19, SPEC-2/R-06, SPEC-2/X-19, SPEC-2/X-20, SPEC-2/F-06, SPEC-2/P-10 |
 | API-48 | GET /api/admin/jobs/:id | — | {kind, status, items: [{account_id, result, error, downtime_ms, uncopied[]}]} | 404 | SPEC-2/R-19, SPEC-2/R-20, SPEC-2/R-21, SPEC-2/N-02 |
 | API-49 | POST /api/admin/conversions/to-alias/preview | {employee_address, target_hub_id} | {steps[], ok} — không ghi gì | 409 SPEC-2/R-11 | SPEC-2/R-18, SPEC-2/P-09 |
-| API-50 | POST /api/admin/conversions/to-alias | {employee_address, target_hub_id, display_name, password} | 202 {job_id} | 409 SPEC-2/R-11; 409 SPEC-2/R-06 | SPEC-2/R-18, SPEC-2/R-07, SPEC-2/P-09 |
+| API-50 | POST /api/admin/conversions/to-alias | {employee_address, target_hub_id, display_name, password} | 202 {job_id} | 409 SPEC-2/R-11; 409 SPEC-2/R-06; 409 SPEC-2/R-04 (cùng địa chỉ đang chuyển đổi) | SPEC-2/R-18, SPEC-2/R-07, SPEC-2/P-09 |
 | API-51 | POST /api/admin/conversions/:job_id/delete-old-account | {confirm_file_ownership_warning: true} | 200 | 400 khi thiếu hoặc khác true (SPEC-2/R-18, không xóa); 404 khi không có job; đã xóa (`deleted_at` có giá trị) thì trả 200 và không gọi Google lần nữa; 409 SPEC-2/R-18 (hub chưa giữ địa chỉ hoặc bản sao chưa kiểm); ghi `deleted_at` và audit SPEC-2/R-23 | SPEC-2/R-18, SPEC-2/P-09 |
 | API-52 | POST /api/admin/conversions/to-mailbox | {account_id} (preview=true để chạy thử) | 202 {job_id} | 409 SPEC-2/R-18 | SPEC-2/R-18, SPEC-2/P-09 |
 | API-53 | POST /api/admin/upgrades/preview | {addresses[]} | {items[]} — bỏ qua login admin, không ghi gì | 403 | SPEC-2/R-20, SPEC-2/P-11 |
@@ -370,3 +370,4 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | 0.1.2 | 2026-10-28 | HoaNguyen | Approved revision of 0.1.1 (patch): Bổ sung khóa và cột còn thiếu cho DM-20, DM-21, DM-22, DM-46 để viết migration 0005 và 0009 |
 | 0.2.0 | 2026-11-06 | HoaNguyen | Approved revision of 0.1.2 (minor): realize SPEC-1/R-15 1.0.0: thông báo đặt lại báo 1 lần mỗi lần đặt lại (SRC-59) |
 | 0.3.0 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (minor): RZ-39, API-51, DM chuyển đổi theo SPEC-2/R-18 mới (SRC-63) |
+| 0.3.1 | 2026-11-07 | HoaNguyen | Approved revision of 0.3.0 (patch): DM-48: unique một phần không biểu diễn được (job ở bảng khác, AC-157 cần chuyển đổi lần hai); dùng index thường + khóa địa chỉ RZ-25 suốt job như RZ-39 (SRC-63#L41) |
