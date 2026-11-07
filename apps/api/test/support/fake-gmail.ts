@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 
 // PLAN-4/TK-01, DSN-1/CMP-05, DSN-1/DEC-12: máy chủ Gmail giả qua HTTP thật cho test của PLAN-4 (client Gmail, chỉ mục từ history, gửi, nhập, đồng bộ bù).
-// Chỉ mô phỏng phần Gmail API v1 mà mail dùng: list, get (minimal, metadata, full, raw), batch, history, modify, send, import, đọc send-as.
+// Chỉ mô phỏng phần Gmail API v1 mà mail dùng: list, get (minimal, metadata, full, raw), batch, history, modify, send, import, đọc send-as, labels.list và labels.create.
 // Chọn có chủ ý (ghi lại để TK sau không ngạc nhiên):
 //  - q của list chỉ hiểu `rfc822msgid:<giá trị>`; q khác trả 400 thay vì lặng lẽ bỏ qua.
 //  - một lời gọi modify là MỘT bản ghi history (có thể mang cả labelsAdded và labelsRemoved), và không ghi gì khi label không đổi.
@@ -21,6 +21,8 @@ export type FakeOperation =
   | 'messages.send'
   | 'messages.import'
   | 'settings.sendAs.list'
+  | 'labels.list'
+  | 'labels.create'
   | 'unknown';
 
 export interface FakeGmailCall {
@@ -198,6 +200,7 @@ export class FakeMailbox {
   private readonly store = new Map<string, FakeMessage>();
   private readonly records: HistoryRecord[] = [];
   private sendAsEntries: SendAsEntry[] = [];
+  private readonly userLabels: { id: string; name: string; type: 'user' }[] = [];
   private sequence = 0;
   private historyCounter = 1000;
   private oldestHistory = 0;
@@ -227,6 +230,19 @@ export class FakeMailbox {
   // Các alias gửi đi mà hub đã có (send-as); địa chỉ hub luôn là bản ghi chính.
   setSendAs(entries: SendAsEntry[]): void {
     this.sendAsEntries = entries;
+  }
+
+  // Label người dùng (labels.list, labels.create); label hệ thống không liệt kê.
+  labels(): { id: string; name: string; type: 'user' }[] {
+    return [...this.userLabels];
+  }
+
+  /** @internal */
+  createLabel(name: string): { id: string; name: string; type: 'user' } | undefined {
+    if (this.userLabels.some((label) => label.name.toLowerCase() === name.toLowerCase())) return undefined;
+    const label = { id: `Label_${this.userLabels.length + 1}`, name, type: 'user' as const };
+    this.userLabels.push(label);
+    return label;
   }
 
   sendAs(): SendAsEntry[] {
@@ -449,6 +465,8 @@ export class FakeGmail {
     if (incoming.method === 'GET' && /^messages\/[^/]+$/.test(rest)) return { operation: 'messages.get', user };
     if (incoming.method === 'GET' && rest === 'history') return { operation: 'history.list', user };
     if (incoming.method === 'GET' && rest === 'settings/sendAs') return { operation: 'settings.sendAs.list', user };
+    if (incoming.method === 'GET' && rest === 'labels') return { operation: 'labels.list', user };
+    if (incoming.method === 'POST' && rest === 'labels') return { operation: 'labels.create', user };
     return { operation: 'unknown', user };
   }
 
@@ -503,6 +521,19 @@ export class FakeGmail {
         return this.upload(mailbox, incoming, operation);
       case 'settings.sendAs.list':
         return { status: 200, body: { sendAs: mailbox.sendAs() } };
+      case 'labels.list':
+        return { status: 200, body: { labels: mailbox.labels() } };
+      case 'labels.create': {
+        let name: unknown;
+        try {
+          name = (JSON.parse(incoming.body || '{}') as { name?: unknown }).name;
+        } catch {
+          return errorReply(400);
+        }
+        if (typeof name !== 'string' || name === '') return errorReply(400);
+        const label = mailbox.createLabel(name);
+        return label ? { status: 200, body: label } : errorReply(409, { message: 'Label name exists or conflicts' });
+      }
     }
   }
 

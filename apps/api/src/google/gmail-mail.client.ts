@@ -26,6 +26,13 @@ export type {
   GmailMessageRef,
 } from './gmail-mail.types';
 
+// Label người dùng của hộp thư (users.labels); chỉ các trường mà mail dùng.
+export interface GmailLabel {
+  id: string;
+  name: string;
+  type?: string;
+}
+
 export const GMAIL_MAIL_CLIENT_OPTIONS = Symbol('GMAIL_MAIL_CLIENT_OPTIONS');
 
 export const DEFAULT_GMAIL_BASE_URL = 'https://gmail.googleapis.com';
@@ -143,6 +150,27 @@ export class GmailMailClient {
 
   getMessageFull(ref: GmailMailboxRef, id: string): Promise<GmailMessage> {
     return this.json(ref, this.url(`messages/${encodeURIComponent(id)}`, { format: 'full' }));
+  }
+
+  // PLAN-4/TK-55: byte RFC 5322 nguyên vẹn của một thư (format=raw), để chép sang hộp thư khác bằng import.
+  async getMessageRaw(ref: GmailMailboxRef, id: string): Promise<Buffer> {
+    const body = await this.json<{ raw?: unknown }>(ref, this.url(`messages/${encodeURIComponent(id)}`, { format: 'raw' }));
+    if (typeof body.raw !== 'string') throw new GmailApiError(200, 'invalid_response');
+    return Buffer.from(body.raw, 'base64url');
+  }
+
+  // PLAN-4/TK-55: labels.list và labels.create (nhãn người dùng, vd. "Imported" khi alias trở lại hộp thư thật).
+  async listLabels(ref: GmailMailboxRef): Promise<GmailLabel[]> {
+    const body = await this.json<{ labels?: GmailLabel[] }>(ref, this.url('labels'));
+    return body.labels ?? [];
+  }
+
+  createLabel(ref: GmailMailboxRef, name: string): Promise<GmailLabel> {
+    return this.json(ref, this.url('labels'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, labelListVisibility: 'labelShow', messageListVisibility: 'show' }),
+    });
   }
 
   // PLAN-4/TK-43: byte của một đính kèm (Gmail trả base64url trong JSON). Cùng cổng mạo danh như mọi lời gọi khác. Toàn bộ tệp nằm trong bộ nhớ:
