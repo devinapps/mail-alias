@@ -19,6 +19,9 @@ Phạm vi: mọi chuỗi giao diện web hiển thị cho người dùng, gom t�
 Quy ước:
 - Chữ trong cột English là bản hiện khi người dùng chọn English. Cột Tiếng Việt là chữ hiện có, giữ nguyên.
 - Biến giữ nguyên dạng `${...}` hay `{...}`.
+- Số ít, số nhiều: chuỗi có số đếm dùng dạng số ít khi số là 1 và số nhiều khi khác 1 (ví dụ "1 item", "2 items"; "1 guest", "3 guests"; "1 account", "5 accounts"). Bảng dưới ghi dạng số nhiều.
+- Ngày: tiếng Anh giữ dạng dd/mm hay dd/mm/yyyy như tiếng Việt (SRC-76#L38); tên thứ và tên tháng bằng tiếng Anh. `${MonthName}` là tên tháng đầy đủ tiếng Anh (January … December) lấy từ `Intl.DateTimeFormat('en-US', { month: 'long' })`.
+- "Retry" có trong bản Việt ở màn soạn thư và giữ nguyên; chữ tiếng Việt "Thử lại" ở chỗ khác dịch là "Retry" (bảng Chung).
 - Tên riêng giữ nguyên: InApps, Google, Google Meet, Meet, Workspace, Drive, Mail Alias.
 - Chữ đã là tiếng Anh trong bản Việt (Inbox, Sent, Spam, Trash, Imported, Reply, Reply all, Forward, To, Cc, Bcc, Send, Retry, Message sent, Undo, Restore, Not spam, Move to Inbox, Mark unread, Try again, Load more, This message is not available., Attachments are still uploading., Join, PIN, New, New folder, File upload, Untitled folder, Download, Share, Share "${name}", My Drive, Recent, Starred, Name, Location, Owner, Last modified, Size, Shared, Move to, Move here, Move to trash, Delete forever, Rename, Storage usage unavailable, Email, Alias, Admin, Hub) giữ nguyên ở cả hai ngôn ngữ, không liệt kê lại bên dưới.
 
@@ -42,7 +45,7 @@ Quy ước:
 | Quay lại | Back |
 | vừa xong | just now |
 | ${n} phút trước | ${n} min ago |
-| ${n} giờ trước | ${n} h ago |
+| ${n} giờ trước | ${n}h ago |
 | Tệp vượt giới hạn ${limit}. | File exceeds the ${limit} limit. |
 | Tiếng Việt | Tiếng Việt |
 | English | English |
@@ -146,7 +149,8 @@ Quy ước:
 | Chưa thực hiện được. Google đang tạm thời gặp lỗi. | Couldn't do that yet. Google is having a temporary problem. |
 | Không thực hiện được. Hãy thử lại. | Couldn't do that. Please try again. |
 | Tiêu đề | Subject |
-| Nội dung | Message |
+| Nội dung (ô nội dung thư khi soạn) | Body |
+| ẢNH, TÀI LIỆU, TỆP (nhãn loại tệp đính kèm; PDF giữ nguyên) | IMAGE, DOCUMENT, FILE |
 | Về Hộp thư | Back to Mail |
 | Chưa tải được thư gốc. Hãy thử lại. | Couldn't load the original message. Please try again. |
 | Đính kèm gốc | Original attachments |
@@ -212,6 +216,7 @@ Quy ước:
 | Địa điểm | Location |
 | Mô tả | Description |
 | Thêm Google Meet | Add Google Meet |
+| Họp truy cập mở chưa được bật. Để bật, admin Workspace vào Admin console > Apps > Google Workspace > Google Meet > Meet safety settings và cho phép người không có tài khoản Google tham gia không cần chờ cho vào. | Open-access meetings aren't turned on. To turn them on, a Workspace admin goes to Admin console > Apps > Google Workspace > Google Meet > Meet safety settings and lets people without a Google account join without waiting to be admitted. |
 | Lời mời sẽ được gửi từ ${address} | Invitations will be sent from ${address} |
 | Thiếu tiêu đề | Add a title |
 | Thiếu giờ bắt đầu | Add a start time |
@@ -284,7 +289,8 @@ Quy ước:
 | Không đưa vào tệp nén được: ${names} | Couldn't add to the archive: ${names} |
 | Không có thư mục con. | No subfolders. |
 | Chưa tải được danh sách thư mục. | Couldn't load folders. |
-| Tải lên | Uploads |
+| Tải lên (tiêu đề bảng tiến độ tải lên) | Uploads |
+| Không đủ dung lượng: cần ${needed}, còn ${left} trong hạn mức ${cap} (mục trong Trash vẫn tính). | Not enough storage: ${needed} needed, ${left} left of your ${cap} quota (items in Trash still count). |
 | Thả tệp vào đây để tải lên | Drop files here to upload |
 | ${failed} trong ${total} lượt tải lỗi | ${failed} of ${total} uploads failed |
 | Tệp lớn hơn cỡ tối đa ${max}. | The file is larger than the ${max} limit. |
@@ -296,7 +302,7 @@ Quy ước:
 | Không xem trước được loại tệp này. Hãy tải về để mở. | This file type can't be previewed. Download it to open. |
 | Chưa mở được bản xem trước. | Couldn't open the preview. |
 | Vai trò | Role |
-| Lời nhắn | Message |
+| Lời nhắn (ô lời nhắn kèm khi chia sẻ) | Message |
 | Người có quyền | People with access |
 | Chủ lưu trữ | Storage owner |
 | Gỡ quyền | Remove access |

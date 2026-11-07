@@ -26,3 +26,17 @@ Owner chọn:
 Claude hỏi: "Chế độ sáng/tối và ngôn ngữ mặc định thế nào?" với hai lựa chọn: theo máy, nhớ trên trình duyệt (sáng/tối theo cài đặt máy; ngôn ngữ mặc định Việt; menu tài khoản có chọn Tiếng Việt / English và Sáng / Tối / Theo hệ thống; lựa chọn nhớ trên trình duyệt đó), hoặc nhớ theo tài khoản (lưu lựa chọn trên server, theo tài khoản qua mọi máy).
 Owner chọn:
 "Theo máy, nhớ trên trình duyệt (Recommended)"
+
+Sau review SPEC-5 1.4.0, Claude hỏi tiếp ba câu.
+
+Claude hỏi: "Review thấy một số hành vi trong spec là đề xuất của Claude, chưa có lời bạn. Bạn đồng ý cả gói này không? Đổi ngôn ngữ/giao diện áp ngay, không tải lại, không mất thư đang soạn hay hộp thoại đang mở; trang đăng nhập dùng lựa chọn đã lưu; admin có cùng hai nhóm chọn trong menu tài khoản; thông báo lỗi có mã từ server theo ngôn ngữ; nội dung thư, tên tệp, tên sự kiện, tên hub, địa chỉ không dịch; trình duyệt chặn lưu trữ thì dùng mặc định và vẫn đổi được trong phiên; đổi ở tab khác và máy đổi sáng/tối thì áp theo." với hai lựa chọn: đồng ý cả gói, hoặc có điểm khác.
+Owner chọn:
+"Đồng ý cả gói (Recommended)"
+
+Claude hỏi: "Ở tiếng Anh, ngày hiển thị kiểu nào?" với hai lựa chọn: giữ dd/mm (như tiếng Việt: 07/11, 07/11/2026; tên thứ, tên tháng bằng tiếng Anh (Sat, Nov)), hoặc kiểu Mỹ mm/dd.
+Owner chọn:
+"Giữ dd/mm (Recommended)"
+
+Claude hỏi: "Nút chính ở chế độ tối (#5a5c5c) hơi chìm trên nền tối (tương phản 2.4, dưới mức 3 cho nút). Đổi thế nào?" với hai lựa chọn: nút cam logo #ef5023, chữ trắng (nút chính ở chế độ tối dùng màu cam của logo, nổi rõ trên nền tối), hoặc nút xám sáng #e8e6e3, chữ tối.
+Owner chọn:
+"Nút cam logo #ef5023, chữ trắng (Recommended)"
