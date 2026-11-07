@@ -75,7 +75,7 @@ test.describe('trang đăng nhập', () => {
     await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeEnabled();
   });
 
-  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #c93f1a nằm trên các ô', async ({ page }) => {
+  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #b8380f nằm trên các ô', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu hiện tại').fill('Aa1!aaaa');
@@ -86,7 +86,7 @@ test.describe('trang đăng nhập', () => {
     const notice = page.getByRole('status');
     await expect(notice).toHaveText('Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới.');
     const style = await notice.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).borderTopColor]);
-    expect(style).toEqual(['rgb(201, 63, 26)', 'rgb(201, 63, 26)']);
+    expect(style).toEqual(['rgb(184, 56, 15)', 'rgb(184, 56, 15)']);
     const [noticeBox, fieldBox] = [(await notice.boundingBox())!, (await page.getByLabel('Địa chỉ email').boundingBox())!];
     expect(noticeBox.y).toBeLessThan(fieldBox.y);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-05') });
@@ -95,7 +95,7 @@ test.describe('trang đăng nhập', () => {
 
 // PLAN-8/TK-02: trang đổi mật khẩu (SPEC-7/R-03, R-06).
 const PRIMARY = 'rgb(63, 64, 64)';
-const ACCENT = 'rgb(201, 63, 26)';
+const ACCENT = 'rgb(184, 56, 15)';
 const RED = 'rgb(185, 28, 28)';
 const color = (locator: ReturnType<Page['locator']>, property: 'color' | 'borderTopColor' | 'backgroundColor') => locator.evaluate((element, name) => getComputedStyle(element)[name as 'color'], property);
 const fillPasswords = async (page: Page, next: string, confirm: string) => {
@@ -122,7 +122,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-06') });
   });
 
-  test('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu có dấu ✗ #b91c1c, năm yêu cầu còn lại có dấu ✓ #c93f1a', async ({ page }) => {
+  test('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu có dấu ✗ #b91c1c, năm yêu cầu còn lại có dấu ✓ #b8380f', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Abcdef1');
@@ -138,7 +138,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-07') });
   });
 
-  test('SPEC-7/AC-08 gõ "Abcdef1!": cả bảy yêu cầu có dấu ✓ #c93f1a', async ({ page }) => {
+  test('SPEC-7/AC-08 gõ "Abcdef1!": cả bảy yêu cầu có dấu ✓ #b8380f', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Abcdef1!');

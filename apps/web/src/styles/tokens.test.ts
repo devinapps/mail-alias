@@ -38,7 +38,7 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
   it('SPEC-5/AC-13 token nền, chữ và màu nhấn đúng hướng A', () => {
     expect(token('surface')).toBe('#ffffff');
     expect(token('text')).toBe('#2b2c2c');
-    expect(token('accent')).toBe('#c93f1a');
+    expect(token('accent')).toBe('#b8380f');
   });
 
   // PLAN-6/TK-19: bảng màu Hướng B theo SRC-62#L34-L46.
@@ -46,7 +46,7 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
     expect(token('page')).toBe('#f7f7f7');
     expect(token('primary')).toBe('#3f4040');
     expect(token('primary-hover')).toBe('#2b2c2c');
-    expect(token('accent-hover')).toBe('#b93a16');
+    expect(token('accent-hover')).toBe('#9a2f0c');
     expect(token('accent-soft')).toBe('#fff4ed');
     expect(token('accent-soft-text')).toBe('#9a3412');
     expect(token('danger-soft')).toBe('#fef2f2');
@@ -71,9 +71,9 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
     expect(baseCss).toMatch(/font-size:\s*var\(--font-size-body\)/);
   });
 
-  it('SPEC-5/AC-13 chỉ chế độ sáng: không có chế độ tối khi hệ điều hành đặt chế độ tối', () => {
-    expect(tokensCss).toContain('color-scheme: light');
-    for (const file of cssFiles(srcDir)) expect(read(file)).not.toMatch(/prefers-color-scheme:\s*dark/);
+  it('SPEC-5/AC-65 chế độ tối theo hệ điều hành chỉ khai ở tokens.css (SRC-78), các tệp css khác dùng token', () => {
+    expect(tokensCss).toMatch(/prefers-color-scheme:\s*dark/);
+    for (const file of cssFiles(srcDir)) if (!file.endsWith('tokens.css')) expect(read(file)).not.toMatch(/prefers-color-scheme:\s*dark/);
   });
 
   it('SPEC-5/AC-14 chữ chính #2b2c2c và chữ phụ #5c5d5d trên nền #ffffff không thấp hơn 4.5:1', () => {

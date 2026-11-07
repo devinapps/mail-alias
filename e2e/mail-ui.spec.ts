@@ -835,13 +835,13 @@ test.describe('màn soạn thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-24') });
   });
 
-  test('SPEC-5/AC-25 ở 1280: bấm vào ô Tiêu đề thì viền thành #c93f1a', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-25 ở 1280: bấm vào ô Tiêu đề thì viền thành #b8380f', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const subject = page.getByLabel('Tiêu đề');
     await subject.click();
     // Viền đổi có hiệu ứng 150ms (SRC-39#L53) nên đợi tới màu cuối.
-    await expect.poll(() => css(subject, ['border-top-color'])).toEqual({ 'border-top-color': 'rgb(201, 63, 26)' });
+    await expect.poll(() => css(subject, ['border-top-color'])).toEqual({ 'border-top-color': 'rgb(184, 56, 15)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-25') });
   });
 

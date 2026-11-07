@@ -104,7 +104,7 @@ test.describe('danh sách tài khoản', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-07') });
   });
 
-  test('SPEC-6/AC-08 ở 1280: bảng sáu cột; huy hiệu Đang bật #c93f1a, Đang chờ dọn #b91c1c, Đã tắt #5c5d5d', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-08 ở 1280: bảng sáu cột; huy hiệu Đang bật #b8380f, Đang chờ dọn #b91c1c, Đã tắt #5c5d5d', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAdmin(page, {
       accounts: () => ({ items: [account(1), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' })], total: 3 }),
@@ -113,7 +113,7 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.locator('thead th')).toHaveText(['Địa chỉ', 'Tên hiển thị', 'Hub', 'Vai trò', 'Trạng thái', 'Thao tác']);
     const colors = await page.locator('.account-state').evaluateAll((badges) => badges.map((badge) => [badge.textContent, getComputedStyle(badge).color]));
     expect(colors).toEqual([
-      ['Đang bật', 'rgb(201, 63, 26)'],
+      ['Đang bật', 'rgb(184, 56, 15)'],
       ['Đang chờ dọn', 'rgb(185, 28, 28)'],
       ['Đã tắt', 'rgb(92, 93, 93)'],
     ]);
@@ -439,7 +439,7 @@ test.describe('nhật ký audit', () => {
 
 // PLAN-7/TK-06: trang Hub, danh sách (SPEC-6/R-09, R-06, R-01).
 test.describe('trang Hub', () => {
-  const ACCENT = 'rgb(201, 63, 26)';
+  const ACCENT = 'rgb(184, 56, 15)';
   const GRAY = 'rgb(92, 93, 93)';
   const hubs = (count: number) => Array.from({ length: count }, (_, index) => hubItem(index + 1));
 
@@ -484,7 +484,7 @@ test.describe('trang Hub', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-28-after'), fullPage: true });
   });
 
-  test('SPEC-6/AC-29 ở 1280: bảng ba cột; hub-1 "Đang bật" #c93f1a 10/30, hub-2 "Đã tắt" #5c5d5d 0/30; hàng không có nút', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-29 ở 1280: bảng ba cột; hub-1 "Đang bật" #b8380f 10/30, hub-2 "Đã tắt" #5c5d5d 0/30; hàng không có nút', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAdmin(page, { hubs: () => ({ items: [hubItem(1, { load_google: 10, stored_load: 28 }), hubItem(2, { state: 'disabled' })] }) });
     await page.goto('/admin/hubs');
@@ -548,7 +548,7 @@ test.describe('trang Hub, thêm hub', () => {
   const initial = () => [hubItem(1), hubItem(2), hubItem(3)];
   const color = (locator: ReturnType<Page['locator']>, property: 'color' | 'backgroundColor') => locator.evaluate((element, name) => getComputedStyle(element)[name as 'color'], property);
 
-  test('SPEC-6/AC-31 thêm hub6 có dấu cách hai đầu: gửi địa chỉ đã trim, skeleton, rồi 4 hub với hub6 cuối "Đang bật" 0/30 và ô trống; nút Thêm hub #c93f1a', async ({ page }) => {
+  test('SPEC-6/AC-31 thêm hub6 có dấu cách hai đầu: gửi địa chỉ đã trim, skeleton, rồi 4 hub với hub6 cuối "Đang bật" 0/30 và ô trống; nút Thêm hub #b8380f', async ({ page }) => {
     const hubs = initial();
     const sent: string[] = [];
     let release: () => void = () => undefined;
@@ -759,11 +759,11 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-49') });
   });
 
-  test('SPEC-6/AC-54 địa chỉ là nút: bấm chuột, Tab rồi Enter, Tab rồi Space đều mở chi tiết; chữ màu #c93f1a', async ({ page }) => {
+  test('SPEC-6/AC-54 địa chỉ là nút: bấm chuột, Tab rồi Enter, Tab rồi Space đều mở chi tiết; chữ màu #b8380f', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: 'lan0@example.test' })], total: 1 }) });
     await page.goto('/admin/accounts');
     const address = page.getByRole('button', { name: 'lan0@example.test' });
-    expect(await address.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(201, 63, 26)');
+    expect(await address.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(184, 56, 15)');
     const detail = page.getByRole('dialog', { name: 'Chi tiết tài khoản' });
     await address.click();
     await expect(detail).toContainText('lan0@example.test');
