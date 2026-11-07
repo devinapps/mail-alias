@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
+import { appShellStore } from '../ui/AppShell';
 import { strings } from '../i18n/vi';
 import { calendarRoutes } from '../calendar/calendar-routes';
 import { calendarStrings } from '../calendar/CalendarScreen';
@@ -63,6 +64,7 @@ describe('khung màn hình mail', () => {
     vi.stubGlobal('fetch', fetchMock);
     sessionStore.reset();
     sessionStore.set(alias);
+    appShellStore.reset();
   });
   afterEach(() => {
     cleanup();
@@ -73,13 +75,11 @@ describe('khung màn hình mail', () => {
     const router = createMemoryRouter([...mailRoutes, ...calendarRoutes, ...routes], { initialEntries: ['/inbox'] });
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
-    const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    const calendarLink = within(nav).getByRole('link', { name: 'Lịch' });
+    // SPEC-5/R-17: "Lịch" ở cột icon; năm view ở cột menu của Hộp thư.
+    const calendarLink = within(screen.getByRole('navigation', { name: 'Ứng dụng' })).getByRole('link', { name: 'Lịch' });
     expect(calendarLink.getAttribute('href')).toBe('/calendar');
-    // "Lịch" ngang cấp "Hộp thư"; năm view là mục con của nhóm "Hộp thư".
-    const mailboxGroup = within(nav).getByRole('group', { name: 'Hộp thư' });
+    const mailboxGroup = within(screen.getByRole('navigation', { name: mailStrings.navLabel })).getByRole('group', { name: 'Hộp thư' });
     expect(within(mailboxGroup).getAllByRole('link')).toHaveLength(5);
-    expect(mailboxGroup.contains(calendarLink)).toBe(false);
     fireEvent.click(calendarLink);
     await screen.findByRole('button', { name: calendarStrings.today });
     expect(router.state.location.pathname).toBe('/calendar');
@@ -89,13 +89,8 @@ describe('khung màn hình mail', () => {
     const router = createMemoryRouter([...mailRoutes, ...driveRoutes, ...routes], { initialEntries: ['/inbox'] });
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 2, name: mailStrings.viewLabels.inbox });
-    const nav = screen.getByRole('navigation', { name: mailStrings.navLabel });
-    const driveLink = within(nav).getByRole('link', { name: 'Drive' });
+    const driveLink = within(screen.getByRole('navigation', { name: 'Ứng dụng' })).getByRole('link', { name: 'Drive' });
     expect(driveLink.getAttribute('href')).toBe('/drive');
-    // "Drive" ngang cấp "Hộp thư" và "Lịch"; nhóm "Hộp thư" vẫn đúng năm view.
-    const mailboxGroup = within(nav).getByRole('group', { name: 'Hộp thư' });
-    expect(within(mailboxGroup).getAllByRole('link')).toHaveLength(5);
-    expect(mailboxGroup.contains(driveLink)).toBe(false);
     fireEvent.click(driveLink);
     const myDrive = await screen.findByRole('link', { name: driveStrings.views.folder });
     expect(myDrive.getAttribute('aria-current')).toBe('page');
@@ -274,42 +269,65 @@ describe('khung màn hình mail', () => {
     expect(await screen.findByLabelText(strings.compose.to)).toBeTruthy();
   });
 
-  it('SPEC-5/AC-01 khung có năm view đúng thứ tự Inbox, Sent, Spam, Trash, Imported, ô tìm kiếm trên cùng và nút Soạn thư', async () => {
+  it('SPEC-5/AC-01 ở 1280 cột menu có nút Soạn thư rồi năm view Inbox, Sent, Spam, Trash, Imported, Inbox đang chọn; ô tìm ở thanh trên; không có thanh dưới', async () => {
     open('/inbox');
     const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
     const group = within(nav).getByRole('group', { name: 'Hộp thư' });
     const views = within(group).getAllByRole('link');
     expect(views.map((link) => link.textContent)).toEqual(['Inbox', 'Sent', 'Spam', 'Trash', 'Imported']);
-    // SRC-39 nav w1280: mỗi view có icon.
     for (const link of views) expect(link.querySelector('svg')).not.toBeNull();
     expect(group.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
-    // SRC-60#L22: AppNav trong thanh bên có ba mục, Hộp thư đang mở.
-    const apps = within(nav)
-      .getAllByRole('link')
-      .filter((link) => !group.contains(link) && link.textContent !== strings.compose.link);
-    expect(apps.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
-      ['Hộp thư', '/inbox', 'page'],
-      ['Lịch', '/calendar', null],
-      ['Drive', '/drive', null],
-    ]);
+    const links = within(nav).getAllByRole('link');
+    expect(links[0].textContent).toBe(strings.compose.link);
+    expect(links[0].getAttribute('href')).toBe('/mail/compose');
+    // Cột menu chỉ có menu của Hộp thư; ba ứng dụng ở cột icon.
+    expect(links.map((link) => link.textContent)).toEqual([strings.compose.link, ...Object.values(mailStrings.viewLabels)]);
     const search = screen.getByTestId('mail-search');
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
-    expect(screen.getByRole('link', { name: strings.compose.link }).getAttribute('href')).toBe('/mail/compose');
-    // Ô tìm kiếm đứng trước thanh điều hướng trong DOM để ở trên cùng khi bố cục một cột (375).
-    expect(search.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.closest('header.session-bar')).not.toBeNull();
+    expect(document.querySelector('.mail-nav')).toBeNull();
   });
 
-  it('SPEC-5/AC-01 nút Soạn thư nằm trong nav ứng dụng ngay sau mục Hộp thư, trước năm view (SRC-61#L24)', async () => {
+  it('SPEC-5/AC-48 /inbox ở 1280: cột icon Hộp thư đang mở, cột menu, cột nội dung là danh sách Inbox, một thanh trên có ☰, logo, "Tìm thư", nút tài khoản', async () => {
     open('/inbox');
-    const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
-    const inbox = within(nav).getByRole('link', { name: 'Hộp thư' });
-    const compose = within(nav).getByRole('link', { name: strings.compose.link });
-    const group = within(nav).getByRole('group', { name: 'Hộp thư' });
-    expect(inbox.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(compose.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByText('Thư của inbox');
+    const rail = screen.getByRole('navigation', { name: 'Ứng dụng' });
+    expect(within(rail).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Hộp thư', 'page'],
+      ['Lịch', null],
+      ['Drive', null],
+    ]);
+    const bars = document.querySelectorAll('header.session-bar');
+    expect(bars).toHaveLength(1);
+    expect(within(bars[0] as HTMLElement).getByRole('button', { name: '☰' })).toBeTruthy();
+    expect(within(bars[0] as HTMLElement).getByRole('searchbox', { name: strings.mailSearch.link })).toBeTruthy();
+    expect(within(bars[0] as HTMLElement).getByRole('button', { name: /Nguyen An/ })).toBeTruthy();
   });
 
-  it('SPEC-5/AC-03 phiên admin nhận 403: khung chỉ hiện thông báo admin không có hộp thư, không có sidebar, thanh dưới hay nút Soạn thư', async () => {
+  it('SPEC-5/AC-02 ở 375 không có thanh dưới hay nút Soạn thư nổi; bấm ☰ thì ngăn kéo có Soạn thư rồi năm view, Inbox đang chọn', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    open('/inbox');
+    await screen.findByText('Thư của inbox');
+    expect(document.querySelector('.mail-nav, .mail-compose-fab')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '☰' }));
+    const drawer = screen.getByRole('dialog');
+    const menu = within(drawer).getByRole('navigation', { name: mailStrings.navLabel });
+    expect(within(menu).getAllByRole('link').map((a) => a.textContent)).toEqual([strings.compose.link, ...Object.values(mailStrings.viewLabels)]);
+    expect(within(menu).getByRole('link', { name: 'Inbox' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('SPEC-5/AC-51 ở 375 thanh trên có ☰, logo và ô "Tìm thư"; ngăn kéo đóng nên không có cột menu mở', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    open('/inbox');
+    await screen.findByText('Thư của inbox');
+    const bar = document.querySelector('header.session-bar') as HTMLElement;
+    expect(within(bar).getByRole('button', { name: '☰' }).getAttribute('aria-expanded')).toBe('false');
+    expect(within(bar).getByRole('img', { name: 'InApps' })).toBeTruthy();
+    expect(within(bar).getByRole('searchbox', { name: strings.mailSearch.link })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('SPEC-5/AC-03 phiên admin nhận 403: khung chỉ hiện thông báo admin không có hộp thư, không có cột icon, cột menu hay nút Soạn thư', async () => {
     sessionStore.set({ ...alias, role: 'admin' });
     const router = createMemoryRouter([{ path: '/inbox', element: <MailLayout /> }], { initialEntries: ['/inbox'] });
     render(<RouterProvider router={router} />);
@@ -320,6 +338,7 @@ describe('khung màn hình mail', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(mailStrings.adminNoMailbox);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByRole('link', { name: strings.compose.link })).toBeNull();
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
     expect(screen.queryByTestId('mail-search')).toBeNull();
   });
 });

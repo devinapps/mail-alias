@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { strings } from '../i18n/vi';
 import { AccountMenu } from './AccountMenu';
@@ -33,7 +33,8 @@ function SessionUnavailable() {
 // SPEC-5/R-09 (0.8.0, SRC-50): logo InApps tải thẳng từ inapps.net, bấm về trang chủ của vai trò.
 const LOGO_URL = 'https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg';
 
-function SessionBar({ displayName, home }: { displayName: string; home: string }) {
+// SPEC-5/R-17: khung ba cột (AppShell) dựng thanh phiên của chính nó, thêm nút ☰ trước logo và ô tìm của ứng dụng sau logo.
+export function SessionBar({ displayName, home, menuButton, search }: { displayName: string; home: string; menuButton?: ReactNode; search?: ReactNode }) {
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
   // Thành công: kho phiên bị xóa và route guard đưa về trang đăng nhập. Lỗi: thông báo ngay dưới thanh phiên.
@@ -47,9 +48,11 @@ function SessionBar({ displayName, home }: { displayName: string; home: string }
   return (
     <>
       <header className="session-bar">
+        {menuButton}
         <Link data-session-part="brand" className="session-bar-brand" to={home}>
           <img src={LOGO_URL} alt="InApps" height={24} />
         </Link>
+        {search}
         {/* SPEC-5/R-09 (1.0.0): Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất nằm trong menu tài khoản. */}
         <AccountMenu displayName={displayName} logoutPending={logoutPending} onLogout={onLogout} />
       </header>
@@ -60,11 +63,15 @@ function SessionBar({ displayName, home }: { displayName: string; home: string }
 
 // SPEC-1/R-16: alias vào trang của admin và ngược lại bị đưa về trang của chính vai trò mình. Máy chủ vẫn là nơi quyết định quyền (RolesGuard).
 // SPEC-1/R-14: khi bắt buộc đổi mật khẩu chỉ còn đổi mật khẩu, đăng xuất và lịch sử bảo mật.
+// SPEC-5/R-17: trang dùng khung ba cột báo cho guard; khi đó khung có thanh phiên và khối thông báo của mình, guard không dựng thêm.
+export const ShellClaimContext = createContext<(claimed: boolean) => void>(() => undefined);
+
 const MUST_CHANGE_PATHS = ['/change-password', '/security-history'];
 
 export function RequireSession({ role }: { role?: Role }) {
   const state = useSessionState();
   const { pathname } = useLocation();
+  const [shellClaimed, setShellClaimed] = useState(false);
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;
   if (state.kind === 'unavailable') return <SessionUnavailable />;
@@ -72,11 +79,11 @@ export function RequireSession({ role }: { role?: Role }) {
   if (state.session.mustChangePassword && !MUST_CHANGE_PATHS.includes(pathname)) return <Navigate to="/change-password" replace />;
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
-    <>
-      <SessionBar displayName={state.session.displayName} home={state.session.role === 'admin' ? '/admin' : '/inbox'} />
-      <ResetNotices notices={state.session.resetNotices} />
+    <ShellClaimContext value={setShellClaimed}>
+      {!shellClaimed && <SessionBar displayName={state.session.displayName} home={state.session.role === 'admin' ? '/admin' : '/inbox'} />}
+      {!shellClaimed && <ResetNotices notices={state.session.resetNotices} />}
       <Outlet />
-    </>
+    </ShellClaimContext>
   );
 }
 

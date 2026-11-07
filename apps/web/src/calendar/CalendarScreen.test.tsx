@@ -159,13 +159,22 @@ describe('CalendarScreen', () => {
     await screen.findByRole('button', { name: 'Hôm nay' });
     const appNav = screen.getByRole('navigation', { name: 'Ứng dụng' });
     expect(within(appNav).getByRole('link', { name: 'Lịch' }).getAttribute('aria-current')).toBe('page');
-    // SRC-61#L24: nút Tạo sự kiện nằm trong khối ứng dụng, ngay dưới mục Lịch.
-    const create = within(appNav).getByRole('button', { name: 'Tạo sự kiện' });
-    expect(within(appNav).getByRole('link', { name: 'Lịch' }).compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(create.compareDocumentPosition(within(appNav).getByRole('link', { name: 'Drive' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // SPEC-5/R-17: nút Tạo sự kiện ở cột menu của Lịch.
+    const create = within(screen.getByRole('navigation', { name: calendarStrings.title })).getByRole('button', { name: 'Tạo sự kiện' });
     fireEvent.click(create);
     const dialog = await screen.findByRole('dialog', { name: 'Sự kiện mới' });
     expect(within(dialog).getByLabelText('Bắt đầu')).toHaveProperty('value', '2026-11-05T10:00');
+  });
+
+  it('SPEC-5/AC-49 Lịch: cột menu chỉ có nút "Tạo sự kiện"; thanh trên không có ô tìm (SPEC-5/AC-53)', async () => {
+    serve(() => json(200, eventsFixture.body));
+    open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    const menu = screen.getByRole('navigation', { name: calendarStrings.title });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tạo sự kiện']);
+    expect(within(menu).queryAllByRole('link')).toHaveLength(0);
+    expect(document.querySelector('header.session-bar')).not.toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('SPEC-8/AC-70: 10:00–11:00 và 10:30–11:30 mỗi cái nửa cột; 14:00–15:00 rộng cả cột', async () => {
@@ -285,7 +294,7 @@ describe('CalendarScreen', () => {
     for (const view of [null, calendarStrings.views.day, calendarStrings.views.month]) {
       if (view !== null) fireEvent.click(screen.getByRole('button', { name: view }));
       await waitFor(() => expect(screen.getByText(evil)).toBeTruthy());
-      expect(document.querySelector('img')).toBeNull();
+      expect(document.querySelector('img[src="x"]')).toBeNull();
     }
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
     expect(alertSpy).not.toHaveBeenCalled();

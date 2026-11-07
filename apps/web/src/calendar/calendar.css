@@ -15,19 +15,9 @@
   align-items: center;
   gap: var(--space-3);
 }
-/* SRC-60#L22, SRC-60#L24: thanh bên trái (nền surface-muted như sidebar SRC-39) với nút Tạo sự kiện và AppNav. */
+/* PLAN-6/TK-21, SPEC-5/R-17: lịch là cột nội dung của AppShell; nút Tạo sự kiện ở cột menu. */
 .cal-layout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  min-height: 100vh;
-}
-.cal-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--gutter);
-  border-right: 1px solid var(--border);
-  background: var(--surface-muted);
+  min-height: 100%;
 }
 .cal-create {
   display: inline-flex;
@@ -136,32 +126,6 @@
 @media (max-width: 600px) {
   .cal-screen {
     padding: var(--space-2);
-  }
-  /* SRC-60#L24, SRC-39 nav w375: thanh bên ẩn, Tạo sự kiện thành nút nổi. */
-  .cal-layout {
-    display: block;
-  }
-  .cal-side {
-    display: contents;
-  }
-  /* SRC-61#L24: nút Tạo sự kiện nằm trong khối ứng dụng; mobile chỉ giữ nút nổi, ẩn các mục ứng dụng. */
-  .cal-app-nav,
-  .cal-app-nav .app-nav,
-  .cal-app-nav .app-nav-entry,
-  .cal-app-nav .app-nav-sub {
-    display: contents;
-  }
-  .cal-app-nav .app-nav-item {
-    display: none;
-  }
-  .cal-create {
-    position: fixed;
-    right: var(--gutter);
-    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
-    z-index: 11;
-    padding: var(--space-3) var(--space-5);
-    border-radius: 999px;
-    box-shadow: 0 10px 30px rgb(15 23 42 / 15%);
   }
 }
 

@@ -309,3 +309,42 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, n
   await noHorizontalScroll(page);
   await page.screenshot({ path: shot(page, 'SPEC-7-AC-17') });
 });
+
+// PLAN-6/TK-21, SPEC-5/R-17: phiên bị buộc đổi mật khẩu chỉ có thanh trên; Lịch sử bảo mật của alias nằm trong khung ba cột.
+test('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi mở /change-password: chỉ có thanh trên với logo và nút tài khoản; không có ☰, cột icon, cột menu hay ô tìm', async ({ page }) => {
+  await mockAuth(page);
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: true, resetNotices: [] }) }),
+  );
+  await page.goto('/change-password');
+  const bar = page.locator('header.session-bar');
+  await expect(bar.getByRole('link', { name: 'InApps' })).toBeVisible();
+  await expect(bar.locator('[data-session-part="menu"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: shot(page, 'SPEC-5-AC-57') });
+});
+
+test('SPEC-5/AC-58 ở 1280, 2 thông báo đặt lại, /security-history: khung ba cột với cột menu Hộp thư; khối thông báo đầu cột nội dung ngay dưới thanh trên; không có ô tìm', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'w1280');
+  await mockAuth(page, {
+    history: () => [historyEntry(0)],
+    resetNotices: [
+      { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
+      { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+    ],
+  });
+  await page.goto('/security-history');
+  const menu = page.getByRole('navigation', { name: 'Các danh sách thư' });
+  await expect(menu.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ứng dụng' })).toBeVisible();
+  const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
+  await expect(region.getByRole('listitem')).toHaveCount(2);
+  const [bar, box, menuBox] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!, (await menu.boundingBox())!];
+  expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width);
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await page.screenshot({ path: shot(page, 'SPEC-5-AC-58') });
+});

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { formatCompanyTime } from '../format-time';
 import { strings } from '../i18n/vi';
+import { MailFrame } from '../mail/MailLayout';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -56,38 +57,40 @@ export function SecurityHistoryPage() {
   const { columns } = text;
   // SPEC-7/R-04: đúng một trong bốn trạng thái; nút Thử lại chỉ có khi lần tải đầu lỗi. Lỗi khi Xem thêm giữ nguyên bảng đã tải.
   return (
-    <main className="history-page">
-      <h1>{text.title}</h1>
-      {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
-      {failed && (loaded ? <ErrorBanner message={text.failed} /> : <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(0)} />)}
-      {loaded && entries.length === 0 && <EmptyState message={text.empty} />}
-      {entries.length > 0 && (
-        <table aria-label={text.title} className="history-table">
-          <thead>
-            <tr>
-              <th>{columns.kind}</th>
-              <th>{columns.actor}</th>
-              <th>{columns.at}</th>
-              <th>{columns.sourceIp}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry, index) => (
-              <tr key={`${entry.at}-${index}`}>
-                <td data-label={columns.kind}>{kindLabel(entry.kind)}</td>
-                <td data-label={columns.actor}>{entry.actor}</td>
-                <td data-label={columns.at}>{formatCompanyTime(entry.at)}</td>
-                <td data-label={columns.sourceIp}>{entry.sourceIp}</td>
+    <MailFrame>
+      <main className="history-page">
+        <h1>{text.title}</h1>
+        {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
+        {failed && (loaded ? <ErrorBanner message={text.failed} /> : <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(0)} />)}
+        {loaded && entries.length === 0 && <EmptyState message={text.empty} />}
+        {entries.length > 0 && (
+          <table aria-label={text.title} className="history-table">
+            <thead>
+              <tr>
+                <th>{columns.kind}</th>
+                <th>{columns.actor}</th>
+                <th>{columns.at}</th>
+                <th>{columns.sourceIp}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {more && (
-        <Button className="history-more" disabled={pending} onClick={() => void load(entries.length)}>
-          {text.more}
-        </Button>
-      )}
-    </main>
+            </thead>
+            <tbody>
+              {entries.map((entry, index) => (
+                <tr key={`${entry.at}-${index}`}>
+                  <td data-label={columns.kind}>{kindLabel(entry.kind)}</td>
+                  <td data-label={columns.actor}>{entry.actor}</td>
+                  <td data-label={columns.at}>{formatCompanyTime(entry.at)}</td>
+                  <td data-label={columns.sourceIp}>{entry.sourceIp}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {more && (
+          <Button className="history-more" disabled={pending} onClick={() => void load(entries.length)}>
+            {text.more}
+          </Button>
+        )}
+      </main>
+    </MailFrame>
   );
 }

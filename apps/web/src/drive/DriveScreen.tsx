@@ -2,7 +2,7 @@ import { type DragEvent, type MouseEvent, useCallback, useEffect, useRef, useSta
 import { File, FileText, FileType, Folder, Image, type LucideIcon, Plus, Presentation, Sheet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { loadCompanyTimezone } from '../mail/company-config';
-import { AppNav } from '../ui/AppNav';
+import { AppShell } from '../ui/AppShell';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -664,89 +664,64 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
   }
 
   return (
-    // SPEC-9/R-20: kéo tệp qua trang thì hiện vùng thả; thả là tải lên.
-    <div
-      className="drive"
-      style={{ position: 'relative' }}
-      onDragEnter={(event) => {
-        if (hasFiles(event)) setDragging(true);
-      }}
-      onDragOver={(event) => {
-        if (hasFiles(event)) event.preventDefault();
-      }}
-      onDragLeave={(event) => {
-        if (event.currentTarget === event.target) setDragging(false);
-      }}
-      onDrop={(event) => {
-        if (!hasFiles(event)) return;
-        event.preventDefault();
-        setDragging(false);
-        void upload(Array.from(event.dataTransfer.files));
-      }}
-    >
-      {dragging && (
-        <div className="drive-drop" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          <p>{uploadStrings.dropHint}</p>
-        </div>
-      )}
-      <nav aria-label={driveStrings.sidebar} className="drive-sidebar">
-        {/* SRC-60: khung chung ba ứng dụng trên cùng; các view của Drive mở ra dưới mục Drive, Hộp thư và Lịch thu gọn.
-            SRC-61#L24: nút New ngay dưới mục Drive, trước My Drive. */}
-        <nav aria-label={driveStrings.apps} className="drive-apps">
-          <AppNav>
-            <div style={{ position: 'relative' }}>
-              <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
-                <Plus size={20} aria-hidden="true" />
-                {uploadStrings.newButton}
-              </Button>
-              {newMenu && (
-                <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
-                  <li role="none">
-                    <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
-                      {uploadStrings.newFolder}
-                    </button>
-                  </li>
-                  <li role="none">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setNewMenu(false);
-                        fileInput.current?.click();
-                      }}
-                    >
-                      {uploadStrings.fileUpload}
-                    </button>
-                  </li>
-                </ul>
-              )}
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                hidden
-                aria-label={uploadStrings.fileUpload}
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = '';
-                  void upload(files);
-                }}
-              />
-            </div>
-            <ul>
-              {VIEWS.map((item) => (
-                <li key={item}>
-                  <Link to={`?view=${item}`} aria-current={!searching && item === view ? 'page' : undefined}>
-                    {driveStrings.views[item]}
-                  </Link>
+    <AppShell
+      menuLabel={driveStrings.sidebar}
+      menu={
+        <div className="drive-sidebar">
+          {/* SPEC-5/R-17: cột menu của Drive: nút New rồi My Drive, Recent, Starred, Trash; thanh dung lượng (SPEC-9/R-09) cuối cột. */}
+          <div style={{ position: 'relative' }}>
+            <Button variant="primary" className="drive-new" aria-haspopup="menu" aria-expanded={newMenu} onClick={() => setNewMenu((open) => !open)}>
+              <Plus size={20} aria-hidden="true" />
+              {uploadStrings.newButton}
+            </Button>
+            {newMenu && (
+              <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
+                <li role="none">
+                  <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
+                    {uploadStrings.newFolder}
+                  </button>
                 </li>
-              ))}
-            </ul>
-          </AppNav>
-        </nav>
-        <UsageBar usage={usage} />
-      </nav>
-      <main className="drive-main">
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNewMenu(false);
+                      fileInput.current?.click();
+                    }}
+                  >
+                    {uploadStrings.fileUpload}
+                  </button>
+                </li>
+              </ul>
+            )}
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              aria-label={uploadStrings.fileUpload}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                void upload(files);
+              }}
+            />
+          </div>
+          <ul>
+            {VIEWS.map((item) => (
+              <li key={item}>
+                <Link to={`?view=${item}`} aria-current={!searching && item === view ? 'page' : undefined}>
+                  {driveStrings.views[item]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <UsageBar usage={usage} />
+        </div>
+      }
+      search={
+        // SPEC-5/R-17: ô tìm sẵn có của Drive ở thanh trên; phím / vẫn đưa tiêu điểm vào ô (SPEC-9/R-21).
         <form
           role="search"
           className="drive-search"
@@ -765,35 +740,64 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             onChange={(event) => setQuery(event.target.value)}
           />
         </form>
-        {notice !== undefined && <p className="drive-notice">{notice}</p>}
-        {!searching && state.status === 'ready' && <Breadcrumb key={folder ?? view} path={state.page.breadcrumb} />}
-        <section className="drive-list" style={{ position: 'relative' }}>
-          {list}
-          {/* DSN-3/RZ-21: thanh chọn nằm phủ, không đẩy danh sách. */}
-          {chosen.length > 0 && (
-            <div role="status" aria-label={driveStrings.selectionBar} className="drive-selection-bar" style={{ position: 'absolute', top: 0, right: 0 }}>
-              {driveStrings.selectedCount(chosen.length)}
-            </div>
-          )}
-        </section>
-        {menu !== undefined && chosen.length > 0 && (
-          <ItemMenu
-            actions={menuActions(chosen, inTrash ? 'trash' : view)}
-            x={menu.x}
-            y={menu.y}
-            onClose={closeMenu}
-            onAction={(action) => {
-              setMenu(undefined);
-              void run(action, chosen);
-            }}
-          />
+      }
+    >
+      {/* SPEC-9/R-20: kéo tệp qua trang thì hiện vùng thả; thả là tải lên. */}
+      <div
+        className="drive"
+        style={{ position: 'relative' }}
+        onDragEnter={(event) => {
+          if (hasFiles(event)) setDragging(true);
+        }}
+        onDragOver={(event) => {
+          if (hasFiles(event)) event.preventDefault();
+        }}
+        onDragLeave={(event) => {
+          if (event.currentTarget === event.target) setDragging(false);
+        }}
+        onDrop={(event) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          setDragging(false);
+          void upload(Array.from(event.dataTransfer.files));
+        }}
+      >
+        {dragging && (
+          <div className="drive-drop" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+            <p>{uploadStrings.dropHint}</p>
+          </div>
         )}
-        {moving !== undefined && <MovePicker movingIds={moving.map((item) => item.id)} onCancel={() => setMoving(undefined)} onConfirm={(id) => void move(id)} />}
-        <UploadPanel rows={uploads} onClose={() => setUploads([])} />
-        {sharing !== undefined && <ShareDialog item={sharing} onClose={() => setSharing(undefined)} />}
-        {previewId !== undefined && <PreviewDialog id={previewId} onClose={closePreview} onDownload={() => void download([previewId])} />}
-        {pending !== undefined && <ConfirmDialog pending={pending} onCancel={() => setPending(undefined)} onConfirm={(name) => void confirm(name)} />}
-      </main>
-    </div>
+        <main className="drive-main">
+          {notice !== undefined && <p className="drive-notice">{notice}</p>}
+          {!searching && state.status === 'ready' && <Breadcrumb key={folder ?? view} path={state.page.breadcrumb} />}
+          <section className="drive-list" style={{ position: 'relative' }}>
+            {list}
+            {/* DSN-3/RZ-21: thanh chọn nằm phủ, không đẩy danh sách. */}
+            {chosen.length > 0 && (
+              <div role="status" aria-label={driveStrings.selectionBar} className="drive-selection-bar" style={{ position: 'absolute', top: 0, right: 0 }}>
+                {driveStrings.selectedCount(chosen.length)}
+              </div>
+            )}
+          </section>
+          {menu !== undefined && chosen.length > 0 && (
+            <ItemMenu
+              actions={menuActions(chosen, inTrash ? 'trash' : view)}
+              x={menu.x}
+              y={menu.y}
+              onClose={closeMenu}
+              onAction={(action) => {
+                setMenu(undefined);
+                void run(action, chosen);
+              }}
+            />
+          )}
+          {moving !== undefined && <MovePicker movingIds={moving.map((item) => item.id)} onCancel={() => setMoving(undefined)} onConfirm={(id) => void move(id)} />}
+          <UploadPanel rows={uploads} onClose={() => setUploads([])} />
+          {sharing !== undefined && <ShareDialog item={sharing} onClose={() => setSharing(undefined)} />}
+          {previewId !== undefined && <PreviewDialog id={previewId} onClose={closePreview} onDownload={() => void download([previewId])} />}
+          {pending !== undefined && <ConfirmDialog pending={pending} onCancel={() => setPending(undefined)} onConfirm={(name) => void confirm(name)} />}
+        </main>
+      </div>
+    </AppShell>
   );
 }

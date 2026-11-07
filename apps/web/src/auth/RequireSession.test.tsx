@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '../api/client';
 import { strings } from '../i18n/vi';
+import { mailRoutes } from '../mail/mail-routes';
+import { mailStrings } from '../mail/view-route';
 import { routes } from '../routes';
+import { appShellStore } from '../ui/AppShell';
 import { sessionStore } from './session-store';
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
@@ -30,6 +33,7 @@ describe('route guard theo phiên và vai trò', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     sessionStore.reset();
+    appShellStore.reset();
     sessionStorage.clear();
     localStorage.clear();
   });
@@ -159,18 +163,53 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
   // PLAN-6/TK-08, SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập.
-  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng: logo InApps (chữ thay thế InApps) rồi nút menu tài khoản có tên hiển thị; không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp', async () => {
+  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng và duy nhất: ☰ rồi logo InApps (chữ thay thế InApps), bên phải nút "Nguyen An ▾"; không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp', async () => {
     sessionStore.set(alias);
-    const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
-    await screen.findByRole('heading', { name: strings.inbox.title });
+    fetchMock.mockImplementation(async () => respond(200, { threads: [], nextCursor: null }));
+    const { container } = render(<RouterProvider router={createMemoryRouter([...mailRoutes, ...routes], { initialEntries: ['/inbox'] })} />);
+    await screen.findByRole('navigation', { name: mailStrings.navLabel });
     const bar = container.querySelector('header.session-bar')!;
-    expect(bar).not.toBeNull();
+    expect(container.querySelectorAll('header')).toHaveLength(1);
     expect(container.firstElementChild).toBe(bar);
+    expect(bar.firstElementChild!.textContent).toBe('☰');
     const parts = Array.from(bar.querySelectorAll('[data-session-part]')).map(
       (element) => `${element.getAttribute('data-session-part')}:${element.querySelector('img')?.getAttribute('alt') ?? element.textContent}`,
     );
     expect(parts).toEqual(['brand:InApps', 'menu:Nguyen An▾', 'name:Nguyen An']);
     expect(bar.querySelector('[data-session-part="menu"]')!.getAttribute('aria-haspopup')).toBe('menu');
+    expect(bar.textContent).not.toContain(strings.securityHistory.link);
+    expect(bar.textContent).not.toContain(strings.logout.button);
+  });
+
+  it('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi ở /change-password: chỉ có thanh trên với logo và nút tài khoản; không có ☰, cột icon, cột menu hay ô tìm', async () => {
+    sessionStore.set({ ...alias, mustChangePassword: true });
+    open('/change-password');
+    await screen.findByText(alias.displayName);
+    expect(document.querySelectorAll('header.session-bar')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'InApps' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('SPEC-5/AC-58 alias có 2 thông báo đặt lại mở /security-history: khung ba cột với cột menu của Hộp thư; khối thông báo đầu cột nội dung; thanh trên không có ô tìm', async () => {
+    const notices = [
+      { at: '2026-11-01T02:00:00Z', adminAddress: 'a@inapps.net', text: 'a@inapps.net đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+      { at: '2026-11-02T02:00:00Z', adminAddress: 'b@inapps.net', text: 'b@inapps.net đặt lại mật khẩu lúc 09:00 ngày 02/11/2026' },
+    ];
+    sessionStore.set({ ...alias, resetNotices: notices as never });
+    fetchMock.mockImplementation(async () => respond(200, { items: [] }));
+    open('/security-history');
+    const menu = await screen.findByRole('navigation', { name: mailStrings.navLabel });
+    expect(within(menu).getByRole('link', { name: strings.compose.link })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Ứng dụng' })).toBeTruthy();
+    const region = screen.getByRole('region', { name: strings.resetNotices.label });
+    expect(region.parentElement!.className).toContain('app-shell-content');
+    expect(region.parentElement!.firstElementChild).toBe(region);
+    expect(within(region).getAllByRole('listitem')).toHaveLength(2);
+    expect(document.querySelectorAll('header.session-bar')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '☰' })).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0): logo InApps bấm được.

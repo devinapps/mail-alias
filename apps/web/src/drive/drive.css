@@ -1,16 +1,16 @@
 /* PLAN-10/TK-12: màn hình Drive theo SRC-39 hướng A (token ở styles/tokens.css). */
 .drive {
   display: flex;
-  min-height: 100vh;
+  min-height: 100%;
   background: var(--page);
   color: var(--text);
   font-family: var(--font);
   font-size: var(--font-size-body);
 }
+/* PLAN-6/TK-21, SPEC-5/R-17: nội dung cột menu của AppShell (256px), thanh dung lượng cuối cột. */
 .drive-sidebar {
-  width: 240px;
-  padding: var(--space-4);
-  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
 }
 .drive-sidebar ul {
   list-style: none;
@@ -36,12 +36,6 @@
   padding: 0 var(--space-5);
   border-radius: 999px;
   margin-bottom: var(--space-4);
-}
-.drive-apps {
-  margin-top: var(--space-2);
-}
-.drive-sidebar .drive-apps a {
-  display: flex;
 }
 .drive-usage {
   margin-top: var(--space-5);
@@ -69,7 +63,6 @@
 .drive-search input {
   box-sizing: border-box;
   width: 100%;
-  max-width: 480px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -319,8 +312,5 @@
 @media (max-width: 600px) {
   .drive {
     flex-direction: column;
-  }
-  .drive-sidebar {
-    width: auto;
   }
 }

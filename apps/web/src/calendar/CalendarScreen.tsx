@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { loadCompanyTimezone } from "../mail/company-config";
-import { AppNav } from "../ui/AppNav";
+import { AppShell } from "../ui/AppShell";
 import { Button } from "../ui/Button";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import {
@@ -40,7 +40,6 @@ export const calendarStrings = {
   loadError: "Không tải được lịch. Hãy thử lại.",
   retry: "Thử lại",
   create: "Tạo sự kiện",
-  appNav: "Ứng dụng",
 } as const;
 
 type View = "day" | "week" | "month";
@@ -335,194 +334,193 @@ export function CalendarScreen({
   };
 
   return (
-    <div className="cal-layout">
-      {/* SRC-60#L22, SRC-60#L24: thanh bên trái có nút Tạo sự kiện và khung chung ba ứng dụng; mobile thành nút nổi. */}
-      <aside className="cal-side">
-        <nav aria-label={calendarStrings.appNav} className="cal-app-nav">
-          {/* SRC-61#L24: nút Tạo sự kiện ngay dưới mục Lịch. */}
-          <AppNav>
-            <Button
-              variant="primary"
-              className="cal-create"
-              onClick={() => mark("new", nextHour(now(), timeZone))}
-            >
-              <Plus size={18} aria-hidden="true" />
-              {calendarStrings.create}
-            </Button>
-          </AppNav>
-        </nav>
-      </aside>
-      <section className="cal-screen">
-        {/* SRC-60#L24: thanh trên gọn: Hôm nay, ‹ ›, tiêu đề khoảng ngày, Ngày/Tuần/Tháng dạng nút gộp. */}
-        <header className="cal-toolbar">
-          <div className="cal-nav">
-            <Button onClick={() => go(view, today ?? day)}>
-              {calendarStrings.today}
-            </Button>
-            <Button
-              className="cal-icon-button"
-              aria-label={calendarStrings.previous}
-              onClick={() => go(view, shift(view, day, -1))}
-            >
-              <ChevronLeft size={18} aria-hidden="true" />
-            </Button>
-            <Button
-              className="cal-icon-button"
-              aria-label={calendarStrings.next}
-              onClick={() => go(view, shift(view, day, 1))}
-            >
-              <ChevronRight size={18} aria-hidden="true" />
-            </Button>
-          </div>
-          <h2 className="cal-title">{titleOf(view, day)}</h2>
-          <div className="cal-sync-bar">
-            {sync !== null && (
-              <div className="cal-sync" aria-live="polite">
-                {"failed" in sync ? (
-                  <p>{syncStrings.failed}</p>
-                ) : (
-                  <>
-                    <p>{summaryLine(sync.summary, timeZone)}</p>
-                    {/* SPEC-8/R-09: có lời mời từ Spam thì nhắc xem thư mục Spam. */}
-                    {sync.summary.fromSpam > 0 && (
-                      <p>{syncStrings.spamPrompt}</p>
-                    )}
-                    {/* SPEC-8/R-19: Gmail lập chỉ mục chậm vài phút. */}
-                    {sync.summary.indexLagNote && <p>{syncStrings.indexLag}</p>}
-                  </>
-                )}
-              </div>
-            )}
-            <Button onClick={() => runSync.current()}>
-              {syncStrings.refresh}
-            </Button>
-          </div>
-          <div className="cal-views" role="group">
-            {VIEWS.map((option) => (
-              <Button
-                key={option}
-                variant={option === view ? "primary" : "secondary"}
-                aria-pressed={option === view}
-                onClick={() => go(option, day)}
-              >
-                {calendarStrings.views[option]}
+    <AppShell
+      menuLabel={calendarStrings.title}
+      menu={
+        // SPEC-5/R-17: cột menu của Lịch chỉ có nút "Tạo sự kiện"; thanh trên không có ô tìm.
+        <Button
+          variant="primary"
+          className="cal-create"
+          onClick={() => mark("new", nextHour(now(), timeZone))}
+        >
+          <Plus size={18} aria-hidden="true" />
+          {calendarStrings.create}
+        </Button>
+      }
+    >
+      <div className="cal-layout">
+        <section className="cal-screen">
+          {/* SRC-60#L24: thanh trên gọn: Hôm nay, ‹ ›, tiêu đề khoảng ngày, Ngày/Tuần/Tháng dạng nút gộp. */}
+          <header className="cal-toolbar">
+            <div className="cal-nav">
+              <Button onClick={() => go(view, today ?? day)}>
+                {calendarStrings.today}
               </Button>
-            ))}
-          </div>
-        </header>
-        {/* SPEC-8/R-25: thẻ lời mời trong mail mở ngày của lời mời khi không tìm thấy sự kiện (PLAN-9/TK-21). */}
-        {search.get("notice") === "missing" && (
-          <p role="status">{calendarStrings.invitationMissing}</p>
-        )}
-        {failed !== null && (
-          <ErrorBanner
-            message={calendarStrings.loadError}
-            retryLabel={calendarStrings.retry}
-            onRetry={retry}
-          />
-        )}
-        {pending && (
-          <p role="status" className="ui-visually-hidden">
-            {calendarStrings.loading}
-          </p>
-        )}
-        <div className="cal-grid">
-          <FullCalendar
-            ref={calendarRef}
-            plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
-            initialView={FC_VIEW[view]}
-            initialDate={day}
-            // SPEC-8/R-14: giờ đã quy về múi giờ công ty ở toInput; FullCalendar không được đổi theo thiết bị.
-            timeZone="UTC"
-            now={() => wallClock(now(), timeZone)}
-            // SPEC-8/R-23: thứ Hai đầu tuần, vạch giờ hiện tại, chồng nhau đặt cạnh nhau, sự kiện ngắn vẫn đủ cao để bấm, "+N more" ở ô tháng.
-            firstDay={1}
-            nowIndicator
-            slotEventOverlap={false}
-            eventMinHeight={24}
-            dayMaxEvents={3}
-            navLinks
-            headerToolbar={false}
-            height="auto"
-            allDayText={calendarStrings.allDay}
-            slotLabelFormat={TIME_FORMAT}
-            eventTimeFormat={TIME_FORMAT}
-            dayHeaderContent={headerOf}
-            // SPEC-8/R-21: sự kiện có Meet có dấu cuộc họp trên lưới.
-            eventContent={(arg) => (
-              <>
-                {arg.event.extendedProps.hasMeet === true && <MeetMarker />}
-                {arg.timeText !== "" && (
-                  <span className="fc-event-time">{arg.timeText}</span>
-                )}
-                <span className="fc-event-title">{arg.event.title}</span>
-              </>
-            )}
-            dayHeaderClassNames={(arg) => selected(arg.date)}
-            dayCellClassNames={(arg) => selected(arg.date)}
-            events={events}
-            navLinkDayClick={(date) => go("day", dayOf(date))}
-            // SPEC-8/R-23, R-26: bấm ô trống (kể cả tuần rỗng) mở form tạo với giờ của ô; form do PLAN-9/TK-19 đọc `new`.
-            dateClick={(info) => {
-              if (info.view.type === FC_VIEW.month) go("day", dayOf(info.date));
-              else
-                mark(
-                  "new",
-                  info.allDay ? dayOf(info.date) : info.dateStr.slice(0, 16),
-                );
-            }}
-            eventClick={(info) => {
-              info.jsEvent.preventDefault();
-              if (info.event.id !== "") mark("event", info.event.id);
-            }}
-          />
-        </div>
-        {/* PLAN-9/TK-19: form tạo đọc `new`, chi tiết đọc `event`. */}
-        {/* SPEC-8/AC-69: bấm ô trống mở form tạo trong hộp thoại, start điền sẵn giờ của ô. */}
-        {newStart !== null && (
-          <div
-            className="dialog-overlay"
-            onClick={(event) => event.target === event.currentTarget && close()}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={eventFormStrings.heading}
-              className="dialog-box cal-form-dialog"
-            >
-              <EventForm
-                key={newStart}
-                start={newStart}
-                timeZone={timeZone}
-                onClose={close}
-                onSaved={saved}
-              />
+              <Button
+                className="cal-icon-button"
+                aria-label={calendarStrings.previous}
+                onClick={() => go(view, shift(view, day, -1))}
+              >
+                <ChevronLeft size={18} aria-hidden="true" />
+              </Button>
+              <Button
+                className="cal-icon-button"
+                aria-label={calendarStrings.next}
+                onClick={() => go(view, shift(view, day, 1))}
+              >
+                <ChevronRight size={18} aria-hidden="true" />
+              </Button>
             </div>
-          </div>
-        )}
-        {/* SPEC-8/AC-71: bấm sự kiện mở chi tiết trong hộp thoại. */}
-        {eventId !== null && (
-          <div
-            className="dialog-overlay"
-            onClick={(event) => event.target === event.currentTarget && close()}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Chi tiết sự kiện"
-              className="dialog-box cal-form-dialog"
-            >
-              <EventDetail
-                key={eventId}
-                id={eventId}
-                timeZone={timeZone}
-                onClose={close}
-                onChanged={saved}
-              />
+            <h2 className="cal-title">{titleOf(view, day)}</h2>
+            <div className="cal-sync-bar">
+              {sync !== null && (
+                <div className="cal-sync" aria-live="polite">
+                  {"failed" in sync ? (
+                    <p>{syncStrings.failed}</p>
+                  ) : (
+                    <>
+                      <p>{summaryLine(sync.summary, timeZone)}</p>
+                      {/* SPEC-8/R-09: có lời mời từ Spam thì nhắc xem thư mục Spam. */}
+                      {sync.summary.fromSpam > 0 && (
+                        <p>{syncStrings.spamPrompt}</p>
+                      )}
+                      {/* SPEC-8/R-19: Gmail lập chỉ mục chậm vài phút. */}
+                      {sync.summary.indexLagNote && <p>{syncStrings.indexLag}</p>}
+                    </>
+                  )}
+                </div>
+              )}
+              <Button onClick={() => runSync.current()}>
+                {syncStrings.refresh}
+              </Button>
             </div>
+            <div className="cal-views" role="group">
+              {VIEWS.map((option) => (
+                <Button
+                  key={option}
+                  variant={option === view ? "primary" : "secondary"}
+                  aria-pressed={option === view}
+                  onClick={() => go(option, day)}
+                >
+                  {calendarStrings.views[option]}
+                </Button>
+              ))}
+            </div>
+          </header>
+          {/* SPEC-8/R-25: thẻ lời mời trong mail mở ngày của lời mời khi không tìm thấy sự kiện (PLAN-9/TK-21). */}
+          {search.get("notice") === "missing" && (
+            <p role="status">{calendarStrings.invitationMissing}</p>
+          )}
+          {failed !== null && (
+            <ErrorBanner
+              message={calendarStrings.loadError}
+              retryLabel={calendarStrings.retry}
+              onRetry={retry}
+            />
+          )}
+          {pending && (
+            <p role="status" className="ui-visually-hidden">
+              {calendarStrings.loading}
+            </p>
+          )}
+          <div className="cal-grid">
+            <FullCalendar
+              ref={calendarRef}
+              plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
+              initialView={FC_VIEW[view]}
+              initialDate={day}
+              // SPEC-8/R-14: giờ đã quy về múi giờ công ty ở toInput; FullCalendar không được đổi theo thiết bị.
+              timeZone="UTC"
+              now={() => wallClock(now(), timeZone)}
+              // SPEC-8/R-23: thứ Hai đầu tuần, vạch giờ hiện tại, chồng nhau đặt cạnh nhau, sự kiện ngắn vẫn đủ cao để bấm, "+N more" ở ô tháng.
+              firstDay={1}
+              nowIndicator
+              slotEventOverlap={false}
+              eventMinHeight={24}
+              dayMaxEvents={3}
+              navLinks
+              headerToolbar={false}
+              height="auto"
+              allDayText={calendarStrings.allDay}
+              slotLabelFormat={TIME_FORMAT}
+              eventTimeFormat={TIME_FORMAT}
+              dayHeaderContent={headerOf}
+              // SPEC-8/R-21: sự kiện có Meet có dấu cuộc họp trên lưới.
+              eventContent={(arg) => (
+                <>
+                  {arg.event.extendedProps.hasMeet === true && <MeetMarker />}
+                  {arg.timeText !== "" && (
+                    <span className="fc-event-time">{arg.timeText}</span>
+                  )}
+                  <span className="fc-event-title">{arg.event.title}</span>
+                </>
+              )}
+              dayHeaderClassNames={(arg) => selected(arg.date)}
+              dayCellClassNames={(arg) => selected(arg.date)}
+              events={events}
+              navLinkDayClick={(date) => go("day", dayOf(date))}
+              // SPEC-8/R-23, R-26: bấm ô trống (kể cả tuần rỗng) mở form tạo với giờ của ô; form do PLAN-9/TK-19 đọc `new`.
+              dateClick={(info) => {
+                if (info.view.type === FC_VIEW.month) go("day", dayOf(info.date));
+                else
+                  mark(
+                    "new",
+                    info.allDay ? dayOf(info.date) : info.dateStr.slice(0, 16),
+                  );
+              }}
+              eventClick={(info) => {
+                info.jsEvent.preventDefault();
+                if (info.event.id !== "") mark("event", info.event.id);
+              }}
+            />
           </div>
-        )}
-      </section>
-    </div>
+          {/* PLAN-9/TK-19: form tạo đọc `new`, chi tiết đọc `event`. */}
+          {/* SPEC-8/AC-69: bấm ô trống mở form tạo trong hộp thoại, start điền sẵn giờ của ô. */}
+          {newStart !== null && (
+            <div
+              className="dialog-overlay"
+              onClick={(event) => event.target === event.currentTarget && close()}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={eventFormStrings.heading}
+                className="dialog-box cal-form-dialog"
+              >
+                <EventForm
+                  key={newStart}
+                  start={newStart}
+                  timeZone={timeZone}
+                  onClose={close}
+                  onSaved={saved}
+                />
+              </div>
+            </div>
+          )}
+          {/* SPEC-8/AC-71: bấm sự kiện mở chi tiết trong hộp thoại. */}
+          {eventId !== null && (
+            <div
+              className="dialog-overlay"
+              onClick={(event) => event.target === event.currentTarget && close()}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Chi tiết sự kiện"
+                className="dialog-box cal-form-dialog"
+              >
+                <EventDetail
+                  key={eventId}
+                  id={eventId}
+                  timeZone={timeZone}
+                  onClose={close}
+                  onChanged={saved}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </AppShell>
   );
 }

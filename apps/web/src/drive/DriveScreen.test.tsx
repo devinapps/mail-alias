@@ -78,25 +78,38 @@ describe('DriveScreen', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  it('SPEC-9/AC-24 thanh bên theo SRC-60: AppNav Hộp thư/Lịch/Drive, nút New có icon +, icon theo loại tệp, thanh có aria-valuenow 35', async () => {
+  it('SPEC-9/AC-24 cột menu theo SPEC-5/R-17: nút New có icon + rồi My Drive, Recent, Starred, Trash, thanh dung lượng cuối cột (aria-valuenow 35); icon theo loại tệp', async () => {
     serve();
     const { container } = open();
     const sidebar = screen.getByRole('navigation', { name: driveStrings.sidebar });
-    const apps = within(sidebar).getByRole('navigation', { name: 'Ứng dụng' });
-    // SRC-60 (owner sau bản đầu): khối ứng dụng ở trên cùng, mục con của ứng dụng đang mở mở ra ngay dưới nó, ứng dụng khác thu gọn.
-    expect(within(apps).getAllByRole('link').map((link) => link.textContent)).toEqual(['Hộp thư', 'Lịch', 'Drive', 'My Drive', 'Recent', 'Starred', 'Trash']);
-    // SRC-61#L24: nút New nằm trong khối ứng dụng, ngay dưới mục Drive, trước My Drive.
-    const newBtn = within(apps).getByRole('button', { name: 'New' });
-    expect(within(apps).getByRole('link', { name: 'Drive' }).compareDocumentPosition(newBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(newBtn.compareDocumentPosition(within(apps).getByRole('link', { name: 'My Drive' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(apps.compareDocumentPosition(await within(sidebar).findByRole('progressbar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(apps).getByRole('link', { name: 'Drive' }).getAttribute('aria-current')).toBe('page');
-    const newButton = within(sidebar).getByRole('button', { name: 'New' });
-    expect(newButton.querySelector('svg.lucide-plus')).not.toBeNull();
+    expect(within(sidebar).getAllByRole('link').map((link) => link.textContent)).toEqual(['My Drive', 'Recent', 'Starred', 'Trash']);
+    const newBtn = within(sidebar).getByRole('button', { name: 'New' });
+    expect(newBtn.compareDocumentPosition(within(sidebar).getByRole('link', { name: 'My Drive' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const bar = await within(sidebar).findByRole('progressbar');
+    expect(within(sidebar).getByRole('link', { name: 'Trash' }).compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(newBtn.querySelector('svg.lucide-plus')).not.toBeNull();
     expect(await screen.findByText(folderItem.name)).toBeTruthy();
     expect(container.querySelector(`[data-item-id="${folderItem.id}"] svg.lucide-folder`)).not.toBeNull();
     expect(container.querySelector(`[data-item-id="${fileItem.id}"] svg.lucide-file`)).not.toBeNull();
-    expect(within(sidebar).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('35');
+    expect(bar.getAttribute('aria-valuenow')).toBe('35');
+  });
+
+  it('SPEC-5/AC-49 Drive: cột icon Drive đang mở; cột menu New rồi bốn view và thanh dung lượng; ô tìm Drive ở thanh trên; nhấn / thì tiêu điểm vào ô tìm', async () => {
+    serve();
+    open();
+    const rail = screen.getByRole('navigation', { name: driveStrings.apps });
+    expect(within(rail).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Hộp thư', null],
+      ['Lịch', null],
+      ['Drive', 'page'],
+    ]);
+    const sidebar = screen.getByRole('navigation', { name: driveStrings.sidebar });
+    expect(await within(sidebar).findByRole('progressbar')).toBeTruthy();
+    const box = screen.getByRole('searchbox', { name: driveStrings.searchLabel });
+    expect(box.closest('header.session-bar')).not.toBeNull();
+    await screen.findByText(folderItem.name);
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(document.activeElement).toBe(box);
   });
 
   it('SPEC-9/AC-25 API dung lượng lỗi cũng ghi "Storage usage unavailable"', async () => {
