@@ -12,6 +12,7 @@ import { createPoolFromEnv } from '../../db/pool';
 import { PostgresReleaseRepository, type ReleaseStore } from '../../ops-cli/release/release.repository';
 // Chỉ import kiểu từ index (index import tệp này) để tránh vòng phụ thuộc lúc chạy, nên hằng exit code đặt lại ở đây.
 import type { WorkerCommand, WorkerCommandIo } from './index';
+import { createDefaultGmailScopeGate } from './scope-gate';
 
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -35,7 +36,7 @@ const SAFE_IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/;
 
 const USAGE = 'Usage: live-check <env> <release_id>';
 
-// Một dòng kết quả của cổng kiểm scope (DSN-1/API-93 sẽ cấp, thuộc PLAN sau).
+// Một dòng kết quả của cổng kiểm scope (scope-gate.ts trên DSN-1/API-93).
 export interface ScopeResult {
   // `hub.id` hoặc nhãn không phải địa chỉ email: định danh in ra phải khớp ^[A-Za-z0-9_.-]{1,64}$, không thì lệnh in `?`.
   hub: string;
@@ -330,7 +331,8 @@ function identifier(value: string): string {
 }
 
 // Dựng lệnh với phụ thuộc thật: DATABASE_URL từ môi trường (thiếu thì kiểm version lỗi, fail-closed), `web.origin` từ
-// CONFIG_FILE. Chưa có cổng scope Gmail (DSN-1/API-93 thuộc PLAN sau) nên lệnh thật chưa bao giờ báo đạt: PLAN-5/TK-09 nối cổng.
+// CONFIG_FILE. Cổng scope Gmail thật (scope-gate.ts, SPEC-4/R-06) chỉ nối khi có cả CONFIG_FILE và DATABASE_URL (ngữ cảnh Nest của nó cần cả hai);
+// thiếu một trong hai thì kiểm scope lỗi `gate_not_wired`, không bao giờ đạt.
 export function createDefaultLiveCheckCommand(env: Record<string, string | undefined> = process.env): WorkerCommand {
   // stdout dành cho kết quả của lệnh nên log ra stderr.
   const logger = createLogger({ stream: process.stderr }).child({ component: 'worker' });
@@ -344,5 +346,6 @@ export function createDefaultLiveCheckCommand(env: Record<string, string | undef
       if (!env.CONFIG_FILE) throw new Error('CONFIG_FILE missing');
       return loadConfig(env.CONFIG_FILE).web.origin;
     },
+    ...(env.CONFIG_FILE && env.DATABASE_URL ? { gmailScopeGate: createDefaultGmailScopeGate() } : {}),
   });
 }
