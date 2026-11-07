@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.7.0
+reviewed_hash: sha256:f6012b900946b245b20f0adb
+---
+
 # Review DSN-1 0.7.0 (DM-48 calendar_files_not_copied, API-48, RZ-39; SPEC-2 R-18, AC-168, SRC-71)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07)
