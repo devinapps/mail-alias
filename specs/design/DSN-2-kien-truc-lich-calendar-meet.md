@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.1.1
+version: 0.1.2
 status: approved
 owner: HoaNguyen
 risk: high
 review:
-parent: [SPEC-8@0.2.1]
+parent: [SPEC-8@0.2.2]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-06
-approved_hash: sha256:8615ffb3cf41893eb795b610
+approved_at: 2026-11-07
+approved_hash: sha256:f773637138d63c0dd4eb68bf
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -33,7 +33,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | CMP-06 | Calendar Google client | Calendar API qua mạo danh hub: lịch phụ, sự kiện (insert, import, patch, delete, get, list với singleEvents), conferenceData; luôn `sendUpdates=none`, `conferenceDataVersion=1`, đặt timeZone rõ; đọc lại sau ghi | apps/api/src/google/calendar.client.ts |
 | CMP-07 | Calendar mailer | Gửi thư lịch từ alias qua đường send-as của DSN-1/CMP-06: kiểm send-as trước, lọc người nhận cấm, ghi việc gửi chờ cho kết quả một phần | apps/api/src/calendar/mailer |
 | CMP-08 | Meet link guard | Lấy mã Meet từ mã trần hoặc link https host đúng `meet.google.com`, dựng link mới, lọc số quay số; chạy cùng một tệp mẫu độc ở api và web | apps/api/src/calendar/meet-link.ts, apps/web/src/calendar/meet-link.ts |
-| CMP-09 | Web calendar | Màn hình lịch ngày, tuần, tháng, form sự kiện, chi tiết, RSVP, Meet, dòng tóm tắt đồng bộ; hiển thị mọi giá trị lời mời dạng văn bản; lỗi đọc chi tiết, lỗi đồng bộ và lỗi thẻ lời mời hiện banner có Thử lại theo SRC-62#L61 | apps/web/src/calendar |
+| CMP-09 | Web calendar | Màn hình lịch ngày, tuần, tháng, form sự kiện, chi tiết, RSVP, Meet, dòng tóm tắt đồng bộ; hiển thị mọi giá trị lời mời dạng văn bản; lỗi đọc chi tiết, lỗi đồng bộ và lỗi thẻ lời mời hiện banner có Thử lại theo SRC-78#L61 | apps/web/src/calendar |
 | CMP-10 | Mail invitation card | Trong chi tiết thư (DSN-1/CMP-06), nhận ra thư có phần text/calendar và trả thẻ lời mời; web hiện thẻ có link mở lịch | apps/api/src/mail/thread-detail.service.ts, apps/web/src/mail |
 
 ## 3. Data mapping
@@ -101,7 +101,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RZ-23 | SPEC-8/R-23 | CMP-09 | FullCalendar (DEC-03), CSS theo SRC-39; lưới ngày, tuần (thứ Hai đầu tuần), tháng; xếp sự kiện chồng nhau theo cột; sự kiện ngắn có chiều cao tối thiểu bấm được; sự kiện nhiều ngày cắt theo ngày; ô tháng "+N more" |
 | RZ-24 | SPEC-8/R-24 | CMP-09 | Form Meet không có ô truy cập mở; hiện đoạn hướng dẫn tĩnh các bước admin cần làm |
 | RZ-25 | SPEC-8/R-25 | CMP-10, CMP-03 | Chi tiết thư có phần text/calendar gửi tới alias → trả `invitation`; web hiện thẻ; bấm → API-10: chạy một lượt đồng bộ cho alias rồi tra sự kiện theo iCalUID của thư; thấy → eventId; không → ngày của lời mời và `notOnCalendar` |
-| RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-62#L61) |
+| RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-78#L61) |
 
 ## 6. Decisions
 
@@ -156,3 +156,4 @@ flowchart LR
 | 0.1.0 | 2026-11-05 | Claude | Gộp review specs/review/DSN-2-0.1.0.md |
 | 0.1.0 | 2026-11-05 | HoaNguyen | Approved |
 | 0.1.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.1.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
+| 0.1.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.1.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
