@@ -58,6 +58,8 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     pool = harness.pool;
     // Xóa alias dùng STAGED_FILE_CLEANER thật (AppModule cấp), cần bảng staged_file của 0006.
     await pool.query(readFileSync(join(MIGRATIONS_DIR, '0006_import_staged.sql'), 'utf8'));
+    await pool.query(readFileSync(join(MIGRATIONS_DIR, '0044_admin_job.sql'), 'utf8'));
+    await pool.query(readFileSync(join(MIGRATIONS_DIR, '0047_admin_job_upgrade.sql'), 'utf8'));
   }, 240_000);
 
   afterAll(async () => {
@@ -133,5 +135,17 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     expect(response.status).toBe(200);
     const { rows } = await pool.query<{ unreachable_since: Date | null }>('SELECT unreachable_since FROM hub WHERE id = $1', [hubId]);
     expect(rows[0]!.unreachable_since).not.toBeNull();
+  });
+
+  it('PLAN-3/TK-56: xem job và nâng cấp plain alias đã nối (khác 501); chuyển hub, retire, convert trả 501 vì chưa có bộ chép thật (SRC-64)', async () => {
+    const cookie = await adminCookie();
+    const jobId = '00000000-0000-4000-8000-000000000000';
+    const job = (await pool.query<{ id: string }>("INSERT INTO admin_job (kind) VALUES ('upgrade') RETURNING id")).rows[0]!.id;
+
+    expect((await call(cookie, 'GET', `/api/admin/jobs/${job}`)).status).toBe(200);
+    expect((await call(cookie, 'POST', '/api/admin/upgrades/preview', { addresses: ['x@inapps.net'] })).status).not.toBe(501);
+    expect((await call(cookie, 'POST', '/api/admin/moves/preview', {})).status).toBe(501);
+    expect((await call(cookie, 'POST', `/api/admin/hubs/${jobId}/retire/preview`, {})).status).toBe(501);
+    expect((await call(cookie, 'POST', '/api/admin/conversions/to-alias/preview', {})).status).toBe(501);
   });
 });

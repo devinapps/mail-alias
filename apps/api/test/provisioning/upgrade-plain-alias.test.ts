@@ -4,22 +4,13 @@ import { join } from 'node:path';
 import { Global, Module } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuditModule } from '../../src/audit/audit.module';
 import { MIGRATIONS_DIR } from '../../src/db/migrate';
-import { PG_POOL } from '../../src/db/db.module';
 import { DirectoryClient } from '../../src/google/directory.client';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
 import { GmailSendAsClient } from '../../src/google/gmail.client';
 import { type ReadBackClock } from '../../src/google/read-back';
-import { AddressLock } from '../../src/provisioning/address-lock';
-import { AdminJobRepository } from '../../src/provisioning/admin-job.repository';
-import { DirectoryConflictChecker } from '../../src/provisioning/directory-conflict.checker';
-import { JobsController } from '../../src/provisioning/jobs.controller';
-import { GROUP_SETTINGS, GroupStep } from '../../src/provisioning/steps/group.step';
-import { ProbeInboundStep } from '../../src/provisioning/steps/probe-inbound.step';
-import { SendAsStep } from '../../src/provisioning/steps/send-as.step';
-import { UpgradeController } from '../../src/provisioning/upgrade/upgrade.controller';
-import { UpgradeService } from '../../src/provisioning/upgrade/upgrade.service';
+import { READ_BACK_CLOCK } from '../../src/provisioning/cleanup/resource-remover';
+import { GROUP_SETTINGS } from '../../src/provisioning/steps/group.step';
 import { BASE_CONFIG_VALUES } from '../support/base-config';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
 import { startHarness, type Harness } from '../support/app-harness';
@@ -62,34 +53,16 @@ const timer: ReadBackClock = {
 };
 const tokens = { getAccessToken: async (request: { mailbox: string }): Promise<string> => `token-${request.mailbox}` };
 
-// ProvisioningModule chưa nối các lớp nâng cấp (provisioning.module.ts nằm ngoài Files của TK-47): test cấp bản dựng từ chính các lớp thật.
+// PLAN-3/TK-56: ProvisioningModule đã nối UpgradeService và hai controller; test chỉ cấp client Google giả và đồng hồ giả (READ_BACK_CLOCK).
 @Global()
 @Module({
-  imports: [AuditModule],
-  controllers: [UpgradeController, JobsController],
   providers: [
     { provide: DirectoryClient, useFactory: () => new DirectoryClient(tokens, { directoryAdmin: BASE_CONFIG_VALUES.directoryAdmin, baseUrl: google.baseUrl, groupsSettingsBaseUrl: google.baseUrl }) },
     { provide: GmailSendAsClient, useFactory: () => new GmailSendAsClient(tokens, { baseUrl: google.baseUrl }) },
     { provide: GmailMailClient, useFactory: () => new GmailMailClient(tokens, { baseUrl: gmail.baseUrl }) },
-    { provide: AdminJobRepository, inject: [PG_POOL], useFactory: (pool: Pool) => new AdminJobRepository(pool) },
-    {
-      provide: UpgradeService,
-      inject: [PG_POOL, DirectoryClient, GmailMailClient, GmailSendAsClient, AdminJobRepository],
-      useFactory: (pool: Pool, directory: DirectoryClient, mail: GmailMailClient, sendAs: GmailSendAsClient, jobs: AdminJobRepository) =>
-        new UpgradeService({
-          pool,
-          addressLock: new AddressLock(pool),
-          directory,
-          mail,
-          group: new GroupStep(directory, new DirectoryConflictChecker(directory)),
-          sendAs: new SendAsStep(sendAs),
-          inbound: new ProbeInboundStep(mail, PROBE),
-          jobs,
-          clock: timer,
-        }),
-    },
+    { provide: READ_BACK_CLOCK, useValue: timer },
   ],
-  exports: [DirectoryClient, GmailSendAsClient, GmailMailClient, AdminJobRepository, UpgradeService],
+  exports: [DirectoryClient, GmailSendAsClient, GmailMailClient, READ_BACK_CLOCK],
 })
 class UpgradeTestModule {}
 

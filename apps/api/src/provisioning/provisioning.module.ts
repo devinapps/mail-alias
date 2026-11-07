@@ -8,6 +8,15 @@ import { DirectoryClient } from '../google/directory.client';
 import { GmailMailClient } from '../google/gmail-mail.client';
 import { GmailSendAsClient } from '../google/gmail.client';
 import { AddressLock } from './address-lock';
+import type { ReadBackClock } from '../google/read-back';
+import { READ_BACK_CLOCK } from './cleanup/resource-remover';
+import { AdminJobRepository } from './admin-job.repository';
+import { ConversionsController } from './convert/conversions.controller';
+import { JobsController } from './jobs.controller';
+import { MovesController } from './move/moves.controller';
+import { RetireController } from './retire/retire.controller';
+import { UpgradeController } from './upgrade/upgrade.controller';
+import { UpgradeService } from './upgrade/upgrade.service';
 import { WorkspacePreparerModule } from './deferred-workspace-preparer';
 import { DirectoryConflictChecker } from './directory-conflict.checker';
 import { HubAdminService } from './hub-admin.service';
@@ -32,9 +41,11 @@ import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer
 // PLAN-3/TK-53: cấp AddressLock, SlotReservationService, ProvisioningStepRepository, PROBE_MAILBOX (mục đầu của google.probe_mailboxes, SPEC-2/R-07),
 // ReadyService và StepExecutor. StepExecutor cần WORKSPACE_PREPARER cho calendar và drive_folder; PLAN-3/TK-54: WorkspacePreparerModule (toàn cục) cấp
 // DeferredWorkspacePreparer (hoãn cho MVP, ghi done không gọi Google); không bao giờ mặc định InMemoryWorkspacePreparer.
+// PLAN-3/TK-56 (SRC-64#L19): cấp AdminJobRepository và UpgradeService; chuyển hub, retire và convert chỉ đăng ký controller, không cấp service
+// và COPY_PORT nên trả 501 cho tới khi PLAN-4 có bộ chép thật (bản chép giả báo đã chép mà không chép gì).
 @Module({
   imports: [DbModule, AuditModule, WorkspacePreparerModule],
-  controllers: [HubsController, StepsController],
+  controllers: [HubsController, StepsController, JobsController, UpgradeController, MovesController, RetireController, ConversionsController],
   providers: [
     HubRepository,
     HubLoadReader,
@@ -61,6 +72,43 @@ import { WORKSPACE_PREPARER, type WorkspacePreparer } from './workspace-preparer
         directory === undefined || sendAs === undefined || preparer === undefined
           ? undefined
           : new StepExecutor(steps, [new GroupStep(directory, new DirectoryConflictChecker(directory)), new SendAsStep(sendAs), new CalendarStep(preparer), new DriveFolderStep(preparer)]),
+    },
+    { provide: AdminJobRepository, inject: [PG_POOL], useFactory: (pool: Pool) => new AdminJobRepository(pool) },
+    {
+      provide: UpgradeService,
+      inject: [
+        PG_POOL,
+        AddressLock,
+        AdminJobRepository,
+        PROBE_MAILBOX,
+        { token: DirectoryClient, optional: true },
+        { token: GmailMailClient, optional: true },
+        { token: GmailSendAsClient, optional: true },
+        { token: READ_BACK_CLOCK, optional: true },
+      ],
+      useFactory: (
+        pool: Pool,
+        addressLock: AddressLock,
+        jobs: AdminJobRepository,
+        probeMailbox: string,
+        directory?: DirectoryClient,
+        mail?: GmailMailClient,
+        sendAs?: GmailSendAsClient,
+        clock?: ReadBackClock,
+      ): UpgradeService | undefined =>
+        directory === undefined || mail === undefined || sendAs === undefined
+          ? undefined
+          : new UpgradeService({
+              pool,
+              addressLock,
+              directory,
+              mail,
+              group: new GroupStep(directory, new DirectoryConflictChecker(directory)),
+              sendAs: new SendAsStep(sendAs),
+              inbound: new ProbeInboundStep(mail, probeMailbox),
+              jobs,
+              ...(clock === undefined ? {} : { clock }),
+            }),
     },
   ],
   exports: [HubRepository, HubLoadReader, AddressLock, SlotReservationService, ProvisioningStepRepository, ReadyService, StepExecutor, PROBE_MAILBOX],
