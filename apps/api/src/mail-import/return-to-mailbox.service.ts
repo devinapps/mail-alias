@@ -7,6 +7,7 @@ import { GOOGLE_FLOW } from '../google/google-flow';
 import type { ImpersonationGate } from '../google/impersonation-gate';
 import type { AddressLock } from '../provisioning/address-lock';
 import { type Sleep, withBackoff } from './backoff';
+import type { ReturnStepsService } from './return-steps.service';
 
 // SPEC-3/AC-127: tên nhãn người dùng của thư ở view Imported trên hộp thư thật.
 const IMPORTED_LABEL = 'Imported';
@@ -22,10 +23,11 @@ export interface ReturnCopyCounts {
   trashedOriginals: number;
 }
 
-// DSN-1/API-86, DSN-1/RZ-76, SPEC-3/R-32: alias trở lại hộp thư thật, phần chép. Thứ tự các bước sau chép (gỡ group, đổi tên, chép bù,
-// tạo tài khoản mới khi tài khoản cũ đã xóa) thuộc PLAN-4/TK-56.
+// DSN-1/API-86, DSN-1/RZ-76, SPEC-3/R-32: alias trở lại hộp thư thật. Có `steps` thì chạy đủ thứ tự bước (gỡ group, đổi tên hoặc tạo tài khoản,
+// chép bù) của ReturnStepsService; không có thì chỉ chép vào tài khoản cũ (phần chép của PLAN-4/TK-55).
 export class ReturnToMailboxService {
   private readonly sleep: Sleep | undefined;
+  private readonly steps: Pick<ReturnStepsService, 'run'> | undefined;
 
   constructor(
     private readonly pool: Pool,
@@ -33,14 +35,15 @@ export class ReturnToMailboxService {
     private readonly directory: Pick<DirectoryClient, 'getUser'>,
     private readonly gate: Pick<ImpersonationGate, 'grantConversionMailbox'>,
     private readonly lock: Pick<AddressLock, 'run'>,
-    options: { sleep?: Sleep } = {},
+    options: { sleep?: Sleep; steps?: Pick<ReturnStepsService, 'run'> } = {},
   ) {
     this.sleep = options.sleep;
+    this.steps = options.steps;
   }
 
   async start(aliasId: string): Promise<string> {
-    const alias = await this.pool.query<{ address: string; hub_address: string }>(
-      "SELECT a.address, h.address AS hub_address FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id::text = $1 AND a.role = 'alias'",
+    const alias = await this.pool.query<{ address: string; display_name: string; hub_address: string }>(
+      "SELECT a.address, a.display_name, h.address AS hub_address FROM account a JOIN hub h ON h.id = a.hub_id WHERE a.id::text = $1 AND a.role = 'alias'",
       [aliasId],
     );
     const row = alias.rows[0];
@@ -48,23 +51,34 @@ export class ReturnToMailboxService {
     // DSN-1/RZ-76: giữ khóa theo địa chỉ alias (RZ-25 bước 1) suốt lượt chạy; lần thứ hai 409 đang xử lý.
     return this.lock.run(row.address, async () => {
       const renamed = await this.oldAccount(aliasId);
-      // Tài khoản cũ đã xóa: tạo tài khoản mới rồi chép toàn bộ thuộc thứ tự bước của PLAN-4/TK-56.
-      if (renamed === undefined) throw new AppError('NOT_IMPLEMENTED', 501);
+      const steps = this.steps;
+      if (renamed === undefined && steps === undefined) throw new AppError('NOT_IMPLEMENTED', 501);
       const run = await this.pool.query<{ id: string }>(
         "INSERT INTO import_run (kind, source, target_alias_id, dry_run, status) VALUES ('return_to_mailbox', $1, $2, false, 'running') RETURNING id",
         [row.address, aliasId],
       );
       const runId = run.rows[0]!.id;
-      // DSN-1/RZ-36: tài khoản cũ đã đổi tên chỉ được mạo danh trong lúc lượt chạy diễn ra.
-      const release = this.gate.grantConversionMailbox(renamed);
+      // DSN-1/RZ-36: tài khoản cũ đã đổi tên và địa chỉ đích chỉ được mạo danh trong lúc lượt chạy diễn ra.
+      const releases = [...(renamed === undefined ? [] : [renamed]), ...(steps === undefined ? [] : [row.address])].map((mailbox) =>
+        this.gate.grantConversionMailbox(mailbox),
+      );
       try {
-        await this.copyTo(aliasId, row.hub_address, renamed);
-        await this.pool.query("UPDATE import_run SET status = 'done' WHERE id = $1", [runId]);
+        // DSN-1/API-87: số đếm cộng qua lần chép và lần chép bù.
+        const counts: ReturnCopyCounts = { copied: 0, modified: 0, trashedOriginals: 0 };
+        const copy = async (target: string): Promise<void> => {
+          const done = await this.copyTo(aliasId, row.hub_address, target);
+          counts.copied += done.copied;
+          counts.modified += done.modified;
+          counts.trashedOriginals += done.trashedOriginals;
+        };
+        if (steps === undefined) await copy(renamed!);
+        else await steps.run({ runId, address: row.address, displayName: row.display_name, renamed, copy });
+        await this.pool.query("UPDATE import_run SET status = 'done', folder_counts = $2 WHERE id = $1", [runId, JSON.stringify(counts)]);
       } catch (error) {
         await this.pool.query("UPDATE import_run SET status = 'error' WHERE id = $1", [runId]);
         throw error;
       } finally {
-        release();
+        for (const release of releases) release();
       }
       return runId;
     });
