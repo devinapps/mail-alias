@@ -1,0 +1,37 @@
+{
+  "intervalSeconds": 60,
+  "timeoutSeconds": 30,
+  "failuresBeforeAlert": 3,
+  "alertDeliverySeconds": 60,
+  "environments": ["staging", "production"],
+  "checks": [
+    {
+      "name": "login",
+      "steps": [
+        {
+          "request": "POST /api/auth/login",
+          "body": { "email": "${MONITOR_ALIAS_EMAIL}", "password": "${MONITOR_ALIAS_PASSWORD}" },
+          "expectStatus": 200,
+          "expectJson": { "role": "alias" }
+        }
+      ]
+    },
+    {
+      "name": "mail",
+      "steps": [
+        {
+          "request": "POST /api/auth/login",
+          "body": { "email": "${MONITOR_ALIAS_EMAIL}", "password": "${MONITOR_ALIAS_PASSWORD}" },
+          "expectStatus": 200,
+          "keepCookie": true
+        },
+        {
+          "request": "GET /api/mail/threads?view=inbox",
+          "expectStatus": 200,
+          "expectList": true,
+          "emptyListPasses": true
+        }
+      ]
+    }
+  ]
+}
