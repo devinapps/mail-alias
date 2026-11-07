@@ -17,3 +17,6 @@ Owner (HoaNguyen), chat ngày 2026-11-07, sau khi xem bố cục ba cột trên 
 Owner viết:
 "style drive và email không đồng nhất. luôn button +new
 thanh search nên thẳng với content thôi"
+
+Sau đó owner chọn nút ☰ ở thanh trên (đang nằm bên trái logo InApps) trên staging, gửi kèm ảnh, và viết:
+"nên nằm bên phải icon"
