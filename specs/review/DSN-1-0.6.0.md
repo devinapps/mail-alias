@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.6.0
+reviewed_hash: sha256:610707b39118305efdca0522
+---
+
 # Review DSN-1 0.6.0 (RZ-39 MVP chỉ chép mail; SRC-71)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07), chung với SPEC-2 0.5.0

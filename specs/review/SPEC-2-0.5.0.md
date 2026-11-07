@@ -1,3 +1,9 @@
+---
+review_of: SPEC-2
+version: 0.5.0
+reviewed_hash: sha256:6ab57bc28d7fdedab8458d9c
+---
+
 # Review SPEC-2 0.5.0 (R-18, R-19, R-21 MVP chỉ chép mail; AC-168, AC-169; SRC-71)
 
 - Reviewer: subagent Claude mới, chỉ đọc (2026-11-07), chung với DSN-1 0.6.0
