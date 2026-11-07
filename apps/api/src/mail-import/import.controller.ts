@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Optional, Param, Post } from '
 import { Allow } from 'class-validator';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { Roles } from '../common/guards/roles.guard';
+import { CutoverService, type CutoverStep } from './cutover.service';
 import { ImportDryRunService } from './import-dry-run.service';
 import { ImportRunRepository, type ImportRunView } from './import-run.repository';
 
@@ -22,6 +23,8 @@ export class ImportController {
   constructor(
     @Optional() @Inject(ImportDryRunService) private readonly dryRun?: ImportDryRunService,
     @Optional() @Inject(ImportRunRepository) private readonly runs?: ImportRunRepository,
+    // DSN-1/API-84: cổng các bước Google nối ở PLAN hub, alias (Notes của PLAN-4); chưa nối thì 501.
+    @Optional() @Inject(CutoverService) private readonly cutovers?: CutoverService,
   ) {}
 
   // DSN-1/API-82. Chạy thử chỉ đọc nguồn nên không gắn @AuditAction.
@@ -39,5 +42,13 @@ export class ImportController {
     const run = await this.runs.find(runId);
     if (run === undefined) throw new AppError(ErrorCode.NOT_FOUND, 404);
     return run;
+  }
+
+  // DSN-1/API-84, SPEC-3/R-27: chuyển địa chỉ theo thứ tự; trả trạng thái từng bước.
+  @Post(':runId/cutover')
+  @HttpCode(200)
+  async cutover(@Param('runId') runId: string): Promise<{ steps: CutoverStep[] }> {
+    if (this.cutovers === undefined) throw new AppError('NOT_IMPLEMENTED', 501);
+    return this.cutovers.run(runId);
   }
 }
