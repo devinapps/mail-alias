@@ -16,7 +16,7 @@ function ViewScreen() {
   if (view !== undefined && parsed === 'inbox') return <Navigate to={viewPath('inbox')} replace />;
   return (
     <>
-      <h2>{mailStrings.viewLabels[parsed]}</h2>
+      <h2 className="ui-visually-hidden">{mailStrings.viewLabels[parsed]}</h2>
       {/* key: mỗi view có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ. */}
       <ThreadListScreen key={parsed} view={parsed} />
     </>

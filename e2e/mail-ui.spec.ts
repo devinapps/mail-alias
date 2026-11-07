@@ -82,6 +82,11 @@ test.describe('khung ứng dụng mail', () => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(page.getByRole('listitem')).toHaveCount(1);
+    // SRC-75: không hiện tiêu đề "Hộp thư" hay "Inbox" phía trên danh sách; tiêu đề chỉ còn cho trình đọc màn hình.
+    await expect(page.getByRole('heading', { level: 1, name: 'Hộp thư' })).toBeAttached();
+    for (const heading of [page.getByRole('heading', { level: 1, name: 'Hộp thư' }), page.getByRole('heading', { level: 2, name: 'Inbox' })]) {
+      expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(1);
+    }
     const railBox = (await rail(page).boundingBox())!;
     expect(railBox.x).toBe(0);
     expect(railBox.width).toBe(72);
@@ -124,14 +129,14 @@ test.describe('khung ứng dụng mail', () => {
     await expect(page.getByRole('listitem')).toHaveCount(1);
     const mailCreate = await createLooks(mailMenu(page).getByRole('link', { name: 'Soạn thư' }));
     expect(mailCreate.slice(0, 3)).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)', '9999px']);
-    const mailTitle = await style(page.locator('h1.mail-title'), TITLE);
     await rail(page).getByRole('link', { name: 'Lịch' }).click();
     const calendarMenu = page.getByRole('navigation', { name: 'Lịch' });
     await expect(calendarMenu.getByRole('button')).toHaveText(['Tạo sự kiện']);
     expect(await createLooks(calendarMenu.getByRole('button', { name: 'Tạo sự kiện' }))).toEqual(mailCreate);
     expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(247, 247, 247)']);
     expect(await style(page.locator('.cal-grid'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
-    expect(await style(page.locator('.cal-title'), TITLE)).toEqual(mailTitle);
+    // SRC-75: Hộp thư không còn tiêu đề hiện; Lịch và Drive cùng kiểu tiêu đề.
+    const calendarTitle = await style(page.locator('.cal-title'), TITLE);
     await expect(calendarMenu.getByRole('link')).toHaveCount(0);
     await expect(page.getByRole('searchbox')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49-calendar') });
@@ -151,7 +156,7 @@ test.describe('khung ứng dụng mail', () => {
     await expect(box).toBeFocused();
     expect((await box.boundingBox())!.x).toBe(72 + 256);
     expect(await style(page.locator('.drive-list'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
-    expect(await style(page.locator('.drive-breadcrumb li').last(), TITLE)).toEqual(mailTitle);
+    expect(await style(page.locator('.drive-breadcrumb li').last(), TITLE)).toEqual(calendarTitle);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49') });
   });

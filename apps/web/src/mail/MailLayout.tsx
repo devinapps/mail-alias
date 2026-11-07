@@ -104,7 +104,8 @@ export function MailLayout() {
       }
     >
       <main className="mail-shell">
-        <h1 className="mail-title app-title">{strings.inbox.title}</h1>
+        {/* SRC-75: không hiện tiêu đề phía trên danh sách; giữ cho trình đọc màn hình. */}
+        <h1 className="ui-visually-hidden">{strings.inbox.title}</h1>
         <div className="mail-content">
           {forbidden ? (
             <div role="alert">
