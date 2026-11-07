@@ -19,12 +19,6 @@
 .cal-layout {
   min-height: 100%;
 }
-.cal-create {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: var(--space-2);
-}
 .cal-nav {
   display: flex;
   gap: var(--space-2);
@@ -68,17 +62,12 @@
 .cal-title {
   flex: 1 1 auto;
   min-width: max-content;
-  margin: 0;
-  font-size: var(--font-size-title);
   white-space: nowrap;
 }
 
 /* SRC-39 card: lưới nằm trong thẻ surface trên nền page. */
 .cal-grid {
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
   box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
 }
 

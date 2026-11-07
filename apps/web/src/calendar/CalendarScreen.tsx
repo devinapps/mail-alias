@@ -340,10 +340,10 @@ export function CalendarScreen({
         // SPEC-5/R-17: cột menu của Lịch chỉ có nút "Tạo sự kiện"; thanh trên không có ô tìm.
         <Button
           variant="primary"
-          className="cal-create"
+          className="app-create"
           onClick={() => mark("new", nextHour(now(), timeZone))}
         >
-          <Plus size={18} aria-hidden="true" />
+          <Plus size={20} aria-hidden="true" />
           {calendarStrings.create}
         </Button>
       }
@@ -371,7 +371,7 @@ export function CalendarScreen({
                 <ChevronRight size={18} aria-hidden="true" />
               </Button>
             </div>
-            <h2 className="cal-title">{titleOf(view, day)}</h2>
+            <h2 className="cal-title app-title">{titleOf(view, day)}</h2>
             <div className="cal-sync-bar">
               {sync !== null && (
                 <div className="cal-sync" aria-live="polite">
@@ -423,7 +423,7 @@ export function CalendarScreen({
               {calendarStrings.loading}
             </p>
           )}
-          <div className="cal-grid">
+          <div className="cal-grid app-card">
             <FullCalendar
               ref={calendarRef}
               plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}

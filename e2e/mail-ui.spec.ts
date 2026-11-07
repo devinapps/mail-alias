@@ -27,6 +27,16 @@ const ACCENT_SOFT = ['rgb(255, 244, 237)', 'rgb(154, 52, 18)'];
 // Logo tải từ inapps.net: chờ ảnh tải xong trước khi chụp.
 const logoLoaded = (page: Page) => expect.poll(() => page.locator('header img').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 const colors = (locator: Locator) => locator.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]);
+// PLAN-6/TK-22 (SRC-73): kiểu chung của nút tạo, cột nội dung, khung danh sách và tiêu đề ở ba ứng dụng.
+const style = (locator: Locator, props: string[]) => locator.evaluate((element, names) => names.map((name) => getComputedStyle(element).getPropertyValue(name)), props);
+const CREATE = ['background-color', 'color', 'border-top-left-radius', 'height', 'font-weight', 'font-size'];
+const CARD = ['background-color', 'border-top-width', 'border-top-color', 'border-top-left-radius'];
+const TITLE = ['font-size', 'font-weight', 'color'];
+const createLooks = async (button: Locator) => {
+  await expect(button.locator('svg.lucide-plus')).toHaveCount(1);
+  expect(await button.evaluate((el) => el.firstElementChild?.matches('svg.lucide-plus'))).toBe(true);
+  return style(button, CREATE);
+};
 
 test.describe('khung ứng dụng mail', () => {
   test('SPEC-5/AC-01 ở 1280: cột menu có nút Soạn thư rồi năm view đúng thứ tự, Inbox đang chọn; ô tìm ở thanh trên; không có thanh dưới', async ({ page }, testInfo) => {
@@ -93,7 +103,17 @@ test.describe('khung ứng dụng mail', () => {
     const header = page.locator('header');
     await expect(header).toHaveCount(1);
     for (const part of [toggle(page), header.getByRole('link', { name: 'InApps' }), header.getByRole('searchbox', { name: 'Tìm thư' }), header.locator('[data-session-part="menu"]')]) await expect(part).toBeVisible();
+    // PLAN-6/TK-22 (SRC-73): ô tìm bắt đầu thẳng mép trái cột nội dung (72 + 256) và giữ vị trí khi thu gọn cột menu.
+    const search = header.getByRole('searchbox', { name: 'Tìm thư' });
+    expect((await search.boundingBox())!.x).toBe(72 + 256);
+    expect((await page.locator('.app-shell-content').boundingBox())!.x).toBe(72 + 256);
+    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(247, 247, 247)']);
+    expect(await style(page.locator('ul.thread-list-rows'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-48') });
+    await toggle(page).click();
+    await expect(mailMenu(page)).toHaveCount(0);
+    expect((await search.boundingBox())!.x).toBe(72 + 256);
   });
 
   test('SPEC-5/AC-49 ở 1280: Lịch có cột menu chỉ "Tạo sự kiện", không ô tìm; Drive có New, bốn view, thanh dung lượng cuối cột, ô tìm Drive nhận phím /', async ({ page }, testInfo) => {
@@ -101,15 +121,25 @@ test.describe('khung ứng dụng mail', () => {
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await mockAppsApi(page);
     await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    const mailCreate = await createLooks(mailMenu(page).getByRole('link', { name: 'Soạn thư' }));
+    expect(mailCreate.slice(0, 3)).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)', '9999px']);
+    const mailTitle = await style(page.locator('h1.mail-title'), TITLE);
     await rail(page).getByRole('link', { name: 'Lịch' }).click();
     const calendarMenu = page.getByRole('navigation', { name: 'Lịch' });
     await expect(calendarMenu.getByRole('button')).toHaveText(['Tạo sự kiện']);
+    expect(await createLooks(calendarMenu.getByRole('button', { name: 'Tạo sự kiện' }))).toEqual(mailCreate);
+    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(247, 247, 247)']);
+    expect(await style(page.locator('.cal-grid'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    expect(await style(page.locator('.cal-title'), TITLE)).toEqual(mailTitle);
     await expect(calendarMenu.getByRole('link')).toHaveCount(0);
     await expect(page.getByRole('searchbox')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49-calendar') });
     await rail(page).getByRole('link', { name: 'Drive' }).click();
     const driveMenu = page.getByRole('navigation', { name: 'Drive' });
     await expect(driveMenu.getByRole('button', { name: 'New' })).toBeVisible();
+    expect(await createLooks(driveMenu.getByRole('button', { name: 'New' }))).toEqual(mailCreate);
+    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(247, 247, 247)']);
     await expect(driveMenu.getByRole('link')).toHaveText(['My Drive', 'Recent', 'Starred', 'Trash']);
     const usage = driveMenu.getByRole('progressbar');
     await expect(usage).toBeVisible();
@@ -119,6 +149,9 @@ test.describe('khung ứng dụng mail', () => {
     await page.getByText('Báo cáo').first().waitFor();
     await page.keyboard.press('/');
     await expect(box).toBeFocused();
+    expect((await box.boundingBox())!.x).toBe(72 + 256);
+    expect(await style(page.locator('.drive-list'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    expect(await style(page.locator('.drive-breadcrumb li').last(), TITLE)).toEqual(mailTitle);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49') });
   });
@@ -643,7 +676,7 @@ test.describe('thanh phiên', () => {
     await expect(page.getByRole('menu')).toBeVisible();
   };
 
-  test('SPEC-5/AC-20 ở 1280 hàng trên cùng: ☰ rồi logo InApps bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e5e5e5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-20 ở 1280 hàng trên cùng: logo InApps rồi ☰ bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e5e5e5', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
@@ -657,8 +690,10 @@ test.describe('thanh phiên', () => {
     expect(box.height).toBeLessThanOrEqual(72);
     const brand = (await header.getByRole('link', { name: 'InApps' }).boundingBox())!;
     const menu = (await menuButton(page).boundingBox())!;
-    expect((await header.getByRole('button', { name: '☰' }).boundingBox())!.x).toBeLessThan(brand.x);
-    expect(brand.x).toBeLessThan(menu.x);
+    // SRC-73#L22: nút ☰ ngay bên phải logo.
+    const toggleBox = (await header.getByRole('button', { name: '☰' }).boundingBox())!;
+    expect(brand.x).toBeLessThan(toggleBox.x);
+    expect(toggleBox.x).toBeLessThan(menu.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
     expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(229, 229, 229)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });

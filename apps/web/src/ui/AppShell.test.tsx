@@ -4,6 +4,7 @@ import { createMemoryRouter, Link } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
+import { MailMenu } from '../mail/MailLayout';
 import { AppShell, appShellStore } from './AppShell';
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
@@ -71,12 +72,12 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-5/AC-48 thanh trên một hàng: ☰, logo InApps, ô tìm, nút tài khoản; cột icon ba ứng dụng có icon và tên khi di chuột; cột menu; cột nội dung', () => {
+  it('SPEC-5/AC-48 thanh trên một hàng: logo InApps, ☰, ô tìm, nút tài khoản; cột icon ba ứng dụng có icon và tên khi di chuột; cột menu; cột nội dung', () => {
     setWidth(1280);
     open('/inbox');
     const bar = document.querySelector('header.session-bar') as HTMLElement;
     const order = Array.from(bar.querySelectorAll('button, a, input')).map((el) => el.getAttribute('aria-label') ?? el.querySelector('img')?.getAttribute('alt') ?? el.textContent);
-    expect(order).toEqual(['☰', 'InApps', 'Tìm thư', 'Nguyen An▾']);
+    expect(order).toEqual(['InApps', '☰', 'Tìm thư', 'Nguyen An▾']);
     const rail = screen.getByRole('navigation', { name: 'Ứng dụng' });
     const apps = within(rail).getAllByRole('link');
     expect(apps.map((a) => [a.textContent, a.getAttribute('title'), a.getAttribute('aria-current')])).toEqual([
@@ -181,5 +182,14 @@ describe('AppShell', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(router.state.location.pathname).toBe('/mail/sent');
+  });
+
+  it('SPEC-5/AC-49 nút tạo "Soạn thư" dùng lớp nút tạo chung (viên thuốc) với icon "+" đứng trước chữ (SRC-73)', () => {
+    const router = createMemoryRouter([{ path: '/inbox', element: <MailMenu /> }], { initialEntries: ['/inbox'] });
+    render(<RouterProvider router={router} />);
+    const compose = screen.getByRole('link', { name: 'Soạn thư' });
+    expect(compose.classList.contains('app-create')).toBe(true);
+    expect(compose.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    expect(compose.firstElementChild?.classList.contains('lucide-plus')).toBe(true);
   });
 });

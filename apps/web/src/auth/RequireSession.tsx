@@ -48,10 +48,11 @@ export function SessionBar({ displayName, home, menuButton, search }: { displayN
   return (
     <>
       <header className="session-bar">
-        {menuButton}
+        {/* SPEC-5/R-09 (SRC-73#L22): logo InApps rồi nút ☰ ngay bên phải logo. */}
         <Link data-session-part="brand" className="session-bar-brand" to={home}>
           <img src={LOGO_URL} alt="InApps" height={24} />
         </Link>
+        {menuButton}
         {search}
         {/* SPEC-5/R-09 (1.0.0): Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất nằm trong menu tài khoản. */}
         <AccountMenu displayName={displayName} logoutPending={logoutPending} onLogout={onLogout} />
