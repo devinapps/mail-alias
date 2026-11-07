@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { withTransaction } from '../db/transaction';
 import type { SourceFolder, TargetView } from './import-view-mapping';
 
 export interface ImportCounts {
@@ -19,7 +20,18 @@ export interface ImportRunView {
   errors: number;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export interface ImportedMessage {
+  runId: string;
+  aliasId: string;
+  // Message-ID, hoặc id thư nguồn khi không có (khóa chạy lại không trùng, SPEC-3/R-27).
+  key: string;
+  gmailMessageId: string;
+  read: boolean;
+  view: TargetView;
+  enteredViewAt: Date;
+}
+
+const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // DSN-1/DM-33: import_run chỉ giữ số đếm, không tiêu đề, người gửi hay nội dung (SPEC-3/R-26).
 export class ImportRunRepository {
@@ -56,6 +68,23 @@ export class ImportRunRepository {
       [source],
     );
     return new Set(rows.map((row) => row.message_id));
+  }
+
+  // SPEC-3/R-26, DSN-1/RZ-70: một thư đã chép vào hub, trong một giao dịch: import_run_item, bản ghi sở hữu import_run cho alias đích
+  // (ngoại lệ R-01 chỉ cho alias đích) và trạng thái đầu của alias (đọc theo nguồn; Inbox, Sent ở view active, còn lại imported).
+  async recordImported(message: ImportedMessage): Promise<void> {
+    await withTransaction(this.pool, async (tx) => {
+      await tx.query('INSERT INTO import_run_item (run_id, message_id) VALUES ($1, $2)', [message.runId, message.key]);
+      await tx.query(
+        "INSERT INTO message_ownership (alias_id, gmail_message_id, source, import_run_id) VALUES ($1, $2, 'import_run', $3) ON CONFLICT DO NOTHING",
+        [message.aliasId, message.gmailMessageId, message.runId],
+      );
+      await tx.query(
+        `INSERT INTO alias_message_state (alias_id, gmail_message_id, read, sent_by_alias, view, entered_view_at)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (alias_id, gmail_message_id) DO NOTHING`,
+        [message.aliasId, message.gmailMessageId, message.read, message.view === 'sent', message.view === 'imported' ? 'imported' : 'active', message.enteredViewAt],
+      );
+    });
   }
 
   async find(runId: string): Promise<ImportRunView | undefined> {

@@ -15,3 +15,12 @@ export function placementOf(labelIds: readonly string[]): Placement {
   if (has('INBOX')) return { kind: 'message', folder: 'inbox', view: 'inbox' };
   return { kind: 'message', folder: 'archived', view: 'imported' };
 }
+
+// SPEC-3/R-26, DSN-1/RZ-70: label của bản chép ở hub. Chỉ UNREAD và STARRED theo nguồn (không gắn sao thêm); label riêng, SPAM, TRASH
+// và label hệ thống khác bị bỏ. Thư nhận mang INBOX, thư gửi mang SENT; thư vào Imported không mang label view nào.
+export function importLabelsOf(labelIds: readonly string[], view: TargetView): string[] {
+  const labels: string[] = labelIds.filter((label) => label === 'UNREAD' || label === 'STARRED');
+  if (view === 'inbox') labels.push('INBOX');
+  if (view === 'sent') labels.push('SENT');
+  return labels;
+}
