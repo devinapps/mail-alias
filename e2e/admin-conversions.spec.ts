@@ -185,4 +185,89 @@ test.describe('chuyển nhân viên thành alias', () => {
     for (const label of ['Địa chỉ nhân viên', 'Hub đích', 'Tên hiển thị', 'Mật khẩu']) await expect(page.getByLabel(label)).toHaveValue('');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-93') });
   });
+
+  test('SPEC-6/AC-91 hộp thoại hiện nguyên văn chữ server; "Hủy" không gửi xác nhận; "Xóa" gửi đúng 1 lần rồi "Đã xóa tài khoản cũ."', async ({ page }) => {
+    const lines = [
+      'Xóa tài khoản nv1.old-20261108@example.test (trước đây là nv1@example.test)? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace.',
+      '2 thư không chép được sẽ mất cùng tài khoản này',
+      'lịch và file chưa chép',
+    ];
+    const deletes: MockRequest['body'][] = [];
+    await mockAdmin(page, {
+      v3: {
+        job: () => ({ status: 200, body: job({ calendar_files_not_copied: true }) }),
+        deleteOldAccount: ({ body }) => (
+          deletes.push(body),
+          body.confirm_file_ownership_warning === true ? { status: 200, body: {} } : { status: 400, body: { code: 'BAD_REQUEST', details: { confirm_text: lines.join('\n'), confirm_button: 'Xóa' } } }
+        ),
+      },
+    });
+    await selectable(page, [hub1]);
+    await page.goto('/admin/conversions?job=j1');
+    await page.getByRole('button', { name: 'Xóa tài khoản cũ' }).click();
+    const dialog = page.getByRole('dialog');
+    for (const line of lines) await expect(dialog.getByText(line, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-91') });
+    await dialog.getByRole('button', { name: 'Hủy' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(deletes.filter((body) => body.confirm_file_ownership_warning === true)).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Xóa tài khoản cũ' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Xóa', exact: true }).click();
+    await expect(page.getByText('Đã xóa tài khoản cũ.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Xóa tài khoản cũ' })).toHaveCount(0);
+    expect(deletes.filter((body) => body.confirm_file_ownership_warning === true)).toEqual([{ confirm_file_ownership_warning: true }]);
+  });
+
+  test('SPEC-6/AC-92 0 thư bị bỏ: không có dòng "thư không chép được"; 409 CONVERT_OLD_ACCOUNT_NOT_SAFE giữ hộp thoại với dòng lỗi #b91c1c', async ({ page }) => {
+    const question = 'Xóa tài khoản nv1.old-20261108@example.test (trước đây là nv1@example.test)? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace.';
+    await mockAdmin(page, {
+      v3: {
+        job: () => ({ status: 200, body: job() }),
+        deleteOldAccount: ({ body }) =>
+          body.confirm_file_ownership_warning === true
+            ? { status: 409, body: { code: 'CONVERT_OLD_ACCOUNT_NOT_SAFE' } }
+            : { status: 400, body: { code: 'BAD_REQUEST', details: { confirm_text: question, confirm_button: 'Xóa' } } },
+      },
+    });
+    await selectable(page, [hub1]);
+    await page.goto('/admin/conversions?job=j1');
+    await page.getByRole('button', { name: 'Xóa tài khoản cũ' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText(question)).toBeVisible();
+    await expect(dialog.getByText(/thư không chép được/)).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Xóa', exact: true }).click();
+    const error = dialog.getByText('Chưa xóa được tài khoản cũ: hub chưa giữ địa chỉ, bản sao chưa kiểm xong hoặc chưa thấy thư thật tới alias. Hãy thử lại sau.');
+    await expect(error).toBeVisible();
+    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-92') });
+  });
+
+  test('SPEC-6/AC-90 tải lại ?job=j1 sau khi chạy: "Chạy lại" vẫn gửi địa chỉ, hub và tên hiển thị đã nhập', async ({ page }) => {
+    const starts: MockRequest['body'][] = [];
+    await mockAdmin(page, {
+      v3: {
+        conversionPreview: () => ({ status: 200, body: { steps, ok: true } }),
+        conversionStart: ({ body }) => (starts.push(body), { status: 202, body: { job_id: starts.length === 1 ? 'j1' : 'j2' } }),
+        job: ({ id }) =>
+          id === 'j1'
+            ? { status: 200, body: job({ items: [{ account_id: 'a1', result: 'error', error: 'copied: 2 thư không chép được', downtime_ms: null, uncopied: ['m1', 'm2'] }] }) }
+            : { status: 200, body: job({ status: 'running', items: [] }) },
+      },
+    });
+    await selectable(page, [hub1]);
+    await page.goto('/admin/conversions');
+    await fill(page);
+    await page.getByRole('button', { name: 'Xem trước' }).click();
+    await page.getByLabel('Tên hiển thị').fill('Nhân viên 1');
+    await page.getByLabel('Mật khẩu').fill('Mk-dai-du-12');
+    await page.getByRole('button', { name: 'Chạy chuyển đổi' }).click();
+    await expect(page).toHaveURL(/\?job=j1$/);
+    await page.reload();
+    await page.getByRole('button', { name: 'Chạy lại' }).click();
+    await expect(page).toHaveURL(/\?job=j2$/);
+    expect(starts[1]).toEqual({ employee_address: 'nv1@example.test', target_hub_id: 'hub-1', display_name: 'Nhân viên 1' });
+  });
 });
