@@ -1,0 +1,101 @@
+/* PLAN-7/TK-26, SPEC-6/R-22: trang Thông báo. Token của SRC-78: ô nhập radius 8, thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
+.announcements-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.announcements-page h1 {
+  font-size: var(--font-size-heading);
+}
+
+.announcements-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+.announcements-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+.announcements-form input,
+.announcements-form textarea {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.announcements-form textarea {
+  resize: vertical;
+}
+.announcements-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.announcements-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.announcements-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.announcements-table th {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+}
+.announcements-table td {
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+/* SPEC-6/R-22, AC-98: dòng lỗi màu #b91c1c (token danger). */
+.announcements-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Dưới 768px mỗi alias lỗi là một thẻ, không cuộn ngang (SPEC-6/R-06). */
+@media (max-width: 767px) {
+  .announcements-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .announcements-table,
+  .announcements-table tbody,
+  .announcements-table tr,
+  .announcements-table td {
+    display: block;
+  }
+  .announcements-table tr {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  .announcements-table tr:first-child {
+    border-top: none;
+  }
+  .announcements-table td {
+    padding: var(--space-1) var(--space-3);
+    border-top: none;
+  }
+}
