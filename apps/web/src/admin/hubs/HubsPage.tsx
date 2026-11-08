@@ -8,6 +8,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { listSelectableHubs } from '../api';
 import { AddHubForm } from './AddHubForm';
 import { CapacityDialog } from './CapacityDialog';
+import { DelegationCheck } from './DelegationCheck';
 import { HubToggle } from './HubToggle';
 import './hubs.css';
 
@@ -123,6 +124,8 @@ export function HubsPage() {
           </table>
         )}
       </div>
+      {/* SPEC-6/R-18, AC-119: ở mọi nhánh trừ đang tải, kể cả khi danh sách lỗi; kết quả nằm dưới banner lỗi tải. */}
+      {status !== 'loading' && <DelegationCheck />}
       {editing !== undefined && (
         <CapacityDialog
           hub={editing}

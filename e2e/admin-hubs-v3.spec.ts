@@ -192,3 +192,90 @@ test.describe('sửa sức chứa hub', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-118') });
   });
 });
+
+// PLAN-7/TK-22: kiểm delegation ở trang Hub (SPEC-6/R-18).
+const results = [
+  { subject: 'admin@example.test', scope: 'directory', ok: true, explanation: null },
+  { subject: 'hub-1@example.test', scope: 'gmail.modify', ok: true, explanation: null },
+  { subject: 'hub-1@example.test', scope: 'calendar', ok: false, explanation: 'Thiếu scope calendar.' },
+];
+const delegationRegion = (page: Page) => page.getByRole('region', { name: 'Kiểm delegation' });
+const delegationRows = (page: Page) => delegationRegion(page).locator('tbody tr');
+
+test.describe('kiểm delegation', () => {
+  test('SPEC-6/AC-77 nút khóa và skeleton; rồi "2/3 đạt", ba dòng theo thứ tự, dòng 3 "Lỗi" màu #b91c1c', async ({ page }) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAdmin(page, {
+      hubs: () => ({ items: [hubItem(1)] }),
+      v3: { delegation: async () => (await gate, { status: 200, body: { results } }) },
+    });
+    await page.goto('/admin/hubs');
+    const button = page.getByRole('button', { name: 'Kiểm delegation' });
+    await button.click();
+    await expect(button).toBeDisabled();
+    await expect(delegationRegion(page).locator('[data-skeleton-row]').first()).toBeVisible();
+    release();
+    await expect(delegationRegion(page).getByText('2/3 đạt', { exact: true })).toBeVisible();
+    await expect(delegationRows(page)).toHaveCount(3);
+    await expect(delegationRows(page).nth(0)).toContainText('admin@example.test');
+    await expect(delegationRows(page).nth(1)).toContainText('gmail.modify');
+    const failed = delegationRows(page).nth(2).getByText('Lỗi', { exact: true });
+    await expect(failed).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(delegationRows(page).nth(2)).toContainText('Thiếu scope calendar.');
+    await expect(button).toBeEnabled();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-77'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-78 500 thì banner có "Thử lại"; Thử lại ra bảng; bấm lại thì skeleton rồi kết quả mới', async ({ page }) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const answers = [
+      async () => ({ status: 500, body: { code: 'INTERNAL' } }),
+      async () => ({ status: 200, body: { results: [results[0]] } }),
+      async () => (await gate, { status: 200, body: { results } }),
+    ];
+    await mockAdmin(page, { hubs: () => ({ items: [hubItem(1)] }), v3: { delegation: () => answers.shift()!() } });
+    await page.goto('/admin/hubs');
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    const banner = delegationRegion(page).getByRole('alert');
+    await expect(banner).toContainText('Không kiểm được delegation. Hãy thử lại.');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-78'), fullPage: true });
+    await banner.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(delegationRegion(page).getByText('1/1 đạt', { exact: true })).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    await expect(delegationRegion(page).locator('[data-skeleton-row]').first()).toBeVisible();
+    release();
+    await expect(delegationRegion(page).getByText('2/3 đạt', { exact: true })).toBeVisible();
+    await expect(delegationRows(page)).toHaveCount(3);
+  });
+
+  test('SPEC-6/AC-119 danh sách hub lỗi: banner lỗi tải và nút "Kiểm delegation"; kết quả hiện dưới banner', async ({ page }) => {
+    await mockAdmin(page, { v3: { delegation: () => ({ status: 200, body: { results } }) } });
+    await page.route('**/api/admin/hubs', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"code":"INTERNAL"}' }));
+    await page.goto('/admin/hubs');
+    const loadBanner = page.getByText('Không tải được danh sách hub.', { exact: true });
+    await expect(loadBanner).toBeVisible();
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    await expect(delegationRegion(page).getByText('2/3 đạt', { exact: true })).toBeVisible();
+    expect((await delegationRows(page).first().boundingBox())!.y).toBeGreaterThan((await loadBanner.boundingBox())!.y);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-119'), fullPage: true });
+  });
+
+  test('SPEC-6/AC-120 dòng 2 Lỗi không giải thích là "—"; 0 kết quả thì "Không có kết quả kiểm nào."', async ({ page }) => {
+    const answers = [
+      { status: 200, body: { results: [results[0], { subject: 'hub-1@example.test', scope: 'calendar', ok: false, explanation: null }] } },
+      { status: 200, body: { results: [] } },
+    ];
+    await mockAdmin(page, { hubs: () => ({ items: [hubItem(1)] }), v3: { delegation: () => answers.shift()! } });
+    await page.goto('/admin/hubs');
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    await expect(delegationRows(page).nth(1).locator('td').nth(3)).toContainText('—');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-120'), fullPage: true });
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    await expect(delegationRegion(page).getByText('Không có kết quả kiểm nào.', { exact: true })).toBeVisible();
+    await expect(delegationRegion(page).getByRole('table')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-120-empty'), fullPage: true });
+  });
+});
