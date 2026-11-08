@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 3.0.0
+reviewed_hash: sha256:7235fc59324aeb9856408da2
+---
+
 # Review SPEC-6 3.0.0 (Giao diện quản trị)
 
 - Reviewer: Claude subagent (độc lập, chỉ đọc)
