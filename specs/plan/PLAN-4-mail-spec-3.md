@@ -4,7 +4,7 @@ title: Mail (SPEC-3)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-1@0.7.0]
+parent: [DSN-1@0.8.0]
 supersedes:
 approved_by:
 approved_at:

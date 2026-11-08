@@ -1,18 +1,18 @@
 ---
 id: SPEC-6
 title: Giao diện quản trị
-version: 3.0.0
+version: 3.1.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-6-3.0.0.md
+review: specs/review/SPEC-6-3.1.0.md
 parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-08
-approved_hash: sha256:2535190499491f06a7a17c29
+approved_hash: sha256:7da443a2e9be97173f991aca
 ---
 
 # SPEC-6: Giao diện quản trị
@@ -181,7 +181,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 
 | Code | Rule | Source |
 | --- | --- | --- |
-| R-01 | Mọi trang quản trị nằm trong shell chung của Mail, Calendar và Drive: thanh phiên ở đầu, cột icon 72px và cột menu 256px ở bề rộng 1280; cột icon của phiên admin có icon "Quản trị" (T-09), phiên alias không có; khi đang ở trang quản trị, icon "Quản trị" là mục đang mở và cột menu là menu quản trị (T-02) với bảy mục theo thứ tự Tài khoản, Hub, Nâng cấp alias, Chuyển nhân viên thành alias, Thông báo, Đối soát, Nhật ký audit; mục của trang đang mở được đánh dấu là trang hiện tại (nền accent-soft, chữ accent-soft-text); mỗi trang có tiêu đề trang bằng chữ của mục menu; ở bề rộng 375 cột icon và cột menu ẩn, nút ☰ ở thanh trên mở ngăn kéo chứa các ứng dụng (kể cả "Quản trị") và bảy mục menu quản trị; bấm một mục trong ngăn kéo thì mở trang đó và đóng ngăn kéo; không còn thanh điều hướng ba liên kết hay ba thẻ lớn của bản 2.2.0 | SRC-80#L23, SRC-80#L27, SRC-78#L58, SRC-78#L65 |
+| R-01 | Mọi trang quản trị nằm trong shell chung của Mail, Calendar và Drive: thanh phiên ở đầu, cột icon 72px và cột menu 256px ở bề rộng 1280; cột icon của phiên admin có icon "Quản trị" (T-09), phiên alias không có; khi đang ở trang quản trị, icon "Quản trị" là mục đang mở và cột menu là menu quản trị (T-02) với bảy mục theo thứ tự Tài khoản, Hub, Nâng cấp alias, Chuyển nhân viên thành alias, Thông báo, Đối soát, Nhật ký audit; mục của trang đang mở được đánh dấu là trang hiện tại (nền accent-soft, chữ accent-soft-text); mỗi trang có tiêu đề trang bằng chữ của mục menu; ở bề rộng 375 cột icon và cột menu ẩn, nút ☰ ở thanh trên mở ngăn kéo chứa các ứng dụng (kể cả "Quản trị") và bảy mục menu quản trị; bấm một mục trong ngăn kéo thì mở trang đó và đóng ngăn kéo; không còn thanh điều hướng ba liên kết hay ba thẻ lớn của bản 2.2.0; cột icon và ngăn kéo của phiên admin hiện cả bốn icon Hộp thư, Lịch, Drive, Quản trị, trong đó Hộp thư, Lịch, Drive mờ, không bấm được (không mở trang nào) và có chú thích UI-64 hiện khi rê chuột hay khi icon nhận focus bàn phím (icon vẫn nhận focus); ở ngăn kéo 375 chú thích UI-64 hiện thành dòng chữ nhỏ dưới ba mục mờ | SRC-80#L23, SRC-80#L27, SRC-78#L58, SRC-78#L65, SRC-82#L19, SRC-82#L25 |
 | R-02 | Danh sách tài khoản hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu "Không có tài khoản nào." không có nút khi rỗng; banner lỗi "Không tải được danh sách tài khoản. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng khi có tài khoản | SRC-78#L59, SRC-78#L60, SRC-78#L61 |
 | R-03 | Ở bề rộng 1280 danh sách tài khoản là bảng sáu cột (Địa chỉ, Tên hiển thị, Hub, Vai trò, Trạng thái, Thao tác); ở bề rộng 375 mỗi tài khoản là một thẻ xếp dọc có đủ các trường và nút; nút thao tác là "Đặt lại mật khẩu", Tắt hoặc Bật login, Xóa, không có nút "Chi tiết" (SRC-36#L17, SRC-37#L17, SRC-37#L22), cộng các nút của bản 3.0.0 theo R-14 và R-15 (SRC-80#L23); dòng hay thẻ của chính tài khoản đang đăng nhập không có nút "Đặt lại mật khẩu" (SRC-37#L21); địa chỉ tài khoản ở bảng và thẻ là một nút (ASM-08), bấm được bằng chuột và bàn phím, có kiểu chữ liên kết màu #b8380f, và mở popup chi tiết (SRC-36#L17, SRC-37#L22); trạng thái hiện bằng huy hiệu chữ: "Đang bật" màu #b8380f, "Đang chờ dọn" màu #b91c1c, các trạng thái còn lại màu #5c5d5d | SRC-78#L19, SRC-78#L40, SRC-78#L43, SRC-78#L38, SRC-36#L17, SRC-37#L17, SRC-37#L21, SRC-37#L22, SRC-37#L25, SRC-61#L26, SRC-80#L23 |
 | R-04 | Form tạo alias, hộp thoại chi tiết tài khoản và hộp thoại xóa dùng token của SRC-78 và Button chung; chi tiết tài khoản hiện dạng popup giữa màn hình trên lớp phủ như hộp thoại xóa (SRC-31#L16); form tạo alias cũng hiện dạng popup giữa màn hình trên lớp phủ, tạo xong thì popup đóng (SRC-34#L17); popup tạo alias chỉ đóng bằng nút "Hủy" hoặc khi tạo xong, bấm ra lớp phủ hay nhấn Esc không đóng (SRC-35#L17); tạo lỗi thì popup vẫn mở, hiện dòng lỗi màu #b91c1c bên trong và giữ nội dung đã nhập (SRC-35#L18); tạo xong thì danh sách tải lại ở đúng trang và bộ lọc đang xem, không có thông báo thêm (SRC-35#L19); trong lúc chờ API nút "Tạo alias" bị khóa và hiện "Đang tạo…", chữ đã có của nút (SRC-35#L20, R-07); mỗi lần mở, form trống kể cả trường mật khẩu (SRC-35#L21); ở bề rộng 375 popup không vượt khung nhìn và nút "Tạo alias", "Hủy" bấm được (SRC-78#L19); nút gửi của form là nút chính (nền #3f4040, chữ #ffffff); hộp thoại xóa nằm giữa màn hình trên lớp phủ, nêu địa chỉ cần xóa, nút "Xác nhận xóa" màu #b91c1c và nút "Hủy"; ở bề rộng 375 hộp thoại không vượt khung nhìn | SRC-78#L34, SRC-78#L40, SRC-78#L43, SRC-78#L19, SRC-34#L17, SRC-35#L17, SRC-35#L18, SRC-35#L19, SRC-35#L20, SRC-35#L21, SRC-35#L25, SRC-61#L26 |
@@ -409,7 +409,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-54 | Danh sách có "lan0@example.test"; màn hình rộng 1280 rồi 375 | Bấm vào địa chỉ "lan0@example.test"; lần khác đưa tiêu điểm tới địa chỉ bằng phím Tab rồi nhấn Enter, lần khác nữa nhấn Space | Mỗi lần popup chi tiết của "lan0@example.test" mở; chữ địa chỉ màu #b8380f; địa chỉ có vai trò nút với trình đọc màn hình | R-03, R-04 |
 | AC-55 | Phiên alias | Mở /admin/accounts | Bị từ chối: trang chuyển về /inbox; không có nút "Đặt lại mật khẩu" hay popup đặt lại mật khẩu nào | P-03, P-01 |
 | AC-56 | Popup đặt lại mật khẩu của "lan0@example.test" đã nhập "Temp1234!" rồi bấm "Hủy"; lần khác đã đặt lại xong rồi bấm "Đóng" | Bấm "Đặt lại mật khẩu" ở "lan1@example.test" | Popup nêu "lan1@example.test", ô "Mật khẩu tạm" trống, không có dòng lỗi hay dòng xác nhận | R-11, F-05 |
-| AC-57 | Admin ở /inbox, màn hình rộng 1280 | Bấm icon "Quản trị" trên cột icon | /admin/accounts mở; "Quản trị" là mục đang mở trên cột icon; cột menu là menu quản trị bảy mục | R-01, R-12, P-01 |
+| AC-57 | Admin ở /admin/hubs, màn hình rộng 1280 | Bấm icon "Quản trị" trên cột icon | /admin/accounts mở; "Quản trị" là mục đang mở trên cột icon; cột menu là menu quản trị bảy mục | R-01, R-12, P-01 |
 | AC-58 | Phiên alias, màn hình rộng 1280 rồi 375 | Mở /inbox, rồi mở ngăn kéo ☰ ở 375 | Cột icon và ngăn kéo không có "Quản trị" | R-01, P-01 |
 | AC-59 | Phiên alias | Mở lần lượt /admin/upgrades, /admin/conversions, /admin/announcements, /admin/reconciliation | Bị từ chối: mỗi lần trang chuyển về /inbox; 0 lời gọi API quản trị; không có nút "Tạo admin", "Kiểm delegation", "Xem trước", "Gửi" hay "Chạy đối soát" nào | P-04, P-05, P-06, P-07, P-08, P-09, P-10, P-11, P-12, P-13, P-14 |
 | AC-60 | Admin ở /admin/accounts | Bấm "Tạo admin" | Popup giữa màn hình trên lớp phủ có ba ô trống "Địa chỉ admin", "Tên hiển thị", "Mật khẩu" (ô mật khẩu che ký tự), không có ô Hub, nút "Tạo admin" nền #3f4040 chữ #ffffff và nút "Hủy" | R-13, F-06, P-04 |
@@ -479,6 +479,8 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-124 | Chế độ tối; tài khoản Đang bật, Đang chờ dọn, Đã tắt; hub Đang bật | Mở /admin/accounts và /admin/hubs | Huy hiệu "Đang bật" màu #f0754f, "Đang chờ dọn" màu #f87171, "Đã tắt" màu #a6a8a8; nút chính nền #cf4416 chữ #ffffff; mọi cặp chữ và nền đạt tương phản ≥ 4.5:1 | R-06, N-02 |
 | AC-125 | Audit trả đúng 50 bản ghi ở trang đầu và 0 ở trang sau | Mở /admin/audit rồi bấm "Xem thêm" | Có 50 dòng và nút "Xem thêm"; sau khi bấm vẫn 50 dòng, nút biến mất, không có thông báo | R-05 |
 | AC-126 | Ngôn ngữ tiếng Việt; server trả câu "Gửi Nghỉ lễ tới 12 alias?" với tiêu đề nhập "  Nghỉ lễ " | Bấm "Gửi" | Hộp thoại hiện nguyên văn câu server trả | R-22 |
+| AC-127 | Admin ở /admin/accounts, rộng 1280, tiếng Việt | Nhìn cột icon, rê chuột lên icon Hộp thư rồi bấm nó; rồi dùng Tab tới icon Lịch | Cột icon có bốn icon Hộp thư, Lịch, Drive, Quản trị; ba icon đầu mờ; rê chuột hiện "Tài khoản admin không có hộp thư, lịch hay Drive."; bấm không đổi trang (vẫn /admin/accounts); focus bàn phím lên Lịch cũng hiện câu đó | R-01 |
+| AC-128 | Admin ở /admin/accounts, rộng 375 | Bấm ☰ | Ngăn kéo có Hộp thư, Lịch, Drive mờ, dòng chữ "Tài khoản admin không có hộp thư, lịch hay Drive." dưới ba mục đó, mục Quản trị và bảy mục menu; bấm Hộp thư không đổi trang | R-01 |
 
 ## 9. Non-functional
 
@@ -595,6 +597,7 @@ Mọi dòng dưới đây là đề xuất của Claude (SRC-80#L23), owner duy�
 | UI-61 | Đối soát: chưa có lượt; thời điểm chạy | Chưa có lượt đối soát nào. Bấm Chạy đối soát để chạy lần đầu.; Chạy lúc <thời điểm> | No reconciliation has run yet. Select Run reconciliation to run the first one.; Ran <time> | SRC-80#L23, SRC-80#L27 |
 | UI-62 | Chung: hỏi tiến độ lỗi 5 lần | Không lấy được tiến độ. Hãy thử lại. | Couldn't get the progress. Please try again. | SRC-80#L23, SRC-80#L27 |
 | UI-63 | Chung: không tìm thấy job hay đợt gửi | Không tìm thấy lượt chạy này. | This run wasn't found. | SRC-80#L23, SRC-80#L27 |
+| UI-64 | Chú thích icon Hộp thư, Lịch, Drive mờ của phiên admin | Tài khoản admin không có hộp thư, lịch hay Drive. | Admin accounts don't have mail, calendar or Drive. | SRC-82#L21, SRC-82#L25, SRC-80#L23, SRC-80#L27 |
 
 ## Change log
 
@@ -615,3 +618,4 @@ Mọi dòng dưới đây là đề xuất của Claude (SRC-80#L23), owner duy�
 | 2.2.0 | 2026-11-07 | HoaNguyen | Approved revision of 2.1.0 (minor): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded); màu accent #c93f1a thành #b8380f theo SRC-78#L40; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
 | 3.0.0 | 2026-11-08 | Claude | Major: admin dùng shell chung với Mail, Calendar, Drive (rail "Quản trị", menu bảy mục), /admin chuyển tới /admin/accounts thay ba thẻ (T-01, T-02, T-09, R-01, R-12, AC-01..AC-03, AC-23, AC-40, AC-57, AC-58); thêm tạo admin, cấp hoặc thu hồi vai trò admin, bước tạo alias và thử lại (R-13..R-15, F-06..F-08); thêm tắt, bật hub, sửa sức chứa, kiểm delegation (R-09, R-16..R-18, F-09, AC-29); thêm trang Nâng cấp alias, Chuyển nhân viên thành alias, Thông báo, Đối soát (R-19..R-23, F-10..F-13); chữ VI và EN (R-07, R-24, mục 12); quy tắc chung (R-25); thêm T-07..T-09, DF-03..DF-08, S-13..S-44, X-22..X-70, P-04..P-14, AC-57..AC-126, ASM-09..ASM-27, R-26, S-45, X-71, X-72, UI-57..UI-63 (sau review specs/review/SPEC-6-3.0.0.md: sửa Hướng B, trích nguồn đối soát và sức chứa, "Không nhận alias mới" theo SPEC-2/R-11, trạng thái chưa có lượt đối soát, mã job trong địa chỉ trang, ánh xạ lỗi R-15, R-16, token tối; các lựa chọn chưa có nguồn thành ASM-11..ASM-27); sửa R-03, R-06, ASM-01..ASM-04, N-01, N-02 và mục ngoài phạm vi; theo SRC-80#L17, SRC-80#L21, SRC-80#L23, SRC-80#L27 |
 | 3.0.0 | 2026-11-08 | HoaNguyen | Approved revision of 2.2.0 (major): Admin dùng shell chung và đủ màn hình (SRC-80) |
+| 3.1.0 | 2026-11-08 | HoaNguyen | Approved revision of 3.0.0 (minor): rail của admin hiện bốn icon, Hộp thư/Lịch/Drive mờ (SRC-82) |

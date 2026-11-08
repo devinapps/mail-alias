@@ -1,16 +1,16 @@
 ---
 id: DSN-1
 title: Kiến trúc Alias Mail App
-version: 0.7.0
+version: 0.8.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-1-0.7.0.md
-parent: [SPEC-1@1.0.0, SPEC-2@0.5.0, SPEC-3@0.4.0, SPEC-4@0.1.1]
+review: specs/review/DSN-1-0.8.0.md
+parent: [SPEC-1@1.0.0, SPEC-2@0.7.0, SPEC-3@0.4.0, SPEC-4@0.1.1]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-07
-approved_hash: sha256:22c60f04366e36a6d4c6b8ca
+approved_at: 2026-11-08
+approved_hash: sha256:5d440a0950819aa0f305f3cf
 ---
 
 # DSN-1: Kiến trúc Alias Mail App
@@ -142,7 +142,7 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | API-48 | GET /api/admin/jobs/:id | — | {kind, status, items: [{account_id, result, error, downtime_ms, uncopied[]}], calendar_files_not_copied (chỉ job kind convert, đọc `conversion.calendar_files_not_copied` của dòng conversion mà job trỏ tới qua `conversion.job_id` hay, với job chạy lại, qua `admin_job_item.account_id` = `conversion.account_id`)} | 404 | SPEC-2/R-19, SPEC-2/R-20, SPEC-2/R-21, SPEC-2/N-02 |
 | API-49 | POST /api/admin/conversions/to-alias/preview | {employee_address, target_hub_id} | {steps[], ok} — không ghi gì | 409 SPEC-2/R-11 | SPEC-2/R-18, SPEC-2/P-09 |
 | API-50 | POST /api/admin/conversions/to-alias | {employee_address, target_hub_id, display_name, password, accepted_message_ids?: string[]} (id thư nguồn đã được liệt kê lỗi ở lần chạy trước mà admin chấp nhận bỏ; chạy lại: password không bắt buộc, dùng tài khoản alias đã giữ chỗ) | 202 {job_id} | 409 SPEC-2/R-11; 409 SPEC-2/R-06; 409 SPEC-2/R-04 (cùng địa chỉ đang chuyển đổi) | SPEC-2/R-18, SPEC-2/R-07, SPEC-2/P-09 |
-| API-51 | POST /api/admin/conversions/:job_id/delete-old-account | {confirm_file_ownership_warning: true} | 200 | 400 khi thiếu hoặc khác true (SPEC-2/R-18, không xóa); 404 khi không có job; đã xóa (`deleted_at` có giá trị) thì trả 200 và không gọi Google lần nữa; 409 SPEC-2/R-18 (hub chưa giữ địa chỉ, bản sao chưa kiểm, hoặc chưa thấy thư thật tới alias sau `hub_holds_at`); ghi `deleted_at` và audit SPEC-2/R-23 | SPEC-2/R-18, SPEC-2/P-09 |
+| API-51 | POST /api/admin/conversions/:job_id/delete-old-account | {confirm_file_ownership_warning: true} | 200 | thứ tự kiểm: 404 khi không có job, rồi 400 khi thiếu hoặc khác true (SPEC-2/R-18, không xóa; thân lỗi mang `confirm_text` và `confirm_button` cho hộp thoại, cả khi job đã xóa hay chưa an toàn để xóa), rồi mới tới các nhánh dưới; đã xóa (`deleted_at` có giá trị) thì trả 200 và không gọi Google lần nữa; 409 SPEC-2/R-18 (hub chưa giữ địa chỉ, bản sao chưa kiểm, hoặc chưa thấy thư thật tới alias sau `hub_holds_at`); ghi `deleted_at` và audit SPEC-2/R-23 | SPEC-2/R-18, SPEC-2/P-09 |
 | API-52 | (không còn route) | — | — | — | Đã gộp vào API-86 và RZ-76: alias trở lại hộp thư thật chỉ có một đường, có chép thư (SPEC-2/R-18, SRC-68#L19) |
 | API-53 | POST /api/admin/upgrades/preview | {addresses[]} | {items[]} — bỏ qua login admin, không ghi gì | 403 | SPEC-2/R-20, SPEC-2/P-11 |
 | API-54 | POST /api/admin/upgrades | {addresses[]} | 202 {job_id} | 409 SPEC-2/R-20 | SPEC-2/R-20, SPEC-2/P-11 |
@@ -237,7 +237,7 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | RZ-41 | SPEC-2/R-20 | CMP-04, CMP-05 | Job tuần tự từng địa chỉ, bỏ account role='admin' không có hub_id (login admin): chụp danh sách thư (Gmail list id) → gỡ plain alias → tạo group (RZ-26) → giữ send-as → so danh sách thư bằng nhau và probe từ người ngoài group (RZ-27, 10 phút); không đạt thì dừng lệnh; chạy lại bỏ địa chỉ đã là group; rollback xóa group và thêm lại plain alias; ghi downtime |
 | RZ-42 | SPEC-2/R-21 | CMP-04, CMP-15 | Mọi endpoint hàng loạt có /preview chỉ đọc; retire: từ chối nếu có account hub_id=$1 state IN (setup_incomplete, cleanup_pending); đề xuất hub ít tải nhất; kiểm tổng chỗ trước khi ghi; UPDATE hub SET retiring=true trong giao dịch bắt đầu; chuyển từng alias qua RZ-40; hết alias thì state='disabled' (SPEC-2/X-09); lỗi giữ hub enabled+retiring và trả danh sách lỗi; chạy lại bỏ alias đã ở hub mới |
 | RZ-43 | SPEC-2/R-22 | CMP-18, CMP-04 | Lệnh ops migrate --preview / --apply: đọc chỉ-đọc các bảng DynamoDB của app cũ (DEC-17), INSERT hub và account (setup_incomplete, migrated_disabled theo trạng thái cũ, cleanup_pending kèm cleanup_leftover cho SPEC-2/X-18), giữ chỗ theo RZ-25 kind migrate; sau đó chạy probe RZ-28; idempotent theo address; mật khẩu/login admin theo SPEC-1/R-20 |
-| RZ-44 | SPEC-2/R-23 | CMP-11, CMP-14 | Interceptor NestJS trên mọi route /api/admin của SPEC-2 và lệnh CMP-18 ghi đúng một INSERT audit(actor, target, at, source_ip, result) ở cả nhánh thành công và lỗi; bảng audit chỉ cấp quyền INSERT/SELECT cho role ứng dụng |
+| RZ-44 | SPEC-2/R-23 | CMP-11, CMP-14 | Interceptor NestJS trên mọi route /api/admin của SPEC-2 và lệnh CMP-18 ghi đúng một INSERT audit(actor, target, at, source_ip, result) ở cả nhánh thành công và lỗi, trừ đúng một nhánh của API-51: admin, job tồn tại, `confirm_file_ownership_warning` khác true (thiếu, null, false, thân rỗng; trả 400 kèm chữ hộp thoại) thì không INSERT; chỉ service của API-51 biết job tồn tại nên nó gắn cờ bỏ audit lên lỗi 400 đó, interceptor và filter lỗi đọc cờ để bỏ INSERT, mọi lỗi khác không mang cờ; bảng audit chỉ cấp quyền INSERT/SELECT cho role ứng dụng |
 | RZ-45 | SPEC-3/R-01 | CMP-07 | Khi xử lý history Gmail, tạo dòng `alias_message_state` cho alias chỉ khi địa chỉ alias có trong To, Cc, Delivered-To của thư, hoặc thư mang label SENT với From là alias, hoặc có dòng `message_ownership` cho alias đó; header From của thư không có SENT không bao giờ được xét; CMP-06 chỉ đọc thư qua join với `alias_message_state` |
 | RZ-46 | SPEC-3/R-02 | CMP-07 | Một hàm duy nhất tách mọi bản của mỗi header bằng parser địa chỉ RFC 5322, chuẩn hóa bằng `trim().toLowerCase()` và so bằng `===`; lưu danh sách địa chỉ đã chuẩn hóa vào `message_index`; không dùng LIKE, regex hay includes trên header thô |
 | RZ-47 | SPEC-3/R-03 | CMP-06 | Lấy alias từ phiên server (CMP-14), view kiểm theo enum năm giá trị bằng DTO validator trả 400 với giá trị khác; trước mọi truy vấn và kiểm sở hữu, kiểm địa chỉ alias đã trim không rỗng, sai thì ném lỗi trước khi gọi CMP-05; router web (CMP-01) đưa view lạ về Inbox |
@@ -375,3 +375,4 @@ Repo là một pnpm workspace (SRC-2#L24, SRC-2#L25): `apps/api` (NestJS, gồm 
 | 0.5.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.4.0 (minor): SRC-70; return_step_at |
 | 0.6.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.5.0 (minor): SRC-71 |
 | 0.7.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.6.0 (minor): RZ-39 nơi lưu calendar_files_not_copied (SRC-71): cột conversion và trường API-48 |
+| 0.8.0 | 2026-11-08 | HoaNguyen | Approved revision of 0.7.0 (minor): follow SPEC-2 0.7.0: R-23 ngoại lệ audit lời xóa tài khoản cũ chưa xác nhận (SRC-81) |
