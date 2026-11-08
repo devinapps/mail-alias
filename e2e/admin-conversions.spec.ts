@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { mockAdmin, type MockRequest } from './support/admin-mock';
 
 // PLAN-7/TK-24: trang Chuyển nhân viên thành alias (SPEC-6/R-20, R-25). Ảnh chụp theo AC và bề rộng.
@@ -32,6 +33,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await page.getByLabel('Địa chỉ nhân viên').fill('nv1@example.test');
     await expect(page.getByRole('button', { name: 'Xem trước' })).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-122') });
+    await checkAxe(page, 'SPEC-6-AC-122');
 
     await selectable(page, [hub1]);
     await page.reload();
@@ -65,6 +67,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await page.getByLabel('Mật khẩu').fill('Mk-dai-du-12');
     await expect(run).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-87') });
+    await checkAxe(page, 'SPEC-6-AC-87');
   });
 
   test('SPEC-6/AC-88 không đạt thì khóa chạy; 500 thì banner "Thử lại" rồi hồi phục; sửa ô thì về nhập', async ({ page }) => {
@@ -86,6 +89,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     const banner = page.getByRole('alert');
     await expect(banner).toContainText('Không xem trước được. Hãy thử lại.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-88') });
+    await checkAxe(page, 'SPEC-6-AC-88');
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.getByText('Đạt, có thể chạy.')).toBeVisible();
     await page.getByLabel('Địa chỉ nhân viên').fill('nv2@example.test');
@@ -115,6 +119,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     expect(polls[1]! - polls[0]!).toBeGreaterThanOrEqual(1900);
     await expect(page).toHaveURL(/\?job=j1$/);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-89') });
+    await checkAxe(page, 'SPEC-6-AC-89');
   });
 
   test('SPEC-6/AC-90 dừng ở bước chép với m1, m2: chạy lại gửi m1, m2 không mật khẩu và quay về job đang chạy', async ({ page }) => {
@@ -140,6 +145,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await expect(page.getByRole('list', { name: 'Thư chưa chép được:' }).getByRole('listitem')).toHaveText(['m1', 'm2']);
     await page.getByRole('checkbox', { name: 'Chấp nhận bỏ các thư đã liệt kê' }).check();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-90') });
+    await checkAxe(page, 'SPEC-6-AC-90');
     await page.getByRole('button', { name: 'Chạy lại' }).click();
     await expect(page.getByText('Đang chạy…')).toBeVisible();
     await expect(page).toHaveURL(/\?job=j2$/);
@@ -159,6 +165,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await expect(page.getByText('Đã chuyển xong. Địa chỉ đã gắn vào hub.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Xóa tài khoản cũ' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-112') });
+    await checkAxe(page, 'SPEC-6-AC-112');
 
     done = false;
     await page.reload();
@@ -184,6 +191,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await expect(page.getByText('Đã chuyển xong. Địa chỉ đã gắn vào hub.')).toHaveCount(0);
     for (const label of ['Địa chỉ nhân viên', 'Hub đích', 'Tên hiển thị', 'Mật khẩu']) await expect(page.getByLabel(label)).toHaveValue('');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-93') });
+    await checkAxe(page, 'SPEC-6-AC-93');
   });
 
   test('SPEC-6/AC-91 hộp thoại hiện nguyên văn chữ server; "Hủy" không gửi xác nhận; "Xóa" gửi đúng 1 lần rồi "Đã xóa tài khoản cũ."', async ({ page }) => {
@@ -209,6 +217,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     for (const line of lines) await expect(dialog.getByText(line, { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-91') });
+    await checkAxe(page, 'SPEC-6-AC-91');
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(deletes.filter((body) => body.confirm_file_ownership_warning === true)).toHaveLength(0);
@@ -243,6 +252,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-92') });
+    await checkAxe(page, 'SPEC-6-AC-92');
   });
 
   test('SPEC-6/AC-90 tải lại ?job=j1 sau khi chạy: "Chạy lại" vẫn gửi địa chỉ, hub và tên hiển thị đã nhập', async ({ page }) => {

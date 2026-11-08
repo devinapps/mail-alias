@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { hubItem, mockAdmin, type MockHub } from './support/admin-mock';
 
 // PLAN-7/TK-20: tắt và bật hub ở trang Hub (SPEC-6/R-16). Ảnh chụp theo AC và bề rộng.
@@ -35,6 +36,7 @@ test.describe('tắt và bật hub', () => {
     await expect(dialog).toContainText('hub-2@example.test');
     await expect(dialog).toContainText('Tắt hub hub-2@example.test? Hub sẽ không nhận alias mới. Bật lại cần app vẫn mạo danh được hộp thư này.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-71') });
+    await checkAxe(page, 'SPEC-6-AC-71');
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
     expect(disables).toHaveLength(0);
@@ -67,6 +69,7 @@ test.describe('tắt và bật hub', () => {
     expect(errorBox.y).toBeLessThan((await row(page, 'hub-2@example.test').boundingBox())!.y);
     await expect(row(page, 'hub-1@example.test')).toContainText('Đang bật');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-72') });
+    await checkAxe(page, 'SPEC-6-AC-72');
   });
 
   test('SPEC-6/AC-73 bật hub-2: lần đầu hiện nguyên văn giải thích và vẫn "Đã tắt"; lần sau "Hub này đã được bật."', async ({ page }) => {
@@ -95,6 +98,7 @@ test.describe('tắt và bật hub', () => {
     ).toBeVisible();
     await expect(row(page, 'hub-2@example.test')).toContainText('Đã tắt');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-73') });
+    await checkAxe(page, 'SPEC-6-AC-73');
     await row(page, 'hub-2@example.test').getByRole('button', { name: 'Bật hub' }).click();
     await expect(page.getByText('Hub này đã được bật.', { exact: true })).toBeVisible();
   });
@@ -126,6 +130,7 @@ test.describe('sửa sức chứa hub', () => {
     await expect(input).toHaveValue('30');
     await expect(save).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-74') });
+    await checkAxe(page, 'SPEC-6-AC-74');
     for (const value of ['0', '31', '2.5', '', '1e1', '+5', ' 5', '-0', '30']) {
       await input.fill(value);
       await expect(input).toHaveValue(value);
@@ -161,6 +166,7 @@ test.describe('sửa sức chứa hub', () => {
     await expect(row(page, 'hub-1@example.test')).toContainText('Không nhận alias mới');
     expect(bodies).toEqual([{ capacity: 5 }]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-75') });
+    await checkAxe(page, 'SPEC-6-AC-75');
   });
 
   test('SPEC-6/AC-76 INVALID_CAPACITY: popup vẫn mở, dòng lỗi màu #b91c1c, ô vẫn 12', async ({ page }) => {
@@ -178,6 +184,7 @@ test.describe('sửa sức chứa hub', () => {
     await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
     await expect(dialog.getByLabel('Sức chứa')).toHaveValue('12');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-76') });
+    await checkAxe(page, 'SPEC-6-AC-76');
   });
 
   test('SPEC-6/AC-118 hub-1 (đầy vì chỗ giữ) và hub-4 (retiring) có "Không nhận alias mới"; hub-5 không', async ({ page }) => {
@@ -190,6 +197,7 @@ test.describe('sửa sức chứa hub', () => {
     await expect(row(page, 'hub-4@example.test')).toContainText('Không nhận alias mới');
     await expect(row(page, 'hub-5@example.test')).not.toContainText('Không nhận alias mới');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-118') });
+    await checkAxe(page, 'SPEC-6-AC-118');
   });
 });
 
@@ -225,6 +233,7 @@ test.describe('kiểm delegation', () => {
     await expect(delegationRows(page).nth(2)).toContainText('Thiếu scope calendar.');
     await expect(button).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-77'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-77');
   });
 
   test('SPEC-6/AC-78 500 thì banner có "Thử lại"; Thử lại ra bảng; bấm lại thì skeleton rồi kết quả mới', async ({ page }) => {
@@ -241,6 +250,7 @@ test.describe('kiểm delegation', () => {
     const banner = delegationRegion(page).getByRole('alert');
     await expect(banner).toContainText('Không kiểm được delegation. Hãy thử lại.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-78'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-78');
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(delegationRegion(page).getByText('1/1 đạt', { exact: true })).toBeVisible();
     await expect(banner).toHaveCount(0);
@@ -261,6 +271,7 @@ test.describe('kiểm delegation', () => {
     await expect(delegationRegion(page).getByText('2/3 đạt', { exact: true })).toBeVisible();
     expect((await delegationRows(page).first().boundingBox())!.y).toBeGreaterThan((await loadBanner.boundingBox())!.y);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-119'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-119');
   });
 
   test('SPEC-6/AC-120 dòng 2 Lỗi không giải thích là "—"; 0 kết quả thì "Không có kết quả kiểm nào."', async ({ page }) => {
@@ -273,9 +284,11 @@ test.describe('kiểm delegation', () => {
     await page.getByRole('button', { name: 'Kiểm delegation' }).click();
     await expect(delegationRows(page).nth(1).locator('td').nth(3)).toContainText('—');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-120'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-120');
     await page.getByRole('button', { name: 'Kiểm delegation' }).click();
     await expect(delegationRegion(page).getByText('Không có kết quả kiểm nào.', { exact: true })).toBeVisible();
     await expect(delegationRegion(page).getByRole('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-120-empty'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-120-empty');
   });
 });

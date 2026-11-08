@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { mockAdmin } from './support/admin-mock';
 import { mockApi } from './support/mock-api';
 
@@ -32,6 +33,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(rail(page).getByRole('link', { name: 'Quản trị' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('.app-shell-menu a')).toHaveText(MENU);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-57') });
+    await checkAxe(page, 'SPEC-6-AC-57');
   });
 
   test('SPEC-6/AC-58 phiên alias ở /inbox: cột icon (1280) và ngăn kéo ☰ (375) không có "Quản trị"', async ({ page }, testInfo) => {
@@ -44,6 +46,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(rail(page).locator('.app-nav-item')).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
     await expect(page.getByText('Quản trị', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-58') });
+    await checkAxe(page, 'SPEC-6-AC-58');
   });
 
   test('SPEC-6/AC-59 phiên alias mở bốn trang quản trị mới: mỗi lần về /inbox, 0 lời gọi API quản trị, không có nút của các trang đó', async ({ page }) => {
@@ -56,6 +59,7 @@ test.describe('khung quản trị 3.0.0', () => {
     }
     expect(calls).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-59') });
+    await checkAxe(page, 'SPEC-6-AC-59');
   });
 
   test('SPEC-6/AC-114 chưa đăng nhập mở /admin/upgrades: trang đăng nhập, 0 lời gọi API quản trị; đăng nhập bằng admin thì /admin/upgrades mở', async ({ page }) => {
@@ -76,6 +80,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(page.getByLabel('Địa chỉ email')).toBeVisible();
     expect(calls).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-114') });
+    await checkAxe(page, 'SPEC-6-AC-114');
     await page.getByLabel('Địa chỉ email').fill('qt@example.test');
     await page.getByLabel('Mật khẩu').fill('Mat-khau-1234');
     await page.getByRole('button', { name: 'Đăng nhập' }).click();
@@ -91,6 +96,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(rail(page).locator('.app-nav-item')).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
     expect(calls).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-115') });
+    await checkAxe(page, 'SPEC-6-AC-115');
   });
 
   test('SPEC-6/AC-127 admin ở /admin/accounts rộng 1280: bốn icon, ba icon đầu mờ; rê chuột hiện chú thích; bấm không đổi trang; Tab tới Lịch cũng hiện chú thích', async ({ page }, testInfo) => {
@@ -110,6 +116,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(hint).toBeVisible();
     await expect(hint).toHaveText(HINT);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-127') });
+    await checkAxe(page, 'SPEC-6-AC-127');
     // Mục mờ là aria-disabled nên Playwright không coi là bấm được; bấm thẳng để kiểm trang không đổi.
     await items.nth(0).click({ force: true });
     await expect(page).toHaveURL(/\/admin\/accounts$/);
@@ -119,6 +126,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(items.nth(1)).toBeFocused();
     await expect(hint).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-127-focus') });
+    await checkAxe(page, 'SPEC-6-AC-127-focus');
   });
 
   test('SPEC-6/AC-128 admin ở /admin/accounts rộng 375 bấm ☰: ngăn kéo có ba mục mờ, dòng chú thích dưới chúng, Quản trị và bảy mục menu; bấm Hộp thư không đổi trang', async ({ page }, testInfo) => {
@@ -138,6 +146,7 @@ test.describe('khung quản trị 3.0.0', () => {
     await expect(drawer.locator('.app-shell-menu a')).toHaveText(MENU);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-128') });
+    await checkAxe(page, 'SPEC-6-AC-128');
     // Mục mờ là aria-disabled nên Playwright không coi là bấm được; bấm thẳng để kiểm trang không đổi.
     await items.nth(0).click({ force: true });
     await expect(page).toHaveURL(/\/admin\/accounts$/);

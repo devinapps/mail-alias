@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { JOB_ID, type MockHandler, mockAdmin } from './support/admin-mock';
 
 // PLAN-7/TK-23, SPEC-6/R-19, R-25: trang Nâng cấp alias ở hai bề rộng. Ảnh chụp đặt tên theo AC và bề rộng.
@@ -28,6 +29,7 @@ test.describe('Nâng cấp alias', () => {
     expect(adminCalls).toEqual([]);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-79') });
+    await checkAxe(page, 'SPEC-6-AC-79');
   });
 
   test('SPEC-6/AC-80 bốn địa chỉ đã bỏ dấu cách, bảng bốn nhãn theo thứ tự, b1 có "Hoàn tác", "Chạy nâng cấp" mở', async ({ page }) => {
@@ -49,6 +51,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(page.getByRole('button', { name: 'Chạy nâng cấp' })).toBeEnabled();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-80'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-80');
   });
 
   test('SPEC-6/AC-81 không dòng nào "Sẽ nâng cấp": "Chạy nâng cấp" khóa', async ({ page }) => {
@@ -68,6 +71,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'Chạy nâng cấp' })).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-81'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-81');
   });
 
   test('SPEC-6/AC-82 chạy 4 giây: "Đang chạy…", hỏi lại mỗi 2 giây; rồi a1 "Đã nâng cấp", "Không nhận thư: 2 giây", "Hoàn tác"; tải lại vẫn hiện kết quả', async ({ page }) => {
@@ -92,6 +96,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(page.getByText('Đang chạy…')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`\\?job=${JOB_ID}$`));
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-82-running') });
+    await checkAxe(page, 'SPEC-6-AC-82-running');
     const row = rows(page).first();
     await expect(row.getByText('Đã nâng cấp')).toBeVisible({ timeout: 10_000 });
     await expect(row.getByText('Không nhận thư: 2 giây')).toBeVisible();
@@ -101,6 +106,7 @@ test.describe('Nâng cấp alias', () => {
     for (let i = 1; i < polls.length; i += 1) expect(polls[i]! - polls[i - 1]!).toBeGreaterThanOrEqual(1900);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-82') });
+    await checkAxe(page, 'SPEC-6-AC-82');
     // SPEC-6/R-25: tải lại trang thì hỏi lại job ở ?job= và khôi phục kết quả.
     await page.reload();
     await expect(rows(page).first().getByText('a1@example.test')).toBeVisible();
@@ -131,6 +137,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(page.getByRole('alert')).toContainText('Nâng cấp dừng ở a2@example.test. Sửa lỗi rồi xem trước và chạy lại; địa chỉ đã nâng cấp sẽ được bỏ qua.');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-83'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-83');
   });
 
   test('SPEC-6/AC-84 sửa danh sách thì bảng kết quả biến mất và bỏ ?job=; bấm "Xem trước" thì xem trước chạy lại', async ({ page }) => {
@@ -140,9 +147,11 @@ test.describe('Nâng cấp alias', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page).not.toHaveURL(/job=/);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-84') });
+    await checkAxe(page, 'SPEC-6-AC-84');
     await page.getByRole('button', { name: 'Xem trước' }).click();
     await expect(rows(page).locator('td:nth-child(2)')).toHaveText(['Sẽ nâng cấp', 'Sẽ nâng cấp']);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-84-preview') });
+    await checkAxe(page, 'SPEC-6-AC-84-preview');
   });
 
   test('SPEC-6/AC-85 xem trước 500: banner có "Thử lại"; Thử lại ra bảng; sửa danh sách thì banner biến mất', async ({ page }) => {
@@ -155,11 +164,13 @@ test.describe('Nâng cấp alias', () => {
     await expect(banner).toContainText('Không xem trước được. Hãy thử lại.');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-85') });
+    await checkAxe(page, 'SPEC-6-AC-85');
     fail = false;
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(banner).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-85-retry') });
+    await checkAxe(page, 'SPEC-6-AC-85-retry');
     fail = true;
     await page.getByRole('button', { name: 'Xem trước' }).click();
     await expect(banner).toBeVisible();
@@ -183,6 +194,7 @@ test.describe('Nâng cấp alias', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Hoàn tác b1@example.test về plain alias? Địa chỉ có thể không nhận thư trong lúc khôi phục.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-86-dialog') });
+    await checkAxe(page, 'SPEC-6-AC-86-dialog');
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
     expect(rollbacks).toEqual([]);
@@ -192,6 +204,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(rows(page).first().getByText('Đã hoàn tác về plain alias')).toBeVisible();
     expect(rollbacks).toEqual(['b1@example.test']);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-86') });
+    await checkAxe(page, 'SPEC-6-AC-86');
 
     reject = true;
     await page.getByRole('button', { name: 'Xem trước' }).click();
@@ -202,5 +215,6 @@ test.describe('Nâng cấp alias', () => {
     await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-86-not-group') });
+    await checkAxe(page, 'SPEC-6-AC-86-not-group');
   });
 });

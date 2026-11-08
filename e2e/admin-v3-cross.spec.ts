@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { account, hubItem, mockAdmin } from './support/admin-mock';
 
 // PLAN-7/TK-30: kiểm chung xuyên các màn hình quản trị 3.x (SPEC-6/R-06, R-07, R-16, R-18, R-19, R-23, R-24, R-25, N-02). Ảnh chụp theo AC và bề rộng.
@@ -34,6 +35,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await expect(page.locator('.app-shell-rail').getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Create admin' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-105') });
+    await checkAxe(page, 'SPEC-6-AC-105');
   });
 
   test('SPEC-6/AC-107 ở 375 địa chỉ 80 ký tự và lời giải thích 300 ký tự: xem trước nâng cấp, đối soát, kiểm delegation không cuộn ngang, thẻ xếp dọc, chữ xuống dòng', async ({ page }, testInfo) => {
@@ -69,6 +71,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await stackedCells(upgradeRow);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-107-upgrades'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-107-upgrades');
 
     // Bảng đối soát (SPEC-6/R-23).
     await page.goto('/admin/reconciliation');
@@ -78,6 +81,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await stackedCells(reconRow);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-107-reconciliation'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-107-reconciliation');
 
     // Bảng kiểm delegation (SPEC-6/R-18).
     await page.goto('/admin/hubs');
@@ -90,6 +94,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await stackedCells(delegationRow);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-107'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-107');
   });
 
   test('SPEC-6/AC-108 tắt hub trả lỗi máy chủ rồi không tìm thấy: "Không thực hiện được. Hãy thử lại." dưới hàng; trang Thông báo hết phiên thì về đăng nhập', async ({ page }) => {
@@ -124,6 +129,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
       await expect(row('hub-1@example.test')).toContainText('Đang bật');
       await noHorizontalScroll(page);
       await page.screenshot({ path: shot(page, `SPEC-6-AC-108-${label}`), fullPage: true });
+      await checkAxe(page, `SPEC-6-AC-108-${label}`);
     }
 
     await page.goto('/admin/announcements');
@@ -132,6 +138,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-108') });
+    await checkAxe(page, 'SPEC-6-AC-108');
   });
 
   test('SPEC-6/AC-124 chế độ tối: huy hiệu #f0754f, #f87171, #a6a8a8; nút chính nền #cf4416 chữ #ffffff; mọi cặp chữ và nền ≥ 4.5:1', async ({ page }) => {
@@ -179,6 +186,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await expect(primary).toHaveCSS('color', 'rgb(255, 255, 255)');
     expect(await lowContrast()).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-124-accounts'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-124-accounts');
 
     await page.goto('/admin/hubs');
     const hubBadge = page.locator('.hub-badge');
@@ -186,5 +194,6 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await expect(hubBadge).toHaveCSS('color', 'rgb(240, 117, 79)');
     expect(await lowContrast()).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-124'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-124');
   });
 });
