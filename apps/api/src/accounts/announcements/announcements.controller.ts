@@ -64,7 +64,9 @@ export class AnnouncementsController {
     // SPEC-2/R-17, DSN-1/RZ-38: bảng quyết định theo thứ tự hàng; đầu vào sai thì từ chối trước khi đếm, trước mọi INSERT và mọi lời gọi Google.
     const checked = this.validator.validate(dto);
     if (!checked.ok) throw announcementRejected(checked.code);
-    const n = await this.recipients.count();
+    // SPEC-6/R-22: chỉ khi hỏi xác nhận (confirm khác true) kèm retry_of thì N đếm alias lỗi của đợt đó còn enabled (cần người gửi; không có thì đếm như trước).
+    const retry = dto.confirm !== true && dto.retry_of !== undefined && dto.retry_of !== null && this.sender !== undefined;
+    const n = retry ? await this.sender!.retryCount(dto.retry_of) : await this.recipients.count();
     if (n === 0) throw announcementRejected(ANNOUNCEMENT_NO_RECIPIENTS);
     // Chỉ confirm === true mới đi tiếp tới việc gửi; mọi giá trị khác (thiếu, false, sai kiểu) chỉ hỏi xác nhận nên không bao giờ gửi nhầm.
     // DSN-1/API-56 confirm=true: 202 {announcement_id}; việc gửi do AnnouncementSender (PLAN-3/TK-23). Thiếu người gửi thì 501, không ghi gì và không gọi Google.

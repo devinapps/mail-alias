@@ -116,6 +116,11 @@ export class AnnouncementSender implements OnApplicationShutdown {
     return { recipient_count: row.rows[0]!.recipient_count, sent_count: row.rows[0]!.sent_count, failures: failures.rows };
   }
 
+  // SPEC-6/R-22: N khi hỏi xác nhận gửi lại = số alias lỗi của đợt gốc còn enabled, cùng tập người nhận mà start() sẽ gửi.
+  async retryCount(retryOf: unknown): Promise<number> {
+    return (await this.failedRecipients(await this.originalOf(retryOf))).length;
+  }
+
   // DSN-1/RZ-38: người nhận = DISTINCT lower(address) WHERE state = 'enabled' AND role = 'alias'.
   private async recipients(): Promise<Recipient[]> {
     const { rows } = await this.pool.query<Recipient>(
