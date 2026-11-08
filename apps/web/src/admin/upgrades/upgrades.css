@@ -1,0 +1,119 @@
+/* PLAN-7/TK-23, SPEC-6/R-19: trang Nâng cấp alias. Token của SRC-78: thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
+.upgrades-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.upgrades-page h1 {
+  font-size: var(--font-size-heading);
+}
+
+.upgrades-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+.upgrades-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+.upgrades-form textarea {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.upgrades-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.upgrades-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.upgrades-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.upgrades-table th {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+}
+.upgrades-table td {
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.upgrades-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.upgrades-table td .ui-button + .upgrades-error {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+/* SPEC-6/R-19, AC-86: lỗi hoàn tác màu #b91c1c (token danger). */
+.upgrades-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.upgrades-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Dưới 768px mỗi địa chỉ là một thẻ, không cuộn ngang (SPEC-6/R-06). */
+@media (max-width: 767px) {
+  .upgrades-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .upgrades-table,
+  .upgrades-table tbody,
+  .upgrades-table tr,
+  .upgrades-table td {
+    display: block;
+  }
+  .upgrades-table tr {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  .upgrades-table tr:first-child {
+    border-top: none;
+  }
+  .upgrades-table td {
+    padding: var(--space-1) var(--space-3);
+    border-top: none;
+  }
+  .upgrades-table td:empty {
+    display: none;
+  }
+}
