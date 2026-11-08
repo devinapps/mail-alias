@@ -1,0 +1,104 @@
+/* PLAN-7/TK-28, SPEC-6/R-23: trang Đối soát. Token của SRC-78: thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
+.reconciliation-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.reconciliation-page h1 {
+  font-size: var(--font-size-heading);
+}
+.reconciliation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.reconciliation-note,
+.reconciliation-ran {
+  margin: 0;
+  color: var(--muted);
+}
+.reconciliation-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.reconciliation-hub {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.reconciliation-hub h2 {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--font-size-body);
+  overflow-wrap: anywhere;
+}
+.reconciliation-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.reconciliation-table th,
+.reconciliation-table thead td {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+}
+.reconciliation-table tbody td {
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.reconciliation-seen {
+  font-weight: 600;
+}
+.reconciliation-hint {
+  display: block;
+  color: var(--muted);
+}
+
+/* SPEC-6/R-25: dòng lỗi màu #b91c1c (token danger). */
+.reconciliation-error {
+  display: block;
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Dưới 768px mỗi chênh lệch là một thẻ, không cuộn ngang (SPEC-6/R-06). */
+@media (max-width: 767px) {
+  .reconciliation-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .reconciliation-table,
+  .reconciliation-table tbody,
+  .reconciliation-table tr,
+  .reconciliation-table td {
+    display: block;
+  }
+  .reconciliation-table tbody tr {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  .reconciliation-table tbody td {
+    padding: var(--space-1) var(--space-3);
+    border-top: none;
+  }
+  .reconciliation-table tbody td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+}
