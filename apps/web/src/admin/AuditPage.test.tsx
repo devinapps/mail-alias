@@ -207,6 +207,20 @@ describe('nhật ký audit', () => {
     expect(screen.queryByRole('button', { name: text.more })).toBeNull();
   });
 
+  it('SPEC-6/AC-125 trang đầu 50 bản ghi, trang sau 0: vẫn 50 dòng, nút "Xem thêm" biến mất, không có thông báo', async () => {
+    reply = (url) => (url.includes('offset=50') ? json([]) : json(entries(50)));
+    open();
+    await screen.findByRole('table', { name: text.title });
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: text.more }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: text.more })).toBeNull());
+    expect(requested().some((url) => url.includes('offset=50'))).toBe(true);
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(50);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(text.empty)).toBeNull();
+  });
+
   it('SPEC-6/AC-22 mỗi ô của hàng mang data-label đủ sáu trường để CSS dựng thẻ ở 375', async () => {
     reply = () => json(entries(14));
     open();

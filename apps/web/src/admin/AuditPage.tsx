@@ -62,6 +62,7 @@ export function AuditPage() {
       }
       const page = (await response.json()) as Entry[];
       setEntries((current) => (offset === 0 ? page : [...current, ...page]));
+      // SPEC-6/R-05 (ASM-22): nút "Xem thêm" chỉ khi lần tải vừa rồi đủ 50; trang sau rỗng thì nút biến mất, không thông báo.
       setMore(page.length === PAGE_SIZE);
       setLoaded(true);
     } catch {
