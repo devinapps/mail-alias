@@ -74,12 +74,13 @@ const MUST_CHANGE_PATHS = ['/change-password', '/security-history'];
 export function RequireSession({ role }: { role?: Role }) {
   const strings = useStrings();
   const state = useSessionState();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [shellClaimed, setShellClaimed] = useState(false);
 
   if (state.kind === 'unknown') return <p role="status">{strings.loadingSession}</p>;
   if (state.kind === 'unavailable') return <SessionUnavailable />;
-  if (state.kind === 'anonymous') return <Navigate to="/login" replace />;
+  // SPEC-6/R-26 (ASM-21): chưa đăng nhập mở /admin/* thì về đăng nhập, đăng nhập xong quay lại đúng đường đã mở.
+  if (state.kind === 'anonymous') return <Navigate to="/login" replace state={pathname.startsWith('/admin/') ? { from: pathname + search } : undefined} />;
   if (state.session.mustChangePassword && !MUST_CHANGE_PATHS.includes(pathname)) return <Navigate to="/change-password" replace />;
   if (role && state.session.role !== role) return <Navigate to={homePath(state.session)} replace />;
   return (
@@ -102,7 +103,10 @@ export function HomeRedirect() {
 }
 
 // Trang công khai (đăng nhập): đã có phiên thì không hiện lại, đưa tới trang của vai trò.
+// SPEC-6/R-26: có đường đã mở trước khi đăng nhập thì quay lại đó; guard của đường ấy vẫn xét vai trò và đổi mật khẩu.
 export function RedirectIfSignedIn({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
-  return state.kind === 'active' ? <Navigate to={homePath(state.session)} replace /> : children;
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  if (state.kind !== 'active') return children;
+  return <Navigate to={typeof from === 'string' ? from : homePath(state.session)} replace />;
 }

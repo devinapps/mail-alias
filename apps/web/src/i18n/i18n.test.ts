@@ -45,6 +45,13 @@ function translations(): Map<string, Set<string>> {
 // Chữ theo ngữ cảnh mà AC chốt khác bảng chung.
 const contextual: Record<string, string> = {
   'eventForm.title': 'Title', // SPEC-5/AC-69
+  // PLAN-7/TK-11: chữ menu quản trị 3.0.0 theo mục 12 của SPEC-6 (UI-03..UI-07, UI-64).
+  'admin.hubsLink': 'Hubs',
+  'admin.upgradesLink': 'Alias upgrades',
+  'admin.conversionsLink': 'Employee to alias',
+  'admin.announcementsLink': 'Announcements',
+  'admin.reconciliationLink': 'Reconciliation',
+  'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
 };
 
 describe('tệp ngôn ngữ', () => {

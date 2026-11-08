@@ -21,6 +21,8 @@ describe('trang đăng nhập', () => {
     fetchMock.mockImplementation(async (input) => {
       if (String(input) === '/config.json') return json({ apiUrl: 'https://app.example.test', supportContactEmail: supportEmail });
       if (String(input) === '/api/auth/login') return loginResponse();
+      // SPEC-6/R-12: khu admin mở trang Tài khoản, trang này đọc danh sách tài khoản.
+      if (String(input).startsWith('/api/admin/accounts')) return json({ items: [], total: 0 });
       return new Response(null, { status: 401 });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -68,8 +70,8 @@ describe('trang đăng nhập', () => {
 
     await submit('admin@example.test', 'Aa1!aaaa');
 
-    await screen.findByRole('heading', { name: strings.admin.title });
-    expect(router.state.location.pathname).toBe('/admin');
+    await screen.findByRole('heading', { name: strings.admin.accounts.title });
+    expect(router.state.location.pathname).toBe('/admin/accounts');
     expect(screen.queryByRole('heading', { name: strings.inbox.title })).toBeNull();
   });
 

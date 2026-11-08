@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strings } from '../../i18n/vi';
 import { AccountDetail } from './AccountDetail';
-import { AdminPage } from '../../routes';
+import { AdminMenu } from '../AdminLayout';
 import { AccountsPage } from './AccountsPage';
 import { sessionStore } from '../../auth/session-store';
 
@@ -168,7 +168,7 @@ describe('màn hình admin tài khoản', () => {
   it('SPEC-2/AC-20 trang quản trị có liên kết tới màn hình tài khoản', () => {
     render(
       <MemoryRouter>
-        <AdminPage />
+        <AdminMenu />
       </MemoryRouter>,
     );
 

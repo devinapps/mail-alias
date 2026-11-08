@@ -105,7 +105,8 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
 
   return (
     <>
-      <SessionBar displayName={session?.displayName ?? ''} home="/inbox" menuButton={menuButton} search={search} />
+      {/* SPEC-5/AC-44: logo về trang chủ của vai trò. */}
+      <SessionBar displayName={session?.displayName ?? ''} home={session?.role === 'admin' ? '/admin' : '/inbox'} menuButton={menuButton} search={search} />
       <div className="app-shell" data-menu={showMenu ? 'shown' : 'hidden'}>
         {drawerOpen && <div className="app-shell-overlay" data-testid="app-shell-overlay" onClick={close} />}
         <div
