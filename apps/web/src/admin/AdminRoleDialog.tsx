@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { apiFetch } from '../api/client';
 import { currentStrings, useStrings } from '../i18n';
+import { Button } from '../ui/Button';
+import { ErrorBanner } from '../ui/ErrorBanner';
+import './accounts/dialogs.css';
 
 interface Props {
   accountId: string;
@@ -61,24 +64,27 @@ export function AdminRoleDialog({ accountId, address, inUse, action, onClose, on
   const title = action === 'grant' ? text.grantTitle : text.revokeTitle;
   const submit = action === 'grant' ? (confirming ? text.confirm : text.grant) : text.revoke;
 
+  // SPEC-6/R-14: popup trên lớp phủ, nút chính cùng chữ với nút ở dòng và "Hủy"; lỗi là một dòng màu #b91c1c (ErrorBanner).
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="admin-role-title">
-      <h2 id="admin-role-title">{title}</h2>
-      <p>
-        {text.target}: {address}
-      </p>
-      {confirming && !finished && <p>{text.confirmText}</p>}
-      {outcome?.kind === 'done' && <p role="status">{text.done}</p>}
-      {outcome?.kind === 'unchanged' && <p role="status">{text.unchanged}</p>}
-      {outcome?.kind === 'text' && <p role="alert">{outcome.text}</p>}
-      {!finished && (
-        <button type="button" disabled={pending} onClick={() => void send()}>
-          {pending ? text.pending : submit}
-        </button>
-      )}
-      <button type="button" onClick={onClose}>
-        {finished ? text.close : text.cancel}
-      </button>
+    <div className="dialog-overlay">
+      <div role="dialog" aria-modal="true" aria-labelledby="admin-role-title" className="dialog-box">
+        <h2 id="admin-role-title">{title}</h2>
+        <p>
+          {text.target}: {address}
+        </p>
+        {confirming && !finished && <p>{text.confirmText}</p>}
+        {outcome?.kind === 'done' && <p role="status">{text.done}</p>}
+        {outcome?.kind === 'unchanged' && <p role="status">{text.unchanged}</p>}
+        {outcome?.kind === 'text' && <ErrorBanner message={outcome.text} />}
+        <div className="admin-form-actions">
+          {!finished && (
+            <Button variant="primary" disabled={pending} onClick={() => void send()}>
+              {pending ? text.pending : submit}
+            </Button>
+          )}
+          <Button onClick={onClose}>{finished ? text.close : text.cancel}</Button>
+        </div>
+      </div>
     </div>
   );
 }

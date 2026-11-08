@@ -99,6 +99,36 @@ describe('hộp thoại cấp và thu hồi vai trò admin', () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it('SPEC-6/AC-67 thu hồi bị từ chối năm lần (LAST_ADMIN, ADMIN_ONLY_LOGIN, 403, 404, 500): popup vẫn mở, mỗi lần một dòng lỗi kiểu banner lỗi (#b91c1c)', async () => {
+    open({ action: 'revoke' });
+    const cases: [number, string, string][] = [
+      [409, 'LAST_ADMIN', 'Không thu hồi được: đây là admin cuối cùng.'],
+      [409, 'ADMIN_ONLY_LOGIN', 'Không thu hồi được: đây là login chỉ có vai trò admin, không có hộp thư.'],
+      [403, 'FORBIDDEN', 'Không thực hiện được: không đổi vai trò của chính mình, và chỉ admin mới đổi được.'],
+      [404, 'NOT_FOUND', 'Tài khoản không còn tồn tại.'],
+      [500, 'INTERNAL', 'Không đổi được vai trò. Hãy thử lại.'],
+    ];
+    for (const [status, code, sentence] of cases) {
+      fetchMock.mockResolvedValueOnce(json({ code }, status));
+      fireEvent.click(screen.getByRole('button', { name: text.revoke }));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(sentence));
+      expect(screen.getByRole('alert').className).toContain('ui-error-banner');
+      expect(screen.getByRole('dialog', { name: text.revokeTitle })).toBeTruthy();
+    }
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('SPEC-6/AC-65 danh sách không biết alias đang dùng: 409 CONFIRMATION_REQUIRED, "Xác nhận cấp" gửi lại kèm xác nhận, hiện "Đã đổi vai trò…", tổng 2 lời gọi', async () => {
+    fetchMock.mockResolvedValueOnce(json({ code: 'CONFIRMATION_REQUIRED' }, 409)).mockResolvedValueOnce(json({ changed: true }, 200));
+    open({ action: 'grant' });
+    fireEvent.click(screen.getByRole('button', { name: text.grant }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận cấp' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Đã đổi vai trò. Mọi phiên của tài khoản đã kết thúc.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(url, expect.objectContaining({ body: JSON.stringify({ confirmed: true }) }));
+    expect(screen.getByRole('button', { name: 'Đóng' })).toBeTruthy();
+  });
+
   it('SPEC-1/R-17 hủy ở bước xác nhận đóng hộp thoại mà không gửi gì', () => {
     open({ action: 'grant', inUse: true });
 

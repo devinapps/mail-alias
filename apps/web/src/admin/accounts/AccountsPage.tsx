@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ACCOUNT_PAGE_SIZE, type AccountItem, type ApiFailure, listAccounts, setLogin } from '../api';
 import { currentStrings, useStrings } from '../../i18n';
+import { AdminRoleDialog } from '../AdminRoleDialog';
 import { AccountDetail } from './AccountDetail';
 import { CreateAdminForm } from './CreateAdminForm';
 import { CreateAliasForm } from './CreateAliasForm';
@@ -40,6 +41,7 @@ export function AccountsPage() {
   const [deleting, setDeleting] = useState<AccountItem>();
   const [viewing, setViewing] = useState<AccountItem>();
   const [resetting, setResetting] = useState<AccountItem>();
+  const [roleTarget, setRoleTarget] = useState<AccountItem>();
   // SPEC-6/R-03: dòng của chính tài khoản đang đăng nhập không có nút "Đặt lại mật khẩu" (SPEC-1/R-14).
   const session = sessionStore.get();
   const myAddress = session.kind === 'active' ? session.session.address : undefined;
@@ -175,6 +177,10 @@ export function AccountsPage() {
                         {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
                       </Button>
                     )}
+                    {/* SPEC-6/R-14: alias thì "Cấp vai trò admin", admin thì "Thu hồi vai trò admin"; dòng của chính mình không có nút vai trò. */}
+                    {account.address !== myAddress && (
+                      <Button onClick={() => setRoleTarget(account)}>{account.role === 'admin' ? strings.admin.adminRole.revoke : strings.admin.adminRole.grant}</Button>
+                    )}
                     <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>
                   </td>
                 </tr>
@@ -196,6 +202,21 @@ export function AccountsPage() {
       )}
       {viewing !== undefined && <AccountDetail account={viewing} onClose={() => setViewing(undefined)} />}
       {resetting !== undefined && <ResetPasswordDialog key={resetting.id} account={resetting} onClose={() => setResetting(undefined)} />}
+      {/* SPEC-6/R-14: máy chủ quyết định cần xác nhận (409 CONFIRMATION_REQUIRED) nên inUse luôn false; đóng popup thì danh sách tải lại. */}
+      {roleTarget !== undefined && (
+        <AdminRoleDialog
+          key={roleTarget.id}
+          accountId={roleTarget.id}
+          address={roleTarget.address}
+          inUse={false}
+          action={roleTarget.role === 'admin' ? 'revoke' : 'grant'}
+          onClose={() => {
+            setRoleTarget(undefined);
+            void reload();
+          }}
+          onChanged={() => undefined}
+        />
+      )}
       {deleting !== undefined && <DeleteDialog account={deleting} onClose={() => setDeleting(undefined)} onChanged={() => void reload()} />}
     </main>
   );
