@@ -38,6 +38,8 @@ export function createSsmHistorySource(region: string): SwitchHistorySource {
         redirect: 'error',
         signal: AbortSignal.timeout(SSM_TIMEOUT_MS),
       });
+      // DSN-1/RZ-99: tham số chưa từng được tạo thì chưa có lần đổi nào; trả lịch sử rỗng thay vì lỗi mỗi phút.
+      if (response.status === 400 && ((await response.clone().json().catch(() => ({}))) as { __type?: string }).__type === 'ParameterNotFound') return { Parameters: [] };
       if (!response.ok) throw Object.assign(new Error('SSM refused'), { name: `SsmHttp${response.status}` });
       return (await response.json()) as ParameterHistoryPage;
     },

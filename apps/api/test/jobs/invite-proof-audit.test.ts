@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditService } from '../../src/audit/audit.service';
 import { createLogger } from '../../src/common/logging/logger';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/db/migrate';
-import { InviteProofAuditJob, type ParameterHistoryPage, type SwitchHistorySource } from '../../src/jobs/invite-proof-audit.job';
+import { createSsmHistorySource, InviteProofAuditJob, type ParameterHistoryPage, type SwitchHistorySource } from '../../src/jobs/invite-proof-audit.job';
 import { createTestDatabase, type TestDatabase } from '../support/postgres';
 
 const PARAM = '/staging/settings/invite_proof_enabled';
@@ -96,5 +96,22 @@ describe('job audit đổi công tắc bằng chứng mời mail (DSN-1/RZ-99)',
     expect(rows).toHaveLength(3);
     expect(rows.filter((row) => row.actor === O1)).toEqual([{ actor: O1, target: PARAM, action: 'invite_proof_switch_changed', result: 'false' }]);
     expect((await pool.query<{ version: string }>('SELECT version FROM invite_proof_switch_version ORDER BY version')).rows.map((r) => r.version)).toEqual(['1', '2', '3']);
+  });
+});
+
+// DSN-1/RZ-99: tham số công tắc chưa từng được tạo thì chưa có lần đổi nào để ghi audit; SSM trả 400 ParameterNotFound, nguồn trả lịch sử rỗng thay vì làm job lỗi mỗi phút.
+describe('createSsmHistorySource khi tham số công tắc chưa tồn tại', () => {
+  it('SPEC-4/AC-125 tham số chưa có (ParameterNotFound): lịch sử rỗng, không lỗi; lỗi 400 khác vẫn ném', async () => {
+    const realFetch = globalThis.fetch;
+    process.env.AWS_ACCESS_KEY_ID = 'AKIDEXAMPLE';
+    process.env.AWS_SECRET_ACCESS_KEY = 'secret';
+    try {
+      globalThis.fetch = (async () => new Response('{"__type":"ParameterNotFound"}', { status: 400 })) as typeof fetch;
+      await expect(createSsmHistorySource('ap-southeast-1').history(PARAM)).resolves.toEqual({ Parameters: [] });
+      globalThis.fetch = (async () => new Response('{"__type":"AccessDeniedException"}', { status: 400 })) as typeof fetch;
+      await expect(createSsmHistorySource('ap-southeast-1').history(PARAM)).rejects.toMatchObject({ name: 'SsmHttp400' });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
