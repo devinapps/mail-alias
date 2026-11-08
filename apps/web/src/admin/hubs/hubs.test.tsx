@@ -96,8 +96,8 @@ describe('trang Hub, danh sách (PLAN-7/TK-06)', () => {
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([text.columns.address, text.columns.state, text.columns.load, text.columns.actions]);
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell'));
     expect(rows.map((cells) => cells.map((cell) => cell.textContent))).toEqual([
-      ['hub-1@example.test', text.states.enabled, '10/30', text.actions.disable],
-      ['hub-2@example.test', text.states.disabled, '0/30', text.actions.enable],
+      ['hub-1@example.test', text.states.enabled, '10/30', text.actions.disable + text.actions.editCapacity],
+      ['hub-2@example.test', text.states.disabled, '0/30', text.actions.enable + text.actions.editCapacity],
     ]);
     expect(rows[0]![1]!.querySelector('[data-state]')!.getAttribute('data-state')).toBe('enabled');
     expect(rows[1]![1]!.querySelector('[data-state]')!.getAttribute('data-state')).toBe('disabled');
@@ -196,7 +196,7 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     const table = await screen.findByRole('table', { name: text.title });
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
     expect(rows).toHaveLength(4);
-    expect(rows[3]).toEqual(['hub6@example.test', text.states.enabled, '0/30', text.actions.disable]);
+    expect(rows[3]).toEqual(['hub6@example.test', text.states.enabled, '0/30', text.actions.disable + text.actions.editCapacity]);
     expect(input().value).toBe('');
     listResponse = () => respond(200, { items: [hub(1), hub(2), hub(3)] });
   });

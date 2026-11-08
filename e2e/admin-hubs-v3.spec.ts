@@ -99,3 +99,96 @@ test.describe('tắt và bật hub', () => {
     await expect(page.getByText('Hub này đã được bật.', { exact: true })).toBeVisible();
   });
 });
+
+// PLAN-7/TK-21: sửa sức chứa (SPEC-6/R-17) và dòng "Không nhận alias mới" (SPEC-6/R-09). Ô chọn hub (DSN-1/API-39) trả các hub còn nhận alias mới.
+const selectable = (page: Page, read: () => MockHub[]) =>
+  page.route('**/api/admin/hubs/selectable', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: read().map((hub) => ({ id: hub.id, address: hub.address, load: hub.load_google, capacity: hub.capacity })),
+        default_hub_id: null,
+      }),
+    }),
+  );
+
+test.describe('sửa sức chứa hub', () => {
+  test('SPEC-6/AC-74 popup nêu hub-1, ô điền 30, "Từ 1 đến 30."; "Lưu" khóa và mở theo giá trị nhập', async ({ page }) => {
+    await mockAdmin(page, { hubs: () => ({ items: [hubItem(1)] }) });
+    await page.goto('/admin/hubs');
+    await row(page, 'hub-1@example.test').getByRole('button', { name: 'Sửa sức chứa' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('hub-1@example.test');
+    await expect(dialog).toContainText('Từ 1 đến 30.');
+    const input = dialog.getByLabel('Sức chứa');
+    const save = dialog.getByRole('button', { name: 'Lưu' });
+    await expect(input).toHaveValue('30');
+    await expect(save).toBeDisabled();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-74') });
+    for (const value of ['0', '31', '2.5', '', '1e1', '+5', ' 5', '-0', '30']) {
+      await input.fill(value);
+      await expect(input).toHaveValue(value);
+      await expect(save, value).toBeDisabled();
+    }
+    for (const value of ['05', '1', '29']) {
+      await input.fill(value);
+      await expect(save, value).toBeEnabled();
+    }
+  });
+
+  test('SPEC-6/AC-75 lưu 5: một lời gọi, popup đóng, hàng hub-1 "10/5" kèm "Không nhận alias mới"', async ({ page }) => {
+    let hubs: MockHub[] = [hubItem(1, { load_google: 10 })];
+    const bodies: unknown[] = [];
+    await mockAdmin(page, {
+      hubs: () => ({ items: hubs }),
+      v3: {
+        hubCapacity: ({ id, body }) => {
+          bodies.push(body);
+          hubs = hubs.map((hub) => (hub.id === id ? { ...hub, capacity: body.capacity as number } : hub));
+          return { status: 200, body: { capacity: body.capacity, accepting_new: false } };
+        },
+      },
+    });
+    await selectable(page, () => hubs.filter((hub) => hub.load_google < hub.capacity));
+    await page.goto('/admin/hubs');
+    await expect(row(page, 'hub-1@example.test')).not.toContainText('Không nhận alias mới');
+    await row(page, 'hub-1@example.test').getByRole('button', { name: 'Sửa sức chứa' }).click();
+    await page.getByRole('dialog').getByLabel('Sức chứa').fill('5');
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row(page, 'hub-1@example.test')).toContainText('10/5');
+    await expect(row(page, 'hub-1@example.test')).toContainText('Không nhận alias mới');
+    expect(bodies).toEqual([{ capacity: 5 }]);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-75') });
+  });
+
+  test('SPEC-6/AC-76 INVALID_CAPACITY: popup vẫn mở, dòng lỗi màu #b91c1c, ô vẫn 12', async ({ page }) => {
+    await mockAdmin(page, {
+      hubs: () => ({ items: [hubItem(1)] }),
+      v3: { hubCapacity: () => ({ status: 400, body: { code: 'INVALID_CAPACITY' } }) },
+    });
+    await page.goto('/admin/hubs');
+    await row(page, 'hub-1@example.test').getByRole('button', { name: 'Sửa sức chứa' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Sức chứa').fill('12');
+    await dialog.getByRole('button', { name: 'Lưu' }).click();
+    const error = dialog.getByText('Sức chứa phải là số nguyên từ 1 đến 30.', { exact: true });
+    await expect(error).toBeVisible();
+    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(dialog.getByLabel('Sức chứa')).toHaveValue('12');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-76') });
+  });
+
+  test('SPEC-6/AC-118 hub-1 (đầy vì chỗ giữ) và hub-4 (retiring) có "Không nhận alias mới"; hub-5 không', async ({ page }) => {
+    const hubs = [hubItem(1, { load_google: 29 }), hubItem(4, { retiring: true, load_google: 3 }), hubItem(5, { load_google: 28 })];
+    await mockAdmin(page, { hubs: () => ({ items: hubs }) });
+    // Ô chọn hub đã trừ chỗ giữ: hub-1 29 + 1 ≥ 30, hub-4 retiring; hub-5 28 + 1 < 30.
+    await selectable(page, () => hubs.filter((hub) => hub.id === 'h5'));
+    await page.goto('/admin/hubs');
+    await expect(row(page, 'hub-1@example.test')).toContainText('Không nhận alias mới');
+    await expect(row(page, 'hub-4@example.test')).toContainText('Không nhận alias mới');
+    await expect(row(page, 'hub-5@example.test')).not.toContainText('Không nhận alias mới');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-118') });
+  });
+});
