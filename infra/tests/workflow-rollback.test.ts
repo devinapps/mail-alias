@@ -453,6 +453,41 @@ describe('workflow rollback', { timeout: 60000 }, () => {
     expect(Object.values(wf.jobs).filter((j) => environmentOf(j) !== undefined)).toEqual([job]);
     expect(stepIndex('rollback')).toBeLessThan(stepIndex('deploy'));
   });
+
+  // PLAN-5/TK-49, SPEC-4/N-01: rollback ≤ 15 phút. Script `rollback-duration` đo từ lúc `begin` tới lúc version live đổi.
+  const durationScript = resolve(root, 'infra/scripts/rollback-duration.mjs');
+  const measure = (beganAt: string, liveAt: string) =>
+    spawnSync('node', [durationScript, `--began-at=${beganAt}`, `--live-at=${liveAt}`], { encoding: 'utf8' });
+
+  it('SPEC-4/AC-09 v2 live từ 09:00, rollback bắt đầu 10:00: version live là v1 lúc 10:15:00 hoặc sớm hơn là đạt SPEC-4/N-01', () => {
+    for (const liveAt of ['2026-11-08T10:15:00Z', '2026-11-08T10:07:30Z']) {
+      const result = measure('2026-11-08T10:00:00Z', liveAt);
+      expect(result.status, liveAt).toBe(0);
+      expect(result.stdout, liveAt).toContain('đạt SPEC-4/N-01');
+      expect(result.stdout, liveAt).not.toContain('không đạt');
+    }
+    expect(measure('2026-11-08T10:00:00Z', '2026-11-08T10:15:00Z').stdout).toContain('rollback_seconds=900');
+  });
+
+  it('SPEC-4/AC-09 cấu trúc YAML: job triển khai và kiểm version có timeout-minutes tối đa 15; bước đo chạy rollback-duration sau check với began_at do begin ghi', () => {
+    for (const [id, j] of Object.entries(wf.jobs)) expect(j['timeout-minutes'], id).toBeLessThanOrEqual(15);
+    const began = execute(stepRun(WORK_JOB, 'begin'), {}, {});
+    expect(began.written).toMatch(/^began_at=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/m);
+    const index = job.steps.findIndex((s) => s.id === 'duration');
+    expect(index).toBeGreaterThan(stepIndex('check'));
+    expect(index).toBeLessThan(stepIndex('end'));
+    const duration = job.steps[index];
+    expect(duration.env?.BEGAN_AT).toBe('${{ steps.begin.outputs.began_at }}');
+    expect(duration.run).toMatch(/node infra\/scripts\/rollback-duration\.mjs "--began-at=\$BEGAN_AT" "--live-at=\$\(date -u \+%Y-%m-%dT%H:%M:%SZ\)"/);
+  });
+
+  it('SPEC-4/AC-10 rollback bắt đầu 10:00, version live đổi lúc 10:15:01: được ghi là không đạt SPEC-4/N-01', () => {
+    const result = measure('2026-11-08T10:00:00Z', '2026-11-08T10:15:01Z');
+    expect(result.stdout).toContain('rollback_seconds=901');
+    expect(result.stdout).toContain('không đạt SPEC-4/N-01');
+    const bad = measure('khong-phai-gio', '2026-11-08T10:15:01Z');
+    expect(bad.status).not.toBe(0);
+  });
 });
 
 describe('workflow rerun-live-check', { timeout: 60000 }, () => {
