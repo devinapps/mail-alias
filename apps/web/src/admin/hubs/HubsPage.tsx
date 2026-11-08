@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useStrings } from '../../i18n';
+import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import { Skeleton } from '../../ui/Skeleton';
+import { listSelectableHubs } from '../api';
 import { AddHubForm } from './AddHubForm';
+import { CapacityDialog } from './CapacityDialog';
 import { HubToggle } from './HubToggle';
 import './hubs.css';
 
@@ -13,6 +16,7 @@ interface Hub {
   id: string;
   address: string;
   state: 'enabled' | 'disabled';
+  retiring: boolean;
   capacity: number;
   load_google: number;
 }
@@ -27,10 +31,17 @@ export function HubsPage() {
   const [status, setStatus] = useState<Status>('loading');
   // SPEC-6/R-16: dòng lỗi dưới hàng hub, theo id; tải lại danh sách thì xóa.
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  // SPEC-6/R-09: id các hub có trong ô chọn hub của form tạo alias (DSN-1/API-39, đã tính retiring và tải cộng chỗ giữ); null khi không đọc được.
+  const [selectable, setSelectable] = useState<Set<string> | null>(null);
+  const [editing, setEditing] = useState<Hub>();
 
   const load = async () => {
     setStatus('loading');
     setRowErrors({});
+    const selectableRequest = listSelectableHubs().then(
+      (result) => new Set(result.items.map((item) => item.id)),
+      () => null,
+    );
     try {
       const response = await apiFetch('/api/admin/hubs');
       if (!response.ok) {
@@ -39,6 +50,7 @@ export function HubsPage() {
         return;
       }
       setHubs(((await response.json()) as { items: Hub[] }).items);
+      setSelectable(await selectableRequest);
       setStatus('ready');
     } catch {
       setStatus('failed');
@@ -48,6 +60,9 @@ export function HubsPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  // SPEC-6/R-09, SPEC-2/R-11: hub đang bật mà không có trong ô chọn hub; không đọc được ô chọn thì xét retiring và tải Google ≥ sức chứa.
+  const full = (hub: Hub) => hub.state === 'enabled' && (selectable === null ? hub.retiring || hub.load_google >= hub.capacity : !selectable.has(hub.id));
 
   return (
     <main className="hubs-page">
@@ -77,13 +92,22 @@ export function HubsPage() {
                         {text.states[hub.state] ?? hub.state}
                       </span>
                     </td>
-                    <td data-label={text.columns.load}>{`${hub.load_google}/${hub.capacity}`}</td>
+                    <td data-label={text.columns.load}>
+                      {`${hub.load_google}/${hub.capacity}`}
+                      {full(hub) && (
+                        <div>
+                          <small>{text.full}</small>
+                        </div>
+                      )}
+                    </td>
                     <td data-label={text.columns.actions}>
                       <HubToggle
                         hub={hub}
                         onChanged={() => void load()}
                         onError={(message) => setRowErrors(({ [hub.id]: _old, ...rest }) => (message === undefined ? rest : { ...rest, [hub.id]: message }))}
                       />
+                      {/* SPEC-6/R-17 */}
+                      <Button onClick={() => setEditing(hub)}>{text.actions.editCapacity}</Button>
                     </td>
                   </tr>
                   {rowErrors[hub.id] !== undefined && (
@@ -99,6 +123,16 @@ export function HubsPage() {
           </table>
         )}
       </div>
+      {editing !== undefined && (
+        <CapacityDialog
+          hub={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
     </main>
   );
 }
