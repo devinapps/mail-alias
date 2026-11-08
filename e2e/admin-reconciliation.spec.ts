@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { mockAdmin } from './support/admin-mock';
 
 // PLAN-7/TK-28, SPEC-6/R-23: trang Đối soát ở hai bề rộng. Ảnh chụp đặt tên theo AC và bề rộng.
@@ -30,6 +31,7 @@ test.describe('Đối soát', () => {
     await page.goto('/admin/reconciliation');
     await expect(skeleton(page)).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-101-loading') });
+    await checkAxe(page, 'SPEC-6-AC-101-loading');
     await expect(page.getByRole('heading', { name: 'hub-1@example.test' })).toBeVisible();
     await expect(rows(page)).toHaveCount(3);
     await expect(rows(page).nth(0)).toContainText('Google có, app không có');
@@ -46,6 +48,7 @@ test.describe('Đối soát', () => {
     await expect(page.getByText(NOTE)).toBeVisible();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-101'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-101');
   });
 
   test('SPEC-6/AC-102 "Không có chênh lệch nào." chỉ có nút "Chạy đối soát"; 500 thì banner có "Thử lại", thử lại thì báo cáo hiện', async ({ page }) => {
@@ -57,6 +60,7 @@ test.describe('Đối soát', () => {
     await expect(page.locator('main button')).toHaveText('Chạy đối soát');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-102-empty') });
+    await checkAxe(page, 'SPEC-6-AC-102-empty');
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     failNext = true;
@@ -65,6 +69,7 @@ test.describe('Đối soát', () => {
     const banner = page.getByRole('alert').filter({ hasText: 'Không tải được báo cáo đối soát. Hãy thử lại.' });
     await expect(banner).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-102') });
+    await checkAxe(page, 'SPEC-6-AC-102');
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(rows(page)).toHaveCount(3);
     await expect(banner).toHaveCount(0);
@@ -88,6 +93,7 @@ test.describe('Đối soát', () => {
     expect(loads).toBe(1);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-103'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-103');
   });
 
   test('SPEC-6/AC-104 "Chạy đối soát" hai lần: 1 lời gọi, nút khóa khi chờ, rồi skeleton và báo cáo mới', async ({ page }) => {
@@ -112,12 +118,14 @@ test.describe('Đối soát', () => {
       await expect(button).toBeDisabled();
       await button.click({ force: true });
       await page.screenshot({ path: shot(page, `SPEC-6-AC-104-running-${before.length}`) });
+      await checkAxe(page, `SPEC-6-AC-104-running-${before.length}`);
       await expect(skeleton(page)).toHaveCount(5);
       await expect(rows(page)).toHaveCount(1);
       expect(runs).toBe(1);
     }
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-104') });
+    await checkAxe(page, 'SPEC-6-AC-104');
   });
 
   test('SPEC-6/AC-116 chưa có lượt: câu chưa có lượt và nút, không "Không có chênh lệch nào."; có lượt: "Chạy lúc" và "Không có chênh lệch nào."', async ({ page }) => {
@@ -128,6 +136,7 @@ test.describe('Đối soát', () => {
     await expect(page.getByText('Không có chênh lệch nào.')).toHaveCount(0);
     await expect(page.locator('main table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-116') });
+    await checkAxe(page, 'SPEC-6-AC-116');
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await mockAdmin(page, { v3: { reconciliation: () => report([]) } });
@@ -137,6 +146,7 @@ test.describe('Đối soát', () => {
     await expect(page.getByText(NEVER_RUN)).toHaveCount(0);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-116-ran') });
+    await checkAxe(page, 'SPEC-6-AC-116-ran');
   });
 
   test('SPEC-6/AC-117 từ chưa có lượt, "Chạy đối soát": nút khóa khi chờ, rồi skeleton và báo cáo có 1 dòng', async ({ page }) => {
@@ -156,5 +166,6 @@ test.describe('Đối soát', () => {
     await expect(rows(page)).toHaveCount(1);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-117') });
+    await checkAxe(page, 'SPEC-6-AC-117');
   });
 });

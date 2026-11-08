@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { ANNOUNCEMENT_ID, type MockHandler, mockAdmin } from './support/admin-mock';
 
 // PLAN-7/TK-26, SPEC-6/R-22, R-25: trang Thông báo ở hai bề rộng. Ảnh chụp đặt tên theo AC và bề rộng.
@@ -37,6 +38,7 @@ test.describe('Thông báo', () => {
     await expect(dialog.getByRole('button', { name: 'Xác nhận gửi' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Hủy' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-94-dialog') });
+    await checkAxe(page, 'SPEC-6-AC-94-dialog');
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(subject(page)).toHaveValue('Nghỉ lễ');
@@ -44,6 +46,7 @@ test.describe('Thông báo', () => {
     expect(sent.filter((item) => item.confirm === true)).toHaveLength(0);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-94') });
+    await checkAxe(page, 'SPEC-6-AC-94');
   });
 
   test('SPEC-6/AC-95 xác nhận hai lần: 1 lời gọi; "Đang gửi… Đã gửi S/12" hỏi mỗi 2 giây; rồi "Đã gửi 11/12 alias.", bảng lỗi lan3, "Gửi lại cho các alias lỗi"', async ({ page }) => {
@@ -74,6 +77,7 @@ test.describe('Thông báo', () => {
     await expect(page.getByText(/^Đang gửi… Đã gửi \d+\/12$/)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`\\?announcement=${ANNOUNCEMENT_ID}$`));
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-95-sending') });
+    await checkAxe(page, 'SPEC-6-AC-95-sending');
     await expect(page.getByText('Đã gửi 11/12 alias.')).toBeVisible({ timeout: 10_000 });
     expect(confirms).toBe(1);
     const rows = page.locator('main table tbody tr');
@@ -85,6 +89,7 @@ test.describe('Thông báo', () => {
     for (let i = 1; i < polls.length; i += 1) expect(polls[i]! - polls[i - 1]!).toBeGreaterThanOrEqual(1900);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-95') });
+    await checkAxe(page, 'SPEC-6-AC-95');
   });
 
   test('SPEC-6/AC-96 12/12 không lỗi: không bảng, không nút gửi lại; "Soạn thông báo mới" về soạn với hai ô trống', async ({ page }) => {
@@ -94,6 +99,7 @@ test.describe('Thông báo', () => {
     await expect(page.locator('main table')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Gửi lại cho các alias lỗi' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-96') });
+    await checkAxe(page, 'SPEC-6-AC-96');
     await page.getByRole('button', { name: 'Soạn thông báo mới' }).click();
     await expect(subject(page)).toHaveValue('');
     await expect(body(page)).toHaveValue('');
@@ -121,6 +127,7 @@ test.describe('Thông báo', () => {
     await expect(dialog.getByText('Gửi Nghỉ lễ tới 1 alias?', { exact: true })).toBeVisible();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-97') });
+    await checkAxe(page, 'SPEC-6-AC-97');
     await dialog.getByRole('button', { name: 'Xác nhận gửi' }).click();
     await expect(page).toHaveURL(/\?announcement=a2$/);
     expect(sent.slice(2)).toEqual([
@@ -149,6 +156,7 @@ test.describe('Thông báo', () => {
     expect(polls).toBe(0);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-110') });
+    await checkAxe(page, 'SPEC-6-AC-110');
   });
 
   test('SPEC-6/AC-98 bốn mã từ chối khi hỏi N: không hộp thoại, bốn câu lỗi màu #b91c1c, giữ nội dung', async ({ page }) => {
@@ -170,6 +178,7 @@ test.describe('Thông báo', () => {
     expect(confirms).toBe(0);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-98') });
+    await checkAxe(page, 'SPEC-6-AC-98');
   });
 
   test('SPEC-6/AC-99 xác nhận bị 409 ANNOUNCEMENT_IN_PROGRESS: về soạn, giữ nội dung, hiện câu UI-50', async ({ page }) => {
@@ -183,6 +192,7 @@ test.describe('Thông báo', () => {
     await expect(subject(page)).toHaveValue('Nghỉ lễ');
     await expect(body(page)).toHaveValue('Văn phòng nghỉ ngày 2/9.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-99') });
+    await checkAxe(page, 'SPEC-6-AC-99');
   });
 
   test('SPEC-6/AC-100 tiêu đề "Nghỉ\\tlễ": lời gọi mang tab nguyên văn, không báo lỗi', async ({ page }) => {
@@ -196,6 +206,7 @@ test.describe('Thông báo', () => {
     expect(sent[0]!.subject).toBe('Nghỉ\tlễ');
     await expect(page.locator('.announcements-error')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-100') });
+    await checkAxe(page, 'SPEC-6-AC-100');
   });
 
   test('SPEC-6/AC-106 tiếng Anh, server trả câu tiếng Việt: hộp thoại "Send Holiday to 12 aliases?"', async ({ page }) => {
@@ -208,6 +219,7 @@ test.describe('Thông báo', () => {
     await expect(page.getByRole('dialog').getByText('Send Holiday to 12 aliases?', { exact: true })).toBeVisible();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-106') });
+    await checkAxe(page, 'SPEC-6-AC-106');
   });
 
   test('SPEC-6/AC-113 tải lại ở ?announcement= khi đang gửi: "Đang gửi… Đã gửi S/T" rồi kết quả và nút gửi lại', async ({ page }) => {
@@ -218,10 +230,12 @@ test.describe('Thông báo', () => {
     await page.goto(`/admin/announcements?announcement=${ANNOUNCEMENT_ID}`);
     await expect(page.getByText('Đang gửi… Đã gửi 5/12')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-113-sending') });
+    await checkAxe(page, 'SPEC-6-AC-113-sending');
     await expect(page.getByText('Đã gửi 11/12 alias.')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: 'Gửi lại cho các alias lỗi' })).toBeVisible();
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-113') });
+    await checkAxe(page, 'SPEC-6-AC-113');
   });
 
   test('SPEC-6/AC-126 tiếng Việt, tiêu đề "  Nghỉ lễ ": hộp thoại hiện nguyên văn câu server trả', async ({ page }) => {
@@ -231,5 +245,6 @@ test.describe('Thông báo', () => {
     await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await expect(page.getByRole('dialog').getByText('Gửi Nghỉ lễ tới 12 alias?', { exact: true })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-126') });
+    await checkAxe(page, 'SPEC-6-AC-126');
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { account, auditEntry, hubItem, mockAdmin } from './support/admin-mock';
 import { mockApi } from './support/mock-api';
 
@@ -23,6 +24,7 @@ test.describe('khung quản trị', () => {
     await expect(page.locator('.app-shell-menu a')).toHaveText(MENU);
     await expect(page.locator('a.admin-card')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-01') });
+    await checkAxe(page, 'SPEC-6-AC-01');
   });
 
   test('SPEC-6/AC-02 ở 375: trước khi bấm ☰ không thấy cột icon và cột menu; ngăn kéo có "Quản trị" và bảy mục; không cuộn ngang; bấm "Hub" thì /admin/hubs mở và ngăn kéo đóng', async ({ page }, testInfo) => {
@@ -38,10 +40,12 @@ test.describe('khung quản trị', () => {
     await expect(drawer.locator('.app-shell-menu a')).toHaveText(MENU);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-02') });
+    await checkAxe(page, 'SPEC-6-AC-02');
     await drawer.locator('.app-shell-menu a', { hasText: /^Hub$/ }).click();
     await expect(page).toHaveURL(/\/admin\/hubs$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-02-after') });
+    await checkAxe(page, 'SPEC-6-AC-02-after');
   });
 
   test('SPEC-6/AC-03 ở /admin/accounts mục "Tài khoản" là trang hiện tại (nền accent-soft, chữ accent-soft-text), sáu mục còn lại không; tiêu đề "Tài khoản"', async ({ page }, testInfo) => {
@@ -56,6 +60,7 @@ test.describe('khung quản trị', () => {
     await expect(items.nth(0)).toHaveCSS('color', 'rgb(154, 52, 18)');
     for (let index = 1; index < MENU.length; index++) await expect(items.nth(index)).not.toHaveAttribute('aria-current', 'page');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-03') });
+    await checkAxe(page, 'SPEC-6-AC-03');
   });
 
   test('SPEC-6/AC-23 phiên alias mở /admin bị từ chối: chuyển về /inbox, không có điều hướng quản trị', async ({ page }) => {
@@ -78,10 +83,12 @@ test.describe('danh sách tài khoản', () => {
     await page.goto('/admin/accounts');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-04') });
+    await checkAxe(page, 'SPEC-6-AC-04');
     release();
     await expect(page.getByText('nguoi1@example.test')).toBeVisible();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-04-loaded') });
+    await checkAxe(page, 'SPEC-6-AC-04-loaded');
   });
 
   test('SPEC-6/AC-05 0 tài khoản: câu giải thích, không có bảng và không có nút trong vùng danh sách', async ({ page }) => {
@@ -91,6 +98,7 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.locator('table')).toHaveCount(0);
     await expect(page.locator('.accounts-list button')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-05') });
+    await checkAxe(page, 'SPEC-6-AC-05');
   });
 
   test('SPEC-6/AC-06 lỗi lần tải đầu: banner có Thử lại; AC-07 bấm Thử lại thì skeleton rồi 3 tài khoản', async ({ page }) => {
@@ -103,13 +111,16 @@ test.describe('danh sách tài khoản', () => {
     await expect(banner).toContainText('Không tải được danh sách tài khoản. Hãy thử lại.');
     await expect(page.locator('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-06') });
+    await checkAxe(page, 'SPEC-6-AC-06');
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-07-loading') });
+    await checkAxe(page, 'SPEC-6-AC-07-loading');
     release();
     await expect(page.getByText('nguoi3@example.test')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-07') });
+    await checkAxe(page, 'SPEC-6-AC-07');
   });
 
   test('SPEC-6/AC-08 ở 1280: bảng sáu cột; huy hiệu Đang bật #b8380f, Đang chờ dọn #b91c1c, Đã tắt #5c5d5d', async ({ page }, testInfo) => {
@@ -126,6 +137,7 @@ test.describe('danh sách tài khoản', () => {
       ['Đã tắt', 'rgb(92, 93, 93)'],
     ]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-08') });
+    await checkAxe(page, 'SPEC-6-AC-08');
   });
 
   test('SPEC-6/AC-09 ở 375: mỗi tài khoản là một thẻ, địa chỉ 80 ký tự không làm trang cuộn ngang, địa chỉ và ba nút trong khung nhìn, không có nút Chi tiết', async ({ page }, testInfo) => {
@@ -143,6 +155,7 @@ test.describe('danh sách tài khoản', () => {
     }
     await expect(page.getByRole('button', { name: 'Chi tiết' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-09') });
+    await checkAxe(page, 'SPEC-6-AC-09');
   });
 
   test('SPEC-6/AC-10 51 tài khoản: trang 1 có 50 dòng và Trang trước khóa; Trang sau ra 1 dòng và Trang sau khóa; AC-11 đúng 50 thì cả hai khóa', async ({ page }) => {
@@ -159,11 +172,13 @@ test.describe('danh sách tài khoản', () => {
     expect(disabledColors).toEqual(['rgb(92, 93, 93)', 'rgb(240, 240, 240)', '1']);
     await page.getByText('Trang 1 (51 tài khoản)').scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-10') });
+    await checkAxe(page, 'SPEC-6-AC-10');
     await page.getByRole('button', { name: 'Trang sau' }).click();
     await expect(page.getByText('Trang 2 (51 tài khoản)')).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-10-page2') });
+    await checkAxe(page, 'SPEC-6-AC-10-page2');
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await mockAdmin(page, { accounts: () => ({ items: accounts(50), total: 50 }) });
@@ -183,6 +198,7 @@ test.describe('danh sách tài khoản', () => {
     expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(185, 28, 28)');
     await expect(page.locator('.account-state')).toHaveText('Đang bật');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-17') });
+    await checkAxe(page, 'SPEC-6-AC-17');
   });
 
   test('SPEC-6/AC-24 lọc từ trạng thái rỗng rồi từ trạng thái lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới, banner cũ biến mất', async ({ page }) => {
@@ -202,20 +218,24 @@ test.describe('danh sách tài khoản', () => {
     await page.goto('/admin/accounts');
     await expect(page.getByText('Không có tài khoản nào.')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-empty-before') });
+    await checkAxe(page, 'SPEC-6-AC-24-empty-before');
     const filter = page.getByLabel('Lọc theo địa chỉ hoặc tên hiển thị');
     await filter.fill('lan');
     await page.getByRole('button', { name: 'Lọc' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-24') });
+    await checkAxe(page, 'SPEC-6-AC-24');
     releaseFirst();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-error-before') });
+    await checkAxe(page, 'SPEC-6-AC-24-error-before');
     await page.getByRole('button', { name: 'Lọc' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await expect(page.getByRole('alert')).toHaveCount(0);
     releaseSecond();
     await expect(page.getByText('lan0@example.test')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-24-after') });
+    await checkAxe(page, 'SPEC-6-AC-24-after');
   });
 });
 
@@ -238,6 +258,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     const box = (await popup.boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(2);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-12') });
+    await checkAxe(page, 'SPEC-6-AC-12');
   });
 
   test('SPEC-6/AC-47 popup tạo alias ở 375x640: không vượt khung nhìn, trang không cuộn ngang, nút "Tạo alias" và "Hủy" thấy và bấm được', async ({ page }) => {
@@ -257,6 +278,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     }
     await expect(popup.getByRole('button', { name: 'Tạo alias' })).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-47') });
+    await checkAxe(page, 'SPEC-6-AC-47');
     await popup.getByRole('button', { name: 'Hủy' }).click();
     await expect(popup).toHaveCount(0);
   });
@@ -277,6 +299,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await expect(form.getByLabel('Địa chỉ alias')).toHaveValue('trung@example.test');
     await expect(form.getByLabel('Tên hiển thị')).toHaveValue('Trung');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-13') });
+    await checkAxe(page, 'SPEC-6-AC-13');
   });
 
   test('SPEC-6/AC-14 Xóa: hộp thoại giữa màn hình trên lớp phủ, nêu địa chỉ, nút "Xác nhận xóa" nền #b91c1c và nút "Hủy"', async ({ page }) => {
@@ -293,6 +316,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     expect(await confirm.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(185, 28, 28)');
     await expect(dialog.getByRole('button', { name: 'Hủy' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-14') });
+    await checkAxe(page, 'SPEC-6-AC-14');
   });
 
   test('SPEC-6/AC-15 hộp thoại xóa không vượt khung nhìn; bấm "Hủy" thì đóng và 0 lời gọi API xóa', async ({ page }) => {
@@ -310,10 +334,12 @@ test.describe('form, hộp thoại và chi tiết', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-15') });
+    await checkAxe(page, 'SPEC-6-AC-15');
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
     expect(deletes).toBe(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-15-closed') });
+    await checkAxe(page, 'SPEC-6-AC-15-closed');
   });
 
   test('SPEC-6/AC-16 bấm địa chỉ: popup giữa màn hình trên lớp phủ, không vượt khung nhìn, có địa chỉ, tên, vai trò, hub, trạng thái; "Đóng" thì popup đóng', async ({ page }) => {
@@ -330,9 +356,11 @@ test.describe('form, hộp thoại và chi tiết', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-16') });
+    await checkAxe(page, 'SPEC-6-AC-16');
     await popup.getByRole('button', { name: 'Đóng' }).click();
     await expect(popup).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-16-closed') });
+    await checkAxe(page, 'SPEC-6-AC-16-closed');
   });
 });
 
@@ -347,10 +375,12 @@ test.describe('nhật ký audit', () => {
     await page.goto('/admin/audit');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-18') });
+    await checkAxe(page, 'SPEC-6-AC-18');
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-18-loaded') });
+    await checkAxe(page, 'SPEC-6-AC-18-loaded');
   });
 
   test('SPEC-6/AC-19 0 bản ghi: "Không có bản ghi nào." và không có bảng', async ({ page }) => {
@@ -359,6 +389,7 @@ test.describe('nhật ký audit', () => {
     await expect(page.getByText('Không có bản ghi nào.')).toBeVisible();
     await expect(page.locator('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-19') });
+    await checkAxe(page, 'SPEC-6-AC-19');
   });
 
   test('SPEC-6/AC-20 lỗi: banner có Thử lại; bấm khi API hồi phục thì skeleton rồi 3 bản ghi', async ({ page }) => {
@@ -370,13 +401,16 @@ test.describe('nhật ký audit', () => {
     const banner = page.getByRole('alert');
     await expect(banner).toContainText('Không tải được nhật ký audit. Hãy thử lại.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-20-error') });
+    await checkAxe(page, 'SPEC-6-AC-20-error');
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-20-loading') });
+    await checkAxe(page, 'SPEC-6-AC-20-loading');
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-20') });
+    await checkAxe(page, 'SPEC-6-AC-20');
   });
 
   test('SPEC-6/AC-21 đủ 50 bản ghi: có "Xem thêm" ở cuối; bấm và API trả 2 bản ghi nữa thì có 52 dòng và nút biến mất', async ({ page }) => {
@@ -389,11 +423,13 @@ test.describe('nhật ký audit', () => {
     expect((await more.boundingBox())!.y).toBeGreaterThan(lastRow.y);
     await more.scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-21') });
+    await checkAxe(page, 'SPEC-6-AC-21');
     await more.click();
     await expect(page.locator('tbody tr')).toHaveCount(52);
     await expect(more).toHaveCount(0);
     await page.locator('tbody tr').last().scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-21-after'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-21-after');
   });
 
   test('SPEC-6/AC-22 ở 375: mỗi bản ghi là một thẻ có đủ sáu trường, trang không cuộn ngang', async ({ page }, testInfo) => {
@@ -405,6 +441,7 @@ test.describe('nhật ký audit', () => {
     await expect(page.locator('tbody tr').first().locator('td')).toHaveCount(6);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-22'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-22');
   });
 
   test('SPEC-6/AC-25 lọc lan0@example.test từ có bản ghi, rồi rỗng, rồi lỗi: mỗi lần hiện 5 dòng skeleton rồi kết quả mới', async ({ page }) => {
@@ -423,6 +460,7 @@ test.describe('nhật ký audit', () => {
     await page.goto('/admin/audit');
     await expect(page.locator('tbody tr')).toHaveCount(14);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-data-before') });
+    await checkAxe(page, 'SPEC-6-AC-25-data-before');
     const apply = async () => {
       await page.getByLabel('Tài khoản').fill('lan0@example.test');
       await page.getByRole('button', { name: 'Lọc' }).click();
@@ -430,18 +468,22 @@ test.describe('nhật ký audit', () => {
     };
     await apply();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25') });
+    await checkAxe(page, 'SPEC-6-AC-25');
     gates[0]!();
     await expect(page.getByText('Không có bản ghi nào.')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-empty-before') });
+    await checkAxe(page, 'SPEC-6-AC-25-empty-before');
     await apply();
     gates[1]!();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-error-before') });
+    await checkAxe(page, 'SPEC-6-AC-25-error-before');
     await apply();
     gates[2]!();
     await expect(page.locator('tbody tr')).toHaveCount(2);
     await expect(page.locator('tbody tr').first()).toContainText('lan0@example.test');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-25-after') });
+    await checkAxe(page, 'SPEC-6-AC-25-after');
   });
 });
 
@@ -458,10 +500,12 @@ test.describe('trang Hub', () => {
     await page.goto('/admin/hubs');
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-26-loading'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-26-loading');
     release();
     await expect(page.locator('tbody tr td:first-child')).toHaveText(['hub-1@example.test', 'hub-2@example.test', 'hub-3@example.test']);
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-26'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-26');
   });
 
   test('SPEC-6/AC-27 0 hub: "Chưa có hub nào." không bảng, không nút Thử lại', async ({ page }) => {
@@ -471,6 +515,7 @@ test.describe('trang Hub', () => {
     await expect(page.getByRole('table')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Thử lại' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-27'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-27');
   });
 
   test('SPEC-6/AC-28 lỗi ở lần tải đầu: banner có Thử lại, không bảng; bấm Thử lại thì skeleton rồi 3 hub', async ({ page }) => {
@@ -483,13 +528,16 @@ test.describe('trang Hub', () => {
     await expect(alert).toContainText('Không tải được danh sách hub.');
     await expect(page.getByRole('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-28'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-28');
     await alert.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-28-loading'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-28-loading');
     release();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-28-after'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-28-after');
   });
 
   test('SPEC-6/AC-29 ở 1280: bảng bốn cột; hub-1 "Đang bật" #b8380f 10/30 có "Tắt hub", "Sửa sức chứa"; hub-2 "Đã tắt" #5c5d5d 0/30 có "Bật hub"; hub-3 30/30 "Không nhận alias mới"; nút "Kiểm delegation"', async ({ page }, testInfo) => {
@@ -511,6 +559,7 @@ test.describe('trang Hub', () => {
     expect(await color(rows.nth(1).locator('.hub-badge'))).toBe(GRAY);
     await expect(page.getByRole('button', { name: 'Kiểm delegation' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-29') });
+    await checkAxe(page, 'SPEC-6-AC-29');
   });
 
   test('SPEC-6/AC-30 địa chỉ hub 80 ký tự không dấu cách: trang không cuộn ngang; ở 1280 không đè cột Trạng thái; ở 375 mỗi hub là một thẻ đủ ba trường', async ({ page }, testInfo) => {
@@ -528,6 +577,7 @@ test.describe('trang Hub', () => {
       for (const label of ['Địa chỉ', 'Trạng thái', 'Tải']) await expect(page.locator(`tbody td[data-label="${label}"]`)).toBeVisible();
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-30'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-30');
   });
 
   test('SPEC-6/AC-40 ở 1280 bảy mục menu trong khung nhìn, "Hub" là trang hiện tại; ở 375 trong ngăn kéo ☰ "Hub" là trang hiện tại; không cuộn ngang', async ({ page }, testInfo) => {
@@ -548,6 +598,7 @@ test.describe('trang Hub', () => {
     }
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-40') });
+    await checkAxe(page, 'SPEC-6-AC-40');
   });
 
   test('SPEC-6/AC-41 phiên alias mở /admin/hubs bị từ chối: chuyển về /inbox, không có điều hướng quản trị', async ({ page }) => {
@@ -556,6 +607,7 @@ test.describe('trang Hub', () => {
     await expect(page).toHaveURL(/\/inbox$/);
     await expect(page.locator('nav.admin-nav')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-41'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-41');
   });
 });
 
@@ -601,16 +653,19 @@ test.describe('trang Hub, thêm hub', () => {
     expect(await color(button, 'backgroundColor')).toBe('rgb(63, 64, 64)');
     expect(await color(button, 'color')).toBe('rgb(255, 255, 255)');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-31-filled'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-31-filled');
     await button.click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await expect(page.getByLabel('Địa chỉ hub')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-31-loading'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-31-loading');
     release();
     await expect(page.locator('tbody tr')).toHaveCount(4);
     expect(sent).toEqual(['hub6@example.test']);
     await expect(page.locator('tbody tr').last().locator('td:nth-child(-n+3)')).toHaveText(['hub6@example.test', 'Đang bật', '0/30']);
     await expect(page.getByLabel('Địa chỉ hub')).toHaveValue('');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-31'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-31');
   });
 
   test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài #b91c1c dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
@@ -631,6 +686,7 @@ test.describe('trang Hub, thêm hub', () => {
     const [form, banner] = [(await page.locator('form.hubs-add').boundingBox())!, (await alert.boundingBox())!];
     expect(banner.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-34'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-34');
   });
 
   test('SPEC-6/AC-35 và AC-36 từng lỗi một câu: đã là hub, quản trị viên directory, không có licence; 4xx khác "kiểm tra địa chỉ"; 500 và mất kết nối "thử lại"', async ({ page }) => {
@@ -665,10 +721,12 @@ test.describe('trang Hub, thêm hub', () => {
       // Ảnh theo từng lần lỗi: 1-3 là AC-35 (ba mã riêng), 4-7 là AC-36 (4xx khác, 500, mất kết nối).
       index += 1;
       await page.screenshot({ path: shot(page, index <= 3 ? `SPEC-6-AC-35-${index}` : `SPEC-6-AC-36-${index}`), fullPage: true });
+      await checkAxe(page, index <= 3 ? `SPEC-6-AC-35-${index}` : `SPEC-6-AC-36-${index}`);
     }
     await page.getByLabel('Địa chỉ hub').pressSequentially('x');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-37'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-37');
   });
 
   test('SPEC-6/AC-32 0 hub rồi thêm hub6: skeleton, rồi bảng có đúng hub6 "Đang bật"; câu "Chưa có hub nào." biến mất', async ({ page }) => {
@@ -694,11 +752,13 @@ test.describe('trang Hub, thêm hub', () => {
     await page.getByRole('button', { name: 'Thêm hub' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-32-loading'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-32-loading');
     release();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.locator('tbody tr td:nth-child(-n+3)')).toHaveText(['hub6@example.test', 'Đang bật', '0/30']);
     await expect(page.getByText('Chưa có hub nào.')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-32'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-32');
   });
 
   test('SPEC-6/AC-33 danh sách đang lỗi, API hồi phục rồi thêm hub6: skeleton, rồi bảng có hub6; banner "Không tải được danh sách hub." biến mất', async ({ page }) => {
@@ -715,12 +775,14 @@ test.describe('trang Hub, thêm hub', () => {
     await page.goto('/admin/hubs');
     await expect(page.getByRole('alert')).toContainText('Không tải được danh sách hub.');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-33-before'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-33-before');
     await page.getByLabel('Địa chỉ hub').fill('hub6@example.test');
     await page.getByRole('button', { name: 'Thêm hub' }).click();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.locator('tbody tr td').first()).toHaveText('hub6@example.test');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-33'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-33');
   });
 
   test('SPEC-6/AC-38 ô trống hoặc chỉ có dấu cách: nút Thêm hub khóa, 0 lời gọi thêm hub', async ({ page }) => {
@@ -730,10 +792,12 @@ test.describe('trang Hub, thêm hub', () => {
     const button = page.getByRole('button', { name: 'Thêm hub' });
     await expect(button).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-38-empty'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-38-empty');
     await page.getByLabel('Địa chỉ hub').fill('   ');
     await expect(button).toBeDisabled();
     expect(calls).toBe(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-38') });
+    await checkAxe(page, 'SPEC-6-AC-38');
   });
 
   test('SPEC-6/AC-39 API trả lời chậm: nút khóa cho tới khi API trả lời, bấm lần hai không gửi thêm', async ({ page }) => {
@@ -754,6 +818,7 @@ test.describe('trang Hub, thêm hub', () => {
     await button.click();
     await expect(button).toBeDisabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-39'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-39');
     await button.click({ force: true });
     release();
     await expect(page.getByRole('alert')).toHaveText('Địa chỉ này đã là hub.');
@@ -785,6 +850,7 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     expect(await popup.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-49') });
+    await checkAxe(page, 'SPEC-6-AC-49');
   });
 
   test('SPEC-6/AC-54 địa chỉ là nút: bấm chuột, Tab rồi Enter, Tab rồi Space đều mở chi tiết; chữ màu #b8380f', async ({ page }) => {
@@ -803,6 +869,7 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
       await detail.getByRole('button', { name: 'Đóng' }).click();
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-54') });
+    await checkAxe(page, 'SPEC-6-AC-54');
   });
 
   test('SPEC-6/AC-55 phiên alias mở /admin/accounts bị từ chối: chuyển về /inbox, không có nút hay popup đặt lại mật khẩu', async ({ page }) => {
@@ -812,6 +879,7 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     await expect(page.getByRole('button', { name: 'Đặt lại mật khẩu' })).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'Đặt lại mật khẩu' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-55'), fullPage: true });
+    await checkAxe(page, 'SPEC-6-AC-55');
   });
 });
 
@@ -837,6 +905,7 @@ test.describe('quản trị tiếng Anh', () => {
     });
     expect(pageBg).toBe('rgb(20, 21, 21)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-67') });
+    await checkAxe(page, 'SPEC-5-AC-67');
   });
 
   test('SPEC-5/AC-70 admin ở /admin chọn English: menu có "Language" và "Theme"; trang đổi sang English ngay, không tải lại', async ({ page }, testInfo) => {
@@ -857,5 +926,6 @@ test.describe('quản trị tiếng Anh', () => {
     expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
     await page.keyboard.press('Escape');
     await page.screenshot({ path: shot(page, 'SPEC-5-R-18-en-admin') });
+    await checkAxe(page, 'SPEC-5-R-18-en-admin');
   });
 });

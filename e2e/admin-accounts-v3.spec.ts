@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { checkAxe } from './support/axe';
 import { type MockAccount, account, mockAdmin } from './support/admin-mock';
 
 // PLAN-7/TK-17: popup "Tạo admin" (SPEC-6/R-13). Ảnh chụp theo AC và bề rộng.
@@ -33,6 +34,7 @@ test.describe('Tạo admin', () => {
     const rect = (await box.boundingBox())!;
     expect(rect.x + rect.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-60') });
+    await checkAxe(page, 'SPEC-6-AC-60');
   });
 
   test('SPEC-6/AC-61 trang 1 bộ lọc "admin", API 201: 1 lời gọi, popup đóng, danh sách trang 1 bộ lọc "admin" có "cuong.admin@example.test" vai trò Admin, hub trống', async ({ page }) => {
@@ -66,6 +68,7 @@ test.describe('Tạo admin', () => {
     expect(listed.at(-1)!.searchParams.get('page')).toBe('1');
     expect(listed.at(-1)!.searchParams.get('filter')).toBe('admin');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-61') });
+    await checkAxe(page, 'SPEC-6-AC-61');
   });
 
   test('SPEC-6/AC-62 400 hai lỗi đầu vào cùng lúc màu #b91c1c, giữ nội dung; 409 group: dòng xung đột có "sales@example.test"; 0 tài khoản mới', async ({ page }) => {
@@ -88,6 +91,7 @@ test.describe('Tạo admin', () => {
     await expect(alerts.first().locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
     await expect(dialog(page).getByLabel('Địa chỉ admin')).toHaveValue('cuong.admin@example.test');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-62') });
+    await checkAxe(page, 'SPEC-6-AC-62');
 
     conflict = true;
     await fill(page, 'sales@example.test', 'Sales', 'Sales@12345');
@@ -116,6 +120,7 @@ test.describe('Tạo admin', () => {
     await expect(busy).toBeDisabled();
     await busy.click({ force: true });
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-63') });
+    await checkAxe(page, 'SPEC-6-AC-63');
     await page.mouse.click(2, 2);
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeVisible();
@@ -151,6 +156,7 @@ test.describe('Vai trò admin', () => {
     await expect(rowOf(page, BINH.address).getByRole('button', { name: 'Cấp vai trò admin' })).toHaveCount(0);
     await expect(rowOf(page, AN.address).getByRole('button', { name: /vai trò admin/ })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-64') });
+    await checkAxe(page, 'SPEC-6-AC-64');
   });
 
   test('SPEC-6/AC-65 409 CONFIRMATION_REQUIRED rồi 200 changed true: câu xác nhận, "Xác nhận cấp", lời gọi thứ hai mang xác nhận, "Đã đổi vai trò…", "Đóng" tải lại, 2 lời gọi', async ({ page }) => {
@@ -178,6 +184,7 @@ test.describe('Vai trò admin', () => {
     await expect(box).toContainText('Đây là alias đang dùng. Khi là admin, tài khoản không còn quyền hộp thư nhưng vẫn giữ địa chỉ và vị trí trên hub. Mọi phiên đang mở của tài khoản sẽ kết thúc.');
     await expect(box.getByRole('button', { name: 'Xác nhận cấp' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-65') });
+    await checkAxe(page, 'SPEC-6-AC-65');
     await box.getByRole('button', { name: 'Xác nhận cấp' }).click();
     await expect(box).toContainText('Đã đổi vai trò. Mọi phiên của tài khoản đã kết thúc.');
     expect(bodies).toEqual([{}, { confirmed: true }]);
@@ -198,6 +205,7 @@ test.describe('Vai trò admin', () => {
     await expect(box).toContainText('Vai trò không thay đổi.');
     await expect(box.getByRole('button', { name: 'Đóng' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-66') });
+    await checkAxe(page, 'SPEC-6-AC-66');
   });
 
   test('SPEC-6/AC-67 thu hồi trả 409 LAST_ADMIN, 409 ADMIN_ONLY_LOGIN, 403, 404, 500: popup vẫn mở, từng câu lỗi màu #b91c1c', async ({ page }) => {
@@ -228,6 +236,7 @@ test.describe('Vai trò admin', () => {
       await expect(box).toBeVisible();
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-67') });
+    await checkAxe(page, 'SPEC-6-AC-67');
   });
 
   test('SPEC-6/AC-123 binh.admin bấm thu hồi sau khi an.admin đã thu hồi vai trò của mình: lời gọi 401 và trang về đăng nhập', async ({ page }) => {
@@ -244,6 +253,7 @@ test.describe('Vai trò admin', () => {
     await roleDialog(page, 'Thu hồi vai trò admin').getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-123') });
+    await checkAxe(page, 'SPEC-6-AC-123');
   });
 });
 
@@ -284,6 +294,7 @@ test.describe('Bước tạo alias', () => {
     const box = stepsDialog(page);
     await expect(box.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-68-loading') });
+    await checkAxe(page, 'SPEC-6-AC-68-loading');
     release();
     await expect(box.getByRole('listitem', { name: 'group' })).toContainText('Xong');
     await expect(box.getByRole('listitem', { name: 'send-as' })).toContainText('Lỗi');
@@ -293,6 +304,7 @@ test.describe('Bước tạo alias', () => {
     const rect = (await box.boundingBox())!;
     expect(rect.x + rect.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-68') });
+    await checkAxe(page, 'SPEC-6-AC-68');
   });
 
   test('SPEC-6/AC-69 thử lại 202: nút khóa khi chờ, "send-as" Xong; lần sau 409 đang xử lý: giữ danh sách, dòng lỗi #b91c1c', async ({ page }) => {
@@ -326,6 +338,7 @@ test.describe('Bước tạo alias', () => {
     await expect(alert.locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
     await expect(box.getByRole('listitem')).toHaveCount(2);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-69') });
+    await checkAxe(page, 'SPEC-6-AC-69');
   });
 
   test('SPEC-6/AC-70 tải lỗi: banner "Không tải được các bước. Hãy thử lại." có "Thử lại"; sau: skeleton rồi danh sách bước', async ({ page }) => {
@@ -338,11 +351,13 @@ test.describe('Bước tạo alias', () => {
     const box = stepsDialog(page);
     await expect(box.getByText('Không tải được các bước. Hãy thử lại.')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-70') });
+    await checkAxe(page, 'SPEC-6-AC-70');
     healthy = true;
     await box.getByRole('button', { name: 'Thử lại', exact: true }).click();
     await expect(box.getByRole('listitem')).toHaveCount(2);
     await expect(box.getByText('Không tải được các bước. Hãy thử lại.')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-70-after') });
+    await checkAxe(page, 'SPEC-6-AC-70-after');
   });
 
   test('SPEC-6/AC-121 năm lần từ chối: lần lượt năm câu lỗi, danh sách bước giữ nguyên; "Đóng" thì danh sách tải lại', async ({ page }) => {
@@ -377,6 +392,7 @@ test.describe('Bước tạo alias', () => {
       await expect(box.getByRole('listitem')).toHaveCount(2);
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-121') });
+    await checkAxe(page, 'SPEC-6-AC-121');
     const before = lists;
     await box.getByRole('button', { name: 'Đóng' }).click();
     await expect(stepsDialog(page)).toHaveCount(0);
