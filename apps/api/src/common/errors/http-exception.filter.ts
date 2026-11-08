@@ -4,6 +4,12 @@ import type { Logger } from 'pino';
 import { AppError, ErrorCode, type JsonValue, STANDARD_MESSAGE, errorCodeForStatus } from './error-codes';
 import { isGoogleFailure, translateGoogleFailure } from './google-error-translator';
 import { generateReferenceId } from './reference-id';
+import { hubUnreachableMessage } from './hub-unreachable-message';
+import { HubFaultError } from '../../google/hub-fault';
+import { AlertIncidentService } from '../../alerts/alert-incident.service';
+
+// Phần của CMP-10 mà bộ lọc dùng: mở sự cố hub sau khi đã trả phản hồi.
+export type HubIncidentOpener = Pick<AlertIncidentService, 'openIncident'>;
 
 const STARTED_AT = Symbol('startedAt');
 
@@ -40,6 +46,7 @@ const UNKNOWN_ERROR: Classified = { status: 500, code: ErrorCode.INTERNAL_ERROR 
 // Đối tượng lỗi có getter hay Proxy ném lỗi cũng rơi về 500, không thoát khỏi bộ lọc.
 function classify(exception: unknown): Classified {
   try {
+    if (exception instanceof HubFaultError) return { status: 503, code: ErrorCode.SERVICE_UNAVAILABLE };
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       if (!isHttpStatus(status)) return UNKNOWN_ERROR;
@@ -60,6 +67,15 @@ function classify(exception: unknown): Classified {
   return UNKNOWN_ERROR;
 }
 
+// Proxy có trap getPrototypeOf ném lỗi thì không phải lỗi hub.
+function asHubFault(exception: unknown): HubFaultError | undefined {
+  try {
+    return exception instanceof HubFaultError ? exception : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Chỉ đường dẫn (mẫu route khi đã khớp), không query string: query có thể mang token. Cắt 200 ký tự để URL dài không phình log.
 function routeOf(request: TimedRequest): string {
   const pattern = request.route?.path;
@@ -72,7 +88,10 @@ function routeOf(request: TimedRequest): string {
 // Ngoại lệ duy nhất là AppError (code, details do mã ứng dụng viết); không bao giờ lấy details từ getResponse() của HttpException.
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
-  constructor(private readonly logger: Logger) {}
+  constructor(
+    private readonly logger: Logger,
+    private readonly incidents?: HubIncidentOpener,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
@@ -101,13 +120,39 @@ export class HttpExceptionFilter implements ExceptionFilter {
         // log hỏng không được làm mất phản hồi
       }
     }
-    if (response.headersSent) return;
-    response.status(status).json({
-      code,
-      message: `${STANDARD_MESSAGE} Mã tham chiếu: ${referenceId}`,
-      referenceId,
-      ...(details === undefined ? {} : { details }),
-    });
+    const hubFault = asHubFault(exception);
+    if (!response.headersSent) {
+      response.status(status).json({
+        code,
+        // SPEC-4/R-11: người dùng của hub sự cố nhận thông báo riêng.
+        message: hubFault ? hubUnreachableMessage(referenceId) : `${STANDARD_MESSAGE} Mã tham chiếu: ${referenceId}`,
+        referenceId,
+        ...(details === undefined ? {} : { details }),
+      });
+    }
+    if (hubFault) this.openHubIncident(hubFault);
+  }
+
+  // SPEC-4/R-11, DSN-1/RZ-87: sau khi trả phản hồi giao CMP-10 mở sự cố (started_at = lúc request gặp lỗi); lỗi ghi hay gửi chỉ ghi log.
+  private openHubIncident(fault: HubFaultError): void {
+    try {
+      this.incidents?.openIncident({ kind: 'hub', subject: fault.hubId, check: fault.step }, fault.occurredAt);
+    } catch (error) {
+      try {
+        this.logger.error({ err: error instanceof Error ? error : undefined, hubId: fault.hubId }, 'Không mở được sự cố hub');
+      } catch {
+        // log hỏng không được làm mất phản hồi
+      }
+    }
+  }
+}
+
+// AlertIncidentService của app nếu module của nó được nạp; thiếu thì lỗi hub vẫn trả 503 với thông báo, chỉ không mở sự cố.
+function incidentServiceOf(app: NestExpressApplication): HubIncidentOpener | undefined {
+  try {
+    return app.get(AlertIncidentService, { strict: false });
+  } catch {
+    return undefined;
   }
 }
 
@@ -125,7 +170,7 @@ export function configureHttp(app: NestExpressApplication, { bodyLimitBytes, log
   });
   app.useBodyParser('json', { limit: bodyLimitBytes });
   app.useBodyParser('urlencoded', { limit: bodyLimitBytes, extended: true });
-  app.useGlobalFilters(new HttpExceptionFilter(logger));
+  app.useGlobalFilters(new HttpExceptionFilter(logger, incidentServiceOf(app)));
   // whitelist + forbidNonWhitelisted: trường thừa (role, isAdmin, ...) bị từ chối 400, không âm thầm bỏ để tránh mass-assignment; các task sau không được nới.
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
 }
