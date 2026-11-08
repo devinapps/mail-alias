@@ -139,7 +139,7 @@ export function UpgradesPage() {
     if (item.result === 'error')
       return (
         <>
-          <span className="upgrades-error">{strings.admin.announcements.columns.error}</span>
+          <span className="upgrades-error">{strings.admin.upgrades.failed}</span>
           {item.error !== null && <span>{item.error}</span>}
         </>
       );
@@ -152,8 +152,8 @@ export function UpgradesPage() {
   const columns = (
     <thead>
       <tr>
-        <th scope="col">{strings.admin.announcements.columns.address}</th>
-        <th scope="col">{strings.admin.hubs.delegation.columns.result}</th>
+        <th scope="col">{strings.admin.upgrades.columns.address}</th>
+        <th scope="col">{strings.admin.upgrades.columns.previewResult}</th>
         <th scope="col">
           <span className="upgrades-hidden">{text.rollback}</span>
         </th>
@@ -236,7 +236,7 @@ export function UpgradesPage() {
               <Button variant="primary" onClick={() => void rollback(confirming)}>
                 {text.rollback}
               </Button>
-              <Button onClick={() => setConfirming(null)}>{strings.admin.adminRole.cancel}</Button>
+              <Button onClick={() => setConfirming(null)}>{strings.admin.upgrades.cancel}</Button>
             </div>
           </div>
         </div>

@@ -283,6 +283,10 @@ export const strings = {
     },
     // PLAN-7/TK-12, SPEC-6/UI-33..UI-38, UI-59: trang Nâng cấp alias.
     upgrades: {
+      // PLAN-7/TK-31, SPEC-6/R-19, UI-21.
+      columns: { address: 'Địa chỉ', previewResult: 'Kết quả xem trước' },
+      failed: 'Lỗi',
+      cancel: 'Hủy',
       addresses: 'Địa chỉ cần nâng cấp (mỗi dòng một địa chỉ)',
       preview: 'Xem trước',
       run: 'Chạy nâng cấp',

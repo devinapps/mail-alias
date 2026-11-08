@@ -73,6 +73,8 @@ const contextual: Record<string, string> = {
   'admin.conversionsLink': 'Employee to alias',
   'admin.announcementsLink': 'Announcements',
   'admin.reconciliationLink': 'Reconciliation',
+  // PLAN-7/TK-31: cột "Kết quả xem trước" của SPEC-6/R-19; mục 12 và SRC-77 chưa có bản EN.
+  'admin.upgrades.columns.previewResult': 'Preview result',
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
 };
 
@@ -166,6 +168,8 @@ describe('chữ quản trị 3.0.0', () => {
     expect(en.admin.hubs.delegation.summary(3, 4)).toBe('3/4 passed');
     expect(vi.admin.hubs.disableConfirm('h@x.test')).toBe('Tắt hub h@x.test? Hub sẽ không nhận alias mới. Bật lại cần app vẫn mạo danh được hộp thư này.');
     expect(en.admin.hubs.disableConfirm('h@x.test')).toBe("Disable hub h@x.test? It won't take new aliases. Enabling it again needs the app to still be able to act as this mailbox.");
+    expect([vi.admin.upgrades.columns, vi.admin.upgrades.failed, vi.admin.upgrades.cancel]).toEqual([{ address: 'Địa chỉ', previewResult: 'Kết quả xem trước' }, 'Lỗi', 'Hủy']);
+    expect([en.admin.upgrades.columns, en.admin.upgrades.failed, en.admin.upgrades.cancel]).toEqual([{ address: 'Address', previewResult: 'Preview result' }, 'Failed', 'Cancel']);
     expect(vi.admin.upgrades.notReceiving(12)).toBe('Không nhận thư: 12 giây');
     expect(en.admin.upgrades.notReceiving(12)).toBe('Not receiving mail: 12 seconds');
     expect(vi.admin.upgrades.stopped('a@x.test')).toBe('Nâng cấp dừng ở a@x.test. Sửa lỗi rồi xem trước và chạy lại; địa chỉ đã nâng cấp sẽ được bỏ qua.');
