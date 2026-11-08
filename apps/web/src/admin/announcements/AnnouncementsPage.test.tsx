@@ -139,6 +139,48 @@ describe('trang Thông báo (PLAN-7/TK-26)', () => {
     expect(router.state.location.search).toBe('');
   });
 
+  it('SPEC-6/AC-97 ở kết quả AC-95, API trả n = 1: "Gửi lại cho các alias lỗi" hỏi N kèm retry_of, hộp thoại "Gửi Nghỉ lễ tới 1 alias?", xác nhận kèm retry_of rồi theo đợt mới', async () => {
+    ask();
+    handlers.send = () => respond(202, { announcement_id: ID });
+    handlers['GET status'] = () => respond(200, status(11, [{ address: 'lan3@example.test', error_text: 'mailbox full' }]));
+    const router = open();
+    await compose('Nghỉ lễ', 'Văn phòng nghỉ ngày 2/9.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận gửi' }));
+    const resend = await screen.findByRole('button', { name: 'Gửi lại cho các alias lỗi' });
+    ask(1);
+    fireEvent.click(resend);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Gửi Nghỉ lễ tới 1 alias?')).toBeTruthy();
+    expect(bodyOf(calls('ask')[1]!)).toEqual({ subject: 'Nghỉ lễ', body: 'Văn phòng nghỉ ngày 2/9.', confirm: false, retry_of: ID });
+    handlers.send = () => respond(202, { announcement_id: 'a2' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }));
+    await act(async () => void (await Promise.resolve()));
+    expect(calls('send')).toHaveLength(2);
+    expect(bodyOf(calls('send')[1]!)).toEqual({ subject: 'Nghỉ lễ', body: 'Văn phòng nghỉ ngày 2/9.', confirm: true, retry_of: ID });
+    await vi.waitFor(() => expect(router.state.location.search).toBe('?announcement=a2'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('SPEC-6/AC-110 n = 12 rồi xác nhận bị 422 LINKED_MAILBOX_UNUSABLE: về soạn, giữ nội dung, câu UI-50 màu danger, không tiến độ', async () => {
+    ask();
+    handlers.send = () => respond(422, { code: 'LINKED_MAILBOX_UNUSABLE' });
+    const router = open();
+    await compose('Nghỉ lễ', 'Văn phòng nghỉ ngày 2/9.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Gửi Nghỉ lễ tới 12 alias?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }));
+    const line = await screen.findByText('Không gửi được thông báo: bạn chưa có hộp thư liên kết gửi được.');
+    expect(line.className).toContain('announcements-error');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(subject().value).toBe('Nghỉ lễ');
+    expect(body().value).toBe('Văn phòng nghỉ ngày 2/9.');
+    expect(screen.queryByText(/Đang gửi/)).toBeNull();
+    expect(router.state.location.search).toBe('');
+    expect(calls('GET status')).toHaveLength(0);
+  });
+
   it('SPEC-6/AC-98 bốn lần từ chối khi hỏi N: không hộp thoại, lần lượt bốn câu lỗi màu danger, giữ nội dung, 0 lời gọi gửi', async () => {
     const codes = ['ANNOUNCEMENT_SUBJECT_EMPTY', 'ANNOUNCEMENT_BODY_EMPTY', 'ANNOUNCEMENT_SUBJECT_LINE_BREAK', 'ANNOUNCEMENT_NO_RECIPIENTS'];
     let index = 0;
