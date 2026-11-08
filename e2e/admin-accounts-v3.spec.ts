@@ -127,3 +127,122 @@ test.describe('Tạo admin', () => {
     for (const label of ['Địa chỉ admin', 'Tên hiển thị', 'Mật khẩu']) await expect(dialog(page).getByLabel(label)).toHaveValue('');
   });
 });
+
+// PLAN-7/TK-18: nút và popup vai trò admin (SPEC-6/R-14).
+const AN: MockAccount = { ...account(1), id: 'a-an', address: 'an.admin@example.test', display_name: 'An', hub: null, role: 'admin', state: 'enabled' };
+const BINH: MockAccount = { ...account(2), id: 'a-binh', address: 'binh.admin@example.test', display_name: 'Bình', hub: null, role: 'admin', state: 'enabled' };
+const LAN: MockAccount = { ...account(3), id: 'a-lan', address: 'lan0@example.test', display_name: 'Lan', role: 'alias', state: 'enabled' };
+// mockAdmin luôn đăng nhập "qt@example.test"; route đăng ký sau được Playwright ưu tiên.
+const signedInAs = (page: Page, address: string) =>
+  page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address, displayName: 'Admin', role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
+  );
+const rowOf = (page: Page, address: string) => page.locator('tbody tr').filter({ hasText: address });
+const roleDialog = (page: Page, name: string) => page.getByRole('dialog', { name });
+
+test.describe('Vai trò admin', () => {
+  test('SPEC-6/AC-64 an.admin đăng nhập: lan0 có "Cấp vai trò admin", binh.admin có "Thu hồi vai trò admin", dòng của chính mình không có nút vai trò', async ({ page }) => {
+    await mockAdmin(page, { accounts: () => ({ items: [AN, BINH, LAN], total: 3 }) });
+    await signedInAs(page, AN.address);
+    await page.goto('/admin/accounts');
+    await expect(rowOf(page, LAN.address).getByRole('button', { name: 'Cấp vai trò admin' })).toBeVisible();
+    await expect(rowOf(page, LAN.address).getByRole('button', { name: 'Thu hồi vai trò admin' })).toHaveCount(0);
+    await expect(rowOf(page, BINH.address).getByRole('button', { name: 'Thu hồi vai trò admin' })).toBeVisible();
+    await expect(rowOf(page, BINH.address).getByRole('button', { name: 'Cấp vai trò admin' })).toHaveCount(0);
+    await expect(rowOf(page, AN.address).getByRole('button', { name: /vai trò admin/ })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-64') });
+  });
+
+  test('SPEC-6/AC-65 409 CONFIRMATION_REQUIRED rồi 200 changed true: câu xác nhận, "Xác nhận cấp", lời gọi thứ hai mang xác nhận, "Đã đổi vai trò…", "Đóng" tải lại, 2 lời gọi', async ({ page }) => {
+    const bodies: Record<string, unknown>[] = [];
+    let lists = 0;
+    await mockAdmin(page, {
+      accounts: () => {
+        lists += 1;
+        return { items: [AN, LAN], total: 2 };
+      },
+      v3: {
+        grantAdminRole: ({ body }) => {
+          bodies.push(body);
+          return body.confirmed === true ? { status: 200, body: { changed: true } } : { status: 409, body: { code: 'CONFIRMATION_REQUIRED', details: { confirmationRequired: true } } };
+        },
+      },
+    });
+    await signedInAs(page, AN.address);
+    await page.goto('/admin/accounts');
+    await rowOf(page, LAN.address).getByRole('button', { name: 'Cấp vai trò admin' }).click();
+    const box = roleDialog(page, 'Cấp vai trò admin');
+    await expect(box).toContainText(LAN.address);
+    await expect(box.getByRole('button', { name: 'Hủy' })).toBeVisible();
+    await box.getByRole('button', { name: 'Cấp vai trò admin' }).click();
+    await expect(box).toContainText('Đây là alias đang dùng. Khi là admin, tài khoản không còn quyền hộp thư nhưng vẫn giữ địa chỉ và vị trí trên hub. Mọi phiên đang mở của tài khoản sẽ kết thúc.');
+    await expect(box.getByRole('button', { name: 'Xác nhận cấp' })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-65') });
+    await box.getByRole('button', { name: 'Xác nhận cấp' }).click();
+    await expect(box).toContainText('Đã đổi vai trò. Mọi phiên của tài khoản đã kết thúc.');
+    expect(bodies).toEqual([{}, { confirmed: true }]);
+    const before = lists;
+    await box.getByRole('button', { name: 'Đóng' }).click();
+    await expect(box).toHaveCount(0);
+    await expect.poll(() => lists).toBeGreaterThan(before);
+    expect(bodies).toHaveLength(2);
+  });
+
+  test('SPEC-6/AC-66 200 changed false: "Vai trò không thay đổi." và nút "Đóng"', async ({ page }) => {
+    await mockAdmin(page, { accounts: () => ({ items: [AN, LAN], total: 2 }), v3: { grantAdminRole: () => ({ status: 200, body: { changed: false } }) } });
+    await signedInAs(page, AN.address);
+    await page.goto('/admin/accounts');
+    await rowOf(page, LAN.address).getByRole('button', { name: 'Cấp vai trò admin' }).click();
+    const box = roleDialog(page, 'Cấp vai trò admin');
+    await box.getByRole('button', { name: 'Cấp vai trò admin' }).click();
+    await expect(box).toContainText('Vai trò không thay đổi.');
+    await expect(box.getByRole('button', { name: 'Đóng' })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-66') });
+  });
+
+  test('SPEC-6/AC-67 thu hồi trả 409 LAST_ADMIN, 409 ADMIN_ONLY_LOGIN, 403, 404, 500: popup vẫn mở, từng câu lỗi màu #b91c1c', async ({ page }) => {
+    const answers = [
+      { status: 409, body: { code: 'LAST_ADMIN' } },
+      { status: 409, body: { code: 'ADMIN_ONLY_LOGIN' } },
+      { status: 403, body: { code: 'FORBIDDEN' } },
+      { status: 404, body: { code: 'NOT_FOUND' } },
+      { status: 500, body: { code: 'INTERNAL' } },
+    ];
+    const sentences = [
+      'Không thu hồi được: đây là admin cuối cùng.',
+      'Không thu hồi được: đây là login chỉ có vai trò admin, không có hộp thư.',
+      'Không thực hiện được: không đổi vai trò của chính mình, và chỉ admin mới đổi được.',
+      'Tài khoản không còn tồn tại.',
+      'Không đổi được vai trò. Hãy thử lại.',
+    ];
+    await mockAdmin(page, { accounts: () => ({ items: [AN, BINH], total: 2 }), v3: { revokeAdminRole: () => answers.shift()! } });
+    await signedInAs(page, AN.address);
+    await page.goto('/admin/accounts');
+    await rowOf(page, BINH.address).getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
+    const box = roleDialog(page, 'Thu hồi vai trò admin');
+    for (const sentence of sentences) {
+      await box.getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
+      const alert = box.getByRole('alert');
+      await expect(alert).toHaveText(sentence);
+      await expect(alert.locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
+      await expect(box).toBeVisible();
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-67') });
+  });
+
+  test('SPEC-6/AC-123 binh.admin bấm thu hồi sau khi an.admin đã thu hồi vai trò của mình: lời gọi 401 và trang về đăng nhập', async ({ page }) => {
+    let revoked = false;
+    await mockAdmin(page, { accounts: () => ({ items: [AN, BINH], total: 2 }), v3: { revokeAdminRole: () => ({ status: 401, body: { code: 'UNAUTHENTICATED' } }) } });
+    await page.route('**/api/auth/session', (route) =>
+      revoked
+        ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"code":"UNAUTHENTICATED"}' })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: BINH.address, displayName: 'Bình', role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
+    );
+    await page.goto('/admin/accounts');
+    await rowOf(page, AN.address).getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
+    revoked = true;
+    await roleDialog(page, 'Thu hồi vai trò admin').getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-123') });
+  });
+});
