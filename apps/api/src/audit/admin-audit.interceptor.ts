@@ -48,6 +48,16 @@ const MAX_TEXT = 512;
 const MAX_RESULT = 64;
 
 const AUDITED = Symbol('mailAlias:admin-audited');
+const SKIP_AUDIT = Symbol('mailAlias:skip-audit');
+
+// SPEC-2/R-23, DSN-1/RZ-44: ngoại lệ duy nhất là lời của admin ở DSN-1/API-51 cho job tồn tại mà chưa xác nhận. Chỉ service biết job tồn tại nên nó gắn cờ lên lỗi 400
+// bộ lọc lỗi đọc cờ và bỏ INSERT. Mọi lỗi khác không mang cờ.
+export function skipAudit<E extends object>(error: E): E {
+  (error as { [SKIP_AUDIT]?: true })[SKIP_AUDIT] = true;
+  return error;
+}
+
+const auditSkipped = (exception: unknown): boolean => typeof exception === 'object' && exception !== null && (exception as { [SKIP_AUDIT]?: true })[SKIP_AUDIT] === true;
 const clientIp = new ClientIpResolver();
 
 // PostgreSQL text không nhận NUL, AuditService từ chối chuỗi quá dài: cắt để giá trị người gọi gửi lên không biến thành mất bản ghi.
@@ -155,7 +165,8 @@ export abstract class AdminAuditFilter extends HttpExceptionFilter implements Ex
   }
 
   override async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
-    if (host.getType() === 'http') await this.writer.write(host.switchToHttp().getRequest<object>(), this.meta, resultOf(exception));
+    // SPEC-2/R-23
+    if (host.getType() === 'http' && !auditSkipped(exception)) await this.writer.write(host.switchToHttp().getRequest<object>(), this.meta, resultOf(exception));
     super.catch(exception, host);
   }
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { AlertSender } from '../../alerts/alert-sender';
+import { skipAudit } from '../../audit/admin-audit.interceptor';
 import { GmailApiError, type GmailMailClient } from '../../google/gmail-mail.client';
 import type { GmailMailboxRef } from '../../google/gmail-mail.types';
 import type { PasswordHasher } from '../../auth/password-hasher';
@@ -191,7 +192,8 @@ export class ConvertToAliasService {
       if (row.accepted_message_ids.length > 0) lines.push(`${row.accepted_message_ids.length} thư không chép được sẽ mất cùng tài khoản này`);
       // SPEC-2/R-18, SPEC-2/AC-168: job chạy với NO_CALENDAR_FILE_COPY.
       if (row.calendar_files_not_copied) lines.push(CALENDAR_FILES_NOT_COPIED_LINE);
-      throw new AppError(ErrorCode.BAD_REQUEST, 400, { confirm_text: lines.join('\n'), confirm_button: 'Xóa' });
+      // SPEC-2/R-23 (SRC-81), DSN-1/RZ-44: lời lấy chữ hộp thoại của admin cho job tồn tại không tạo bản ghi audit.
+      throw skipAudit(new AppError(ErrorCode.BAD_REQUEST, 400, { confirm_text: lines.join('\n'), confirm_button: 'Xóa' }));
     }
     await this.deps.addressLock.run(row.employee_address, async () => {
       const current = (await this.findConversion(jobId))!;
