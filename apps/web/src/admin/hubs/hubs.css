@@ -103,3 +103,56 @@
   color: var(--text);
   font: inherit;
 }
+
+/* PLAN-7/TK-20, SPEC-6/R-16: dòng lỗi dưới hàng hub màu danger (#b91c1c) và hộp thoại xác nhận tắt hub. */
+.hubs-table .hub-error-row td.hub-row-error {
+  display: block;
+  color: var(--danger);
+}
+.hubs-table .hub-error-row td.hub-row-error::before {
+  content: none;
+}
+@media (min-width: 768px) {
+  .hubs-table .hub-error-row td.hub-row-error {
+    display: table-cell;
+  }
+}
+.hub-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gutter);
+  background: var(--overlay);
+}
+.hub-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: min(480px, calc(100vw - 2 * var(--gutter)));
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-popup);
+  overflow-wrap: anywhere;
+}
+.hub-dialog h2,
+.hub-dialog p {
+  margin: 0;
+}
+.hub-dialog h2 {
+  font-size: var(--font-size-title);
+}
+.hub-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.hub-dialog-confirm.ui-button {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
