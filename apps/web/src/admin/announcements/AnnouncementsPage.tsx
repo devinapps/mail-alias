@@ -23,6 +23,17 @@ const ERROR_BY_CODE: Record<string, ErrorKey> = {
   LINKED_MAILBOX_UNUSABLE: 'linkedMailboxUnusable',
 };
 
+// SPEC-6/R-25: GET đợt gửi không trả tiêu đề và nội dung; lưu theo mã đợt để tải lại vẫn gửi lại được.
+const draftKey = (id: string) => `announcement:${id}`;
+const readDraft = (id: string | null): { subject: string; body: string } => {
+  try {
+    if (id !== null) return { subject: '', body: '', ...(JSON.parse(sessionStorage.getItem(draftKey(id)) ?? '{}') as object) };
+  } catch {
+    // sessionStorage không dùng được hay dữ liệu hỏng: bắt đầu trống.
+  }
+  return { subject: '', body: '' };
+};
+
 // PLAN-7/TK-26, SPEC-6/R-22, R-25: soạn, hỏi N, hộp thoại xác nhận, tiến độ và kết quả của đợt gửi.
 export function AnnouncementsPage() {
   const strings = useStrings();
@@ -31,8 +42,8 @@ export function AnnouncementsPage() {
   const common = strings.admin.common;
   const [searchParams, setSearchParams] = useSearchParams();
   const announcementId = searchParams.get('announcement');
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
+  const [subject, setSubject] = useState(() => readDraft(announcementId).subject);
+  const [body, setBody] = useState(() => readDraft(announcementId).body);
   const [asking, setAsking] = useState(false);
   const [dialog, setDialog] = useState<{ n: number; prompt: string; retryOf?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -74,6 +85,11 @@ export function AnnouncementsPage() {
     try {
       const retryOf = dialog?.retryOf;
       const { announcement_id } = await sendAnnouncement(retryOf === undefined ? { subject, body } : { subject, body, retry_of: retryOf });
+      try {
+        sessionStorage.setItem(draftKey(announcement_id), JSON.stringify({ subject, body }));
+      } catch {
+        // SPEC-6/R-25: không lưu được thì chỉ mất khả năng gửi lại sau khi tải lại.
+      }
       setDialog(null);
       setSearchParams({ announcement: announcement_id });
     } catch (failure) {

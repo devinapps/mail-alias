@@ -31,6 +31,7 @@ describe('trang Thông báo (PLAN-7/TK-26)', () => {
 
   beforeEach(() => {
     handlers = {};
+    sessionStorage.clear();
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input, init) => {
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
@@ -235,6 +236,24 @@ describe('trang Thông báo (PLAN-7/TK-26)', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Send Holiday to 12 aliases?')).toBeTruthy();
     expect(within(dialog).queryByText(/Gửi/)).toBeNull();
+  });
+
+  it('SPEC-6/AC-97 tải lại ?announcement= sau khi gửi: "Gửi lại cho các alias lỗi" vẫn hỏi N với tiêu đề, nội dung đã gửi kèm retry_of', async () => {
+    ask();
+    handlers.send = () => respond(202, { announcement_id: ID });
+    handlers['GET status'] = () => respond(200, status(11, [{ address: 'lan3@example.test', error_text: 'mailbox full' }]));
+    open();
+    await compose('Nghỉ lễ', 'Văn phòng nghỉ ngày 2/9.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận gửi' }));
+    await screen.findByRole('button', { name: 'Gửi lại cho các alias lỗi' });
+    cleanup();
+    open(`/admin/announcements?announcement=${ID}`);
+    ask(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi lại cho các alias lỗi' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Gửi Nghỉ lễ tới 1 alias?')).toBeTruthy();
+    expect(bodyOf(calls('ask')[1]!)).toEqual({ subject: 'Nghỉ lễ', body: 'Văn phòng nghỉ ngày 2/9.', confirm: false, retry_of: ID });
   });
 
   it('SPEC-6/AC-113 tải lại ở ?announcement=a1 khi đang gửi: "Đang gửi… Đã gửi S/T" rồi kết quả và "Gửi lại cho các alias lỗi"', async () => {
