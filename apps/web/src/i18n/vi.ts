@@ -147,6 +147,8 @@ export const strings = {
         password: 'Mật khẩu',
         submitting: 'Đang tạo…',
         failed: 'Không tạo được admin. Hãy thử lại.',
+        // DSN-1/RZ-24, SPEC-6/AC-62: 409 xung đột nêu địa chỉ server trả và loại bên giữ.
+        conflict: (address: string, holder: string) => `${address} đang được Google dùng (${holder}).`,
       },
       // PLAN-7/TK-12, SPEC-6/UI-20..UI-23: popup các bước tạo alias và thử lại.
       steps: {

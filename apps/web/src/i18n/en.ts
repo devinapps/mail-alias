@@ -147,6 +147,8 @@ export const strings: Strings = {
         password: 'Password',
         submitting: 'Creating…',
         failed: "Couldn't create the admin. Please try again.",
+        // DSN-1/RZ-24, SPEC-6/AC-62.
+        conflict: (address: string, holder: string) => `${address} is already used in Google (${holder}).`,
       },
       // PLAN-7/TK-12, SPEC-6/UI-20..UI-23.
       steps: {

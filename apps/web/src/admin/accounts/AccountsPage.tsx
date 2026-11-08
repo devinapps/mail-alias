@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ACCOUNT_PAGE_SIZE, type AccountItem, type ApiFailure, listAccounts, setLogin } from '../api';
 import { currentStrings, useStrings } from '../../i18n';
 import { AccountDetail } from './AccountDetail';
+import { CreateAdminForm } from './CreateAdminForm';
 import { CreateAliasForm } from './CreateAliasForm';
 import { DeleteDialog } from './DeleteDialog';
 import { ResetPasswordDialog } from './ResetPasswordDialog';
@@ -35,6 +36,7 @@ export function AccountsPage() {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [deleting, setDeleting] = useState<AccountItem>();
   const [viewing, setViewing] = useState<AccountItem>();
   const [resetting, setResetting] = useState<AccountItem>();
@@ -107,6 +109,10 @@ export function AccountsPage() {
             {text.actions.createAlias}
           </Button>
         )}
+        {/* SPEC-6/R-13: nút "Tạo admin" cạnh nút "Tạo alias". */}
+        <Button variant="primary" onClick={() => setCreatingAdmin(true)}>
+          {text.createAdmin.open}
+        </Button>
       </div>
       {/* SPEC-6/R-04 (1.1.0): tạo xong thì popup đóng và danh sách tải lại ở trang và bộ lọc đang xem. */}
       {creating && (
@@ -116,6 +122,16 @@ export function AccountsPage() {
             void reload();
           }}
           onCancel={() => setCreating(false)}
+        />
+      )}
+      {/* SPEC-6/R-13: tạo xong thì popup đóng và danh sách tải lại ở đúng trang và bộ lọc. */}
+      {creatingAdmin && (
+        <CreateAdminForm
+          onCreated={() => {
+            setCreatingAdmin(false);
+            void reload();
+          }}
+          onCancel={() => setCreatingAdmin(false)}
         />
       )}
       {rowError !== undefined && <ErrorBanner message={rowError} />}
