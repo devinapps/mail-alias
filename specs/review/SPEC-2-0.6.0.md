@@ -1,3 +1,9 @@
+---
+review_of: SPEC-2
+version: 0.6.0
+reviewed_hash: sha256:8bcc871740ae573801b5d3ad
+---
+
 # Review: SPEC-2 0.6.0 (revision R-23)
 
 - Reviewer: Claude (independent review subagent)
