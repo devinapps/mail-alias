@@ -161,6 +161,7 @@ export const strings = {
           processing: 'Tài khoản này đang được xử lý. Hãy thử lại sau.',
           notSetupIncomplete: 'Tài khoản không còn ở trạng thái thiết lập chưa xong.',
           hubFull: 'Hub đã chọn không nhận thêm alias. Muốn đổi hub thì xóa rồi tạo lại alias.',
+          notFound: 'Tài khoản không còn tồn tại.',
           unexpected: 'Không thử lại được. Hãy thử lại.',
         },
       },

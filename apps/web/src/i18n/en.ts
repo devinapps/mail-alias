@@ -161,6 +161,7 @@ export const strings: Strings = {
           processing: 'This account is being processed. Please try again later.',
           notSetupIncomplete: 'The account is no longer in setup incomplete.',
           hubFull: "The chosen hub can't take more aliases. To use another hub, delete the alias and create it again.",
+          notFound: 'The account no longer exists.',
           unexpected: "Couldn't retry. Please try again.",
         },
       },
