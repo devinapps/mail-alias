@@ -64,9 +64,9 @@ export type LinkedMailboxCheck = { ok: true; mailbox: string } | { ok: false; re
 
 const lower = (value: string): string => value.toLowerCase();
 
-// Lỗi từ chối gửi (SPEC-2/R-17): 409 với mã riêng, details {reason, message, fix}; không bao giờ rơi về địa chỉ hub.
+// Lỗi từ chối gửi (SPEC-2/R-17, SPEC-6/R-22): 422 theo DSN-1/API-56 (không trùng 409 ANNOUNCEMENT_IN_PROGRESS) với mã riêng, details {reason, message, fix}; không bao giờ rơi về địa chỉ hub.
 export const linkedMailboxRejected = (reason: LinkedMailboxReason): AppError =>
-  new AppError(LINKED_MAILBOX_UNUSABLE, 409, { reason, message: MESSAGES[reason].why, fix: MESSAGES[reason].fix });
+  new AppError(LINKED_MAILBOX_UNUSABLE, 422, { reason, message: MESSAGES[reason].why, fix: MESSAGES[reason].fix });
 
 @Injectable()
 export class LinkedMailboxChecker {
@@ -114,7 +114,7 @@ export class LinkedMailboxChecker {
     return { ok: true, mailbox };
   }
 
-  // Mỗi lần gửi: trả hộp thư dùng để gửi, hoặc ném lỗi 409 nêu lý do và cách sửa.
+  // Mỗi lần gửi: trả hộp thư dùng để gửi, hoặc ném lỗi 422 nêu lý do và cách sửa.
   async assertSendable(adminAddress: string): Promise<string> {
     const result = await this.check(adminAddress);
     if (!result.ok) throw linkedMailboxRejected(result.reason);
