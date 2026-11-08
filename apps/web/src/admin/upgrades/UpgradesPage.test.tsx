@@ -79,6 +79,8 @@ describe('trang Nâng cấp alias (PLAN-7/TK-23)', () => {
     type(' a1@example.test \n\nb1@example.test\nadmin1@example.test\nc1@example.test');
     fireEvent.click(screen.getByRole('button', { name: text.preview }));
     await screen.findByRole('table');
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(expect.arrayContaining([text.columns.address, text.columns.previewResult]));
+    expect(text.columns).toMatchObject({ address: 'Địa chỉ', previewResult: 'Kết quả xem trước' });
     expect(bodyOf(calls('POST /api/admin/upgrades/preview')[0]!)).toEqual({ addresses: ['a1@example.test', 'b1@example.test', 'admin1@example.test', 'c1@example.test'] });
     expect(rows().map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent))).toEqual([
       ['a1@example.test', 'Sẽ nâng cấp'],
@@ -169,7 +171,8 @@ describe('trang Nâng cấp alias (PLAN-7/TK-23)', () => {
     const [a1, a2] = rows();
     expect(within(a1!).getByText('Đã nâng cấp')).toBeTruthy();
     expect(within(a2!).getByText('a2@example.test')).toBeTruthy();
-    expect(within(a2!).getByText('Lỗi')).toBeTruthy();
+    expect(within(a2!).getByText(text.failed)).toBeTruthy();
+    expect(text.failed).toBe('Lỗi');
     expect(within(a2!).getByText('mail list changed')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain(
       'Nâng cấp dừng ở a2@example.test. Sửa lỗi rồi xem trước và chạy lại; địa chỉ đã nâng cấp sẽ được bỏ qua.',
@@ -233,7 +236,7 @@ describe('trang Nâng cấp alias (PLAN-7/TK-23)', () => {
     fireEvent.click(within(rows()[0]!).getByRole('button', { name: 'Hoàn tác' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Hoàn tác b1@example.test về plain alias? Địa chỉ có thể không nhận thư trong lúc khôi phục.');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: text.cancel }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls('POST rollback')).toHaveLength(0);
 

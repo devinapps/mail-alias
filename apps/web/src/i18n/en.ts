@@ -283,6 +283,10 @@ export const strings: Strings = {
     },
     // PLAN-7/TK-12, SPEC-6/UI-33..UI-38, UI-59.
     upgrades: {
+      // PLAN-7/TK-31, SPEC-6/R-19, UI-21.
+      columns: { address: 'Address', previewResult: 'Preview result' },
+      failed: 'Failed',
+      cancel: 'Cancel',
       addresses: 'Addresses to upgrade (one per line)',
       preview: 'Preview',
       run: 'Run upgrade',
