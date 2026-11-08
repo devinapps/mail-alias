@@ -34,7 +34,7 @@ export function AnnouncementsPage() {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [asking, setAsking] = useState(false);
-  const [dialog, setDialog] = useState<{ n: number; prompt: string } | null>(null);
+  const [dialog, setDialog] = useState<{ n: number; prompt: string; retryOf?: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ErrorKey | 'unexpected' | null>(null);
 
@@ -47,15 +47,19 @@ export function AnnouncementsPage() {
     // SPEC-6/R-25: 401 kết thúc phiên qua sessionStore, không hiện dòng lỗi.
     if (http === 401) return;
     setError((code !== undefined && ERROR_BY_CODE[code]) || 'unexpected');
+    // SPEC-6/R-22: server từ chối (kể cả lần gửi lại) thì về soạn, giữ nội dung đã nhập.
+    if (announcementId !== null) setSearchParams({}, { replace: true });
   };
 
   // SPEC-6/X-50..X-52, DM-07, DM-08: gửi tiêu đề và nội dung nguyên văn; không tự chặn rỗng.
-  const ask = async () => {
+  // SPEC-6/R-22, X-56: gửi lại hỏi N kèm retry_of là đợt đang xem; server chỉ đếm alias lỗi còn bật.
+  const ask = async (retryOf?: string) => {
     if (asking) return;
     setAsking(true);
     setError(null);
     try {
-      setDialog(await askAnnouncement({ subject, body }));
+      const input = retryOf === undefined ? { subject, body } : { subject, body, retry_of: retryOf };
+      setDialog({ ...(await askAnnouncement(input)), retryOf });
     } catch (failure) {
       reject(failure);
     } finally {
@@ -68,7 +72,8 @@ export function AnnouncementsPage() {
     if (sending) return;
     setSending(true);
     try {
-      const { announcement_id } = await sendAnnouncement({ subject, body });
+      const retryOf = dialog?.retryOf;
+      const { announcement_id } = await sendAnnouncement(retryOf === undefined ? { subject, body } : { subject, body, retry_of: retryOf });
       setDialog(null);
       setSearchParams({ announcement: announcement_id });
     } catch (failure) {
@@ -91,6 +96,22 @@ export function AnnouncementsPage() {
   const prompt = dialog === null ? '' : lang === 'vi' ? dialog.prompt : text.prompt(subject.trim(), dialog.n);
   const done = status !== null && isAnnouncementDone(status);
   const sendingNow = announcementId !== null && polling.failure === null && status !== null && !done;
+
+  const confirmDialog = dialog !== null && (
+    <div className="dialog-overlay">
+      <div role="dialog" aria-modal="true" aria-labelledby="announcement-prompt" className="dialog-box">
+        <p id="announcement-prompt">{prompt}</p>
+        <div className="announcements-actions">
+          <Button variant="primary" onClick={() => void confirm()} disabled={sending}>
+            {text.confirmSend}
+          </Button>
+          <Button onClick={() => setDialog(null)} disabled={sending}>
+            {text.cancel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
 
   if (announcementId !== null) {
     return (
@@ -126,11 +147,16 @@ export function AnnouncementsPage() {
         )}
         {(done || polling.failure !== null) && (
           <div className="announcements-actions">
-            {/* SPEC-6/R-22: chỉ hiện khi có alias lỗi; hành vi gửi lại thuộc PLAN-7/TK-27. */}
-            {done && status.failures.length > 0 && <Button variant="primary">{text.resend}</Button>}
+            {/* SPEC-6/R-22: chỉ hiện khi có alias lỗi; chỉ gửi tới các alias lỗi, qua hộp thoại xác nhận. */}
+            {done && status.failures.length > 0 && (
+              <Button variant="primary" onClick={() => void ask(announcementId)} disabled={asking}>
+                {text.resend}
+              </Button>
+            )}
             <Button onClick={composeNew}>{text.new}</Button>
           </div>
         )}
+        {confirmDialog}
       </main>
     );
   }
@@ -156,21 +182,7 @@ export function AnnouncementsPage() {
         {error !== null && <p className="announcements-error">{error === 'unexpected' ? common.unexpected : text.errors[error]}</p>}
       </div>
 
-      {dialog !== null && (
-        <div className="dialog-overlay">
-          <div role="dialog" aria-modal="true" aria-labelledby="announcement-prompt" className="dialog-box">
-            <p id="announcement-prompt">{prompt}</p>
-            <div className="announcements-actions">
-              <Button variant="primary" onClick={() => void confirm()} disabled={sending}>
-                {text.confirmSend}
-              </Button>
-              <Button onClick={() => setDialog(null)} disabled={sending}>
-                {text.cancel}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirmDialog}
     </main>
   );
 }
