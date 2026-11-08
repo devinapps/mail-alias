@@ -99,11 +99,11 @@ describe('nối module PLAN-3 vào AppModule (PLAN-3/TK-53)', () => {
     expect(((await response.json()) as { code?: string }).code).toBe('NOT_FOUND');
   });
 
-  it('PLAN-3/TK-53: POST /api/admin/announcements confirm=true trả khác 501 (người gửi đã nối), thiếu hộp thư liên kết thì 409', async () => {
+  it('PLAN-3/TK-53: POST /api/admin/announcements confirm=true trả khác 501 (người gửi đã nối), thiếu hộp thư liên kết thì 422 (DSN-1/API-56)', async () => {
     const hubId = await seedHub(pool, { address: hubAddress });
     await seedAccount(pool, { hubId });
     const response = await call(await adminCookie(), 'POST', '/api/admin/announcements', { subject: 'Tieu de', body: 'Noi dung', confirm: true });
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(422);
   });
 
   it('PLAN-3/TK-53: DELETE /api/admin/accounts/:id trả khác 501 và xóa được alias', async () => {
