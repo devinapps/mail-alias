@@ -179,4 +179,15 @@ describe('hộp thư liên kết của admin (SPEC-2/R-17, SPEC-2/R-15, SPEC-2/D
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'directory_unavailable' }), expect.any(String));
     expect((await reasonOf(checker.assertSendable(AN))).reason).toBe('directory_unavailable');
   });
+  it('SPEC-6/AC-110 admin không có hộp thư liên kết gửi được: xác nhận bị từ chối LINKED_MAILBOX_UNUSABLE với HTTP 422 (DSN-1/API-56), không lấy token', async () => {
+    const { checker, tokens } = setup({ linked: {} });
+    const error = await checker.assertSendable(AN).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe(LINKED_MAILBOX_UNUSABLE);
+    expect((error as AppError).getStatus()).toBe(422);
+    expect(tokens.getToken).not.toHaveBeenCalled();
+  });
 });
