@@ -93,15 +93,14 @@ describe('trang Hub, danh sách (PLAN-7/TK-06)', () => {
     hubsResponse = () => respond(200, { items: [hub(1, { load_google: 10, stored_load: 28 }), hub(2, { state: 'disabled' })] });
     open();
     const table = await screen.findByRole('table', { name: text.title });
-    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([text.columns.address, text.columns.state, text.columns.load]);
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([text.columns.address, text.columns.state, text.columns.load, text.columns.actions]);
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell'));
     expect(rows.map((cells) => cells.map((cell) => cell.textContent))).toEqual([
-      ['hub-1@example.test', text.states.enabled, '10/30'],
-      ['hub-2@example.test', text.states.disabled, '0/30'],
+      ['hub-1@example.test', text.states.enabled, '10/30', text.actions.disable],
+      ['hub-2@example.test', text.states.disabled, '0/30', text.actions.enable],
     ]);
     expect(rows[0]![1]!.querySelector('[data-state]')!.getAttribute('data-state')).toBe('enabled');
     expect(rows[1]![1]!.querySelector('[data-state]')!.getAttribute('data-state')).toBe('disabled');
-    expect(within(table).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('SPEC-6/AC-30 mỗi ô mang nhãn cột (để CSS ở 375 hiện thành thẻ đủ ba trường) và giữ nguyên địa chỉ dài; bố cục do e2e chứng minh', async () => {
@@ -111,7 +110,7 @@ describe('trang Hub, danh sách (PLAN-7/TK-06)', () => {
     const table = await screen.findByRole('table', { name: text.title });
     expect(table.className).toContain('hubs-table');
     const cells = [...table.querySelectorAll('tbody tr td')];
-    expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual([text.columns.address, text.columns.state, text.columns.load]);
+    expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual([text.columns.address, text.columns.state, text.columns.load, text.columns.actions]);
     expect(cells[0]!.textContent).toBe(long);
   });
 });
@@ -197,7 +196,7 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     const table = await screen.findByRole('table', { name: text.title });
     const rows = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
     expect(rows).toHaveLength(4);
-    expect(rows[3]).toEqual(['hub6@example.test', text.states.enabled, '0/30']);
+    expect(rows[3]).toEqual(['hub6@example.test', text.states.enabled, '0/30', text.actions.disable]);
     expect(input().value).toBe('');
     listResponse = () => respond(200, { items: [hub(1), hub(2), hub(3)] });
   });

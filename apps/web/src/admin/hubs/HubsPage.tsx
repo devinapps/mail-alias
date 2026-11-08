@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useStrings } from '../../i18n';
 import { EmptyState } from '../../ui/EmptyState';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import { Skeleton } from '../../ui/Skeleton';
 import { AddHubForm } from './AddHubForm';
+import { HubToggle } from './HubToggle';
 import './hubs.css';
 
 // DSN-1/API-38: GET /api/admin/hubs; `load_google` là tải đọc từ Google (SPEC-2/R-12), `stored_load` chỉ để đối soát nên không hiện ở đây.
@@ -18,15 +19,18 @@ interface Hub {
 
 type Status = 'loading' | 'ready' | 'failed';
 
-// SPEC-6/R-09, R-10, SPEC-2/R-13: mọi hub (kể cả hub đã tắt) theo thứ tự thêm như API trả; chỉ đọc, không có nút ở từng hàng.
+// SPEC-6/R-09, R-10, R-16, SPEC-2/R-13: mọi hub (kể cả hub đã tắt) theo thứ tự thêm như API trả; cột Thao tác có nút tắt/bật hub.
 export function HubsPage() {
   const strings = useStrings();
   const text = strings.admin.hubs;
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [status, setStatus] = useState<Status>('loading');
+  // SPEC-6/R-16: dòng lỗi dưới hàng hub, theo id; tải lại danh sách thì xóa.
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   const load = async () => {
     setStatus('loading');
+    setRowErrors({});
     try {
       const response = await apiFetch('/api/admin/hubs');
       if (!response.ok) {
@@ -60,19 +64,36 @@ export function HubsPage() {
                 <th>{text.columns.address}</th>
                 <th>{text.columns.state}</th>
                 <th>{text.columns.load}</th>
+                <th>{text.columns.actions}</th>
               </tr>
             </thead>
             <tbody>
               {hubs.map((hub) => (
-                <tr key={hub.id}>
-                  <td data-label={text.columns.address}>{hub.address}</td>
-                  <td data-label={text.columns.state}>
-                    <span className="hub-badge" data-state={hub.state}>
-                      {text.states[hub.state] ?? hub.state}
-                    </span>
-                  </td>
-                  <td data-label={text.columns.load}>{`${hub.load_google}/${hub.capacity}`}</td>
-                </tr>
+                <Fragment key={hub.id}>
+                  <tr>
+                    <td data-label={text.columns.address}>{hub.address}</td>
+                    <td data-label={text.columns.state}>
+                      <span className="hub-badge" data-state={hub.state}>
+                        {text.states[hub.state] ?? hub.state}
+                      </span>
+                    </td>
+                    <td data-label={text.columns.load}>{`${hub.load_google}/${hub.capacity}`}</td>
+                    <td data-label={text.columns.actions}>
+                      <HubToggle
+                        hub={hub}
+                        onChanged={() => void load()}
+                        onError={(message) => setRowErrors(({ [hub.id]: _old, ...rest }) => (message === undefined ? rest : { ...rest, [hub.id]: message }))}
+                      />
+                    </td>
+                  </tr>
+                  {rowErrors[hub.id] !== undefined && (
+                    <tr className="hub-error-row">
+                      <td colSpan={4} role="alert" className="hub-row-error">
+                        {rowErrors[hub.id]}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
