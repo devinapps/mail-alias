@@ -136,8 +136,11 @@ Bản 3.0.0 (SRC-80): toàn bộ trang quản trị chuyển vào AppShell chung
 | [x] | TK-30 | Kiểm chung xuyên màn hình: tiếng Anh, 375 không cuộn ngang với nội dung dài, lỗi máy chủ/không tìm thấy/401, chế độ tối | SPEC-6/AC-105, SPEC-6/AC-107, SPEC-6/AC-108, SPEC-6/AC-124 | e2e/admin-v3-cross.spec.ts, e2e/admin-ui.spec.ts | TK-19, TK-22, TK-23, TK-25, TK-27, TK-28, TK-29 |
 | [x] | TK-32 | Trang Thông báo: tải lại ?announcement= vẫn gửi lại được cho các alias lỗi (SPEC-6/R-25): lưu tiêu đề và nội dung vào sessionStorage theo mã đợt gửi khi gửi, đọc lại khi mở ?announcement= (cùng cách trang Nâng cấp và Chuyển đổi) | SPEC-6/AC-97 | apps/web/src/admin/announcements/AnnouncementsPage.tsx, apps/web/src/admin/announcements/AnnouncementsPage.test.tsx | TK-27 |
 | [x] | TK-31 | Chữ còn thiếu của trang Nâng cấp alias (TK-23 mượn tạm khóa của trang khác): thêm khóa cột "Địa chỉ", "Kết quả xem trước" (SPEC-6/R-19), nhãn "Lỗi" và "Hủy" cho admin.upgrades ở VI và EN, rồi dùng ở trang | SPEC-6/AC-80 | apps/web/src/i18n/vi.ts, apps/web/src/i18n/en.ts, apps/web/src/i18n/i18n.test.ts, apps/web/src/admin/upgrades/UpgradesPage.tsx, apps/web/src/admin/upgrades/UpgradesPage.test.tsx | TK-23 |
+| [ ] | TK-33 | Kiểm axe cho các màn hình quản trị: thêm devDependency `@axe-core/playwright`, helper e2e chạy axe ở mỗi trạng thái đã chụp ảnh và ghi `test-results/ui/axe.json` (mảng `{ ac, config, violations, contrast }`), gọi helper trong các tệp e2e admin; vi phạm serious/critical được báo, không sửa trong task này | SPEC-6/AC-124 | package.json, pnpm-lock.yaml, e2e/support/axe.ts, e2e/admin-shell.spec.ts, e2e/admin-accounts-v3.spec.ts, e2e/admin-hubs-v3.spec.ts, e2e/admin-upgrades.spec.ts, e2e/admin-conversions.spec.ts, e2e/admin-announcements.spec.ts, e2e/admin-reconciliation.spec.ts, e2e/admin-ui.spec.ts, e2e/admin-v3-cross.spec.ts | TK-30 |
 
 ## 8. Notes
+
+- Owner (HoaNguyen, 2026-11-08, chat) đồng ý thêm devDependency `@axe-core/playwright` để chạy kiểm axe (TK-33): "Yes, add it".
 
 - Repo chưa khai `lanes`, nên PLAN chạy một luồng; mọi task chạm `apps/web` và `e2e`.
 - Các task cùng sửa `e2e/admin-ui.spec.ts` và `e2e/support/admin-mock.ts` nên chạy lần lượt.
