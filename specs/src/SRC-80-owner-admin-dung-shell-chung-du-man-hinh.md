@@ -2,15 +2,15 @@
 id: SRC-80
 title: Owner: admin dùng shell chung, đủ màn hình
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-08
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-08
+approved_hash: sha256:a110c0b6a1587b57c25ff77f
 ---
 Owner (HoaNguyen), 2026-11-08, chat, chọn phần tử trang /admin trên staging:
 
