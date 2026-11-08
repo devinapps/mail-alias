@@ -32,8 +32,11 @@ let AuditCleanupJob = class AuditCleanupJob {
         this.config = config;
     }
     async run({ logger }) {
-        const deleted = await this.repository.deleteExpired(this.clock.now(), this.config.company.timezone);
-        logger.info({ deleted }, 'Đã dọn bản ghi audit đủ một năm');
+        const now = this.clock.now();
+        const timezone = this.config.company.timezone;
+        const deleted = await this.repository.deleteExpired(now, timezone);
+        const announcements = await this.repository.deleteExpiredAnnouncements(now, timezone);
+        logger.info({ deleted, announcements }, 'Đã dọn bản ghi audit và thông báo đủ một năm');
     }
 };
 exports.AuditCleanupJob = AuditCleanupJob;

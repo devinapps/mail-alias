@@ -12,7 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CookieSessionReader = void 0;
 const common_1 = require("@nestjs/common");
 const alert_incident_service_1 = require("../alerts/alert-incident.service");
-const session_cookie_1 = require("./session-cookie");
+const session_cookie_1 = require("../common/session-cookie");
 const session_service_1 = require("./session.service");
 // Cổng đọc phiên của SessionGuard (PLAN-1/TK-12): cookie phiên của app → băm → dòng `session` còn hạn. Mọi thứ khác là null (401).
 let CookieSessionReader = class CookieSessionReader {

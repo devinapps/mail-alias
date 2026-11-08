@@ -5,6 +5,8 @@ exports.printUsage = printUsage;
 exports.runOpsCli = runOpsCli;
 exports.createCliLogger = createCliLogger;
 exports.legacyAccountSource = legacyAccountSource;
+exports.legacyOldAppReader = legacyOldAppReader;
+exports.migrateGoogle = migrateGoogle;
 exports.defaultCommands = defaultCommands;
 // Điểm vào của mọi lệnh vận hành (DSN-1/CMP-18). Cách gọi cố định, trên bản biên dịch CommonJS:
 //   node dist/ops-cli/main.js <lệnh> [tham số]
@@ -14,11 +16,28 @@ require("reflect-metadata");
 const config_loader_1 = require("../common/config/config.loader");
 const logger_1 = require("../common/logging/logger");
 const pool_1 = require("../db/pool");
+const directory_client_1 = require("../google/directory.client");
+const gmail_mail_client_1 = require("../google/gmail-mail.client");
+const google_auth_service_1 = require("../google/google-auth.service");
+const google_runtime_1 = require("../google/google-runtime");
+const impersonation_gate_1 = require("../google/impersonation-gate");
+const read_back_1 = require("../google/read-back");
+const token_provider_1 = require("../google/token-provider");
+const address_lock_1 = require("../provisioning/address-lock");
+const hub_load_reader_1 = require("../provisioning/hub-load.reader");
+const hub_repository_1 = require("../provisioning/hub.repository");
+const ready_service_1 = require("../provisioning/ready.service");
+const provisioning_step_repository_1 = require("../provisioning/provisioning-step.repository");
+const slot_reservation_service_1 = require("../provisioning/slot-reservation.service");
+const probe_inbound_step_1 = require("../provisioning/steps/probe-inbound.step");
+const probe_outbound_step_1 = require("../provisioning/steps/probe-outbound.step");
 const alert_test_command_1 = require("./alert-test.command");
 const dynamodb_account_source_1 = require("./legacy/dynamodb-account-source");
 const dynamodb_scanner_1 = require("./legacy/dynamodb-scanner");
 const hash_format_report_1 = require("./legacy/hash-format-report");
 const migrate_accounts_command_1 = require("./migrate-accounts.command");
+const migrate_command_1 = require("./migrate/migrate.command");
+const old_app_reader_1 = require("./migrate/old-app.reader");
 const pipeline_alert_command_1 = require("./pipeline-alert.command");
 const release_lock_repository_1 = require("./release/release-lock.repository");
 const release_repository_1 = require("./release/release.repository");
@@ -67,6 +86,42 @@ function legacyAccountSource(env) {
         },
     };
 }
+// Cùng nguồn và cùng điều kiện với legacyAccountSource (DSN-1/DEC-17).
+function legacyOldAppReader(env) {
+    return {
+        read: () => {
+            if (!env.LEGACY_AWS_REGION)
+                throw new Error('LEGACY_AWS_REGION missing');
+            const credentials = env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY } : undefined;
+            const scanner = (0, dynamodb_scanner_1.createDynamoScanner)({ region: env.LEGACY_AWS_REGION, endpoint: env.LEGACY_DYNAMODB_ENDPOINT || undefined, credentials });
+            return new old_app_reader_1.DynamoOldAppReader(scanner, env.LEGACY_ALIASES_TABLE || 'alias-mail-aliases').read();
+        },
+    };
+}
+// PLAN-3/TK-53, DSN-1/DEC-11: Google cho `migrate --apply`, dựng từ cấu hình môi trường (CONFIG_FILE) và pool của lệnh, cùng cách của GoogleModule.registerFromConfig
+// (WIF của role IAM, hub đọc từ bảng hub). Không dùng NestJS: lệnh chỉ cần cổng giữ chỗ, khóa địa chỉ và kiểm ready.
+function migrateGoogle(env, pool, logger) {
+    if (!env.CONFIG_FILE)
+        throw new Error('CONFIG_FILE missing');
+    const config = (0, config_loader_1.loadConfig)(env.CONFIG_FILE);
+    const options = (0, google_runtime_1.googleOptionsFromConfig)(config, pool);
+    const auth = new google_auth_service_1.GoogleAuthService(new impersonation_gate_1.ImpersonationGate({
+        logger,
+        hubAddresses: options.hubAddresses,
+        directoryAdmin: options.directoryAdmin,
+        probeMailboxes: options.probeMailboxes,
+        linkedMailboxes: options.linkedMailboxes,
+    }), new token_provider_1.TokenProvider({ serviceAccount: options.serviceAccount, federatedToken: options.federatedToken, logger }));
+    const directory = new directory_client_1.DirectoryClient(auth, { directoryAdmin: options.directoryAdmin });
+    const mail = new gmail_mail_client_1.GmailMailClient(auth);
+    const probeMailbox = config.google.probe_mailboxes[0];
+    return {
+        lock: new address_lock_1.AddressLock(pool),
+        slots: new slot_reservation_service_1.SlotReservationService(pool, new hub_repository_1.HubRepository(pool), new hub_load_reader_1.HubLoadReader(directory)),
+        ready: new ready_service_1.ReadyService(pool, new provisioning_step_repository_1.ProvisioningStepRepository(pool), new probe_inbound_step_1.ProbeInboundStep(mail, probeMailbox), new probe_outbound_step_1.ProbeOutboundStep(mail, probeMailbox)),
+        clock: read_back_1.systemClock,
+    };
+}
 // Cấu hình môi trường lấy từ tệp CONFIG_FILE (DSN-1/DM-37). `settings` là region và địa chỉ gửi của SES: khóa cấu hình
 // cho hai giá trị này chưa được owner chốt (PLAN-1), nên chưa có nguồn thật; thiếu thì lệnh thoát 1 (fail-closed).
 function defaultCommands(env, settings = undefined, logger = createCliLogger()) {
@@ -79,6 +134,8 @@ function defaultCommands(env, settings = undefined, logger = createCliLogger()) 
             throw new alert_test_command_1.AlertTestSetupError('sender_settings_missing');
         return (0, alert_test_command_1.buildSesAlertSender)(config, settings, logger);
     };
+    // Pool do `open()` của lệnh migrate tạo; `google()` chạy sau `open()` nên dùng lại đúng pool đó.
+    let migratePool;
     return [
         (0, alert_test_command_1.createAlertTestCommand)({ logger, createSender }),
         // DSN-1/API-98: job `alert` của workflow release gọi qua ssm-run.sh; dựng bộ gửi chỉ sau khi cú pháp hợp lệ.
@@ -111,6 +168,18 @@ function defaultCommands(env, settings = undefined, logger = createCliLogger()) 
                 const pool = (0, pool_1.createPoolFromEnv)(env, { logger });
                 return { pool, close: () => pool.end() };
             },
+        }),
+        // SPEC-2/R-22, DSN-1/RZ-43: hub và alias của app cũ. `--preview` chỉ cần DynamoDB và PostgreSQL; `--apply` còn dựng Google từ CONFIG_FILE
+        // (migrateGoogle); thiếu CONFIG_FILE hay khóa cấu hình thì ném và lệnh exit 1 (fail-closed).
+        (0, migrate_command_1.createMigrateCommand)({
+            logger,
+            reader: legacyOldAppReader(env),
+            open: () => {
+                migratePool = (0, pool_1.createPoolFromEnv)(env, { logger });
+                const pool = migratePool;
+                return { pool, close: () => pool.end() };
+            },
+            google: () => migrateGoogle(env, migratePool, logger),
         }),
     ];
 }

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.configSchema = void 0;
 const node_net_1 = require("node:net");
 const zod_1 = require("zod");
+const secrets_1 = require("./secrets");
 // Thông báo schema và refine không bao giờ được chứa giá trị nhận được: config-check in issue.message ra pipeline.
 // Khoảng thời gian trong tệp YAML viết kèm đơn vị ("15m", "24h"); sau khi đọc là số giây.
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 };
@@ -28,6 +29,10 @@ const timezone = zod_1.z.string().refine((value) => {
 // Mục vắng mặt coi như {} để khóa bắt buộc bên trong báo thiếu theo tên đầy đủ (ví dụ ops.mailbox).
 // Strict: khóa lạ (gõ sai tên) làm khởi động thất bại thay vì bị bỏ qua (SPEC-4/R-04).
 const section = (shape) => zod_1.z.preprocess((value) => value ?? {}, zod_1.z.object(shape).strict());
+// DSN-1/RZ-23: domain của địa chỉ là hostname chữ thường (địa chỉ được lowercase trước khi so), ít nhất hai nhãn.
+const domain = zod_1.z
+    .string()
+    .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, 'phải là domain chữ thường dạng example.com, không có @');
 // SPEC-4/R-04, DSN-1/RZ-80: schema của tệp cấu hình theo môi trường (DSN-1/DM-37).
 exports.configSchema = zod_1.z
     .object({
@@ -52,9 +57,13 @@ exports.configSchema = zod_1.z
     // DSN-1/CMP-10, DEC-13: địa chỉ gửi đã xác minh và region của SES cho cảnh báo vận hành. Tùy chọn vì owner cấp sau; thiếu một trong hai thì
     // không gửi được thư cảnh báo (sự cố vẫn được ghi, log báo chưa cấu hình).
     alerts: section({ from_address: zod_1.z.email().optional(), ses_region: zod_1.z.string().min(1).optional() }),
-    // DSN-1/RZ-06, API-81: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Tùy chọn vì owner cấp sau;
-    // thiếu một trong hai thì PubsubOidcGuard từ chối mọi token.
-    gmail_push: section({ oidc_audience: zod_1.z.string().min(1).optional(), oidc_service_account: zod_1.z.email().optional() }),
+    // DSN-1/RZ-06, API-81, IC-07: audience và service account của token OIDC Pub/Sub gọi /internal/gmail/push. Bắt buộc: thiếu
+    // một trong hai thì khởi động thất bại và nêu tên khóa (không để PubsubOidcGuard âm thầm từ chối mọi token).
+    // PLAN-3/TK-51: topic là tên đầy đủ của Pub/Sub topic của users.watch (projects/<project>/topics/<topic>), bắt buộc: thiếu thì không có thư mới tới chỉ mục.
+    gmail_push: section({ oidc_audience: zod_1.z.string().min(1), oidc_service_account: zod_1.z.email(), topic: zod_1.z.string().min(1) }),
+    // DSN-1/IC-07, RZ-64: khóa mail. signing_key_param là tên tham số SSM của khóa ký HMAC dùng chung cho link tải và Undo token
+    // (giá trị bí mật không bao giờ nằm trong tệp, SPEC-4/R-05); temp_dir là thư mục đĩa tạm của bản tạm tệp đính kèm.
+    mail: section({ signing_key_param: secrets_1.secretParameterName, temp_dir: zod_1.z.string().min(1) }),
     // DSN-1/RZ-93: giới hạn body của request qua backend (trả 413 khi vượt); bắt buộc, không nguồn nào cho mặc định.
     http: section({ body_limit_bytes: bytes }),
     // DSN-1/DM-38..DM-41
@@ -65,7 +74,26 @@ exports.configSchema = zod_1.z
         drive_quota_per_alias_bytes: bytes.default(10_737_418_240),
     }),
     // DSN-1/DM-44
-    company: section({ timezone: timezone.default('Asia/Ho_Chi_Minh') }),
+    // SPEC-2/R-02, DSN-1/RZ-23: allowed_domains bắt buộc, không mặc định (không domain nào là mặc định hợp lý của một môi trường).
+    company: section({
+        timezone: timezone.default('Asia/Ho_Chi_Minh'),
+        allowed_domains: zod_1.z.array(domain).min(1),
+    }),
+    // SPEC-2/R-15, DSN-1/RZ-36: directory_admin (Directory API mạo danh) và probe_mailboxes (luồng SPEC-2/R-07) bắt buộc, không mặc định.
+    // DSN-1/DM-23: linked_mailboxes là LINKED_MAILBOXES (map địa chỉ admin sang hộp thư liên kết), tùy chọn: admin không có mục thì
+    // SPEC-2/R-17 từ chối gửi thông báo. DSN-1/RZ-38: announce_concurrency là ANNOUNCE_CONCURRENCY, mặc định 5.
+    // PLAN-3/TK-51, DSN-1/DEC-11: service_account là service account được cấp delegation (ký JWT bằng IAM Credentials signJwt), wif_audience là tên
+    // provider của pool Workload Identity Federation, aws_region là region ký yêu cầu GetCallerIdentity của STS; cả ba bắt buộc, không mặc định
+    // (giá trị của từng môi trường do owner điền vào tệp cấu hình, không có giá trị dùng chung).
+    google: section({
+        directory_admin: zod_1.z.email(),
+        probe_mailboxes: zod_1.z.array(zod_1.z.email()).min(1),
+        service_account: zod_1.z.email(),
+        wif_audience: zod_1.z.string().min(1),
+        aws_region: zod_1.z.string().min(1),
+        linked_mailboxes: zod_1.z.record(zod_1.z.email(), zod_1.z.email()).default({}),
+        announce_concurrency: zod_1.z.number().int().positive().default(5),
+    }),
     // SPEC-4/R-04: feature switch không đặt thì tắt; gỡ khỏi tệp thì tắt tính năng mà không đổi code.
     features: section({ mail_search: zod_1.z.boolean().default(false) }),
 })

@@ -8,6 +8,13 @@ const SETTING_NAMES = new Map([
     ['release.lock_stale_after', 'thời hạn để khóa phát hành bị coi là quá hạn'],
     ['web.origin', 'origin web của môi trường'],
     ['http.body_limit_bytes', 'giới hạn dung lượng body của request'],
+    ['company.allowed_domains', 'domain được phép của địa chỉ'],
+    ['google.directory_admin', 'quản trị viên directory của Google Workspace'],
+    ['google.probe_mailboxes', 'hộp thư kiểm tra của Google Workspace'],
+    ['google.service_account', 'service account được cấp delegation của Google Workspace'],
+    ['google.wif_audience', 'audience của pool Workload Identity Federation'],
+    ['google.aws_region', 'region AWS ký yêu cầu đổi danh tính sang Google'],
+    ['gmail_push.topic', 'Pub/Sub topic của Gmail push'],
 ]);
 function describeFailure(error) {
     const names = error.keys.flatMap((key) => {

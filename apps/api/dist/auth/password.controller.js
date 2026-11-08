@@ -19,7 +19,7 @@ const client_ip_1 = require("./client-ip");
 const change_password_dto_1 = require("./dto/change-password.dto");
 const must_change_password_guard_1 = require("./must-change-password.guard");
 const password_service_1 = require("./password.service");
-const session_cookie_1 = require("./session-cookie");
+const session_cookie_1 = require("../common/session-cookie");
 let PasswordController = class PasswordController {
     passwords;
     clientIp;
@@ -33,7 +33,7 @@ let PasswordController = class PasswordController {
         if (session === undefined)
             throw (0, session_guard_1.unauthorized)();
         await this.passwords.change(session.accountId, dto, this.clientIp.resolve(request));
-        response.setHeader('Set-Cookie', (0, session_cookie_1.clearedSessionCookie)());
+        (0, session_cookie_1.clearSessionCookie)(response);
     }
 };
 exports.PasswordController = PasswordController;

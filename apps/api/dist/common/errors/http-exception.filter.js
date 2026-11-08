@@ -13,6 +13,7 @@ exports.HttpExceptionFilter = void 0;
 exports.configureHttp = configureHttp;
 const common_1 = require("@nestjs/common");
 const error_codes_1 = require("./error-codes");
+const google_error_translator_1 = require("./google-error-translator");
 const reference_id_1 = require("./reference-id");
 const STARTED_AT = Symbol('startedAt');
 const MAX_ROUTE_PATH_LENGTH = 200;
@@ -36,6 +37,9 @@ function classify(exception) {
             }
             return { status, code: (0, error_codes_1.errorCodeForStatus)(status) };
         }
+        const google = (0, google_error_translator_1.translateGoogleFailure)(exception);
+        if (google)
+            return google;
         const { type, status } = exception;
         if (typeof type === 'string' && PARSER_ERROR_TYPE.test(type) && isHttpStatus(status)) {
             return { status, code: (0, error_codes_1.errorCodeForStatus)(status) };
@@ -74,6 +78,8 @@ let HttpExceptionFilter = class HttpExceptionFilter {
             referenceId,
             status,
             code,
+            // Lỗi đến từ Google: dòng log chỉ ghi nguồn, không reason hay thông điệp của Google.
+            ...((0, google_error_translator_1.isGoogleFailure)(exception) ? { upstream: 'google' } : {}),
         };
         try {
             this.logger.error({ ...entry, err: exception instanceof Error ? exception : undefined }, 'request failed');

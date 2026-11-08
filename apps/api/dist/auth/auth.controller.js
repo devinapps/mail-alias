@@ -22,7 +22,7 @@ const login_dto_1 = require("./dto/login.dto");
 const must_change_password_guard_1 = require("./must-change-password.guard");
 const public_decorator_1 = require("./public.decorator");
 const reset_notices_service_1 = require("./reset-notices.service");
-const session_cookie_1 = require("./session-cookie");
+const session_cookie_1 = require("../common/session-cookie");
 let AuthController = class AuthController {
     auth;
     clientIp;
@@ -43,7 +43,7 @@ let AuthController = class AuthController {
     // SPEC-1/R-06: đăng xuất không cần phiên hợp lệ để trình duyệt luôn về được trang đăng nhập; luôn 204 và xóa cookie, sau khi phiên đã bị thu hồi.
     async logout(request, response) {
         await this.auth.logout((0, session_cookie_1.readSessionToken)(request), this.clientIp.resolve(request));
-        response.setHeader('Set-Cookie', (0, session_cookie_1.clearedSessionCookie)());
+        (0, session_cookie_1.clearSessionCookie)(response);
     }
     // DSN-1/API-03: dùng được cả khi phải đổi mật khẩu (client cần biết cờ và thông báo). Không có route nào đóng thông báo (SPEC-1/R-15).
     async session(request) {

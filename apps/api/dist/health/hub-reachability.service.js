@@ -18,7 +18,11 @@ const alert_incident_service_1 = require("../alerts/alert-incident.service");
 const session_service_1 = require("../auth/session.service");
 const db_module_1 = require("../db/db.module");
 const transaction_1 = require("../db/transaction");
+const scopes_1 = require("../google/scopes");
 const hub_reachability_repository_1 = require("./hub-reachability.repository");
+// Lỗi của cả hộp thư (không riêng một scope): không mạo danh được hub. `user_missing_or_suspended` còn nghĩa hub không tồn tại trên Google.
+const IMPERSONATION_FAILURES = new Set(['missing_token_creator', 'delegation_unauthorized', 'user_missing_or_suspended']);
+const GMAIL_SCOPES = new Set([scopes_1.GOOGLE_SCOPES.gmail_modify, scopes_1.GOOGLE_SCOPES.gmail_settings_sharing, scopes_1.GOOGLE_SCOPES.gmail_send]);
 // Số lượt liên tiếp lỗi Gmail thì hub mang dấu (SPEC-1/T-07).
 const GMAIL_FAILS_TO_MARK = 2;
 // SPEC-1/T-07, SPEC-1/R-08, DSN-1/RZ-08: đặt hay gỡ hub.unreachable_since sau mỗi lượt kiểm hub. Lượt đạt = mạo danh và Gmail cùng đạt.
@@ -61,6 +65,32 @@ let HubReachabilityService = class HubReachabilityService {
                 this.alerts.resolveHubUnreachable(input.hubId);
         }
         return outcome;
+    }
+    // SPEC-2/R-16, DSN-1/RZ-37: hàm dùng chung cho health check chạy tay và tự động. Mỗi hub trong kết quả là một lượt kiểm: mạo danh lỗi hay hub không
+    // tồn tại thì đặt dấu ngay, lỗi Gmail đếm theo chuỗi 2 lượt, lỗi Calendar hay Drive không ảnh hưởng (SPEC-2/AC-146); đạt thì gỡ dấu (SPEC-2/AC-136).
+    // Kết quả không thuộc hub nào (quản trị viên directory) bị bỏ qua.
+    async applyDelegationResults(source, results) {
+        const byHub = new Map();
+        for (const result of results) {
+            if (result.hubId === undefined)
+                continue;
+            byHub.set(result.hubId, [...(byHub.get(result.hubId) ?? []), result]);
+        }
+        const outcomes = [];
+        for (const [hubId, hubResults] of byHub) {
+            const failed = hubResults.filter((result) => !result.ok);
+            const failedIn = (scopes) => failed.some((result) => scopes(result.scope));
+            outcomes.push(await this.applyCheck({
+                hubId,
+                source,
+                impersonation: !failed.some((result) => result.kind !== undefined && IMPERSONATION_FAILURES.has(result.kind)),
+                hubExists: !failed.some((result) => result.kind === 'user_missing_or_suspended'),
+                gmail: !failedIn((scope) => GMAIL_SCOPES.has(scope)),
+                calendar: !failedIn((scope) => scope === scopes_1.GOOGLE_SCOPES.calendar_readonly),
+                drive: !failedIn((scope) => scope === scopes_1.GOOGLE_SCOPES.drive_readonly),
+            }));
+        }
+        return outcomes;
     }
 };
 exports.HubReachabilityService = HubReachabilityService;

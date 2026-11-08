@@ -16,6 +16,21 @@ web:
   origin: https://app.example.test
 http:
   body_limit_bytes: 1048576
+gmail_push:
+  oidc_audience: https://app.example.test/internal/gmail/push
+  oidc_service_account: push@example.test
+  topic: projects/proj-1/topics/gmail-push
+mail:
+  signing_key_param: /test/secrets/mail-signing-key
+  temp_dir: /tmp/mail-alias
+company:
+  allowed_domains: [example.invalid]
+google:
+  directory_admin: directory-admin@example.invalid
+  probe_mailboxes: [probe@example.invalid]
+  service_account: backend@proj-1.iam.gserviceaccount.com
+  wif_audience: //iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/test-pool/providers/test-aws
+  aws_region: ap-southeast-1
 `;
 const withoutLine = (text, line) => text
     .split('\n')
@@ -75,11 +90,29 @@ let file;
             'config-check: tệp cấu hình không hợp lệ\n' +
                 'Thiếu khóa cấu hình bắt buộc: ops.mailbox\n' +
                 'Thiếu khóa cấu hình bắt buộc: release.lock_stale_after\n' +
+                'Thiếu khóa cấu hình bắt buộc: gmail_push.oidc_audience\n' +
+                'Thiếu khóa cấu hình bắt buộc: gmail_push.oidc_service_account\n' +
+                'Thiếu khóa cấu hình bắt buộc: gmail_push.topic\n' +
+                'Thiếu khóa cấu hình bắt buộc: mail.signing_key_param\n' +
+                'Thiếu khóa cấu hình bắt buộc: mail.temp_dir\n' +
                 'Thiếu khóa cấu hình bắt buộc: http.body_limit_bytes\n' +
+                'Thiếu khóa cấu hình bắt buộc: company.allowed_domains\n' +
+                'Thiếu khóa cấu hình bắt buộc: google.directory_admin\n' +
+                'Thiếu khóa cấu hình bắt buộc: google.probe_mailboxes\n' +
+                'Thiếu khóa cấu hình bắt buộc: google.service_account\n' +
+                'Thiếu khóa cấu hình bắt buộc: google.wif_audience\n' +
+                'Thiếu khóa cấu hình bắt buộc: google.aws_region\n' +
                 'Tên gọi của cài đặt:\n' +
                 '  ops.mailbox: địa chỉ hộp thư vận hành\n' +
                 '  release.lock_stale_after: thời hạn để khóa phát hành bị coi là quá hạn\n' +
-                '  http.body_limit_bytes: giới hạn dung lượng body của request',
+                '  gmail_push.topic: Pub/Sub topic của Gmail push\n' +
+                '  http.body_limit_bytes: giới hạn dung lượng body của request\n' +
+                '  company.allowed_domains: domain được phép của địa chỉ\n' +
+                '  google.directory_admin: quản trị viên directory của Google Workspace\n' +
+                '  google.probe_mailboxes: hộp thư kiểm tra của Google Workspace\n' +
+                '  google.service_account: service account được cấp delegation của Google Workspace\n' +
+                '  google.wif_audience: audience của pool Workload Identity Federation\n' +
+                '  google.aws_region: region AWS ký yêu cầu đổi danh tính sang Google',
         ]);
     });
     (0, vitest_1.it)('DSN-1/RZ-80: giá trị sai thì nêu khóa và lý do, không chứa giá trị đã nhập', () => {

@@ -15,7 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SessionService = exports.SESSION_TTL_SECONDS = exports.SESSION_CLOCK = void 0;
 const node_crypto_1 = require("node:crypto");
 const common_1 = require("@nestjs/common");
-const session_cookie_1 = require("./session-cookie");
+const session_cookie_1 = require("../common/session-cookie");
 const session_repository_1 = require("./session.repository");
 exports.SESSION_CLOCK = Symbol('SESSION_CLOCK');
 // SESSION_TTL từ cấu hình (DSN-1/DM-10, IC-07), tính bằng giây.
