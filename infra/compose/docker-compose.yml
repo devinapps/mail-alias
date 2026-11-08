@@ -80,7 +80,17 @@ services:
     # mặc định 10 giây của `docker stop` sẽ SIGKILL giữa chừng.
     stop_grace_period: 50s
     environment: *app-env
-    volumes: *app-volumes
+    volumes:
+      - type: bind
+        source: ${CONFIG_HOST_PATH:?CONFIG_HOST_PATH là tệp cấu hình của môi trường trên máy chủ}
+        target: /etc/mail-alias/config.yaml
+        read_only: true
+      - upload-tmp:/var/lib/mail-alias/uploads
+      # SPEC-4/R-24, DSN-1/RZ-100: job resource-alert đọc CPU và bộ nhớ của EC2 từ /proc của host (apps/api/src/alerts/host-metrics.ts).
+      - type: bind
+        source: /proc
+        target: /host/proc
+        read_only: true
     logging: *logging
     cap_drop: [ALL]
     security_opt:
