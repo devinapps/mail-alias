@@ -109,6 +109,10 @@ export const configSchema = z
       announce_concurrency: z.number().int().positive().default(5),
     }),
 
+    // SPEC-4/R-24, DSN-1/RZ-100: tên môi trường nêu trong tiêu đề thư cảnh báo tài nguyên. Tùy chọn: thiếu thì worker lấy tiền tố `/<env>/` của
+    // mail.signing_key_param (cùng cách suy env của job audit công tắc bằng chứng mời).
+    environment: section({ name: z.string().min(1).optional() }),
+
     // SPEC-4/R-04: feature switch không đặt thì tắt; gỡ khỏi tệp thì tắt tính năng mà không đổi code.
     features: section({ mail_search: z.boolean().default(false) }),
   })

@@ -1,7 +1,11 @@
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { AlertIncidentModule } from '../alerts/alerts.module';
 import { AuditService } from '../audit/audit.service';
+import { AlertSender } from '../alerts/alert-sender';
+import { ProcHostMetrics } from '../alerts/host-metrics';
 import { IncidentReminderJob } from '../alerts/incident-reminder.job';
+import { ResourceAlertRepository } from '../alerts/resource-alert.repository';
+import { ResourceAlertCounter } from '../alerts/resource-alert.state';
 import { ConfigModule, CONFIG } from '../common/config/config.module';
 import type { AppConfig } from '../common/config/config.schema';
 import { createLogger } from '../common/logging/logger';
@@ -12,6 +16,7 @@ import { createSsmHistorySource, InviteProofAuditJob } from './invite-proof-audi
 import { JobRegistry, JobScheduler } from './job-registry';
 import { JobRunRepository } from './job-run.repository';
 import { ScopeCheckJob } from './commands/scope-check';
+import { ResourceAlertJob } from './resource-alert.job';
 import type { Pool } from 'pg';
 
 // DSN-1/CMP-13: module của tiến trình worker (apps/api/src/worker.ts), không thuộc AppModule. Module của từng job đăng ký
@@ -34,6 +39,21 @@ import type { Pool } from 'pg';
         new InviteProofAuditJob(pool, new AuditService(pool), createSsmHistorySource(config.google.aws_region), inviteProofParameterName(config.mail.signing_key_param.split('/')[1]!)),
     },
     {
+      // SPEC-4/R-24, DSN-1/RZ-100: tên môi trường của tiêu đề thư là environment.name, thiếu thì tiền tố `/<env>/` của mail.signing_key_param.
+      // AlertSender do AlertSenderModule (toàn cục) cấp khi có cấu hình SES; thiếu thì chỉ ghi sự cố.
+      provide: ResourceAlertJob,
+      inject: [PG_POOL, CONFIG, { token: AlertSender, optional: true }],
+      useFactory: (pool: Pool, config: AppConfig, sender?: AlertSender) =>
+        new ResourceAlertJob(
+          new ResourceAlertCounter(
+            new ResourceAlertRepository(pool),
+            config.environment.name ?? config.mail.signing_key_param.split('/')[1]!,
+            sender,
+          ),
+          new ProcHostMetrics(),
+        ),
+    },
+    {
       provide: JobScheduler,
       inject: [JobRegistry, JobRunRepository, CONFIG],
       useFactory: (registry: JobRegistry, runs: JobRunRepository, config: AppConfig) =>
@@ -53,6 +73,7 @@ export class JobsModule implements OnModuleInit {
     @Inject(IncidentReminderJob) private readonly incidentReminder: IncidentReminderJob,
     @Inject(InviteProofAuditJob) private readonly inviteProofAudit: InviteProofAuditJob,
     @Inject(ScopeCheckJob) private readonly scopeCheck: ScopeCheckJob,
+    @Inject(ResourceAlertJob) private readonly resourceAlert: ResourceAlertJob,
   ) {}
 
   // DSN-1/RZ-87: job nhắc sự cố mỗi phút, đăng ký cùng registry.
@@ -62,5 +83,7 @@ export class JobsModule implements OnModuleInit {
     this.registry.register(this.inviteProofAudit);
     // SPEC-4/AC-18, DSN-1/API-93: kiểm scope Google mỗi 15 phút.
     this.registry.register(this.scopeCheck);
+    // SPEC-4/R-24, DSN-1/RZ-100: đo CPU và bộ nhớ mỗi phút, không chạy bù.
+    this.registry.register(this.resourceAlert);
   }
 }
