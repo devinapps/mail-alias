@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { AppError } from '../../src/common/errors/error-codes';
 import { Roles } from '../../src/common/guards/roles.guard';
 import { AuditAction } from '../../src/audit/audit-action.decorator';
+import { skipAudit } from '../../src/audit/admin-audit.interceptor';
 import { AuditAppendError, AuditService } from '../../src/audit/audit.service';
 import { AuditModule } from '../../src/audit/audit.module';
 import { seedAccount, seedHub, testAddress } from '../support/accounts';
@@ -50,6 +51,13 @@ class ProbeController {
   @AuditAction('probe_boom')
   boom() {
     throw new Error(`lỗi lộ bí mật ${SECRET}`);
+  }
+
+  // DSN-1/RZ-44: lỗi mang cờ bỏ audit (chỉ service của DSN-1/API-51 gắn) không tạo dòng nào.
+  @Post('skipped')
+  @AuditAction('probe_skipped')
+  skipped() {
+    throw skipAudit(new AppError('BAD_REQUEST', 400, { confirm_text: 'x' }));
   }
 
   @Post('named')
@@ -136,6 +144,16 @@ describe('interceptor audit của /api/admin (DSN-1/RZ-44, SPEC-2/R-23)', () => 
     const [row] = written;
     expect(row).toMatchObject({ actor: admin.address, target: admin.address, source_ip: '127.0.0.1', action: 'probe_ok', result: 'success' });
     expect(row!.at).toBeInstanceOf(Date);
+  });
+
+  it('DSN-1/RZ-44 lỗi mang cờ bỏ audit: không INSERT, phản hồi vẫn là thân lỗi chuẩn', async () => {
+    let response: Response | undefined;
+    const written = await produced(async () => {
+      response = await call('/api/admin/audit-probe/skipped', {}, adminCookie);
+    });
+    expect(response!.status).toBe(400);
+    expect(((await response!.json()) as { details: unknown }).details).toEqual({ confirm_text: 'x' });
+    expect(written).toHaveLength(0);
   });
 
   it('DSN-1/RZ-44 route giả bị từ chối bởi chính route (409) ghi đúng một dòng với kết quả theo mã lỗi, target là id trong đường dẫn', async () => {

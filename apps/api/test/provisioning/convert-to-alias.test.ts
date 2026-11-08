@@ -952,6 +952,78 @@ describe('chuyển hộp thư nhân viên thành alias (PLAN-3/TK-45)', () => {
     expect(await primaryOf(RENAMED)).toBeUndefined();
   });
 
+  // SPEC-2/R-23 (SRC-81): đếm bản ghi audit của route xóa tài khoản cũ.
+  const deleteAudits = async () =>
+    (await pool.query<{ result: string }>("SELECT result FROM audit_entry WHERE action = 'delete_old_employee_account' ORDER BY at, id")).rows;
+
+  it('SPEC-2/AC-170 job xong, tài khoản cũ đủ điều kiện xóa: admin gửi không kèm xác nhận thì 400 thiếu xác nhận, 0 bản ghi audit mới', async () => {
+    startAt('2026-11-06T21:50:00+07:00');
+    const { jobId } = await run({ password: PASSWORD });
+    await seedRealMail(jobId);
+    const before = (await deleteAudits()).length;
+
+    const response = await post(`/api/admin/conversions/${jobId}/delete-old-account`, {});
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { details: { confirm_button: string } }).details.confirm_button).toBe('Xóa');
+    expect((await deleteAudits()).length).toBe(before);
+  });
+
+  it('SPEC-2/AC-171 như AC-170: admin gửi có xác nhận và xóa thành công thì đúng một bản ghi audit mới, kết quả thành công', async () => {
+    startAt('2026-11-06T21:50:00+07:00');
+    const { jobId } = await run({ password: PASSWORD });
+    await seedRealMail(jobId);
+    const before = (await deleteAudits()).length;
+
+    expect((await deleteOld(jobId)).status).toBe(200);
+
+    expect((await deleteAudits()).slice(before)).toEqual([{ result: 'success' }]);
+  });
+
+  it('SPEC-2/AC-172 không có job mang mã đã gửi: admin gửi không kèm xác nhận thì 404, đúng một bản ghi audit mới, kết quả từ chối', async () => {
+    const before = (await deleteAudits()).length;
+
+    const response = await post('/api/admin/conversions/00000000-0000-0000-0000-000000000000/delete-old-account', {});
+
+    expect(response.status).toBe(404);
+    expect((await deleteAudits()).slice(before)).toEqual([{ result: 'not_found' }]);
+  });
+
+  it('SPEC-2/AC-173 job tồn tại, tài khoản cũ chưa an toàn để xóa: xác nhận false và thân rỗng đều trả chữ hộp thoại, không xóa, 0 bản ghi audit mới; có xác nhận bị từ chối vẫn ghi một', async () => {
+    startAt('2026-11-06T21:50:00+07:00');
+    const { jobId } = await run({ password: PASSWORD });
+    const before = (await deleteAudits()).length;
+    const url = `${harness.baseUrl}/api/admin/conversions/${jobId}/delete-old-account`;
+
+    const falsy = await post(`/api/admin/conversions/${jobId}/delete-old-account`, { confirm_file_ownership_warning: false });
+    const empty = await fetch(url, { method: 'POST', headers: { cookie } });
+
+    expect([falsy.status, empty.status]).toEqual([400, 400]);
+    for (const response of [falsy, empty]) expect(((await response.json()) as { details: unknown }).details).toEqual({ confirm_text: DIALOG, confirm_button: 'Xóa' });
+    expect(google.callCount('users.delete')).toBe(0);
+    expect((await deleteAudits()).length).toBe(before);
+
+    expect((await deleteOld(jobId)).status).toBe(409);
+    expect((await deleteAudits()).slice(before)).toEqual([{ result: 'convert_old_account_not_safe' }]);
+  });
+
+  it('SPEC-2/AC-174 job tồn tại, người gửi là alias không phải admin: không kèm xác nhận thì 403, đúng một bản ghi audit mới, kết quả từ chối', async () => {
+    startAt('2026-11-06T21:50:00+07:00');
+    const { jobId } = await run({ password: PASSWORD });
+    const alias = (await seedAccount(pool, { role: 'alias', hubId: hub2Id })).account;
+    const aliasCookie = await login(alias.address);
+    const before = (await deleteAudits()).length;
+
+    const response = await fetch(`${harness.baseUrl}/api/admin/conversions/${jobId}/delete-old-account`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: aliasCookie },
+      body: '{}',
+    });
+
+    expect(response.status).toBe(403);
+    expect((await deleteAudits()).slice(before)).toEqual([{ result: 'forbidden' }]);
+  });
+
   it('SPEC-3/AC-60 phiên alias: gọi chép mail từ hộp thư nhân viên (chuyển đổi) và gọi xóa tài khoản cũ đều bị từ chối', async () => {
     startAt('2026-11-06T21:40:00+07:00');
     const alias = (await seedAccount(pool, { role: 'alias', hubId: hub2Id })).account;
