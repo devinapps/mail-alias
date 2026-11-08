@@ -16,6 +16,7 @@ import { strings as vi } from './vi';
 const here = __dirname;
 const srcDir = join(here, '..');
 const specsDir = join(here, '../../../../specs/src');
+const spec6 = join(here, '../../../../specs/spec/SPEC-6-giao-dien-quan-tri.md');
 const VI_CHAR = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ]/;
 
 const leaves = (value: unknown, path = ''): [string, unknown][] =>
@@ -42,6 +43,27 @@ function translations(): Map<string, Set<string>> {
   return table;
 }
 
+// PLAN-7/TK-12, SPEC-6/R-24: cặp VI → EN của mục 12 SPEC-6; ô nhiều chữ cách bằng "; " ghép từng cặp. Cặp có chỗ giữ (<…>, N, S/T) là hàm, test riêng.
+const placeholder = /<|\bN\b|S\/T|N\/T/;
+function spec6Pairs(): [string, string, string][] {
+  const pairs: [string, string, string][] = [];
+  for (const line of readFileSync(spec6, 'utf8').split('\n')) {
+    const row = /^\| (UI-\d+) \| [^|]+ \| ([^|]+) \| ([^|]+) \|/.exec(line);
+    if (!row) continue;
+    // "; " trong một câu có chỗ giữ (UI-36: "…chạy lại; địa chỉ…") không tách: phần sau viết thường nối lại vào phần trước.
+    const split = (cell: string) =>
+      cell.split('; ').reduce<string[]>((parts, part) => {
+        const last = parts.at(-1);
+        if (last && placeholder.test(last) && part[0] !== part[0].toUpperCase()) parts[parts.length - 1] = `${last}; ${part}`;
+        else parts.push(part);
+        return parts;
+      }, []);
+    const [vis, ens] = [split(row[2]), split(row[3])];
+    vis.forEach((text, i) => pairs.push([row[1], text, ens[i]]));
+  }
+  return pairs;
+}
+
 // Chữ theo ngữ cảnh mà AC chốt khác bảng chung.
 const contextual: Record<string, string> = {
   'eventForm.title': 'Title', // SPEC-5/AC-69
@@ -62,6 +84,8 @@ describe('tệp ngôn ngữ', () => {
 
   it('SPEC-5/AC-64 chữ của en.ts khớp bản dịch SRC-77; chữ đã là tiếng Anh giữ nguyên', () => {
     const table = translations();
+    // Chữ mục 12 không dấu ("Hub", "Scope") giữ luật cũ: chỉ cặp có chữ tiếng Việt vào bảng.
+    for (const [, from, to] of spec6Pairs()) if (VI_CHAR.test(from)) table.set(from, (table.get(from) ?? new Set()).add(to));
     const english = new Map(leaves(en));
     const wrong: string[] = [];
     for (const [path, text] of leaves(vi)) {
@@ -121,6 +145,51 @@ describe('tệp ngôn ngữ', () => {
         });
     }
     expect(found).toEqual([]);
+  });
+});
+
+describe('chữ quản trị 3.0.0', () => {
+  it('SPEC-6/R-24 mọi chữ của mục 12 (UI-01..UI-64) có ở vi.ts, cùng khóa ở en.ts mang cột EN', () => {
+    const viLeaves = leaves(vi);
+    const english = new Map(leaves(en));
+    const missing: string[] = [];
+    for (const [code, text, to] of spec6Pairs()) {
+      if (placeholder.test(text)) continue;
+      const paths = viLeaves.filter(([, leaf]) => leaf === text).map(([path]) => path);
+      if (!paths.some((path) => english.get(path) === to)) missing.push(`${code}: "${text}" → "${to}" (${paths.join(', ') || 'không có khóa'})`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('SPEC-6/R-24 chữ có tham số của mục 12 ở hai ngôn ngữ', () => {
+    expect(vi.admin.hubs.delegation.summary(3, 4)).toBe('3/4 đạt');
+    expect(en.admin.hubs.delegation.summary(3, 4)).toBe('3/4 passed');
+    expect(vi.admin.hubs.disableConfirm('h@x.test')).toBe('Tắt hub h@x.test? Hub sẽ không nhận alias mới. Bật lại cần app vẫn mạo danh được hộp thư này.');
+    expect(en.admin.hubs.disableConfirm('h@x.test')).toBe("Disable hub h@x.test? It won't take new aliases. Enabling it again needs the app to still be able to act as this mailbox.");
+    expect(vi.admin.upgrades.notReceiving(12)).toBe('Không nhận thư: 12 giây');
+    expect(en.admin.upgrades.notReceiving(12)).toBe('Not receiving mail: 12 seconds');
+    expect(vi.admin.upgrades.stopped('a@x.test')).toBe('Nâng cấp dừng ở a@x.test. Sửa lỗi rồi xem trước và chạy lại; địa chỉ đã nâng cấp sẽ được bỏ qua.');
+    expect(en.admin.upgrades.stopped('a@x.test')).toBe('The upgrade stopped at a@x.test. Fix the problem, then preview and run again; upgraded addresses will be skipped.');
+    expect(vi.admin.upgrades.rollbackConfirm('a@x.test')).toBe('Hoàn tác a@x.test về plain alias? Địa chỉ có thể không nhận thư trong lúc khôi phục.');
+    expect(en.admin.upgrades.rollbackConfirm('a@x.test')).toBe("Roll back a@x.test to a plain alias? The address may not receive mail while it's being restored.");
+    expect(vi.admin.conversions.stoppedAt('copy_mail')).toBe('Chuyển đổi dừng ở bước copy_mail.');
+    expect(en.admin.conversions.stoppedAt('copy_mail')).toBe('The conversion stopped at step copy_mail.');
+    expect(vi.admin.conversions.deleteOld.question('old@x.test', 'a@x.test')).toBe(
+      'Xóa tài khoản old@x.test (trước đây là a@x.test)? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace.',
+    );
+    expect(en.admin.conversions.deleteOld.question('old@x.test', 'a@x.test')).toBe(
+      'Delete account old@x.test (formerly a@x.test)? Drive files owned by this account will move to an admin or be deleted, depending on Workspace settings.',
+    );
+    expect(vi.admin.conversions.deleteOld.lostMessages(3)).toBe('3 thư không chép được sẽ mất cùng tài khoản này');
+    expect(en.admin.conversions.deleteOld.lostMessages(3)).toBe("3 messages that couldn't be copied will be lost with this account");
+    expect(vi.admin.announcements.prompt('Nghỉ lễ', 12)).toBe('Gửi Nghỉ lễ tới 12 alias?');
+    expect(en.admin.announcements.prompt('Holiday', 12)).toBe('Send Holiday to 12 aliases?');
+    expect(vi.admin.announcements.progress(3, 12)).toBe('Đang gửi… Đã gửi 3/12');
+    expect(en.admin.announcements.progress(3, 12)).toBe('Sending… 3/12 sent');
+    expect(vi.admin.announcements.result(11, 12)).toBe('Đã gửi 11/12 alias.');
+    expect(en.admin.announcements.result(11, 12)).toBe('Sent to 11/12 aliases.');
+    expect(vi.admin.reconciliation.ranAt('08/11/2026 10:00')).toBe('Chạy lúc 08/11/2026 10:00');
+    expect(en.admin.reconciliation.ranAt('08/11/2026 10:00')).toBe('Ran 08/11/2026 10:00');
   });
 });
 
