@@ -3,6 +3,7 @@ import { ACCOUNT_PAGE_SIZE, type AccountItem, type ApiFailure, listAccounts, set
 import { currentStrings, useStrings } from '../../i18n';
 import { AdminRoleDialog } from '../AdminRoleDialog';
 import { AccountDetail } from './AccountDetail';
+import { AliasStepsDialog } from './AliasStepsDialog';
 import { CreateAdminForm } from './CreateAdminForm';
 import { CreateAliasForm } from './CreateAliasForm';
 import { DeleteDialog } from './DeleteDialog';
@@ -42,6 +43,7 @@ export function AccountsPage() {
   const [viewing, setViewing] = useState<AccountItem>();
   const [resetting, setResetting] = useState<AccountItem>();
   const [roleTarget, setRoleTarget] = useState<AccountItem>();
+  const [stepsTarget, setStepsTarget] = useState<AccountItem>();
   // SPEC-6/R-03: dòng của chính tài khoản đang đăng nhập không có nút "Đặt lại mật khẩu" (SPEC-1/R-14).
   const session = sessionStore.get();
   const myAddress = session.kind === 'active' ? session.session.address : undefined;
@@ -181,6 +183,8 @@ export function AccountsPage() {
                     {account.address !== myAddress && (
                       <Button onClick={() => setRoleTarget(account)}>{account.role === 'admin' ? strings.admin.adminRole.revoke : strings.admin.adminRole.grant}</Button>
                     )}
+                    {/* SPEC-6/R-15: chỉ dòng setup incomplete có "Xem bước". */}
+                    {account.state === 'setup_incomplete' && <Button onClick={() => setStepsTarget(account)}>{text.steps.open}</Button>}
                     <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>
                   </td>
                 </tr>
@@ -215,6 +219,17 @@ export function AccountsPage() {
             void reload();
           }}
           onChanged={() => undefined}
+        />
+      )}
+      {/* SPEC-6/R-15: đóng popup bước thì danh sách tài khoản tải lại. */}
+      {stepsTarget !== undefined && (
+        <AliasStepsDialog
+          key={stepsTarget.id}
+          accountId={stepsTarget.id}
+          onClose={() => {
+            setStepsTarget(undefined);
+            void reload();
+          }}
         />
       )}
       {deleting !== undefined && <DeleteDialog account={deleting} onClose={() => setDeleting(undefined)} onChanged={() => void reload()} />}

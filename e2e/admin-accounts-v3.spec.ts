@@ -246,3 +246,140 @@ test.describe('Vai trò admin', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-123') });
   });
 });
+
+// PLAN-7/TK-19: popup bước tạo alias và "Thử lại các bước" (SPEC-6/R-15).
+const LAN5: MockAccount = account(5, { id: 'a5', address: 'lan5@example.test', state: 'setup_incomplete' });
+const LAN0: MockAccount = account(0, { address: 'lan0@example.test' });
+const FAILED_STEPS = [
+  { step: 'group', status: 'done', error: null, first_call_at: null },
+  { step: 'send-as', status: 'failed', error: 'quota exceeded', first_call_at: null },
+];
+const DONE_STEPS = [
+  { step: 'group', status: 'done', error: null, first_call_at: null },
+  { step: 'send-as', status: 'done', error: null, first_call_at: null },
+];
+const stepsDialog = (page: Page) => page.getByRole('dialog', { name: 'Các bước tạo alias' });
+const openSteps = async (page: Page) => {
+  await page.goto('/admin/accounts');
+  await rowOf(page, 'lan5@example.test').getByRole('button', { name: 'Xem bước' }).click();
+  await expect(stepsDialog(page)).toBeVisible();
+};
+
+test.describe('Bước tạo alias', () => {
+  test('SPEC-6/AC-68 chỉ dòng "lan5@example.test" có "Xem bước"; popup 5 dòng skeleton rồi "group" Xong, "send-as" Lỗi "quota exceeded"; có "Thử lại các bước" và "Đóng"', async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockAdmin(page, {
+      accounts: () => ({ items: [LAN0, LAN5], total: 2 }),
+      v3: {
+        aliasSteps: async () => {
+          await gate;
+          return { status: 200, body: { steps: FAILED_STEPS } };
+        },
+      },
+    });
+    await page.goto('/admin/accounts');
+    await expect(rowOf(page, 'lan0@example.test').getByRole('button', { name: 'Xem bước' })).toHaveCount(0);
+    await rowOf(page, 'lan5@example.test').getByRole('button', { name: 'Xem bước' }).click();
+    const box = stepsDialog(page);
+    await expect(box.locator('[data-skeleton-row]')).toHaveCount(5);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-68-loading') });
+    release();
+    await expect(box.getByRole('listitem', { name: 'group' })).toContainText('Xong');
+    await expect(box.getByRole('listitem', { name: 'send-as' })).toContainText('Lỗi');
+    await expect(box.getByRole('listitem', { name: 'send-as' })).toContainText('quota exceeded');
+    await expect(box.getByRole('button', { name: 'Thử lại các bước' })).toBeVisible();
+    await expect(box.getByRole('button', { name: 'Đóng' })).toBeVisible();
+    const rect = (await box.boundingBox())!;
+    expect(rect.x + rect.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-68') });
+  });
+
+  test('SPEC-6/AC-69 thử lại 202: nút khóa khi chờ, "send-as" Xong; lần sau 409 đang xử lý: giữ danh sách, dòng lỗi #b91c1c', async ({ page }) => {
+    let fixed = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let retries = 0;
+    await mockAdmin(page, {
+      accounts: () => ({ items: [LAN0, LAN5], total: 2 }),
+      v3: {
+        aliasSteps: () => ({ status: 200, body: { steps: fixed ? DONE_STEPS : FAILED_STEPS } }),
+        retryAlias: async () => {
+          retries += 1;
+          if (retries > 1) return { status: 409, body: { code: 'PROCESSING', message: 'đang xử lý' } };
+          await gate;
+          fixed = true;
+          return { status: 202, body: { account_id: 'a5', state: 'enabled', steps: DONE_STEPS } };
+        },
+      },
+    });
+    await openSteps(page);
+    const box = stepsDialog(page);
+    const retry = box.getByRole('button', { name: 'Thử lại các bước' });
+    await retry.click();
+    await expect(retry).toBeDisabled();
+    release();
+    await expect(box.getByRole('listitem', { name: 'send-as' })).toContainText('Xong');
+    await box.getByRole('button', { name: 'Thử lại các bước' }).click();
+    const alert = box.getByRole('alert');
+    await expect(alert).toHaveText('Tài khoản này đang được xử lý. Hãy thử lại sau.');
+    await expect(alert.locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(box.getByRole('listitem')).toHaveCount(2);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-69') });
+  });
+
+  test('SPEC-6/AC-70 tải lỗi: banner "Không tải được các bước. Hãy thử lại." có "Thử lại"; sau: skeleton rồi danh sách bước', async ({ page }) => {
+    let healthy = false;
+    await mockAdmin(page, {
+      accounts: () => ({ items: [LAN0, LAN5], total: 2 }),
+      v3: { aliasSteps: () => (healthy ? { status: 200, body: { steps: FAILED_STEPS } } : { status: 500, body: { code: 'INTERNAL_ERROR' } }) },
+    });
+    await openSteps(page);
+    const box = stepsDialog(page);
+    await expect(box.getByText('Không tải được các bước. Hãy thử lại.')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-70') });
+    healthy = true;
+    await box.getByRole('button', { name: 'Thử lại', exact: true }).click();
+    await expect(box.getByRole('listitem')).toHaveCount(2);
+    await expect(box.getByText('Không tải được các bước. Hãy thử lại.')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-70-after') });
+  });
+
+  test('SPEC-6/AC-121 năm lần từ chối: lần lượt năm câu lỗi, danh sách bước giữ nguyên; "Đóng" thì danh sách tải lại', async ({ page }) => {
+    const answers = [
+      { status: 409, body: { code: 'ACCOUNT_NOT_SETUP_INCOMPLETE' } },
+      { status: 409, body: { code: 'HUB_UNAVAILABLE' } },
+      { status: 409, body: { code: 'RESEND_HUB_CHANGE_REFUSED' } },
+      { status: 404, body: { code: 'NOT_FOUND' } },
+      { status: 500, body: { code: 'INTERNAL_ERROR' } },
+    ];
+    const sentences = [
+      'Tài khoản không còn ở trạng thái thiết lập chưa xong.',
+      'Hub đã chọn không nhận thêm alias. Muốn đổi hub thì xóa rồi tạo lại alias.',
+      'Hub đã chọn không nhận thêm alias. Muốn đổi hub thì xóa rồi tạo lại alias.',
+      'Tài khoản không còn tồn tại.',
+      'Không thử lại được. Hãy thử lại.',
+    ];
+    let lists = 0;
+    await mockAdmin(page, {
+      accounts: () => {
+        lists += 1;
+        return { items: [LAN0, LAN5], total: 2 };
+      },
+      v3: { aliasSteps: () => ({ status: 200, body: { steps: FAILED_STEPS } }), retryAlias: () => answers.shift()! },
+    });
+    await openSteps(page);
+    const box = stepsDialog(page);
+    await expect(box.getByRole('listitem')).toHaveCount(2);
+    for (const sentence of sentences) {
+      await box.getByRole('button', { name: 'Thử lại các bước' }).click();
+      await expect(box.getByRole('alert')).toHaveText(sentence);
+      await expect(box.getByRole('listitem')).toHaveCount(2);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-121') });
+    const before = lists;
+    await box.getByRole('button', { name: 'Đóng' }).click();
+    await expect(stepsDialog(page)).toHaveCount(0);
+    await expect.poll(() => lists).toBe(before + 1);
+  });
+});
