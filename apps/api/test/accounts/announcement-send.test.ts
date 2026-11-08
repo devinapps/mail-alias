@@ -227,6 +227,19 @@ describe('gửi thông báo của admin (DSN-1/API-56 confirm=true, API-57, SPEC
     expect(sent.filter((m) => m.to !== LINKED)).toEqual([]);
   });
 
+  it('SPEC-6/AC-97 đợt gốc 4 alias, alias thứ 2 lỗi: hỏi xác nhận gửi lại kèm retry_of trả n = 1 và "Gửi Nghỉ lễ tới 1 alias?"', async () => {
+    const aliases = await seedAliases(4);
+    failTo.add(aliases[1]!);
+    const original = await sendOk();
+    const response = await post({ subject: SUBJECT, body: BODY, confirm: false, retry_of: original });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ n: 1, prompt: 'Gửi Nghỉ lễ tới 1 alias?' });
+    // Alias lỗi không còn enabled thì không được đếm.
+    await pool.query("UPDATE account SET state = 'disabled' WHERE lower(address) = lower($1)", [aliases[1]]);
+    const after = await post({ subject: SUBJECT, body: BODY, confirm: false, retry_of: original });
+    expect(after.status).toBe(400);
+  });
+
   // Phần đầu thư (trước dòng trống), gỡ gấp dòng: dòng bắt đầu bằng khoảng trắng nối vào header trước.
   const headerLines = (raw: string): string[] => raw.split('\r\n\r\n')[0]!.split('\r\n');
 
