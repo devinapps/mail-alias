@@ -70,8 +70,8 @@ describe('route guard theo phiên và vai trò', () => {
 
     sessionStore.set(admin);
     const adminRouter = open('/');
-    await screen.findByRole('heading', { name: strings.admin.title });
-    expect(adminRouter.state.location.pathname).toBe('/admin');
+    await screen.findByRole('heading', { name: strings.admin.accounts.title });
+    expect(adminRouter.state.location.pathname).toBe('/admin/accounts');
   });
 
   it('vai trò sai bị đưa về trang của chính vai trò đó: alias vào /admin tới /inbox, admin vào /inbox tới /admin', async () => {
@@ -83,15 +83,15 @@ describe('route guard theo phiên và vai trò', () => {
 
     sessionStore.set(admin);
     const adminRouter = open('/inbox');
-    await screen.findByRole('heading', { name: strings.admin.title });
-    expect(adminRouter.state.location.pathname).toBe('/admin');
+    await screen.findByRole('heading', { name: strings.admin.accounts.title });
+    expect(adminRouter.state.location.pathname).toBe('/admin/accounts');
   });
 
   it('trang đăng nhập đã có phiên thì không hiện lại form: đưa tới trang của vai trò', async () => {
     sessionStore.set(admin);
     const router = open('/login');
-    await screen.findByRole('heading', { name: strings.admin.title });
-    expect(router.state.location.pathname).toBe('/admin');
+    await screen.findByRole('heading', { name: strings.admin.accounts.title });
+    expect(router.state.location.pathname).toBe('/admin/accounts');
   });
 
   it('SPEC-1/AC-08 một request đang đăng nhập nhận 401 thì trang về trang đăng nhập và không còn tên hiển thị', async () => {
@@ -152,8 +152,11 @@ describe('route guard theo phiên và vai trò', () => {
     for (let round = 0; round < 2; round += 1) {
       sessionStore.set(round === 0 ? alias : admin);
       fetchMock.mockReset();
-      fetchMock.mockImplementation(async (input) => (String(input) === '/api/auth/logout' ? respond(204) : respond(401)));
-      const router = open(round === 0 ? '/inbox' : '/admin');
+      // Trang Tài khoản của admin đọc danh sách; phiên chỉ hết hạn ở lời gọi đăng xuất.
+      fetchMock.mockImplementation(async (input) =>
+        String(input) === '/api/auth/logout' ? respond(204) : String(input).startsWith('/api/admin/accounts') ? respond(200, { items: [], total: 0 }) : respond(401),
+      );
+      const router = open(round === 0 ? '/inbox' : '/admin/accounts');
       await screen.findByText(round === 0 ? alias.displayName : admin.displayName);
       openAccountMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: strings.logout.button }));
@@ -215,13 +218,15 @@ describe('route guard theo phiên và vai trò', () => {
 
   // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0): logo InApps bấm được.
   it('SPEC-5/AC-44 bấm logo: alias về /inbox, admin về /admin; ảnh logo trỏ tới inapps.net', async () => {
-    for (const [session, home] of [[alias, '/inbox'], [admin, '/admin']] as const) {
+    // SPEC-6/R-12: /admin của admin chuyển tiếp tới /admin/accounts.
+    for (const [session, home, landed] of [[alias, '/inbox', '/inbox'], [admin, '/admin', '/admin/accounts']] as const) {
       sessionStore.set(session);
       const router = open('/security-history');
       const logo = await screen.findByRole('link', { name: 'InApps' });
       expect(logo.querySelector('img')?.getAttribute('src')).toBe('https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg');
+      expect(logo.getAttribute('href')).toBe(home);
       fireEvent.click(logo);
-      expect(router.state.location.pathname).toBe(home);
+      await waitFor(() => expect(router.state.location.pathname).toBe(landed));
       cleanup();
     }
   });
@@ -242,7 +247,7 @@ describe('route guard theo phiên và vai trò', () => {
   it('SPEC-5/AC-22 phiên admin ở /admin có cùng thanh phiên với tên hiển thị của admin', async () => {
     sessionStore.set({ ...admin, displayName: 'Quản trị' });
     const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin'] })} />);
-    await screen.findByRole('heading', { name: strings.admin.title });
+    await screen.findByRole('heading', { name: strings.admin.accounts.title });
     const bar = container.querySelector('header.session-bar')!;
     expect(bar.querySelector('[data-session-part="name"]')!.textContent).toBe('Quản trị');
     openAccountMenu();

@@ -77,6 +77,11 @@ export const strings = {
     auditLink: 'Nhật ký audit',
     accountsLink: 'Tài khoản',
     hubsLink: 'Hub',
+    // SPEC-6/UI-04..UI-07: bốn mục menu quản trị mới (3.0.0).
+    upgradesLink: 'Nâng cấp alias',
+    conversionsLink: 'Chuyển nhân viên thành alias',
+    announcementsLink: 'Thông báo',
+    reconciliationLink: 'Đối soát',
     // SPEC-6/R-09, R-10, ASM-03: chữ của trang Hub là đề xuất của Claude, owner xác nhận khi duyệt SPEC-6 1.0.0.
     hubs: {
       title: 'Hub',
@@ -354,7 +359,8 @@ export const strings = {
     themes: { light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống' },
   },
   // SPEC-5/R-17: cột ứng dụng.
-  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', back: 'Quay lại' },
+  // SPEC-6/UI-01: icon "Quản trị"; UI-64: chú thích ba icon mờ của phiên admin.
+  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', admin: 'Quản trị', adminNoApps: 'Tài khoản admin không có hộp thư, lịch hay Drive.', back: 'Quay lại' },
   // SPEC-3/R-07: nhãn thời gian của danh sách thư.
   time: {
     justNow: 'vừa xong',

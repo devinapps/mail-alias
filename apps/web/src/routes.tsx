@@ -1,7 +1,11 @@
-import { Link, type RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { AccountsPage } from './admin/accounts/AccountsPage';
 import { AdminLayout } from './admin/AdminLayout';
+import { AnnouncementsPage } from './admin/announcements/AnnouncementsPage';
+import { ConversionsPage } from './admin/conversions/ConversionsPage';
 import { HubsPage } from './admin/hubs/HubsPage';
+import { ReconciliationPage } from './admin/reconciliation/ReconciliationPage';
+import { UpgradesPage } from './admin/upgrades/UpgradesPage';
 import { AuditPage } from './admin/AuditPage';
 import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
@@ -11,25 +15,6 @@ import { useStrings } from './i18n';
 
 // Chỗ giữ chỗ: Inbox thật do PLAN của mail.
 const InboxPage = () => <h1>{useStrings().inbox.title}</h1>;
-export function AdminPage() {
-  const strings = useStrings();
-  return (
-    <main className="admin-home">
-      <h1>{strings.admin.title}</h1>
-      <div className="admin-cards">
-        <Link className="admin-card" to="/admin/accounts">
-          {strings.admin.accountsLink}
-        </Link>
-        <Link className="admin-card" to="/admin/hubs">
-          {strings.admin.hubsLink}
-        </Link>
-        <Link className="admin-card" to="/admin/audit">
-          {strings.admin.auditLink}
-        </Link>
-      </div>
-    </main>
-  );
-}
 
 export const routes: RouteObject[] = [
   {
@@ -54,10 +39,15 @@ export const routes: RouteObject[] = [
       {
         element: <AdminLayout />,
         children: [
-          { path: '/admin', element: <AdminPage /> },
+          // SPEC-6/R-12: /admin chuyển thẳng tới /admin/accounts, không có trang chủ hay thẻ.
+          { path: '/admin', element: <Navigate to="/admin/accounts" replace /> },
           { path: '/admin/audit', element: <AuditPage /> },
           { path: '/admin/accounts', element: <AccountsPage /> },
           { path: '/admin/hubs', element: <HubsPage /> },
+          { path: '/admin/upgrades', element: <UpgradesPage /> },
+          { path: '/admin/conversions', element: <ConversionsPage /> },
+          { path: '/admin/announcements', element: <AnnouncementsPage /> },
+          { path: '/admin/reconciliation', element: <ReconciliationPage /> },
         ],
       },
     ],

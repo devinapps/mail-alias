@@ -77,7 +77,12 @@ export const strings: Strings = {
     title: 'Admin',
     auditLink: 'Audit log',
     accountsLink: 'Accounts',
-    hubsLink: 'Hub',
+    hubsLink: 'Hubs',
+    // SPEC-6/UI-04..UI-07: bốn mục menu quản trị mới (3.0.0).
+    upgradesLink: 'Alias upgrades',
+    conversionsLink: 'Employee to alias',
+    announcementsLink: 'Announcements',
+    reconciliationLink: 'Reconciliation',
     hubs: {
       title: 'Hub',
       empty: 'No hubs yet.',
@@ -345,7 +350,8 @@ export const strings: Strings = {
     langs: { vi: 'Tiếng Việt', en: 'English' },
     themes: { light: 'Light', dark: 'Dark', system: 'System' },
   },
-  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', back: 'Back' },
+  // SPEC-6/UI-01, UI-64.
+  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back' },
   time: {
     justNow: 'just now',
     minutesAgo: (n: number) => `${n} min ago`,
