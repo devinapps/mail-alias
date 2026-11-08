@@ -180,11 +180,11 @@ describe('gửi thông báo của admin (DSN-1/API-56 confirm=true, API-57, SPEC
     expect(sent.filter((m) => m.to === LINKED)).toHaveLength(1);
   });
 
-  it('SPEC-2/AC-112 hộp thư liên kết không dùng được: 409, không INSERT announcement, không thư nào được gửi', async () => {
+  it('SPEC-2/AC-112 hộp thư liên kết không dùng được: 422, không INSERT announcement, không thư nào được gửi', async () => {
     await seedAliases(3);
     checkerRejects = true;
     const response = await announce();
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(422);
     expect(((await response.json()) as { code: string }).code).toBe('LINKED_MAILBOX_UNUSABLE');
     expect((await pool.query('SELECT 1 FROM announcement')).rowCount).toBe(0);
     expect(gmail.sendMessage).not.toHaveBeenCalled();
