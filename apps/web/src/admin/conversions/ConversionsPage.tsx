@@ -5,6 +5,7 @@ import { Button } from '../../ui/Button';
 import { ErrorBanner } from '../../ui/ErrorBanner';
 import { type ApiFailure, type ConversionStep, type SelectableHubs, getJob, isJobDone, listSelectableHubs, previewConversion, startConversion } from '../api';
 import { usePolling } from '../usePolling';
+import { DeleteOldAccountDialog } from './DeleteOldAccountDialog';
 import './conversions.css';
 
 type Preview = { steps: ConversionStep[]; ok: boolean } | 'failed' | null;
@@ -17,6 +18,17 @@ const describeStep = (step: ConversionStep) => {
 // convert-to-alias.service.ts ghi lỗi job dạng "<bước>: <lỗi>".
 const failedStep = (error: string | null) => (error !== null && error.includes(': ') ? error.slice(0, error.indexOf(': ')) : null);
 
+// SPEC-6/R-20, R-25: job không trả địa chỉ, hub và tên hiển thị; giữ ở trình duyệt theo mã job để tải lại ?job= vẫn "Chạy lại" được.
+type JobForm = { address: string; hubId: string; displayName: string };
+const jobKey = (id: string) => `conversion-job:${id}`;
+const readJobForm = (id: string): JobForm | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem(jobKey(id)) ?? 'null') as JobForm | null;
+  } catch {
+    return null;
+  }
+};
+
 // PLAN-7/TK-24, SPEC-6/R-20, R-25: chuyển hộp thư nhân viên thành alias; mã job giữ ở ?job=, mật khẩu chỉ trong bộ nhớ (PLAN-7/DM-06).
 export function ConversionsPage() {
   const strings = useStrings();
@@ -24,14 +36,17 @@ export function ConversionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const jobId = searchParams.get('job');
   const [hubs, setHubs] = useState<SelectableHubs>();
-  const [address, setAddress] = useState('');
-  const [hubId, setHubId] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [saved] = useState(() => (jobId === null ? null : readJobForm(jobId)));
+  const [address, setAddress] = useState(saved?.address ?? '');
+  const [hubId, setHubId] = useState(saved?.hubId ?? '');
+  const [displayName, setDisplayName] = useState(saved?.displayName ?? '');
   const [password, setPassword] = useState('');
   const [preview, setPreview] = useState<Preview>(null);
   const [accept, setAccept] = useState(false);
   const [pending, setPending] = useState(false);
   const [runFailed, setRunFailed] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
     listSelectableHubs().then(setHubs, () => setHubs({ items: [], default_hub_id: null }));
@@ -64,6 +79,8 @@ export function ConversionsPage() {
     try {
       const { job_id } = await startConversion(input);
       setAccept(false);
+      setDeleted(false);
+      sessionStorage.setItem(jobKey(job_id), JSON.stringify({ address: input.employee_address, hubId: input.target_hub_id, displayName: input.display_name }));
       setSearchParams({ job: job_id });
     } catch (failure) {
       if ((failure as ApiFailure).status !== 401) setRunFailed(true);
@@ -91,6 +108,7 @@ export function ConversionsPage() {
     setPreview(null);
     setAccept(false);
     setRunFailed(false);
+    setDeleted(false);
     setSearchParams({});
   };
 
@@ -163,8 +181,14 @@ export function ConversionsPage() {
             <>
               <p>{text.done}</p>
               {job.calendar_files_not_copied === true && <p>{text.notCopied}</p>}
-              {/* SPEC-6/R-21: hộp thoại của nút này thuộc PLAN-7/TK-25. */}
-              <Button className="conversions-delete-old">{text.deleteOld.open}</Button>
+              {/* SPEC-6/R-21: xóa xong thì hiện "Đã xóa tài khoản cũ." và không còn nút xóa. */}
+              {deleted ? (
+                <p>{text.deleteOld.done}</p>
+              ) : (
+                <Button className="conversions-delete-old" onClick={() => setDeleteOpen(true)}>
+                  {text.deleteOld.open}
+                </Button>
+              )}
             </>
           )}
           {job !== null && isJobDone(job) && item?.result === 'error' && (
@@ -192,6 +216,16 @@ export function ConversionsPage() {
           )}
           {job !== null && isJobDone(job) && <Button onClick={onAnother}>{text.another}</Button>}
         </section>
+      )}
+      {deleteOpen && jobId !== null && (
+        <DeleteOldAccountDialog
+          jobId={jobId}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => {
+            setDeleteOpen(false);
+            setDeleted(true);
+          }}
+        />
       )}
     </main>
   );
