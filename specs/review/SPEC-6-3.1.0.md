@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 3.1.0
+reviewed_hash: sha256:ce02449027eaa4101a7fb504
+---
+
 # Review SPEC-6 3.1.0 (revision of 3.0.0)
 
 - Reviewer: Claude (independent review, read-only)

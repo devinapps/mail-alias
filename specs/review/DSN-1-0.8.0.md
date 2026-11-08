@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.8.0
+reviewed_hash: sha256:e57543f558e838864115ab4b
+---
+
 # Review DSN-1 0.8.0 (revision of 0.7.0)
 
 - Reviewer: Claude (independent review, read-only)
