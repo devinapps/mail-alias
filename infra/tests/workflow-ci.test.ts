@@ -55,8 +55,28 @@ describe('workflow ci', () => {
     expect(wf.on.pull_request ?? null).toBeNull();
   });
 
-  it('DSN-1/RZ-97 đúng năm job: lint, typecheck, unit, secret-scan, e2e', () => {
-    expect(Object.keys(wf.jobs).sort()).toEqual(['e2e', 'lint', 'secret-scan', 'typecheck', 'unit']);
+  it('SPEC-4/AC-59 job fresh-clone clone repo vào thư mục trống, pnpm install --frozen-lockfile, pnpm test:unit rồi chạy bản kê test hồi quy', () => {
+    const job = wf.jobs['fresh-clone'];
+    expect(job).toBeDefined();
+    expect(job.steps[0].uses).toMatch(/^actions\/checkout@/);
+    const lines = runLines(job);
+    const clone = lines.findIndex((l) => /^git clone --no-local \. "?\$RUNNER_TEMP\/fresh"?$/.test(l));
+    expect(clone).toBeGreaterThanOrEqual(0);
+    // Mọi lệnh sau clone chạy trong bản clone mới, không trong checkout (không file nào chép tay).
+    const freshSteps = job.steps.filter((s) => s.run !== undefined && !/git clone/.test(s.run));
+    for (const s of freshSteps) {
+      if (s.run !== 'corepack enable') expect(s['working-directory'], s.run).toBe('${{ runner.temp }}/fresh');
+    }
+    const order = ['pnpm install --frozen-lockfile', 'pnpm test:unit', 'node tools/regression-manifest/check.mjs'].map(
+      (c) => indexOfRun(job, c),
+    );
+    expect(order[0]).toBeGreaterThan(0);
+    expect(order[1]).toBeGreaterThan(order[0]);
+    expect(order[2]).toBeGreaterThan(order[1]);
+  });
+
+  it('DSN-1/RZ-97 đúng sáu job: lint, typecheck, unit, fresh-clone, secret-scan, e2e', () => {
+    expect(Object.keys(wf.jobs).sort()).toEqual(['e2e', 'fresh-clone', 'lint', 'secret-scan', 'typecheck', 'unit']);
     // Branch protection (TK-49) và `release` (TK-41) gọi job này theo tên `unit`.
     expect(wf.jobs.unit.name ?? 'unit').toBe('unit');
   });

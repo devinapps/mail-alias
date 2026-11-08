@@ -1,0 +1,9 @@
+{
+  "rule": "SPEC-4/R-21",
+  "categories": [
+    { "name": "sai mật khẩu", "acs": ["SPEC-1/AC-05"] },
+    { "name": "404 giữa alias", "acs": ["SPEC-4/AC-41"] },
+    { "name": "tách vai trò", "acs": ["SPEC-1/AC-29", "SPEC-1/AC-32", "SPEC-1/AC-37"] },
+    { "name": "đổi một trường", "acs": ["SPEC-1/AC-38"] }
+  ]
+}

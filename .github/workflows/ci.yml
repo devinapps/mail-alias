@@ -55,6 +55,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:unit
 
+  # SPEC-4/R-21, SPEC-4/AC-59: bộ test chạy từ bản clone mới (chỉ file đã commit, không file nào chép tay)
+  # và có đủ các regression test trong tools/regression-manifest/regression-manifest.json.
+  fresh-clone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git clone --no-local . "$RUNNER_TEMP/fresh"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+        working-directory: ${{ runner.temp }}/fresh
+      - run: pnpm test:unit
+        working-directory: ${{ runner.temp }}/fresh
+      - run: node tools/regression-manifest/check.mjs
+        working-directory: ${{ runner.temp }}/fresh
+
   # SPEC-4/R-05: quét toàn bộ lịch sử, nên lấy đủ lịch sử (fetch-depth: 0); script từ chối bản clone nông.
   secret-scan:
     runs-on: ubuntu-latest
