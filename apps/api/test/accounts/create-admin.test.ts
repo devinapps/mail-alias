@@ -170,13 +170,13 @@ describe('tạo login admin (DSN-1/API-32, SPEC-2/X-02)', () => {
     stub.google.addUser(NEW_ADMIN, { isMailboxSetup: true });
     const userHeld = await create(valid());
     expect(userHeld.status).toBe(409);
-    expect(((await userHeld.json()) as ErrorBody).details).toEqual({ holder: 'workspace_user' });
+    expect(((await userHeld.json()) as ErrorBody).details).toEqual({ holder: 'workspace_user', address: NEW_ADMIN });
 
     stub.google.reset();
     stub.google.addGroup(NEW_ADMIN);
     const groupHeld = await create(valid());
     expect(groupHeld.status).toBe(409);
-    expect(((await groupHeld.json()) as ErrorBody).details).toEqual({ holder: 'group' });
+    expect(((await groupHeld.json()) as ErrorBody).details).toEqual({ holder: 'group', address: NEW_ADMIN });
 
     expect(stub.google.calls.every((call) => call.method === 'GET')).toBe(true);
     await expectNothingWritten();

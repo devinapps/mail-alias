@@ -41,10 +41,10 @@ describe('kiểm directory trước khi ghi (PLAN-3/TK-11)', () => {
     return error as AppError;
   };
 
-  const expectConflict = (error: AppError, holder: string): void => {
+  const expectConflict = (error: AppError, holder: string, address = GIANG): void => {
     expect(error.getStatus()).toBe(409);
     expect(error.code).toBe(DIRECTORY_CONFLICT_CODE);
-    expect(error.details).toEqual({ holder });
+    expect(error.details).toEqual({ holder, address });
   };
 
   const onlyReads = (): boolean => fake.calls.every((call) => call.method === 'GET');
@@ -54,7 +54,7 @@ describe('kiểm directory trước khi ghi (PLAN-3/TK-11)', () => {
 
     const error = await rejection(checker.assertAddressFree(FLOW, { address: BINH }));
 
-    expectConflict(error, 'workspace_user');
+    expectConflict(error, 'workspace_user', BINH);
     expect(fake.callCount()).toBeGreaterThan(0);
     expect(onlyReads()).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('kiểm directory trước khi ghi (PLAN-3/TK-11)', () => {
 
     const error = await rejection(checker.assertAddressFree(FLOW, { address: `  ${BINH.toUpperCase()} ` }));
 
-    expect(error.details).toEqual({ holder: 'workspace_user' });
+    expect(error.details).toEqual({ holder: 'workspace_user', address: BINH });
   });
 
   it('SPEC-2/R-03: địa chỉ là alias của một user Workspace thì 409 nêu đó là alias, không nêu địa chỉ chính của user', async () => {
@@ -85,6 +85,14 @@ describe('kiểm directory trước khi ghi (PLAN-3/TK-11)', () => {
 
     expectConflict(error, 'group');
     expect(onlyReads()).toBe(true);
+  });
+
+  it('SPEC-6/AC-62: 409 của group nêu cả địa chỉ đang xung đột (DSN-1/RZ-24), đã chuẩn hóa', async () => {
+    fake.addGroup(GIANG, { members: [HUB] });
+
+    const error = await rejection(checker.assertAddressFree(FLOW, { address: ` ${GIANG.toUpperCase()} ` }));
+
+    expect(error.details).toEqual({ holder: 'group', address: GIANG });
   });
 
   it('SPEC-2/AC-91: bản ghi cũ đã xóa không chặn tạo lại, Google không còn ai giữ địa chỉ thì kiểm đạt và chỉ đọc', async () => {

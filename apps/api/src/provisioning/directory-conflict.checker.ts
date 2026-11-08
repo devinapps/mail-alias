@@ -30,13 +30,13 @@ export class DirectoryConflictChecker {
     const address = normalize(request.address);
 
     const user = await this.findOrNull(() => this.directory.getUser(flow, address));
-    if (user !== null) throw conflict(normalize(user.primaryEmail) === address ? 'workspace_user' : 'workspace_user_alias');
+    if (user !== null) throw conflict(normalize(user.primaryEmail) === address ? 'workspace_user' : 'workspace_user_alias', address);
 
     const group = await this.findOrNull(() => this.directory.getGroup(flow, address));
     if (group === null) return;
     // SPEC-2/R-03: ngoại lệ duy nhất, group mang đúng địa chỉ của chính alias đang gửi lại và hub dự định đã là thành viên.
     if (request.resend !== undefined && normalize(group.email) === address && (await this.hasMember(flow, address, request.resend.hubAddress))) return;
-    throw conflict('group');
+    throw conflict('group', address);
   }
 
   private async hasMember(flow: GoogleFlow, groupKey: string, memberAddress: string): Promise<boolean> {
@@ -54,4 +54,5 @@ export class DirectoryConflictChecker {
   }
 }
 
-const conflict = (holder: DirectoryHolder): AppError => new AppError(DIRECTORY_CONFLICT_CODE, 409, { holder });
+// DSN-1/RZ-24, SPEC-6/AC-62: 409 nêu tên địa chỉ đang xung đột (địa chỉ đã chuẩn hóa) cùng loại bên giữ.
+const conflict = (holder: DirectoryHolder, address: string): AppError => new AppError(DIRECTORY_CONFLICT_CODE, 409, { holder, address });
