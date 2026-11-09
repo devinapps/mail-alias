@@ -5,6 +5,8 @@ artifact: DSN-1
 version: 0.9.0
 scope: dòng RZ-28 đã đổi và các dòng phụ thuộc trực tiếp (RZ-27, RZ-39)
 files_read: specs/design/DSN-1-kien-truc-alias-mail-app.rev.md, specs/spec/SPEC-2 (R-06, R-07, X-01, X-10, AC-12, AC-19, AC-64, AC-65, AC-78), SRC-1, SRC-7, SRC-83, SRC-84, apps/api/src/provisioning/steps/probe-inbound.step.ts, probe-outbound.step.ts, convert/convert-to-alias.service.ts
+review_of: DSN-1
+reviewed_hash: sha256:6aac1bae0b463c1ebd5a1743
 ---
 # Review DSN-1 0.9.0 (revision RZ-28)
 
