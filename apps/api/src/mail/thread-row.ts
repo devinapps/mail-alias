@@ -2,6 +2,7 @@ import type { GmailMessage } from '../google/gmail-mail.types';
 import { extractAddresses, parseAddressList, sameAddress } from '../mail-index/address';
 import type { MailView } from './mail-view';
 import type { ThreadIndexRow } from './thread-list.repository';
+import { decodeSnippet } from './snippet-text';
 
 // SPEC-3/R-07: mỗi dòng hiện tối đa ba tên người gửi rồi "+N"; chính alias hiện là "tôi".
 export const SENDER_LIMIT = 3;
@@ -114,7 +115,7 @@ export function buildThreadRow(
     threadId: index.threadId,
     internalDate: index.internalDate,
     subject: latest ? headerValue(latest, 'Subject') : '',
-    snippet: latest?.snippet ?? '',
+    snippet: decodeSnippet(latest?.snippet),
     senders: people.slice(0, SENDER_LIMIT).map(({ name, isSelf }) => ({ name, isSelf })),
     moreSenders: Math.max(0, people.length - SENDER_LIMIT),
     messageCount: index.messageIds.length,

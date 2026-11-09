@@ -10,7 +10,8 @@ const STARTUP_TIMEOUT_MS = 120_000;
 const MAX_BODY_BYTES = 1024;
 const INDEX_HTML = '<!doctype html><title>web-tinh</title>';
 // Upstream giả cho api: chỉ trả lại đường dẫn nó nhận được.
-const FAKE_API_CADDYFILE = ':3000 {\n\trespond "api-nhan:{http.request.uri.path}"\n}\n';
+const FAKE_API_CADDYFILE =
+  ':3000 {\n\t@xff path /api/xff\n\trespond @xff "xff:{http.request.header.X-Forwarded-For}"\n\trespond "api-nhan:{http.request.uri.path}"\n}\n';
 
 interface Reply {
   status: number;
@@ -22,7 +23,7 @@ function send(
   scheme: 'http' | 'https',
   container: StartedTestContainer,
   path: string,
-  options: { method?: string; body?: string } = {},
+  options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<Reply> {
   const port = container.getMappedPort(scheme === 'http' ? 80 : 443);
   const open = scheme === 'http' ? httpRequest : httpsRequest;
@@ -33,7 +34,7 @@ function send(
         port,
         path,
         method: options.method ?? 'GET',
-        headers: { host: 'localhost' },
+        headers: { host: 'localhost', ...options.headers },
         // Caddy cấp chứng chỉ từ CA nội bộ cho `localhost`, nên test không kiểm chuỗi tin cậy.
         ...(scheme === 'https' ? { servername: 'localhost', rejectUnauthorized: false } : {}),
       },
@@ -143,6 +144,14 @@ describe('Caddyfile', () => {
     const reply = await sendHttpsWhenReady(caddy, '/api');
     expect(reply.status).toBe(200);
     expect(reply.body).toBe('api-nhan:/api');
+  });
+
+  it('Báo cáo kiểm thử A1: api nhận đúng một IP của client từ X-Forwarded-For do proxy phía trước đặt; mục đầu do client tự gửi bị bỏ', async () => {
+    const honest = await sendHttpsWhenReady(caddy, '/api/xff', { headers: { 'x-forwarded-for': '203.0.113.7' } });
+    expect(honest.body).toBe('xff:203.0.113.7');
+    // Proxy phía trước nối IP thật vào cuối: client gửi kèm "198.51.100.1" thì chuỗi là "198.51.100.1, 203.0.113.7".
+    const forged = await sendHttpsWhenReady(caddy, '/api/xff', { headers: { 'x-forwarded-for': '198.51.100.1, 203.0.113.7' } });
+    expect(forged.body).toBe('xff:203.0.113.7');
   });
 
   it('SPEC-4/R-08: body lớn hơn giới hạn từ biến môi trường bị từ chối 413, bằng giới hạn thì qua', async () => {

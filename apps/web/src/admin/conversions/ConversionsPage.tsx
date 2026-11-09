@@ -49,7 +49,14 @@ export function ConversionsPage() {
   const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
-    listSelectableHubs().then(setHubs, () => setHubs({ items: [], default_hub_id: null }));
+    listSelectableHubs().then(
+      (loaded) => {
+        setHubs(loaded);
+        // Chỉ có một hub thì chọn sẵn (báo cáo kiểm thử UI1); đã có lựa chọn lưu theo job thì giữ nguyên.
+        if (loaded.items.length === 1) setHubId((current) => (current === '' ? loaded.items[0]!.id : current));
+      },
+      () => setHubs({ items: [], default_hub_id: null }),
+    );
   }, []);
 
   const fetcher = useCallback(() => getJob(jobId!), [jobId]);
@@ -133,7 +140,13 @@ export function ConversionsPage() {
           {text.targetHub}
           <select name="target_hub_id" value={hubId} disabled={noHub} onChange={(event) => editTarget(setHubId)(event.target.value)}>
             {/* SPEC-6/R-20, UI-60: không có hub chọn được thì ô chọn ghi "Không có hub nào còn chỗ.". */}
-            {noHub ? <option value="">{text.noHub}</option> : <option value="" />}
+            {noHub ? (
+              <option value="">{text.noHub}</option>
+            ) : (
+              <option value="" disabled>
+                {text.chooseHub}
+              </option>
+            )}
             {hubs?.items.map((hub) => (
               <option key={hub.id} value={hub.id}>
                 {strings.admin.accounts.create.hubOption(hub.address, hub.load, hub.capacity)}

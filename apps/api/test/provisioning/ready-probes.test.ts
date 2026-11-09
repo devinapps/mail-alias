@@ -151,4 +151,60 @@ describe('hai thư thử ready (PLAN-3/TK-14)', () => {
     expect(await service.check(input())).toMatchObject({ ready: true, state: 'disabled' });
     expect(await stateOf()).toBe('disabled');
   });
+
+  // PLAN-3/TK-61, DSN-1/RZ-28 0.9.0: Gmail thay Message-ID lúc gửi nên thư thử khớp theo mã trong Subject và To, không theo Message-ID app đặt.
+  it('SPEC-2/AC-12, SPEC-2/AC-65: Gmail thay Message-ID lúc gửi thì hai thư thử vẫn khớp theo mã trong Subject và alias thành enabled', async () => {
+    fake.rewriteMessageIdOnSend = true;
+
+    const result = await service.check(input());
+
+    expect(result).toMatchObject({ ready: true, state: 'enabled' });
+    expect(await stateOf()).toBe('enabled');
+    expect((await stepRows()).map((row) => [row.step, row.status])).toEqual([['probe_inbound', 'done'], ['probe_outbound', 'done']]);
+  });
+
+  it('DSN-1/RZ-28: thư cùng tiêu đề thử mà mã khác (thư của alias khác hay lần chạy cũ) không làm probe_inbound đạt', async () => {
+    fake.rewriteMessageIdOnSend = true;
+    inboundArrives = false;
+    hub.deliver({ raw: `From: ${PROBE}\r\nTo: ${ALIAS}\r\nSubject: Kiem tra thu den ma-cu-khac\r\nContent-Type: text/plain\r\n\r\nx` });
+
+    const result = await service.check(input());
+
+    expect(result).toMatchObject({ ready: false, failedStep: 'probe_inbound' });
+    expect(result.failure).toMatchObject({ kind: 'timeout' });
+  });
+
+  it('DSN-1/RZ-28: thư đúng mã nhưng To không phải alias không làm probe_inbound đạt', async () => {
+    fake.rewriteMessageIdOnSend = true;
+    inboundArrives = false;
+    const wrongTo = (): void => {
+      for (const message of probe.sent) {
+        if (routed.has(message.id)) continue;
+        routed.add(message.id);
+        hub.deliver({ raw: message.raw.replace(/^To:.*$/im, `To: ${testAddress('nguoi-khac')}`) });
+      }
+    };
+    const clockWithWrongTo: ReadBackClock = {
+      now: clock.now,
+      sleep: async (ms) => {
+        clock.advance(ms);
+        wrongTo();
+      },
+    };
+
+    const result = await service.check({ ...input(), clock: clockWithWrongTo });
+
+    expect(result).toMatchObject({ ready: false, failedStep: 'probe_inbound' });
+  });
+
+  it('SPEC-2/AC-19, DSN-1/RZ-28: thư tới hộp thư kiểm tra đúng mã mà From là hub thì lỗi ngay, không đọc lại thêm tới hết 10 phút', async () => {
+    fake.rewriteMessageIdOnSend = true;
+    hub.setSendAs([]);
+    const start = clock.now();
+
+    const result = await service.check(input());
+
+    expect(result).toMatchObject({ ready: false, failedStep: 'probe_outbound' });
+    expect(clock.now() - start).toBeLessThan(READ_BACK_LIMIT_MS);
+  });
 });

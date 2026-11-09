@@ -1,5 +1,6 @@
 import type { GmailMessage, GmailPayload } from '../google/gmail-mail.types';
 import { sanitizeHtml } from './html-sanitizer';
+import { decodeSnippet } from './snippet-text';
 
 // SPEC-3/R-21, DSN-1/RZ-65: nội dung của một thư. `text` là văn bản thuần (trình duyệt chỉ hiện dạng text); `html` là HTML ĐÃ làm sạch (R-22),
 // không bao giờ là mã HTML thô. Trình duyệt dựa vào `contentType` để biết cách hiện.
@@ -56,5 +57,5 @@ export function selectContent(message: GmailMessage): MessageContent {
   if (text !== undefined) return { contentType: 'text', content: text };
   const html = payload ? find(payload, 'text/html', cleanHtml) : undefined;
   if (html !== undefined) return { contentType: 'html', content: html };
-  return { contentType: 'text', content: message.snippet ?? '' };
+  return { contentType: 'text', content: decodeSnippet(message.snippet) };
 }

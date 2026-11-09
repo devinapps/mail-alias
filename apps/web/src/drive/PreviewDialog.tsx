@@ -31,8 +31,14 @@ function Body({ preview }: { preview: DrivePreview }) {
   // SPEC-9/R-16: chỉ loại trong danh sách cho phép; còn lại (HTML, SVG...) chỉ Tải về.
   if (url === null) return <p>{previewStrings.noPreview}</p>;
   if (IMAGES.has(type)) return <img className="drive-preview-image" src={url} alt={preview.name} />;
-  // PDF trong trình xem có sẵn của trình duyệt, đặt trong khung sandbox.
-  if (type === 'application/pdf') return <iframe className="drive-preview-frame" title={preview.name} src={url} sandbox="allow-scripts" />;
+  // PDF trong trình xem có sẵn của trình duyệt. Chrome không hiển thị PDF trong iframe có sandbox, nên dùng <object> (báo cáo kiểm thử U2);
+  // trình xem PDF không chạy script của trang, và loại này đã nằm trong danh sách cho phép của SPEC-9/R-16.
+  if (type === 'application/pdf')
+    return (
+      <object className="drive-preview-frame" data={url} type="application/pdf" aria-label={preview.name}>
+        <p>{previewStrings.noPreview}</p>
+      </object>
+    );
   // Văn bản luôn là chữ, không bao giờ là markup.
   if (isText) return text === undefined ? <Skeleton label={previewStrings.loading} /> : <pre className="drive-preview-text">{text}</pre>;
   return <p>{previewStrings.noPreview}</p>;

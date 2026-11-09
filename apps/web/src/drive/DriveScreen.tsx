@@ -733,7 +733,7 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             {list}
             {/* DSN-3/RZ-21: thanh chọn nằm phủ, không đẩy danh sách. */}
             {chosen.length > 0 && (
-              <div role="status" aria-label={driveStrings.selectionBar} className="drive-selection-bar" style={{ position: 'absolute', top: 0, right: 0 }}>
+              <div role="status" aria-label={driveStrings.selectionBar} className="drive-selection-bar" style={{ position: 'absolute', bottom: 0, left: 0, pointerEvents: 'none' }}>
                 {driveStrings.selectedCount(chosen.length)}
               </div>
             )}

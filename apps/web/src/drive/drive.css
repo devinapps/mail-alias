@@ -121,6 +121,12 @@
 .drive-table tbody tr:hover {
   background: var(--surface-muted);
 }
+/* Báo cáo kiểm thử UI3: dòng đang chọn đổi nền để biết file nào được chọn (đặt sau :hover để thắng khi rê chuột). */
+.drive-table tbody tr.drive-row-selected,
+.drive-table tbody tr.drive-row-selected:hover {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
 .drive-name {
   display: inline-flex;
   align-items: center;

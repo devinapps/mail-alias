@@ -35,9 +35,11 @@ test.describe('chuyển nhân viên thành alias', () => {
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-122') });
     await checkAxe(page, 'SPEC-6-AC-122');
 
-    await selectable(page, [hub1]);
+    // Báo cáo kiểm thử UI1: hai hub thì ô chọn bắt đầu ở gợi ý "Chọn hub…" (không chọn được); chỉ một hub thì chọn sẵn.
+    await selectable(page, [hub1, { ...hub1, id: 'hub-2', address: 'hub-2@example.test' }]);
     await page.reload();
     const previewButton = page.getByRole('button', { name: 'Xem trước' });
+    await expect(page.getByLabel('Hub đích')).toHaveValue('');
     await page.getByLabel('Địa chỉ nhân viên').fill('nv1@example.test');
     await expect(previewButton).toBeDisabled();
     await page.getByLabel('Địa chỉ nhân viên').fill('');
@@ -45,6 +47,15 @@ test.describe('chuyển nhân viên thành alias', () => {
     await expect(previewButton).toBeDisabled();
     await page.getByLabel('Địa chỉ nhân viên').fill('nv1@example.test');
     await expect(previewButton).toBeEnabled();
+  });
+
+  test('Báo cáo kiểm thử UI1: chỉ có một hub thì "Hub đích" chọn sẵn hub đó', async ({ page }) => {
+    await mockAdmin(page);
+    await selectable(page, [hub1]);
+    await page.goto('/admin/conversions');
+    await expect(page.getByLabel('Hub đích')).toHaveValue('hub-1');
+    await page.getByLabel('Địa chỉ nhân viên').fill('nv1@example.test');
+    await expect(page.getByRole('button', { name: 'Xem trước' })).toBeEnabled();
   });
 
   test('SPEC-6/AC-87 xem trước nv1 và hub-1: một lời gọi, 3 bước theo thứ tự; "Chạy chuyển đổi" mở khi đủ bốn ô', async ({ page }) => {

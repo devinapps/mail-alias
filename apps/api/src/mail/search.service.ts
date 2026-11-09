@@ -10,6 +10,7 @@ import { GOOGLE_FLOW } from '../google/google-flow';
 import { requireAliasAddress } from './mail-alias';
 import { ID_FORMAT } from './mail-ownership.lookup';
 import { escapeSearchTerm } from './query-escape';
+import { decodeSnippet } from './snippet-text';
 
 const logger = createLogger().child({ component: 'mail' });
 
@@ -156,7 +157,7 @@ export class SearchService {
     }
     const byId = new Map<string, { snippet: string; headers: Headers | undefined }>();
     for (const item of items) {
-      if (!('error' in item)) byId.set(item.id, { snippet: item.message.snippet ?? '', headers: item.message.payload?.headers });
+      if (!('error' in item)) byId.set(item.id, { snippet: decodeSnippet(item.message.snippet), headers: item.message.payload?.headers });
       else if (item.error.status !== 404) throw unavailable();
     }
     return page.flatMap((row) => {

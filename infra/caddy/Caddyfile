@@ -10,6 +10,17 @@
 # vì được đặt ở dạng `to <giá trị>` và `vars root <giá trị>` (xem bên dưới) thay vì dạng viết gọn
 # `reverse_proxy <giá trị>` và `root * <giá trị>`, vốn vẫn hợp lệ khi giá trị rỗng.
 
+# Báo cáo kiểm thử 2026-11-09 (A1): Caddy đứng sau một proxy khác (nginx trên máy chủ chung, mạng Docker riêng), nên IP kết nối tới Caddy luôn là
+# IP của proxy đó. Chỉ tin X-Forwarded-For từ dải địa chỉ riêng (proxy phía trước); `trusted_proxies_strict` chọn IP không-tin-cậy NGOÀI CÙNG BÊN PHẢI,
+# tức IP mà proxy phía trước thấy, nên mục đầu do client tự gửi không giả nguồn được. Khi không có proxy phía trước, kết nối từ internet
+# không thuộc dải riêng nên header bị bỏ qua như trước.
+{
+	servers {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
 {$SITE_ADDRESS} {
 	# SPEC-4/R-13: chỉ phục vụ qua HTTPS (HTTP được Caddy tự chuyển sang HTTPS) và phản hồi có HSTS.
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -22,6 +33,8 @@
 		}
 		reverse_proxy {
 			to {$API_UPSTREAM}
+			# Ghi đè bằng đúng một IP (client_ip); client-ip.ts của api tin mục cuối của header này.
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
