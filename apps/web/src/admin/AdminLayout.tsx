@@ -4,9 +4,12 @@ import { AppShell } from '../ui/AppShell';
 import './admin-layout.css';
 
 // SPEC-6/R-01 (T-02): menu quản trị bảy mục theo thứ tự; mục của trang đang mở là trang hiện tại (aria-current, nền accent-soft).
+// Tạm tắt: mục "Chuyển nhân viên thành alias" bị ẩn khỏi menu (route vẫn còn). Đổi thành true để bật lại.
+export const CONVERSIONS_MENU_ENABLED = false;
+
 export function AdminMenu() {
   const admin = useStrings().admin;
-  const items = [
+  const all = [
     ['/admin/accounts', admin.accountsLink],
     ['/admin/hubs', admin.hubsLink],
     ['/admin/upgrades', admin.upgradesLink],
@@ -15,6 +18,7 @@ export function AdminMenu() {
     ['/admin/reconciliation', admin.reconciliationLink],
     ['/admin/audit', admin.auditLink],
   ] as const;
+  const items = all.filter(([to]) => CONVERSIONS_MENU_ENABLED || to !== '/admin/conversions');
   return (
     <>
       {items.map(([to, label]) => (
