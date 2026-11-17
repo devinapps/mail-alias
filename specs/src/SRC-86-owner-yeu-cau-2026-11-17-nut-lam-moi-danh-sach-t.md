@@ -2,15 +2,15 @@
 id: SRC-86
 title: Owner yêu cầu 2026-11-17 nút làm mới danh sách thư
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: document
 received: 2026-11-17
 from: 
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-17
+approved_hash: sha256:536561a7811d8372ffc3fc4a
 ---
 Owner (HoaNguyen), chat ngày 2026-11-17, màn danh sách thư của alias.
 
