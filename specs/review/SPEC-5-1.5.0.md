@@ -1,3 +1,9 @@
+---
+review_of: SPEC-5
+version: 1.5.0
+reviewed_hash: sha256:6ac559b430c10ac2c8b8146e
+---
+
 # Review SPEC-5 1.5.0 (nút làm mới danh sách thư, SRC-86)
 
 - Reviewer: subagent Claude mới (không có lịch sử hội thoại), chỉ đọc
