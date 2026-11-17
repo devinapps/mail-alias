@@ -324,13 +324,13 @@ test.describe('danh sách thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-04-loaded') });
   });
 
-  test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách', async ({ page }) => {
+  test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách ngoài "Làm mới"', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [], nextCursor: null }) });
     await page.goto('/inbox');
     const empty = page.getByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
     await expect(empty).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
-    await expect(page.locator('.thread-list button')).toHaveCount(0);
+    await expect(page.locator('.thread-list button')).toHaveText(['Làm mới']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-05') });
   });
 
@@ -864,5 +864,32 @@ test.describe('màn soạn thư', () => {
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-27') });
+  });
+});
+
+// PLAN-6/TK-26: nút Làm mới của danh sách thư (SPEC-5/R-19).
+test.describe('làm mới danh sách thư', () => {
+  test('SPEC-5/AC-80 bấm "Làm mới": dòng cũ còn, không skeleton; xong thì thư mới ở đầu', async ({ page }) => {
+    let calls = 0;
+    await mockApi(page, { threads: () => (++calls === 1 ? { threads: many(3), nextCursor: null } : { threads: many(4), nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Làm mới' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(4);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-80') });
+  });
+
+  test('SPEC-5/AC-99 English: nút "Refresh" ở đầu danh sách, trong khung nhìn, trang không cuộn ngang', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'system' })));
+    await mockApi(page, { threads: () => ({ threads: many(3), nextCursor: null }) });
+    await page.goto('/inbox');
+    const refresh = page.getByRole('button', { name: 'Refresh' });
+    await expect(refresh).toBeInViewport();
+    const [buttonBox, firstRow, search] = await Promise.all([refresh.boundingBox(), page.getByRole('listitem').first().boundingBox(), page.getByRole('searchbox').boundingBox()]);
+    expect(buttonBox!.y).toBeLessThan(firstRow!.y);
+    expect(buttonBox!.y).toBeGreaterThan(search!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-99') });
   });
 });

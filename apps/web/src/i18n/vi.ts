@@ -528,6 +528,8 @@ export const strings = {
     loadError: 'Chưa tải được danh sách thư. Google đang tạm thời gặp lỗi.',
     tryAgain: 'Try again',
     loadMore: 'Load more',
+    // SPEC-5/R-19 (SRC-86)
+    refresh: 'Làm mới',
     emptyByView: {
       inbox: 'Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.',
       sent: 'Bạn chưa gửi thư nào.',

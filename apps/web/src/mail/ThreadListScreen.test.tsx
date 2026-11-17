@@ -323,12 +323,12 @@ describe('ThreadListScreen', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
-  it('SPEC-5/AC-05 Inbox có 0 hội thoại: hiện câu giải thích riêng của Inbox, không có dòng thư và không có nút nào', async () => {
+  it('SPEC-5/AC-05 Inbox có 0 hội thoại: hiện câu giải thích riêng của Inbox, không có dòng thư và không có nút nào ngoài "Làm mới"', async () => {
     serve(() => json(200, { threads: [], nextCursor: null }));
     const { container } = open('inbox');
     await screen.findByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
     expect(screen.queryByRole('listitem')).toBeNull();
-    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual([threadListStrings.refresh]);
   });
 
   it('SPEC-5/AC-05 mỗi view có câu giải thích riêng khi rỗng', async () => {
@@ -404,5 +404,349 @@ describe('ThreadListScreen', () => {
     await screen.findByText('Thư 20');
     expect(screen.getAllByRole('listitem')).toHaveLength(21);
     expect(screen.queryByRole('button', { name: threadListStrings.loadMore })).toBeNull();
+  });
+  describe('SPEC-5/R-19 làm mới', () => {
+    const FIVE_MIN = 5 * 60_000;
+    let visibility: DocumentVisibilityState = 'visible';
+    const setVisibility = (state: DocumentVisibilityState) => {
+      visibility = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const refreshButton = () => screen.getByRole('button', { name: threadListStrings.refresh });
+    const three = [row('a', { subject: 'Thư a' }), row('b', { subject: 'Thư b' }), row('c', { subject: 'Thư c' })];
+    const fresh = row('new', { subject: 'Thu moi' });
+    const deferred = () => {
+      let resolve: (response: Response) => void = () => {};
+      const promise = new Promise<Response>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    beforeEach(() => {
+      visibility = 'visible';
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('SPEC-5/AC-80 bấm "Làm mới": không skeleton, dòng cũ còn và nút khóa trong lúc chờ; xong thì thư mới ở đầu, nút mở lại', async () => {
+      let calls = 0;
+      const late = deferred();
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : late.promise));
+      const { container } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() => expect((refreshButton() as HTMLButtonElement).disabled).toBe(true));
+      expect(skeletonRows(container)).toBe(0);
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      late.resolve(json(200, { threads: [fresh, ...three], nextCursor: null }));
+      await screen.findByText('Thu moi');
+      expect(screen.getAllByRole('listitem')[0].textContent).toContain('Thu moi');
+      expect((refreshButton() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('SPEC-5/AC-81 tự làm mới sau đúng 5 phút, không skeleton; 4 phút 59 giây chưa gọi', async () => {
+      let calls = 0;
+      serve(() => json(200, { threads: ++calls === 1 ? three : [fresh, ...three], nextCursor: null }));
+      const { container } = open();
+      await screen.findByText('Thư a');
+      await vi.advanceTimersByTimeAsync(FIVE_MIN - 1000);
+      expect(threadCalls()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      await screen.findByText('Thu moi');
+      expect(threadCalls()).toHaveLength(2);
+      expect(skeletonRows(container)).toBe(0);
+    });
+
+    it('SPEC-5/AC-82 tab ẩn 10 phút không gọi; hiện lại thì gọi đúng một lần ngay', async () => {
+      serve(() => json(200, { threads: three, nextCursor: null }));
+      open();
+      await screen.findByText('Thư a');
+      setVisibility('hidden');
+      await vi.advanceTimersByTimeAsync(2 * FIVE_MIN);
+      expect(threadCalls()).toHaveLength(1);
+      setVisibility('visible');
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(threadCalls()).toHaveLength(2);
+    });
+
+    it('SPEC-5/AC-83 đã Load more 25 dòng, làm mới ra 26 dòng: không lặp, hội thoại 20 và 21 cũ còn', async () => {
+      const all = Array.from({ length: 25 }, (_, i) => row(`t${i}`, { subject: `Thư ${i}` }));
+      let refreshed = false;
+      serve((url) => {
+        const list = refreshed ? [fresh, ...all] : all;
+        const start = url.searchParams.get('cursor') === null ? 0 : Number(url.searchParams.get('cursor'));
+        const page = list.slice(start, start + 20);
+        return json(200, { threads: page, nextCursor: start + 20 < list.length ? String(start + 20) : null, ...(start > 0 && { newSince: [] }) });
+      });
+      open();
+      await screen.findByText('Thư 0');
+      fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+      await screen.findByText('Thư 24');
+      refreshed = true;
+      fireEvent.click(refreshButton());
+      await screen.findByText('Thu moi');
+      const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+      expect(items).toHaveLength(26);
+      expect(new Set(items).size).toBe(26);
+      expect(screen.getByText('Thư 19')).toBeTruthy();
+      expect(screen.getByText('Thư 20')).toBeTruthy();
+    });
+
+    it('SPEC-5/AC-84 hội thoại đang chờ Undo không hiện lại sau khi làm mới; Undo thì trở lại', async () => {
+      serve((url) => {
+        if (url.pathname.endsWith('/trash')) return json(200, { undoToken: 'u1' });
+        if (url.pathname.startsWith('/api/mail/undo/')) return json(200, {});
+        return json(200, { threads: three, nextCursor: null });
+      });
+      open();
+      await screen.findByText('Thư a');
+      fireEvent.click(within(rowOf('Thư a')).getByRole('button', { name: /Trash|Xóa|Chuyển/ }));
+      await vi.waitFor(() => expect(screen.queryByText('Thư a')).toBeNull());
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(screen.queryByText('Thư a')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Undo|Hoàn tác/ }));
+      await screen.findByText('Thư a');
+    });
+
+    it('SPEC-5/AC-85 bấm "Làm mới" lỗi: 3 dòng còn, banner có "Try again" phía trên; hồi phục thì banner mất và danh sách cập nhật', async () => {
+      let calls = 0;
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : calls === 2 ? json(503) : json(200, { threads: [fresh, ...three], nextCursor: null })));
+      const { container } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      const alert = await screen.findByRole('alert');
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(alert.compareDocumentPosition(container.querySelector('ul')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(within(alert).getByRole('button', { name: threadListStrings.tryAgain }));
+      await screen.findByText('Thu moi');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('SPEC-5/AC-86 tự làm mới lỗi: dòng cũ còn, không banner', async () => {
+      let calls = 0;
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : json(503)));
+      open();
+      await screen.findByText('Thư a');
+      await vi.advanceTimersByTimeAsync(FIVE_MIN);
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('SPEC-5/AC-87 rỗng rồi bấm "Làm mới" có thư: câu giải thích mất, hiện 1 dòng', async () => {
+      let calls = 0;
+      serve(() => json(200, { threads: ++calls === 1 ? [] : [fresh], nextCursor: null }));
+      open();
+      await screen.findByText(threadListStrings.emptyByView.inbox);
+      fireEvent.click(refreshButton());
+      await screen.findByText('Thu moi');
+      expect(screen.queryByText(threadListStrings.emptyByView.inbox)).toBeNull();
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    });
+
+    it('SPEC-5/AC-88 bấm "Làm mới" rồi đổi view: kết quả Inbox đến muộn không hiện trong Sent', async () => {
+      const late = deferred();
+      let inbox = 0;
+      serve((url) =>
+        url.searchParams.get('view') === 'sent'
+          ? json(200, { threads: [row('s', { subject: 'Thư gửi' })], nextCursor: null })
+          : ++inbox === 1
+            ? json(200, { threads: three, nextCursor: null })
+            : late.promise,
+      );
+      const { rerender } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      rerender(
+        <MemoryRouter>
+          <ThreadListScreen view="sent" now={() => NOW} />
+        </MemoryRouter>,
+      );
+      await screen.findByText('Thư gửi');
+      late.resolve(json(200, { threads: [fresh], nextCursor: null }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(screen.queryByText('Thu moi')).toBeNull();
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    });
+
+    it('SPEC-5/AC-89 không có nút "Làm mới" khi đang skeleton hay banner lỗi lần tải đầu', async () => {
+      const late = deferred();
+      serve(() => late.promise);
+      open();
+      expect(screen.queryByRole('button', { name: threadListStrings.refresh })).toBeNull();
+      late.resolve(json(503));
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('button', { name: threadListStrings.refresh })).toBeNull();
+    });
+
+    it('SPEC-5/AC-90 hội thoại bị xóa nơi khác: làm mới ra rỗng hiện câu giải thích; làm mới lần nữa vẫn vậy, không skeleton', async () => {
+      let calls = 0;
+      serve(() => json(200, { threads: ++calls === 1 ? [row('a', { subject: 'Thư a' })] : [], nextCursor: null }));
+      const { container } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      await screen.findByText(threadListStrings.emptyByView.inbox);
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(3));
+      expect(skeletonRows(container)).toBe(0);
+      expect(screen.getByText(threadListStrings.emptyByView.inbox)).toBeTruthy();
+    });
+
+    it('SPEC-5/AC-91 rỗng: bấm làm mới lỗi thì banner phía trên câu giải thích; tự làm mới lỗi thì không banner', async () => {
+      let calls = 0;
+      serve(() => (++calls === 1 ? json(200, { threads: [], nextCursor: null }) : json(503)));
+      open();
+      await screen.findByText(threadListStrings.emptyByView.inbox);
+      await vi.advanceTimersByTimeAsync(FIVE_MIN);
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(refreshButton());
+      const alert = await screen.findByRole('alert');
+      expect(screen.getByText(threadListStrings.emptyByView.inbox)).toBeTruthy();
+      expect(within(alert).getByRole('button', { name: threadListStrings.tryAgain })).toBeTruthy();
+    });
+
+    it('SPEC-5/AC-92 banner lỗi làm mới: Try again vẫn lỗi thì banner còn; Try again ra 0 thì banner mất, hiện câu giải thích', async () => {
+      let calls = 0;
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : calls <= 3 ? json(503) : json(200, { threads: [], nextCursor: null })));
+      open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: threadListStrings.tryAgain }));
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(3));
+      await vi.waitFor(() => expect((refreshButton() as HTMLButtonElement).disabled).toBe(false));
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: threadListStrings.tryAgain }));
+      await screen.findByText(threadListStrings.emptyByView.inbox);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('SPEC-5/AC-93 banner lỗi làm mới rồi đổi view: skeleton rồi dữ liệu Sent, không banner', async () => {
+      let inbox = 0;
+      serve((url) =>
+        url.searchParams.get('view') === 'sent'
+          ? json(200, { threads: [row('s', { subject: 'Thư gửi' })], nextCursor: null })
+          : ++inbox === 1
+            ? json(200, { threads: three, nextCursor: null })
+            : json(503),
+      );
+      const { rerender } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      await screen.findByRole('alert');
+      rerender(
+        <MemoryRouter>
+          <ThreadListScreen view="sent" now={() => NOW} />
+        </MemoryRouter>,
+      );
+      await screen.findByText('Thư gửi');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('SPEC-5/AC-94 có banner tải thêm: làm mới xong giữ banner ở cuối; bấm làm mới lỗi thì banner làm mới ở trên, banner tải thêm ẩn; tự làm mới lỗi giữ nguyên', async () => {
+      let mode: 'ok' | 'fail' = 'ok';
+      let first = 0;
+      serve((url) => {
+        if (url.searchParams.get('cursor') !== null) return json(503);
+        if (++first === 1) return json(200, { threads: page20, nextCursor: 'c1' });
+        return mode === 'ok' ? json(200, { threads: [fresh, ...page20.slice(0, 19)], nextCursor: 'c1' }) : json(503);
+      });
+      open();
+      await screen.findByText('Thư 0');
+      fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+      await screen.findByRole('alert');
+      fireEvent.click(refreshButton());
+      await screen.findByText('Thu moi');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      mode = 'fail';
+      await vi.advanceTimersByTimeAsync(FIVE_MIN);
+      await vi.waitFor(() => expect(threadCalls().length).toBeGreaterThanOrEqual(4));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getAllByRole('listitem')).toHaveLength(20);
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() =>
+        expect(screen.getAllByRole('alert')[0].compareDocumentPosition(screen.getAllByRole('listitem')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
+      );
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getAllByRole('listitem')).toHaveLength(20);
+    });
+
+    it('SPEC-5/AC-95 bấm làm mới ở phút 3 thì không tự làm mới ở phút 5, có ở phút 8', async () => {
+      serve(() => json(200, { threads: three, nextCursor: null }));
+      open();
+      await screen.findByText('Thư a');
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.waitFor(() => expect((refreshButton() as HTMLButtonElement).disabled).toBe(false));
+      await vi.advanceTimersByTimeAsync(2 * 60_000 + 1000);
+      expect(threadCalls()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(threadCalls()).toHaveLength(3);
+    });
+
+    it('SPEC-5/AC-96 Load more ở phút 4 không đếm lại: tự làm mới chạy ở phút 5', async () => {
+      serve((url) =>
+        url.searchParams.get('cursor') === null
+          ? json(200, { threads: page20, nextCursor: 'c1' })
+          : json(200, { threads: [row('t20', { subject: 'Thư 20' })], nextCursor: null, newSince: [] }),
+      );
+      open();
+      await screen.findByText('Thư 0');
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+      await screen.findByText('Thư 20');
+      const before = threadCalls().filter((u) => u.searchParams.get('cursor') === null).length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(threadCalls().filter((u) => u.searchParams.get('cursor') === null).length).toBe(before + 1));
+    });
+
+    it('SPEC-5/AC-97 tự làm mới đang chờ: nút khóa, ẩn/hiện tab không gọi thêm, lỗi thì không banner', async () => {
+      let calls = 0;
+      const late = deferred();
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : late.promise));
+      open();
+      await screen.findByText('Thư a');
+      await vi.advanceTimersByTimeAsync(FIVE_MIN);
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      await vi.waitFor(() => expect((refreshButton() as HTMLButtonElement).disabled).toBe(true));
+      setVisibility('hidden');
+      setVisibility('visible');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(threadCalls()).toHaveLength(2);
+      late.resolve(json(503));
+      await vi.waitFor(() => expect((refreshButton() as HTMLButtonElement).disabled).toBe(false));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('SPEC-5/AC-98 bấm làm mới rồi rời danh sách (sang tìm thư) trước khi API trả lời: không lỗi, không gọi thêm', async () => {
+      let calls = 0;
+      const late = deferred();
+      serve(() => (++calls === 1 ? json(200, { threads: three, nextCursor: null }) : late.promise));
+      const { unmount } = open();
+      await screen.findByText('Thư a');
+      fireEvent.click(refreshButton());
+      await vi.waitFor(() => expect(threadCalls()).toHaveLength(2));
+      unmount();
+      late.resolve(json(200, { threads: [fresh], nextCursor: null }));
+      await vi.advanceTimersByTimeAsync(2 * FIVE_MIN);
+      expect(threadCalls()).toHaveLength(2);
+    });
+
+    it('SPEC-5/AC-99 chữ nút: "Làm mới" và English "Refresh"', async () => {
+      const { strings: viStrings } = await import('../i18n/vi');
+      const { strings: en } = await import('../i18n/en');
+      expect(viStrings.threadList.refresh).toBe('Làm mới');
+      expect(en.threadList.refresh).toBe('Refresh');
+    });
   });
 });

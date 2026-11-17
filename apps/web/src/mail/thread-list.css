@@ -23,3 +23,9 @@
 .thread-list-more {
   align-self: center;
 }
+
+/* PLAN-6/TK-26, SPEC-5/R-19: nút Làm mới ở đầu danh sách. */
+.thread-list-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}

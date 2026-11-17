@@ -1,7 +1,7 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { fetchThreads } from './api';
 import { loadCompanyTimezone } from './company-config';
-import { initialListState, listReducer, parseThreadPage, threadListStrings } from './thread-list-state';
+import { initialListState, listReducer, parseThreadPage, reloadRows, threadListStrings, type RefreshTrigger } from './thread-list-state';
 import { useThreadActions } from './thread-actions-state';
 import { ThreadRow } from './ThreadRow';
 import { UndoBar } from './UndoBar';
@@ -19,6 +19,9 @@ interface ThreadListScreenProps {
 }
 
 const systemNow = () => new Date();
+
+// SPEC-5/R-19: tự làm mới mỗi 5 phút khi danh sách và tab đang hiện.
+const AUTO_REFRESH_MS = 5 * 60_000;
 
 // SPEC-3/R-07, R-18, DSN-1/RZ-51, RZ-62: danh sách hội thoại của một view; Load more nối sau hội thoại cuối và đưa newSince lên đầu.
 export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProps) {
@@ -38,6 +41,44 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
   });
   // Tăng mỗi khi đổi view hoặc tải lại, để kết quả của view cũ đến muộn bị bỏ.
   const generation = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // SPEC-5/R-19: mỗi lúc một lần làm mới; tải lại đủ số dòng đang hiện; đồng hồ đếm lại sau mỗi lần xong (ASM-04).
+  const refresh = useCallback(
+    (trigger: RefreshTrigger) => {
+      const current = stateRef.current;
+      if (current.status !== 'ready' || current.refreshing) return;
+      clearTimeout(timer.current);
+      const mine = generation.current;
+      dispatch({ type: 'refreshStarted' });
+      reloadRows((cursor) => fetchThreads(view, cursor).then(parseThreadPage), current.rows.length).then(
+        ({ rows, nextCursor }) => generation.current === mine && dispatch({ type: 'refreshDone', rows, nextCursor }),
+        () => generation.current === mine && dispatch({ type: 'refreshFailed', trigger }),
+      );
+    },
+    [view],
+  );
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
+  const ready = state.status === 'ready';
+  const refreshing = ready && state.refreshing;
+  useEffect(() => {
+    if (!ready || refreshing) return;
+    const schedule = () => {
+      clearTimeout(timer.current);
+      if (document.visibilityState !== 'hidden') timer.current = setTimeout(() => refreshRef.current('timer'), AUTO_REFRESH_MS);
+    };
+    const onVisibility = () => (document.visibilityState === 'hidden' ? clearTimeout(timer.current) : refreshRef.current('timer'));
+    schedule();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(timer.current);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [ready, refreshing, view, attempt]);
 
   useEffect(() => {
     const mine = ++generation.current;
@@ -92,6 +133,12 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
   return (
     <section className="thread-list">
       {spamNotice}
+      <div className="thread-list-toolbar">
+        <Button className="thread-list-refresh" disabled={state.refreshing} onClick={() => refresh('button')}>
+          {threadListStrings.refresh}
+        </Button>
+      </div>
+      {state.refreshFailed && <ErrorBanner message={threadListStrings.loadError} retryLabel={threadListStrings.tryAgain} onRetry={() => refresh('button')} />}
       {actions.error !== undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {rows.length === 0 ? (
@@ -104,13 +151,14 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
         </ul>
       )}
       {/* SPEC-5/R-02, R-08, SPEC-3/R-09: lỗi Load more giữ các dòng đã tải; banner có Thử lại thay chỗ nút Load more. */}
-      {state.loadMoreFailed &&
+      {!state.refreshFailed &&
+        state.loadMoreFailed &&
         (state.nextCursor !== null ? (
           <ErrorBanner message={threadListStrings.loadError} retryLabel={threadListStrings.tryAgain} onRetry={() => loadMore(state.nextCursor as string)} />
         ) : (
           <ErrorBanner message={threadListStrings.loadError} />
         ))}
-      {state.nextCursor !== null && !state.loadMoreFailed && (
+      {state.nextCursor !== null && !state.loadMoreFailed && !state.refreshFailed && (
         <Button className="thread-list-more" disabled={state.loadingMore} onClick={() => loadMore(state.nextCursor as string)}>
           {threadListStrings.loadMore}
         </Button>

@@ -514,6 +514,7 @@ export const strings: Strings = {
     loadError: "Couldn't load your messages. Google is having a temporary problem.",
     tryAgain: 'Try again',
     loadMore: 'Load more',
+    refresh: 'Refresh',
     emptyByView: {
       inbox: 'Your inbox is empty. New mail sent to your alias will appear here.',
       sent: "You haven't sent any messages.",
