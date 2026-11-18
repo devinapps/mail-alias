@@ -4,7 +4,7 @@ title: Giao diện hộp thư mail (SPEC-5)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-5@2.0.0]
+parent: [SPEC-5@1.6.0]
 supersedes:
 approved_by:
 approved_at:

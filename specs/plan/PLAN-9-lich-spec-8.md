@@ -4,7 +4,7 @@ title: Lịch (SPEC-8)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-2@0.3.0]
+parent: [DSN-2@0.2.0]
 ---
 
 # PLAN-9: Lịch (SPEC-8)
