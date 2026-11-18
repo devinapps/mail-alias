@@ -57,16 +57,16 @@ describe('Drive: xem trước, tải về, chia sẻ (SPEC-9/F-04, F-06)', () =>
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-9/AC-47 PDF hiện trong trình xem sandbox, có tên, cỡ, loại và nút Download', async () => {
+  it('SPEC-9/AC-47 PDF hiện trong trình xem của trình duyệt (<object>, không sandbox vì Chrome chặn), có tên, cỡ, loại và nút Download', async () => {
     serve(preview({}));
     await open(`/drive?preview=${fileItem.id}`);
     const dialog = await screen.findByRole('dialog', { name: previewFixture.body.name });
     expect(within(dialog).getByText('200 KB')).toBeTruthy();
     expect(within(dialog).getByText(previewFixture.body.kind)).toBeTruthy();
-    const frame = within(dialog).getByTitle(previewFixture.body.name);
-    expect(frame.tagName).toBe('IFRAME');
-    expect(frame.getAttribute('src')).toBe(previewFixture.body.previewUrl);
-    expect(frame.hasAttribute('sandbox')).toBe(true);
+    const frame = within(dialog).getByLabelText(previewFixture.body.name);
+    expect(frame.tagName).toBe('OBJECT');
+    expect(frame.getAttribute('data')).toBe(previewFixture.body.previewUrl);
+    expect(frame.getAttribute('type')).toBe('application/pdf');
     expect(within(dialog).getByRole('button', { name: previewStrings.download })).toBeTruthy();
   });
 

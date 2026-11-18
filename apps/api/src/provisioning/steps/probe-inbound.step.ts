@@ -30,7 +30,24 @@ export function buildProbeMail(input: { from: string; to: string; subject: strin
   return { raw: `${lines.join('\r\n')}\r\n\r\nThu thu kiem tra ready`, messageId };
 }
 
-export const bareMessageId = (messageId: string): string => messageId.replace(/^<(.*)>$/s, '$1');
+
+// DSN-1/RZ-28 0.9.0: Gmail thay Message-ID lúc gửi, nên thư thử khớp theo một mã ngẫu nhiên (chỉ chữ và số, Gmail tìm được theo một token) trong Subject.
+export const newProbeCode = (): string => randomUUID().replace(/-/g, '');
+export const probeSubject = (label: string, code: string): string => `${label} ${code}`;
+
+// "Tên <địa chỉ>, địa chỉ khác" thành danh sách địa chỉ chữ thường.
+export const addressesOf = (header: string): string[] =>
+  header
+    .split(',')
+    .map((part) => (/<([^>]+)>/.exec(part)?.[1] ?? part).trim().toLowerCase())
+    .filter((address) => address !== '');
+
+export const headerOfMessage = (message: { payload?: { headers?: { name: string; value: string }[] } }, name: string): string | undefined =>
+  message.payload?.headers?.find((item) => item.name.toLowerCase() === name)?.value;
+
+// Khớp khi Subject chứa mã và To gồm đúng địa chỉ nhận (SPEC-2/R-07: thư thử được giao tới đúng hộp thư).
+export const probeMatches = (message: { payload?: { headers?: { name: string; value: string }[] } }, code: string, recipient: string): boolean =>
+  (headerOfMessage(message, 'subject') ?? '').includes(code) && addressesOf(headerOfMessage(message, 'to') ?? '').includes(recipient.toLowerCase());
 
 export const PROBE_INBOUND_STEP_NAME = 'probe_inbound';
 
@@ -48,18 +65,18 @@ export class ProbeInboundStep implements ProvisioningStep {
   async run(ctx: ProvisioningStepContext): Promise<StepResult> {
     const firstCallAt = ctx.firstCallAt ?? ctx.clock.now();
     const hubRef = { flow: ctx.flow, mailbox: ctx.hubAddress };
-    const mail = buildProbeMail({ from: this.probeMailbox, to: ctx.address, subject: 'Kiem tra thu den', domainOf: this.probeMailbox });
+    const code = newProbeCode();
+    const mail = buildProbeMail({ from: this.probeMailbox, to: ctx.address, subject: probeSubject('Kiem tra thu den', code), domainOf: this.probeMailbox });
     try {
       await confirmWithReadBack(
         {
           name: this.name,
           write: () => this.gmail.sendMessage({ flow: GOOGLE_FLOW.probe, mailbox: this.probeMailbox }, mail.raw),
           read: async () => {
-            const page = await this.gmail.listMessages(hubRef, { labelIds: ['INBOX'], q: `rfc822msgid:${bareMessageId(mail.messageId)}` });
+            const page = await this.gmail.listMessages(hubRef, { labelIds: ['INBOX'], q: `subject:${code}` });
             for (const ref of page.messages) {
-              const found = await this.gmail.getMessageMetadata(hubRef, ref.id, ['Message-ID']);
-              const header = found.payload?.headers?.find((item) => item.name.toLowerCase() === 'message-id')?.value;
-              if (header !== undefined && bareMessageId(header.trim()) === bareMessageId(mail.messageId)) return true;
+              const found = await this.gmail.getMessageMetadata(hubRef, ref.id, ['Subject', 'To']);
+              if (probeMatches(found, code, ctx.address)) return true;
             }
             return false;
           },

@@ -72,12 +72,25 @@ export function SearchScreen({ now = systemNow }: { now?: () => Date }) {
           {state.rows.length === 0 ? (
             <p>{t.empty}</p>
           ) : (
-            <ul>
+            <ul className="thread-list-rows">
               {state.rows.map((row) => (
-                <li key={row.id}>
-                  <span data-testid="from">{row.from}</span> <Link to={conversationPath(row.threadId, row.id)}>{row.subject}</Link>{' '}
-                  <span data-testid="snippet">{row.snippet}</span>{' '}
-                  <time dateTime={new Date(row.internalDate).toISOString()}>{formatMailTime(new Date(row.internalDate).toISOString(), current, timeZone)}</time>
+                // Báo cáo kiểm thử U4: cùng kiểu dòng với danh sách thư (không có nút thao tác vì kết quả tìm là từng thư).
+                <li key={row.id} className="thread-row thread-row-search">
+                  <span data-testid="from" className="thread-row-senders">
+                    {row.from}
+                  </span>
+                  <span className="thread-row-line">
+                    <Link className="thread-row-subject" to={conversationPath(row.threadId, row.id)}>
+                      {row.subject}
+                    </Link>
+                    <span className="thread-row-snippet">{' – '}</span>
+                    <span data-testid="snippet" className="thread-row-snippet">
+                      {row.snippet}
+                    </span>
+                  </span>
+                  <time className="thread-row-time" dateTime={new Date(row.internalDate).toISOString()}>
+                    {formatMailTime(new Date(row.internalDate).toISOString(), current, timeZone)}
+                  </time>
                 </li>
               ))}
             </ul>

@@ -54,7 +54,8 @@
 .accounts-table td {
   padding: var(--space-3);
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  /* Báo cáo kiểm thử UI4: `anywhere` thu nhỏ cột và ngắt giữa địa chỉ email; `break-word` chỉ ngắt khi một từ dài hơn cả dòng. */
+  overflow-wrap: break-word;
   vertical-align: middle;
 }
 

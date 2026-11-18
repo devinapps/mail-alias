@@ -174,7 +174,8 @@ export function AccountsPage() {
                   </td>
                   <td data-label={text.columns.actions} className="account-actions">
                     {account.address !== myAddress && <Button onClick={() => setResetting(account)}>{text.actions.resetPassword}</Button>}
-                    {(account.state === 'enabled' || account.state === 'disabled') && (
+                    {/* Báo cáo kiểm thử 2026-11-09 (A2): admin không tự khóa hoặc tự xóa mình; máy chủ cũng chặn (CANNOT_DISABLE_SELF, CANNOT_DELETE_SELF). */}
+                    {account.address !== myAddress && (account.state === 'enabled' || account.state === 'disabled') && (
                       <Button disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
                         {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
                       </Button>
@@ -185,7 +186,7 @@ export function AccountsPage() {
                     )}
                     {/* SPEC-6/R-15: chỉ dòng setup incomplete có "Xem bước". */}
                     {account.state === 'setup_incomplete' && <Button onClick={() => setStepsTarget(account)}>{text.steps.open}</Button>}
-                    <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>
+                    {account.address !== myAddress && <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>}
                   </td>
                 </tr>
               ))}

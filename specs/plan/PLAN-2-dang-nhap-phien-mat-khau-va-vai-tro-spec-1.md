@@ -4,7 +4,7 @@ title: Đăng nhập, phiên, mật khẩu và vai trò (SPEC-1)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-1@0.8.0]
+parent: [DSN-1@0.9.0]
 supersedes:
 approved_by:
 approved_at:

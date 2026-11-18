@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 // PLAN-4/TK-01, DSN-1/CMP-05, DSN-1/DEC-12: máy chủ Gmail giả qua HTTP thật cho test của PLAN-4 (client Gmail, chỉ mục từ history, gửi, nhập, đồng bộ bù).
 // Chỉ mô phỏng phần Gmail API v1 mà mail dùng: list, get (minimal, metadata, full, raw), batch, history, modify, send, import, delete (xóa hẳn), đọc send-as, labels.list và labels.create.
 // Chọn có chủ ý (ghi lại để TK sau không ngạc nhiên):
-//  - q của list chỉ hiểu `rfc822msgid:<giá trị>`; q khác trả 400 thay vì lặng lẽ bỏ qua.
+//  - q của list chỉ hiểu `rfc822msgid:<giá trị>` và `subject:<giá trị không có khoảng trắng>` (Subject chứa giá trị, không phân biệt hoa thường); q khác trả 400 thay vì lặng lẽ bỏ qua.
+//  - rewriteMessageIdOnSend (mặc định tắt): messages.send thay Message-ID của thư bằng ID do Gmail đặt, như Gmail thật (PLAN-3/TK-61).
 //  - một lời gọi modify là MỘT bản ghi history (có thể mang cả labelsAdded và labelsRemoved), và không ghi gì khi label không đổi.
 //  - thư nhập (import) không có label nếu metadata không nêu labelIds.
 //  - attachments.get trả {size, data} base64url của đúng part có attachmentId (`<id thư>-<partId>`).
@@ -371,6 +372,7 @@ const MESSAGES_ROUTE = /^(upload\/)?gmail\/v1\/users\/([^/]+)\/(.+)$/;
 
 export class FakeGmail {
   readonly calls: FakeGmailCall[] = [];
+  rewriteMessageIdOnSend = false;
   private readonly mailboxes = new Map<string, FakeMailbox>();
   private failures: Failure[] = [];
   private server!: Server;
@@ -396,6 +398,7 @@ export class FakeGmail {
   // Xóa hộp thư, lời gọi và chuỗi lỗi; máy chủ vẫn chạy để dùng chung cho cả file test.
   reset(): void {
     this.mailboxes.clear();
+    this.rewriteMessageIdOnSend = false;
     this.calls.length = 0;
     this.failures = [];
   }
@@ -550,17 +553,24 @@ export class FakeGmail {
     const wanted = params.getAll('labelIds');
     const includeSpamTrash = params.get('includeSpamTrash') === 'true';
     let messageId: string | undefined;
+    let subjectPart: string | undefined;
     const q = params.get('q');
     if (q) {
-      const match = /^\s*rfc822msgid:(\S+)\s*$/.exec(q);
-      if (!match) return errorReply(400, { message: `FakeGmail chỉ hiểu q = rfc822msgid:<giá trị>, nhận: ${q}` });
-      messageId = normalizeMessageId(match[1]!);
+      const byId = /^\s*rfc822msgid:(\S+)\s*$/.exec(q);
+      const bySubject = /^\s*subject:(\S+)\s*$/.exec(q);
+      if (byId) messageId = normalizeMessageId(byId[1]!);
+      else if (bySubject) subjectPart = bySubject[1]!.toLowerCase();
+      else return errorReply(400, { message: `FakeGmail chỉ hiểu q = rfc822msgid:<giá trị> hoặc subject:<giá trị>, nhận: ${q}` });
     }
     const matching = mailbox
       .messages()
       .map((message, index) => ({ message, index }))
       .filter(({ message }) => wanted.every((label) => message.labelIds.includes(label)))
       .filter(({ message }) => includeSpamTrash || ['SPAM', 'TRASH'].every((label) => wanted.includes(label) || !message.labelIds.includes(label)))
+      .filter(({ message }) => {
+        if (subjectPart === undefined) return true;
+        return (headerOf(parseEntity(message.raw).headers, 'subject') ?? '').toLowerCase().includes(subjectPart);
+      })
       .filter(({ message }) => {
         if (messageId === undefined) return true;
         const header = headerOf(parseEntity(message.raw).headers, 'message-id');
@@ -659,7 +669,8 @@ export class FakeGmail {
 
     const options = { ...(metadata.threadId ? { threadId: metadata.threadId } : {}) };
     if (operation === 'messages.send') {
-      const message = mailbox.add(raw, ['SENT'], options);
+      const sentRaw = this.rewriteMessageIdOnSend ? raw.replace(/^Message-ID:.*$/im, `Message-ID: <CA${randomUUID().replace(/-/g, '')}@mail.gmail.com>`) : raw;
+      const message = mailbox.add(sentRaw, ['SENT'], options);
       mailbox.sent.push(message);
       return { status: 200, body: { id: message.id, threadId: message.threadId, labelIds: message.labelIds } };
     }

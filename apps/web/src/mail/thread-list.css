@@ -18,6 +18,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* Báo cáo kiểm thử UI2: nền dòng đầu và dòng cuối (hover, chưa đọc) không lòi ra ngoài góc bo của khung. */
+  overflow: hidden;
 }
 
 .thread-list-more {
