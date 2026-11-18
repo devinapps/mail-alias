@@ -2,15 +2,15 @@
 id: SRC-100
 title: Owner yêu cầu 2026-11-18: bố cục popup chi tiết sự kiện và chế độ tối
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:d6fa3ab55e268594d28c1c97
 ---
 Yêu cầu của owner (2026-11-18), kèm ảnh popup chi tiết sự kiện "Test attach file" của app ở chế độ sáng và tối, và ảnh popup của Google Calendar làm mẫu:
 "improve layout của popup.

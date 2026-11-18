@@ -2,15 +2,15 @@
 id: SRC-101
 title: Owner answers 2026-11-18: phát hiện review SPEC-8 2.1.0
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:6e2e454467668790cdec57f2
 ---
 Trả lời phát hiện review của SPEC-8 2.1.0 (R-28 popup chi tiết sự kiện).
 
