@@ -18,8 +18,8 @@ const respond = (status: number, body?: unknown) =>
 const setWidth = (width: number) =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
 
-// SPEC-6/R-01: bảy mục menu quản trị theo thứ tự (UI-02..UI-08).
-const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
+// SPEC-6/R-01: sáu mục (tạm ẩn Chuyển nhân viên thành alias) menu quản trị theo thứ tự (UI-02..UI-08).
+const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
 const HINT = 'Tài khoản admin không có hộp thư, lịch hay Drive.';
 const appsNav = () => screen.getByRole('navigation', { name: strings.drive.apps });
 const adminMenu = () => screen.getByRole('navigation', { name: 'Quản trị' });
@@ -54,7 +54,7 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-6/AC-01 admin mở /admin thì tới /admin/accounts; "Quản trị" là mục mở trên cột icon; menu bảy mục theo thứ tự; không có ba thẻ lớn', async () => {
+  it('SPEC-6/AC-01 admin mở /admin thì tới /admin/accounts; "Quản trị" là mục mở trên cột icon; menu sáu mục (tạm ẩn Chuyển nhân viên thành alias) theo thứ tự; không có ba thẻ lớn', async () => {
     sessionStore.set(admin);
     const { router, container } = open('/admin');
     await screen.findByRole('heading', { name: 'Tài khoản' });
@@ -86,7 +86,7 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(within(drawer).getByRole('link', { name: 'Hub' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('SPEC-6/AC-57 admin ở /admin/hubs bấm icon "Quản trị" thì /admin/accounts mở, "Quản trị" là mục mở, menu là menu quản trị bảy mục', async () => {
+  it('SPEC-6/AC-57 admin ở /admin/hubs bấm icon "Quản trị" thì /admin/accounts mở, "Quản trị" là mục mở, menu là menu quản trị sáu mục (tạm ẩn Chuyển nhân viên thành alias)', async () => {
     sessionStore.set(admin);
     const { router } = open('/admin/hubs');
     await screen.findByRole('heading', { name: 'Hub' });
@@ -126,7 +126,6 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     sessionStore.set(admin);
     const pages = [
       ['/admin/upgrades', 'Nâng cấp alias'],
-      ['/admin/conversions', 'Chuyển nhân viên thành alias'],
       ['/admin/announcements', 'Thông báo'],
       ['/admin/reconciliation', 'Đối soát'],
     ];
@@ -184,7 +183,7 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(document.activeElement).toBe(items[1]);
   });
 
-  it('SPEC-6/AC-128 admin ở /admin/accounts rộng 375 bấm ☰: ngăn kéo có Hộp thư, Lịch, Drive mờ, dòng chú thích, Quản trị và bảy mục menu; bấm Hộp thư không đổi trang', async () => {
+  it('SPEC-6/AC-128 admin ở /admin/accounts rộng 375 bấm ☰: ngăn kéo có Hộp thư, Lịch, Drive mờ, dòng chú thích, Quản trị và sáu mục (tạm ẩn Chuyển nhân viên thành alias) menu; bấm Hộp thư không đổi trang', async () => {
     setWidth(375);
     sessionStore.set(admin);
     const { router } = open('/admin/accounts');
@@ -194,7 +193,7 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(items.map((item) => item.querySelector('.app-nav-label')!.textContent)).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
     expect(items.slice(0, 3).map((item) => item.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
     expect(within(drawer).getByText(HINT, { selector: '.app-nav-note' })).toBeTruthy();
-    expect(within(drawer).getByRole('navigation', { name: 'Quản trị' }).querySelectorAll('a')).toHaveLength(7);
+    expect(within(drawer).getByRole('navigation', { name: 'Quản trị' }).querySelectorAll('a')).toHaveLength(6);
     fireEvent.click(items[0]!);
     expect(router.state.location.pathname).toBe('/admin/accounts');
   });

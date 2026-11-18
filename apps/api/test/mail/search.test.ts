@@ -47,6 +47,9 @@ describe('tìm thư của alias (PLAN-4/TK-47)', () => {
   let hubMessages: Array<{ id: string; threadId: string }> = [];
   let listCalls: GmailListOptions[] = [];
   let batchCalls = 0;
+  // Báo cáo kiểm thử 2026-11-09: Gmail chỉ khớp từ nguyên. `gmailKnows` giới hạn thư mà list của Gmail trả; `content` đổi tiêu đề và đoạn trích.
+  let gmailKnows: ((id: string) => boolean) | undefined;
+  let content: Record<string, { subject?: string; snippet?: string }> = {};
 
   const client = {
     async listMessages(_ref: unknown, options: GmailListOptions = {}): Promise<GmailListPage> {
@@ -54,7 +57,7 @@ describe('tìm thư của alias (PLAN-4/TK-47)', () => {
       const size = options.maxResults ?? 100;
       const offset = Number(options.pageToken ?? 0);
       // Thứ tự cố ý khác thứ tự đúng (theo id tăng dần = cũ trước) để chứng minh server tự xếp mới nhất trước.
-      const all = [...hubMessages].sort((x, y) => (x.id < y.id ? -1 : 1));
+      const all = hubMessages.filter((message) => gmailKnows?.(message.id) ?? true).sort((x, y) => (x.id < y.id ? -1 : 1));
       return {
         messages: all.slice(offset, offset + size),
         ...(offset + size < all.length ? { nextPageToken: String(offset + size) } : {}),
@@ -67,9 +70,9 @@ describe('tìm thư của alias (PLAN-4/TK-47)', () => {
         message: {
           id,
           threadId: `t-${id}`,
-          snippet: `snippet ${id}`,
+          snippet: content[id]?.snippet ?? `snippet ${id}`,
           internalDate: '0',
-          payload: { headers: [{ name: 'Subject', value: `Tieu de ${id}` }, { name: 'From', value: `Nguoi gui ${id} <x@example.invalid>` }] },
+          payload: { headers: [{ name: 'Subject', value: content[id]?.subject ?? `Tieu de ${id}` }, { name: 'From', value: `Nguoi gui ${id} <x@example.invalid>` }] },
         },
       })) as GmailBatchItem[];
     },
@@ -98,6 +101,8 @@ describe('tìm thư của alias (PLAN-4/TK-47)', () => {
     hubMessages = [];
     listCalls = [];
     batchCalls = 0;
+    gmailKnows = undefined;
+    content = {};
     hubId = await seedHub(pool);
     const first = (await seedMailAlias(pool, hubId, { address: testAddress('alias-a') })).account;
     const second = (await seedMailAlias(pool, hubId, { address: testAddress('alias-b') })).account;
@@ -161,6 +166,27 @@ describe('tìm thư của alias (PLAN-4/TK-47)', () => {
         }
       }
     }
+  });
+
+  it('Báo cáo kiểm thử: tìm "999" ra thư có "999999" trong tiêu đề hoặc đoạn trích dù Gmail không khớp; thư khác và thư của alias khác không vào kết quả', async () => {
+    const inSubject = await seed(a, BASE_DATE);
+    const inSnippet = await seed(a, BASE_DATE + 1000);
+    const unrelated = await seed(a, BASE_DATE + 2000);
+    const theirs = await seed(b, BASE_DATE + 3000);
+    gmailKnows = () => false;
+    content = {
+      [inSubject]: { subject: 'Don hang 999999' },
+      [inSnippet]: { snippet: 'ma so 999999 da xu ly' },
+      [theirs]: { subject: 'Cua alias khac 999999' },
+    };
+    const page = await search(a, '999');
+    expect(page.results.map((row) => row.id)).toEqual([inSnippet, inSubject]);
+    expect(page.results.map((row) => row.id)).not.toContain(unrelated);
+    expect(page.results.map((row) => row.id)).not.toContain(theirs);
+    // Không phân biệt hoa thường; từ khóa một ký tự không quét.
+    content[inSubject] = { subject: 'Hop Dong ABC' };
+    expect((await search(a, 'hop dong')).results.map((row) => row.id)).toEqual([inSubject]);
+    expect((await search(a, '9')).results).toEqual([]);
   });
 
   it('SPEC-3/AC-80 escape: dấu ngoặc kép trong chuỗi không thoát được cụm từ', () => {

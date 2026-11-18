@@ -21,6 +21,7 @@ import type { MailView } from './mail-view';
 import { isAttachment, selectContent, type MessageContent } from './message-content';
 import { VIEW_FILTER } from './thread-list.repository';
 import { displayName } from './thread-row';
+import { decodeSnippet } from './snippet-text';
 
 // Xuất để test bắt dòng cảnh báo thư mồ côi.
 export const logger = createLogger().child({ component: 'mail' });
@@ -246,7 +247,7 @@ export class ThreadDetailService {
               ...base,
               expanded: true,
               sender: sender(full),
-              snippet: full.snippet ?? '',
+              snippet: decodeSnippet(full.snippet),
               to: addressesOf(full, 'To'),
               cc: addressesOf(full, 'Cc'),
               date: headerValue(full, 'Date'),
@@ -257,7 +258,7 @@ export class ThreadDetailService {
           }
           const message = summary.get(row.id);
           if (!message) throw new Error('Lệnh batch metadata thiếu thư');
-          return { ...base, expanded: false, sender: sender(message), snippet: message.snippet ?? '' };
+          return { ...base, expanded: false, sender: sender(message), snippet: decodeSnippet(message.snippet) };
         }),
     };
   }

@@ -81,15 +81,27 @@ describe('trang Chuyển nhân viên thành alias (PLAN-7/TK-24)', () => {
     expect(button(text.preview).disabled).toBe(true);
     cleanup();
 
-    handlers['/api/admin/hubs/selectable'] = () => respond(200, { items: [hub1], default_hub_id: 'hub-1' });
+    handlers['/api/admin/hubs/selectable'] = () => respond(200, { items: [hub1, { ...hub1, id: 'hub-2', address: 'hub-2@example.test' }], default_hub_id: null });
     open();
     await screen.findByRole('option', { name: 'hub-1@example.test (3/30)' });
+    // Báo cáo kiểm thử UI1: dòng đầu là gợi ý "Chọn hub…" không chọn được, không còn dòng trống.
+    expect((field(text.targetHub) as HTMLSelectElement).value).toBe('');
+    expect((screen.getByRole('option', { name: text.chooseHub }) as HTMLOptionElement).disabled).toBe(true);
     expect(button(text.preview).disabled).toBe(true);
     type(text.employeeAddress, 'nv1@example.test');
     expect(button(text.preview).disabled).toBe(true);
     type(text.employeeAddress, '');
     type(text.targetHub, 'hub-1');
     expect(button(text.preview).disabled).toBe(true);
+    type(text.employeeAddress, 'nv1@example.test');
+    expect(button(text.preview).disabled).toBe(false);
+  });
+
+  it('Báo cáo kiểm thử UI1: chỉ có một hub thì chọn sẵn hub đó', async () => {
+    handlers['/api/admin/hubs/selectable'] = () => respond(200, { items: [hub1], default_hub_id: null });
+    open();
+    await screen.findByRole('option', { name: 'hub-1@example.test (3/30)' });
+    expect((field(text.targetHub) as HTMLSelectElement).value).toBe('hub-1');
     type(text.employeeAddress, 'nv1@example.test');
     expect(button(text.preview).disabled).toBe(false);
   });

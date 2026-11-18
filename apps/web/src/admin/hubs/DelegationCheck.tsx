@@ -29,7 +29,15 @@ export function DelegationCheck() {
       <Button onClick={() => void run()} disabled={state.status === 'running'}>
         {text.check}
       </Button>
-      {state.status === 'running' && <Skeleton label={strings.loadingSession} />}
+      {/* Báo cáo kiểm thử UI5/A8: chữ "Đang kiểm tra…" kèm khung chờ, kiểm mất khoảng 10 giây. */}
+      {state.status === 'running' && (
+        <>
+          <p role="status" className="hubs-checking">
+            {text.checking}
+          </p>
+          <Skeleton label={strings.loadingSession} />
+        </>
+      )}
       {state.status === 'failed' && <ErrorBanner message={text.failed} retryLabel={strings.admin.hubs.retry} onRetry={() => void run()} />}
       {state.status === 'done' && state.results.length === 0 && <EmptyState message={text.empty} />}
       {state.status === 'done' && state.results.length > 0 && (

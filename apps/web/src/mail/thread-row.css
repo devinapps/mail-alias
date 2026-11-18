@@ -119,3 +119,23 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Báo cáo kiểm thử U4: kết quả tìm kiếm cùng kiểu dòng với danh sách thư, ba cột (người gửi, tiêu đề và đoạn trích, thời gian). */
+.thread-row-search {
+  grid-template-columns: 180px minmax(0, 1fr) 96px;
+}
+.thread-row-search a {
+  color: inherit;
+  text-decoration: none;
+}
+.thread-row-search:hover {
+  background: var(--surface-muted);
+}
+@media (max-width: 1099px) {
+  .thread-row-search {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'senders time'
+      'line line';
+  }
+}

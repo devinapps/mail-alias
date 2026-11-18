@@ -48,7 +48,7 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
     listSelectableHubs().then(
       (loaded) => {
         setHubs(loaded);
-        setHubId(loaded.default_hub_id ?? '');
+        setHubId(loaded.default_hub_id ?? (loaded.items.length === 1 ? loaded.items[0]!.id : ''));
       },
       () => setHubsFailed(true),
     );
@@ -90,6 +90,9 @@ export function CreateAliasForm({ onCreated, onCancel }: Props) {
       <label>
         {text.hub}
         <select name="hub_id" value={hubId} onChange={(event) => setHubId(event.target.value)}>
+          <option value="" disabled>
+            {text.chooseHub}
+          </option>
           {hubs?.items.map((hub) => (
             <option key={hub.id} value={hub.id}>
               {text.hubOption(hub.address, hub.load, hub.capacity)}

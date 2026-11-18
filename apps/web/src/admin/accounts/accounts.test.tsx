@@ -111,8 +111,10 @@ describe('màn hình admin tài khoản', () => {
     fireEvent.click(await screen.findByRole('button', { name: text.actions.createAlias }));
 
     const select = (await screen.findByLabelText(text.create.hub)) as HTMLSelectElement;
-    await waitFor(() => expect(select.options).toHaveLength(2));
-    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([text.create.hubOption('hub-a@example.test', 29, 30), text.create.hubOption('hub-b@example.test', 8, 30)]);
+    await waitFor(() => expect(select.options).toHaveLength(3));
+    // Báo cáo kiểm thử UI1: dòng đầu là gợi ý "Chọn hub…" (không chọn được), rồi hai hub.
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([text.create.chooseHub, text.create.hubOption('hub-a@example.test', 29, 30), text.create.hubOption('hub-b@example.test', 8, 30)]);
+    expect((select.options[0] as HTMLOptionElement).disabled).toBe(true);
     expect(select.value).toBe('hub-b-id');
   });
 
@@ -526,6 +528,17 @@ describe('màn hình admin tài khoản', () => {
     expect((await rowOf(LAN0.address)).getByRole('button', { name: text.actions.delete })).toBeTruthy();
     expect((await rowOf(ME.address)).queryByRole('button', { name: text.actions.resetPassword })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Chi tiết' })).toBeNull();
+  });
+
+  it('Báo cáo kiểm thử A2: dòng của chính admin không có nút Khóa đăng nhập và Xóa; dòng khác vẫn có', async () => {
+    signIn();
+    routes = () => json({ items: [ME, LAN0], total: 2 });
+    render(<AccountsPage />);
+    expect((await rowOf(LAN0.address)).getByRole('button', { name: text.actions.disable })).toBeTruthy();
+    const mine = await rowOf(ME.address);
+    expect(mine.queryByRole('button', { name: text.actions.disable })).toBeNull();
+    expect(mine.queryByRole('button', { name: text.actions.enable })).toBeNull();
+    expect(mine.queryByRole('button', { name: text.actions.delete })).toBeNull();
   });
 
   it('SPEC-6/AC-49 bấm Đặt lại mật khẩu: popup trên lớp phủ nêu lan0@example.test, ô Mật khẩu tạm trống và che ký tự, nút chính khóa khi ô rỗng và có nút Hủy', async () => {

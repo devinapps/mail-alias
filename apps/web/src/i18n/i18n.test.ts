@@ -78,6 +78,30 @@ const contextual: Record<string, string> = {
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
   // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
   'conversation.open': 'Open',
+  // Báo cáo kiểm thử 2026-11-09 (A7, UI1, UI5): chữ mới chưa có trong mục 12 và SRC-77.
+  'admin.audit.actions.account_delete': 'Delete account',
+  'admin.audit.actions.account_disable': 'Disable sign-in',
+  'admin.audit.actions.account_enable': 'Enable sign-in',
+  'admin.audit.actions.convert_to_alias': 'Employee to alias',
+  'admin.audit.actions.create_admin': 'Create admin',
+  'admin.audit.actions.create_alias': 'Create alias',
+  'admin.audit.actions.delegation_health_check': 'Check delegation',
+  'admin.audit.actions.delete_old_employee_account': 'Delete old employee account',
+  'admin.audit.actions.hub_add': 'Add hub',
+  'admin.audit.actions.hub_capacity': 'Change hub capacity',
+  'admin.audit.actions.hub_disable': 'Disable hub',
+  'admin.audit.actions.hub_enable': 'Enable hub',
+  'admin.audit.actions.move_aliases': 'Move aliases',
+  'admin.audit.actions.reconciliation_acknowledge': 'Acknowledge reconciliation',
+  'admin.audit.actions.reconciliation_run': 'Run reconciliation',
+  'admin.audit.actions.retire_hub': 'Retire hub',
+  'admin.audit.actions.retry_alias': 'Retry alias setup',
+  'admin.audit.actions.rollback_upgrade': 'Roll back upgrade',
+  'admin.audit.actions.send_announcement': 'Send announcement',
+  'admin.audit.actions.upgrade_plain_alias': 'Upgrade alias',
+  'admin.hubs.delegation.checking': 'Checking delegation…',
+  'admin.accounts.create.chooseHub': 'Choose hub…',
+  'admin.conversions.chooseHub': 'Choose hub…',
 };
 
 describe('tệp ngôn ngữ', () => {

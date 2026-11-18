@@ -95,6 +95,16 @@
   border-radius: var(--space-1);
   cursor: pointer;
 }
+/* Báo cáo kiểm thử U5: ô sự kiện hẹp (trùng giờ) cho giờ và tiêu đề xuống dòng thay vì cắt chữ. */
+.cal-grid .fc-timegrid-event .fc-event-time,
+.cal-grid .fc-timegrid-event .fc-event-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.cal-grid .fc-timegrid-event .fc-event-main-frame {
+  flex-wrap: wrap;
+}
 /* SPEC-8/R-23: sự kiện ngắn vẫn đủ cao để bấm (eventMinHeight 24px). */
 .cal-grid .fc-timegrid-event-short .fc-event-main {
   padding-block: 0;
