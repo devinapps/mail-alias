@@ -259,4 +259,23 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) event.resource.status = 'cancelled';
     expect((await invitationOf(a.cookie)).attachments).toEqual([]);
   });
+
+  it('SPEC-5/AC-110 thư lời mời mở sau qua /messages/:id/body cũng có tệp hiện tại của sự kiện', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    await target(a.cookie);
+    const body = (await (await realFetch(`${harness.baseUrl}/api/mail/messages/${MESSAGE_ID}/body`, { headers: { cookie: a.cookie } })).json()) as { invitation: { attachments: { title: string }[] } };
+    expect(body.invitation.attachments.map((file) => file.title)).toEqual(['Agenda.pdf']);
+  });
+
+  it('SPEC-5/AC-111 alias đã trả lời No vẫn thấy tệp; tệp không có tên hiện link làm tên', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS.replace('SEQUENCE:0', 'SEQUENCE:0\r\nATTACH:https://drive.google.com/file/d/7'));
+    await target(a.cookie);
+    const { rows } = await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id]);
+    for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) {
+      event.resource.attendees = [{ email: rows[0]!.calendar_id, responseStatus: 'declined' }];
+    }
+    expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'https://drive.google.com/file/d/7', mimeType: null, url: 'https://drive.google.com/file/d/7' }]);
+  });
 });

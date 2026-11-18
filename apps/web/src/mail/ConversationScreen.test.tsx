@@ -762,4 +762,40 @@ describe('màn hình hội thoại', () => {
     expect(card.queryByTestId('link-attachment-card')).toBeNull();
     expect(card.queryByText('Mở')).toBeNull();
   });
+
+  it('SPEC-5/AC-109 sự kiện có "Agenda.pdf" link /d/1 hai lần và "Agenda.pdf" link /d/9: hai thẻ', async () => {
+    server.m3Attachments = [];
+    const other = { ...agenda, url: 'https://drive.google.com/file/d/9' };
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, agenda, other] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    expect(card.getByText('Đính kèm (2)')).toBeTruthy();
+    expect(card.getAllByTestId('link-attachment-card').map((link) => link.getAttribute('href'))).toEqual([agenda.url, other.url]);
+  });
+
+  it('SPEC-5/AC-112 thẻ invite.ics đã gộp, API cấp link lỗi: thẻ hiện lỗi, không tải gì', async () => {
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    server.m3Attachments = [invite];
+    server.linkStatus = 503;
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const file = within(third as HTMLElement).getByTestId('attachment-card');
+    fireEvent.click(within(file).getByRole('button', { name: 'Tải về' }));
+    await within(file).findByText('Không tải được tệp. Hãy thử lại.');
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('SPEC-5/AC-113 thư lời mời chỉ có thẻ Drive: tiêu đề "Đính kèm (1)" và thẻ nằm trong khối phần cuối có đường kẻ, sau nội dung', async () => {
+    server.m3Attachments = [];
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const footer = (third as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
+    expect(within(footer).getByText('Đính kèm (1)')).toBeTruthy();
+    expect(within(footer).getByTestId('link-attachment-card')).toBeTruthy();
+    const content = within(third as HTMLElement).getByTestId('content');
+    expect(content.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
