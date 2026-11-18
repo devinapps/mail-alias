@@ -3,7 +3,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AccountRepository } from '../accounts/account.repository';
 import { AliasCalendarRepository } from '../calendar/alias-calendar/alias-calendar.repository';
-import { CalendarReadService, type EventAttachment } from '../calendar/calendar-read.service';
+import { CalendarReadService, type EventAttachment, eventAttachments } from '../calendar/calendar-read.service';
 import { readMessageInvitation } from '../calendar/invitation-target.service';
 import { CalendarClient } from '../google/calendar.client';
 import { CONFIG } from '../common/config/config.module';
@@ -303,13 +303,19 @@ export class ThreadDetailService {
       messageId: full.id,
     };
     if (card.cancelled) return card;
-    return { ...card, ...(await this.onCalendar(ref, accountId, event.uid)) };
+    const onCalendar = await this.onCalendar(ref, accountId, event.uid);
+    if (onCalendar.cancelled) return { ...card, ...onCalendar, attachments: [] };
+    // SPEC-5/R-20 (3.0.0, SRC-98): chip lấy từ ATTACH của tệp lịch trong chính thư, lọc host như SPEC-8/R-27, bỏ trùng tên và link.
+    const files = eventAttachments({ attachments: event.attachments.map(({ title, mimeType, fileUrl }) => ({ fileUrl, title, ...(mimeType === null ? {} : { mimeType }) })) }).filter(
+      (file, index, all) => all.findIndex((other) => other.title === file.title && other.url === file.url) === index,
+    );
+    return { ...card, ...onCalendar, attachments: files };
   }
 
   // SPEC-8/R-25, SPEC-5/R-20: chỉ đọc sự kiện đã có trên lịch alias theo iCalUID; không tạo lịch, không đồng bộ. Đã hủy thì cancelled, không tệp.
   // Lỗi Calendar không làm hỏng việc mở thư: thẻ dùng dữ liệu của lời mời (SPEC-8/AC-120).
-  private async onCalendar(ref: GmailMailboxRef, accountId: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event' | 'attachments'>> {
-    const none = { cancelled: false, event: null, attachments: [] };
+  private async onCalendar(ref: GmailMailboxRef, accountId: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event'>> {
+    const none = { cancelled: false, event: null };
     if (!this.calendarClient || !this.calendars || !this.calendarRead) return none;
     const calendarId = await this.calendars.calendarId(accountId);
     if (calendarId === null) return none;
@@ -317,12 +323,11 @@ export class ThreadDetailService {
       const { items } = await this.calendarClient.listEvents(ref, calendarId, { iCalUID: uid, singleEvents: false, showDeleted: true });
       const found = items.find((item) => item.recurringEventId === undefined) ?? items[0];
       if (found === undefined) return none;
-      if (found.status === 'cancelled') return { ...none, cancelled: true };
+      if (found.status === 'cancelled') return { cancelled: true, event: null };
       const detail = await this.calendarRead.detail(accountId, found.id);
       return {
         cancelled: false,
         event: { id: found.id, isOrganizer: detail.isOrganizer, isGuest: detail.isGuest, myResponse: detail.myResponse, meet: detail.meet === null ? null : { code: detail.meet.code, joinUrl: detail.meet.joinUrl } },
-        attachments: detail.attachments,
       };
     } catch (error) {
       logger.warn({ err: error }, 'Đọc sự kiện của lời mời thất bại');

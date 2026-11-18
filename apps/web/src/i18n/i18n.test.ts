@@ -84,6 +84,9 @@ const contextual: Record<string, string> = {
   'invitation.location': 'Location',
   'invitation.organizer': 'Organizer',
   'invitation.files': 'Attachments',
+  // PLAN-9/TK-38, SPEC-8/R-25 2.0.0 (SRC-98): chưa có trong SRC-77.
+  'invitation.showOriginal': 'Show original message',
+  'invitation.hideOriginal': 'Hide original message',
   // Báo cáo kiểm thử 2026-11-09 (A7, UI1, UI5): chữ mới chưa có trong mục 12 và SRC-77.
   'admin.audit.actions.account_delete': 'Delete account',
   'admin.audit.actions.account_disable': 'Disable sign-in',

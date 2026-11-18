@@ -244,10 +244,10 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' }]);
   });
 
-  it('SPEC-5/AC-101 sự kiện chưa có trên lịch alias: invitation.attachments rỗng, mở thư không chạy đồng bộ', async () => {
+  it('SPEC-5/AC-101 sự kiện chưa có trên lịch alias: chip lấy từ ATTACH của thư ("Agenda.pdf"), link lạ bị bỏ, mở thư không chạy đồng bộ', async () => {
     const a = await login();
     await mail(a, ATTACH_ICS);
-    expect((await invitationOf(a.cookie)).attachments).toEqual([]);
+    expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' }]);
     expect(calendarFake.calls.filter((call) => call.operation === 'events.import')).toHaveLength(0);
   });
 
@@ -260,12 +260,12 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     expect((await invitationOf(a.cookie)).attachments).toEqual([]);
   });
 
-  it('SPEC-5/AC-110 thư lời mời mở sau qua /messages/:id/body cũng có tệp hiện tại của sự kiện', async () => {
+  it('SPEC-5/AC-110 thư cập nhật có hai ATTACH: chip theo tệp lịch của chính thư, trùng tên và link chỉ một lần; thư mở sau qua /body cũng vậy', async () => {
     const a = await login();
-    await mail(a, ATTACH_ICS);
-    await target(a.cookie);
+    await mail(a, ATTACH_ICS.replace('SEQUENCE:0', 'SEQUENCE:0\r\nATTACH;FILENAME=Ke hoach:https://docs.google.com/document/d/2\r\nATTACH;FILENAME=Agenda.pdf;FMTTYPE=application/pdf:https://drive.google.com/file/d/1'));
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['Ke hoach', 'Agenda.pdf']);
     const body = (await (await realFetch(`${harness.baseUrl}/api/mail/messages/${MESSAGE_ID}/body`, { headers: { cookie: a.cookie } })).json()) as { invitation: { attachments: { title: string }[] } };
-    expect(body.invitation.attachments.map((file) => file.title)).toEqual(['Agenda.pdf']);
+    expect(body.invitation.attachments.map((file) => file.title)).toEqual(['Ke hoach', 'Agenda.pdf']);
   });
 
   it('SPEC-5/AC-111 alias đã trả lời No vẫn thấy tệp; tệp không có tên hiện link làm tên', async () => {
@@ -355,5 +355,20 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     ]));
     await target(a.cookie);
     expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['C.pdf']);
+  });
+
+  it('SPEC-5/AC-116 thư hủy METHOD:CANCEL có ATTACH "Agenda.pdf": không có chip', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, ['ATTACH;FILENAME=Agenda.pdf:https://drive.google.com/file/d/1'], 'CANCEL'));
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true, attachments: [] });
+  });
+
+  it('SPEC-5/AC-117 Google Calendar lỗi khi đọc sự kiện: vẫn có chip "Agenda.pdf" từ thư', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, ['ATTACH;FILENAME=Agenda.pdf:https://drive.google.com/file/d/1']));
+    await target(a.cookie);
+    calendarFake.failNext('events.list', { status: 503 });
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ event: null, attachments: [{ title: 'Agenda.pdf', mimeType: null, url: 'https://drive.google.com/file/d/1' }] });
   });
 });

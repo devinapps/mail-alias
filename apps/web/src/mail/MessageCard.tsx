@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router';
 import { Button } from '../ui/Button';
 import { composePath, composeStrings } from './compose-state';
 import { type Card, conversationStrings } from './conversation-state';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useStrings } from '../i18n';
 import { AttachmentCard } from './AttachmentCard';
 import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
@@ -26,6 +27,10 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, header
   const attachments = card.attachments ?? [];
   const total = attachments.length;
   const navigate = useNavigate();
+  const invitationStrings = useStrings().invitation;
+  // SPEC-8/R-25 2.0.0 (SRC-98, SRC-99): thư có thẻ lời mời thu gọn nội dung gốc mặc định, mỗi thư riêng, không lưu; nội dung rỗng thì không có nút.
+  const [showOriginal, setShowOriginal] = useState(false);
+  const collapsible = header !== undefined && card.body === 'ready' && (card.content ?? '').trim() !== '';
   return (
     <article className="message-card" data-open={card.open}>
       <button type="button" data-testid="toggle" className="message-card-toggle" aria-expanded={card.open} onClick={onToggle}>
@@ -62,7 +67,12 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, header
           {card.body === 'error' && (
             <ErrorBanner message={conversationStrings.bodyError} retryLabel={conversationStrings.tryAgain} onRetry={onRetryBody} />
           )}
-          {card.body === 'ready' && <MessageBody content={card.content ?? ''} contentType={card.contentType} />}
+          {collapsible && (
+            <button type="button" className="original-toggle" aria-expanded={showOriginal} onClick={() => setShowOriginal((open) => !open)}>
+              {showOriginal ? invitationStrings.hideOriginal : invitationStrings.showOriginal}
+            </button>
+          )}
+          {card.body === 'ready' && (!collapsible || showOriginal) && <MessageBody content={card.content ?? ''} contentType={card.contentType} />}
           {/* SPEC-5/R-16: phần cuối (đính kèm rồi nút) tách khỏi nội dung bằng đường kẻ và lề. */}
           <div className="message-card-footer">
             {card.body === 'ready' && total > 0 && (

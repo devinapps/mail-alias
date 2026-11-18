@@ -191,3 +191,7 @@
   .invitation-card { grid-template-columns: minmax(0, 1fr); }
   .invitation-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
 }
+
+/* SPEC-8/R-25 2.0.0: nút hiện/ẩn nội dung gốc của thư lời mời. */
+.original-toggle { font: inherit; background: none; border: 0; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.original-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
