@@ -70,11 +70,15 @@ test.describe('khung ứng dụng mail', () => {
   test('SPEC-5/AC-19 phiên admin mở /mail: chuyển về /admin, không có cột menu, ngăn kéo thư hay nút Soạn thư', async ({ page }) => {
     await mockApi(page, { role: 'admin' });
     await page.goto('/mail');
-    await expect(page).toHaveURL(/\/admin$/);
+    // SPEC-5/AC-19 chuyển về /admin; SPEC-6/R-12 cho /admin chuyển tiếp tới /admin/accounts.
+    await expect(page).toHaveURL(/\/admin\/accounts$/);
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-19') });
+    // SPEC-6/R-01: khung quản trị có nút ☰ của menu quản trị; bấm nó không mở ngăn kéo thư.
+    await page.getByRole('button', { name: '☰' }).click();
+    await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
   });
 
   test('SPEC-5/AC-48 ở 1280: cột icon 72px (ba mục icon 24px, nhãn dưới, tên khi di chuột, Hộp thư nền #fff4ed chữ #9a3412), cột menu 256px, nội dung Inbox, một thanh trên', async ({ page }, testInfo) => {
