@@ -2,15 +2,15 @@
 id: SRC-93
 title: Owner answers 2026-11-18: phát hiện review SPEC-5 1.6.0
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:63840a7c960af9bf4f2b1dbe
 ---
 Trả lời phát hiện review SPEC-5 1.6.0.
 
