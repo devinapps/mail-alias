@@ -6,11 +6,12 @@ import { type AttachmentData, formatSize } from './conversation-state';
 
 // SPEC-5/R-14: bốn loại biểu tượng (ASM-03) theo kiểu MIME, nhãn theo ngôn ngữ (SRC-77); kiểu đầy đủ nằm trong title để vẫn đọc được (SPEC-3/R-20).
 type FileKind = 'pdf' | 'image' | 'doc' | 'other';
-const kindOf = (mimeType: string): FileKind => {
+const kindOf = (mimeType: string | null): FileKind => {
+  if (mimeType === null) return 'other';
   const type = mimeType.toLowerCase();
   if (type === 'application/pdf') return 'pdf';
   if (type.startsWith('image/')) return 'image';
-  if (type.startsWith('text/') || /word|excel|spreadsheet|presentation|powerpoint|opendocument|rtf|csv/.test(type)) return 'doc';
+  if (type.startsWith('text/') || /word|excel|spreadsheet|presentation|powerpoint|opendocument|rtf|csv|google-apps/.test(type)) return 'doc';
   return 'other';
 };
 
@@ -68,5 +69,30 @@ export function AttachmentCard({ messageId, attachment }: { messageId: string; a
         </p>
       )}
     </div>
+  );
+}
+
+export interface LinkAttachment {
+  title: string;
+  mimeType: string | null;
+  url: string;
+}
+
+// SPEC-8/R-27, SPEC-5/R-20: tệp Google gắn vào lời mời; bấm nút, tên hay cả thẻ mở link trong tab mới không referrer; app không tải nội dung.
+export function LinkAttachmentCard({ file }: { file: LinkAttachment }) {
+  const conversationStrings = useStrings().conversation;
+  const kind = kindOf(file.mimeType);
+  return (
+    <a className="attachment-card" data-testid="link-attachment-card" href={file.url} target="_blank" rel="noopener noreferrer">
+      <span className="attachment-icon" data-kind={kind} title={file.mimeType ?? undefined} aria-label={file.mimeType ?? undefined}>
+        {conversationStrings.kinds[kind]}
+      </span>
+      <span className="attachment-meta">
+        <span className="attachment-name">{file.title}</span>
+      </span>
+      <span className="ui-button attachment-download" data-variant="secondary">
+        {conversationStrings.open}
+      </span>
+    </a>
   );
 }

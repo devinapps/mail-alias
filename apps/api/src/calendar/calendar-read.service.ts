@@ -38,6 +38,13 @@ export interface EventDetail extends EventSummary {
   isGuest: boolean;
   myResponse: string | null;
   meet: EventMeet | null;
+  attachments: EventAttachment[];
+}
+
+export interface EventAttachment {
+  title: string;
+  mimeType: string | null;
+  url: string;
 }
 
 // Sự kiện của alias đăng nhập, kèm lịch và ref mạo danh; bước đầu chung của đọc chi tiết, sửa, RSVP, Meet (TK-08 trở đi).
@@ -94,6 +101,22 @@ function inZone(timeZone: string, time: CalendarEventTime | undefined): string {
   return `${local}${offset < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
 }
 
+const FILE_HOSTS = new Set(['drive.google.com', 'docs.google.com']);
+
+// SPEC-8/R-27, DSN-2/RZ-27: chỉ tệp có URL https, không user-info, host đúng drive.google.com hoặc docs.google.com.
+export function eventAttachments(event: Pick<CalendarEvent, 'attachments'>): EventAttachment[] {
+  return (event.attachments ?? []).flatMap((file) => {
+    let url: URL;
+    try {
+      url = new URL(file.fileUrl);
+    } catch {
+      return [];
+    }
+    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '' || !FILE_HOSTS.has(url.hostname)) return [];
+    return [{ title: file.title ?? file.fileUrl, mimeType: file.mimeType ?? null, url: file.fileUrl }];
+  });
+}
+
 // SPEC-8/R-17, R-21: link họp chỉ dựng lại từ mã; conferenceData (hay hangoutLink) của người tổ chức trước, rồi link tìm thấy trong mô tả.
 function meetOf(event: CalendarEvent): EventMeet | null {
   const points = (event.conferenceData?.entryPoints ?? []) as { entryPointType: string; uri: string; label?: string; pin?: string }[];
@@ -109,8 +132,11 @@ function meetOf(event: CalendarEvent): EventMeet | null {
       source: 'conference',
     };
   }
-  const found = MEET_IN_TEXT.exec(event.description ?? '');
-  const link = found ? meetLink(found[0]) : null;
+  // SPEC-8/R-21 (0.3.0): chỉ link https đầy đủ trong địa điểm rồi mô tả; địa điểm thắng; không nhận mã trần.
+  const link = [event.location, event.description]
+    .map((text) => MEET_IN_TEXT.exec(text ?? ''))
+    .map((found) => (found ? meetLink(found[0]) : null))
+    .find((candidate) => candidate !== null) ?? null;
   return link === null ? null : { code: link.slice('https://meet.google.com/'.length), joinUrl: link, dialIn: [], pin: null, source: 'text' };
 }
 
@@ -169,6 +195,7 @@ export class CalendarReadService {
       isGuest,
       myResponse: isGuest ? responseOf(address.toLowerCase()) : null,
       meet: meetOf(event),
+      attachments: eventAttachments(event),
     };
   }
 

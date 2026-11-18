@@ -32,6 +32,14 @@ export interface InvitationEvent {
   days: string[];
   // SPEC-8/R-13: dòng RRULE, EXDATE, RDATE của VEVENT gốc (DSN-2/DM-10); rỗng với sự kiện đơn và lần lặp riêng.
   recurrence: string[];
+  // SPEC-8/DF-15, DSN-2/RZ-27: ATTACH có URL https (FILENAME, FMTTYPE); ATTACH nhị phân hay scheme khác bị bỏ.
+  attachments: InvitationAttachment[];
+}
+
+export interface InvitationAttachment {
+  title: string;
+  mimeType: string | null;
+  fileUrl: string;
 }
 
 // Nạp nội dung một tệp đính kèm Gmail theo attachmentId, trả dữ liệu base64url.
@@ -90,6 +98,16 @@ function recurrenceKey(vevent: ICAL.Component): string | null {
 
 const RECURRENCE_PROPS = ['rrule', 'exdate', 'rdate'];
 
+function attachmentsOf(vevent: ICAL.Component): InvitationAttachment[] {
+  return vevent.getAllProperties('attach').flatMap((prop) => {
+    const value = prop.getFirstValue();
+    if (typeof value !== 'string' || !value.startsWith('https://')) return [];
+    const filename = prop.getParameter('filename');
+    const fmttype = prop.getParameter('fmttype');
+    return [{ title: typeof filename === 'string' && filename !== '' ? filename : value, mimeType: typeof fmttype === 'string' ? fmttype : null, fileUrl: value }];
+  });
+}
+
 const recurrenceLines = (vevent: ICAL.Component): string[] =>
   vevent.getFirstProperty('recurrence-id') ? [] : RECURRENCE_PROPS.flatMap((name) => vevent.getAllProperties(name).map((prop) => prop.toICALString()));
 
@@ -124,6 +142,7 @@ function parseCalendar(text: string, companyTimeZone: string): InvitationEvent[]
       end,
       days: allDayDays(start, end),
       recurrence: recurrenceLines(vevent),
+      attachments: attachmentsOf(vevent),
     };
   });
 }

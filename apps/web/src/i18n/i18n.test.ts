@@ -76,6 +76,8 @@ const contextual: Record<string, string> = {
   // PLAN-7/TK-31: cột "Kết quả xem trước" của SPEC-6/R-19; mục 12 và SRC-77 chưa có bản EN.
   'admin.upgrades.columns.previewResult': 'Preview result',
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
+  // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
+  'conversation.open': 'Open',
 };
 
 describe('tệp ngôn ngữ', () => {

@@ -558,6 +558,8 @@ export const strings = {
     attachments: 'Đính kèm',
     attachmentsTitle: (count: number) => `Đính kèm (${count})`,
     download: 'Tải về',
+    // SPEC-5/R-20, SPEC-8/R-27: thẻ tệp Google mở link (SRC-88#L21).
+    open: 'Mở',
     downloadError: 'Không tải được tệp. Hãy thử lại.',
     // SPEC-5/R-14: nhãn bốn loại tệp đính kèm.
     kinds: { pdf: 'PDF', image: 'ẢNH', doc: 'TÀI LIỆU', other: 'TỆP' },

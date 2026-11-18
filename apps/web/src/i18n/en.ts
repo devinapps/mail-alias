@@ -542,6 +542,7 @@ export const strings: Strings = {
     attachments: 'Attachments',
     attachmentsTitle: (count: number) => `Attachments (${count})`,
     download: 'Download',
+    open: 'Open',
     downloadError: "Couldn't download the file. Please try again.",
     kinds: { pdf: 'PDF', image: 'IMAGE', doc: 'DOCUMENT', other: 'FILE' },
   },

@@ -10,6 +10,8 @@ import { addMeet as putMeet, type MeetInfo } from './api';
 import { RemoveMeetDialog, SendUpdatePrompt } from './MeetActions';
 import { dialDigits, meetLink } from './meet-link';
 import { liveStrings, useStrings } from '../i18n';
+import { type LinkAttachment, LinkAttachmentCard } from '../mail/AttachmentCard';
+import '../mail/conversation.css';
 
 // Chữ của chi tiết sự kiện; "Không có cuộc họp video" là chữ của SPEC-8/AC-64.
 export const eventDetailStrings = liveStrings((s) => s.eventDetail);
@@ -32,6 +34,7 @@ interface EventDetailData {
   myResponse: string | null;
   recurrence: string | null;
   meet: Meet | null;
+  attachments?: LinkAttachment[];
 }
 
 // SPEC-8/R-21: dấu cuộc họp trên lưới cho sự kiện có Meet.
@@ -97,6 +100,7 @@ export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: Even
   const eventDetailStrings = useStrings().eventDetail;
   const eventActionStrings = useStrings().eventActions;
   const meetActionStrings = useStrings().meetActions;
+  const conversationStrings = useStrings().conversation;
   const [mode, setMode] = useState<'view' | 'edit' | 'cancel' | 'cancel-partial'>('view');
   const [event, setEvent] = useState<EventDetailData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -182,6 +186,19 @@ export function EventDetail({ id, timeZone, onClose, onChanged = onClose }: Even
             </p>
           )}
           {event.description !== null && <p className="cal-description">{event.description}</p>}
+          {/* SPEC-8/R-27: tệp người tổ chức gắn; API đã lọc host Google. */}
+          {(event.attachments ?? []).length > 0 && (
+            <section className="attachments">
+              <h3 className="attachments-title">{conversationStrings.attachmentsTitle(event.attachments!.length)}</h3>
+              <ul aria-label={conversationStrings.attachments} className="attachments-grid">
+                {event.attachments!.map((file) => (
+                  <li key={file.url}>
+                    <LinkAttachmentCard file={file} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p>
             {eventDetailStrings.organizer}: <SafeText value={event.organizer} />
           </p>

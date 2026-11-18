@@ -4,7 +4,8 @@
     "invitation": {
       "title": "Họp kế hoạch",
       "start": "2026-11-12T10:00:00+07:00",
-      "messageId": "18c2f0a1b2"
+      "messageId": "18c2f0a1b2",
+      "attachments": []
     }
   }
 }
