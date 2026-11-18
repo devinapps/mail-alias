@@ -3,6 +3,9 @@ reviewer: codex
 model: gpt-6-sol (config.toml)
 rules: sha256:8b2afb3d2d66
 date: 2026-11-18
+review_of: SPEC-5
+version: 2.0.0
+reviewed_hash: sha256:ad0405a94b19518f8602c9ed
 ---
 
 # Review SPEC-5 2.0.0

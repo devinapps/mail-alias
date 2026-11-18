@@ -3,6 +3,9 @@ reviewer: codex
 model: gpt-6-sol (config.toml)
 rules: sha256:8b2afb3d2d66
 date: 2026-11-18
+review_of: DSN-2
+version: 0.3.0
+reviewed_hash: sha256:499cdb45bd6134cfb018a435
 ---
 
 # Review DSN-2 0.3.0
