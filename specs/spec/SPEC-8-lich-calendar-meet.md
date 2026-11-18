@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 2.0.0
+version: 2.1.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-8-2.0.0.md
+review: specs/review/SPEC-8-2.1.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-18
-approved_hash: sha256:8f05c1f98679a801f81c0daa
+approved_hash: sha256:2d0ea490fa573b8e1ad968d5
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -106,7 +106,8 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | R-19 | Đồng bộ lời mời chạy khi alias mở lịch, khi bấm Refresh và khi tab lịch hiện lại, rồi hiện tóm tắt ngắn; chuyển tuần chỉ đọc lịch, không đồng bộ. Lời mời vừa tới có thể chưa tìm thấy ngay vì Gmail lập chỉ mục chậm vài phút; giao diện nói rõ điều đó. Đồng bộ nền định kỳ không thuộc pha này. | SRC-1#L161, SRC-1#L415, SRC-48#L22 |
 | R-20 | Alias tổ chức thêm được link Meet khi tạo sự kiện (lấy link trước khi gửi lời mời), thêm vào sự kiện có sẵn hoặc gỡ sau khi xác nhận; kết quả được đọc lại; sự kiện đã có link thì trả lại link đó; Google từ chối tạo thì báo chờ rồi thử lại và để sự kiện nguyên; không gửi thư khi link còn đang chờ | SRC-1#L170, SRC-1#L171, SRC-1#L419, SRC-1#L420 |
 | R-21 | Lời mời nhận được giữ link Meet của người tổ chức; app không tạo cuộc họp riêng cho sự kiện của người khác; sự kiện có Meet hiện nút Join, mã cuộc họp, số quay số và PIN khi có, và ghi chú khách không có tài khoản Google có thể phải được cho vào; sự kiện không có Meet từ người tổ chức thì app tìm trong địa điểm rồi trong mô tả, chỉ nhận link https có host đúng meet.google.com theo R-17 (không nhận mã trần trong văn bản), địa điểm thắng mô tả; Meet tìm được như vậy hiện như Meet thường (Join, mã, ghi chú cho vào, dấu cuộc họp trên lưới), ghi rõ lấy từ nội dung lời mời, không có nút gỡ, không có nút thêm Meet, và không hiện "Không có cuộc họp video"; sự kiện có Meet có dấu cuộc họp trên lưới lịch | SRC-1#L172, SRC-1#L173, SRC-1#L418, SRC-87#L23, SRC-88#L27, SRC-89#L21 |
-| R-27 | Chi tiết sự kiện có tệp đính kèm (DF-15) hiện mục "Đính kèm (N)" với mỗi tệp một thẻ gồm biểu tượng theo loại, tên và nút "Mở"; chỉ tệp có link https với host đúng drive.google.com hoặc docs.google.com mới có thẻ, tệp khác bị bỏ và không tính vào N; bấm nút, tên tệp hay cả thẻ mở link đó trong tab mới không có referrer, quyền xem do Google quyết định; app không tải nội dung tệp; danh sách theo lần cập nhật mới nhất của lời mời; sự kiện không còn tệp hợp lệ nào không hiện mục này | SRC-87#L22, SRC-88#L18, SRC-88#L21, SRC-89#L18 |
+| R-27 | Chi tiết sự kiện có tệp đính kèm (DF-15) hiện dòng tệp đính kèm của popup (R-28) với mỗi tệp một chip gồm biểu tượng theo loại và tên; chỉ tệp có link https với host đúng drive.google.com hoặc docs.google.com mới có chip, tệp khác bị bỏ; bấm chip mở link đó trong tab mới không có referrer, quyền xem do Google quyết định; app không tải nội dung tệp; danh sách theo lần cập nhật mới nhất của lời mời; sự kiện không còn tệp hợp lệ nào không có dòng tệp | SRC-87#L22, SRC-88#L18, SRC-88#L21, SRC-89#L18, SRC-100#L22 |
+| R-28 | Popup chi tiết sự kiện xếp theo thứ tự: thanh trên có nút Sửa và Hủy sự kiện (chỉ người tổ chức, R-03) và nút Đóng (✕); tiêu đề lớn và dòng ngày giờ theo R-14; rồi các dòng, mỗi dòng có biểu tượng bên trái: Meet (nút "Tham gia Google Meet" kèm mã, số quay số và PIN khi có, R-21), địa điểm, khách (dòng đếm "N khách · a Yes · b No · c Maybe · d đang chờ", số bằng 0 thì bỏ, cập nhật ngay sau khi alias trả lời; rồi người tổ chức và danh sách khách), mô tả, tệp đính kèm dạng chip (R-27); dòng không có dữ liệu thì ẩn; chân popup có nhãn "Tham gia?" với Yes, No, Maybe chỉ khi alias là khách và không là người tổ chức (R-12). Ở chế độ tối mọi hộp thoại (chi tiết, sửa, xác nhận hủy) dùng nền nổi #2a2b2b, viền 1px #3a3b3b, bóng đậm và lớp phủ phía sau rgb(0 0 0 / 60%); chế độ sáng giữ màu hiện tại | SRC-100#L16, SRC-100#L17, SRC-100#L19, SRC-100#L22, SRC-100#L25, SRC-101#L18 |
 | R-22 | Sự kiện đã hủy coi như không tồn tại ở mọi nơi: không hiện, không sửa, không gửi thư cho khách lần nữa; hủy một sự kiện đã hủy trả thành công và không gửi thư nào | SRC-1#L154, SRC-1#L412 |
 | R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
 | R-24 | Khi truy cập mở chưa được bật, tùy chọn họp Meet truy cập mở được ẩn và app hiện hướng dẫn các bước admin cần làm; pha này không bật truy cập mở | SRC-1#L174, SRC-48#L26 |
@@ -303,13 +304,13 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-94 | Thư lời mời ngày 12/11 có dữ liệu lịch không đọc được | A bấm link trên thẻ | Lịch mở ngày 12/11 kèm câu "Lời mời chưa có trên lịch" | R-25 |
 | AC-95 | Lời mời có địa điểm "https://meet.google.com/abc-defg-hij", không có conferenceData, mô tả trống | A đồng bộ và mở sự kiện | Hiện nút Join tới https://meet.google.com/abc-defg-hij, mã abc-defg-hij, ghi chú lấy từ nội dung lời mời và ghi chú khách không có tài khoản Google có thể phải được cho vào; không có "Không có cuộc họp video", không có nút gỡ | R-21 |
 | AC-96 | Lời mời có địa điểm "https://meet.google.com.evil.example/abc-defg-hij" | A mở sự kiện | Không có nút Join; hiện "Không có cuộc họp video" | R-21, R-17 |
-| AC-97 | Sự kiện có hai tệp đính kèm "Agenda.pdf" (application/pdf) và "Ke hoach" (Google Docs) | A mở sự kiện | Mục "Đính kèm (2)" có hai thẻ với biểu tượng PDF và tài liệu; bấm "Mở" của "Agenda.pdf" rồi bấm tên "Ke hoach", mỗi lần mở link drive.google.com hoặc docs.google.com của tệp đó trong tab mới không có referrer | R-27 |
-| AC-98 | Sự kiện không có tệp đính kèm | A mở sự kiện | Không có mục "Đính kèm" | R-27 |
+| AC-97 | Sự kiện có hai tệp đính kèm "Agenda.pdf" (application/pdf) và "Ke hoach" (Google Docs) | A mở sự kiện | Dòng tệp có hai chip với biểu tượng PDF và tài liệu; bấm chip "Agenda.pdf" rồi chip "Ke hoach", mỗi lần mở link drive.google.com hoặc docs.google.com của tệp đó trong tab mới không có referrer | R-27 |
+| AC-98 | Sự kiện không có tệp đính kèm | A mở sự kiện | Không có dòng tệp | R-27 |
 | AC-99 | Lời mời có hai tệp: "Agenda.pdf" link https://drive.google.com/file/d/1 và "Hoa don.pdf" link https://evil.example/login | A mở sự kiện | Mục "Đính kèm (1)" chỉ có "Agenda.pdf" | R-27 |
 | AC-100 | Lời mời có mô tả "Mã đơn: abc-defg-hij", không có conferenceData, địa điểm trống | A mở sự kiện | Không có nút Join; hiện "Không có cuộc họp video" | R-21 |
 | AC-103 | Lời mời có địa điểm "Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf" và tệp "InApps_Leadership_Operating_Sheet_Q3.xlsx" link https://drive.google.com/open?id=1jcLptxUs86AlXykaIMtP1CCyeIVjBHrr (SRC-90#L45, SRC-90#L46) | A đồng bộ và mở sự kiện | Join tới https://meet.google.com/iik-cozj-jmf; địa điểm vẫn hiện nguyên văn; mục "Đính kèm (1)" có thẻ "InApps_Leadership_Operating_Sheet_Q3.xlsx" với nút "Mở" | R-21, R-27 |
 | AC-101 | Địa điểm "https://meet.google.com/abc-defg-hij", mô tả "https://meet.google.com/xyz-wxyz-xyz"; A là người tổ chức | A xem lưới tuần rồi mở sự kiện | Lưới có dấu cuộc họp; Join tới https://meet.google.com/abc-defg-hij; không có nút thêm Meet, không có nút gỡ | R-21 |
-| AC-102 | Lời mời có tệp tên "<img src=x onerror=alert(1)>.pdf" link drive.google.com | A mở sự kiện | Thẻ hiện đúng văn bản đó; không mã nào chạy | R-16, R-27 |
+| AC-102 | Lời mời có tệp tên "<img src=x onerror=alert(1)>.pdf" link drive.google.com | A mở sự kiện | Chip hiện đúng văn bản đó; không mã nào chạy | R-16, R-27 |
 | AC-104 | Thư lời mời "Test attach file" 14:30–15:30 ngày 19/11, địa điểm "Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf", tệp "InApps_Leadership_Operating_Sheet_Q3.xlsx"; sự kiện đã có trên lịch A; A là khách; màn hình rộng 1280 | A mở thư | Thẻ ở đầu thư: cột trái "Thứ Năm 19/11/2026 · 14:30 – 15:30", tiêu đề "Test attach file", địa điểm, người tổ chức, nút Yes, No, Maybe theo thứ tự đó; cột phải nút "Tham gia Google Meet" tới https://meet.google.com/iik-cozj-jmf kèm mã iik-cozj-jmf, chip "InApps_Leadership_Operating_Sheet_Q3.xlsx", link "Mở trên lịch"; nội dung thư gốc nằm dưới thẻ | R-25 |
 | AC-105 | Thư như AC-104, màn hình rộng 375 | A mở thư | Cột phải nằm dưới cột trái; không phần nào vượt khung nhìn | R-25 |
 | AC-106 | Thư như AC-104, sự kiện đã có trên lịch A, A chưa trả lời | A bấm Yes trên thẻ | Câu trả lời ghi trên lịch là Yes và được đọc lại; nút Yes ở trạng thái đã chọn; người tổ chức nhận thư trả lời từ A | R-25, R-12 |
@@ -330,6 +331,12 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-121 | Thư lời mời "Test attach file" có nội dung gốc dài của Google | A mở thư | Dưới thẻ chỉ có nút "Hiện nội dung gốc", không thấy chữ "Join by phone"; bấm nút thì nội dung gốc hiện và nút thành "Ẩn nội dung gốc"; bấm lại thì ẩn | R-25 |
 | AC-122 | Thư thường không phải lời mời | A mở thư | Nội dung thư hiện ngay, không có nút "Hiện nội dung gốc" | R-25 |
 | AC-123 | Hội thoại có hai thư lời mời của cùng sự kiện; một thư lời mời khác có nội dung gốc rỗng | A bấm "Hiện nội dung gốc" ở thư thứ nhất; rồi rời hội thoại và mở lại | Chỉ thư thứ nhất hiện nội dung gốc, thư thứ hai vẫn thu gọn; mở lại thì cả hai thu gọn; thư có nội dung rỗng không có nút | R-25 |
+| AC-124 | Sự kiện "Test attach file" A là khách, có Meet iik-cozj-jmf kèm số quay số và PIN, địa điểm, hai khách (A chưa trả lời, người tổ chức Yes), mô tả "tét attach file in drive", một tệp Drive | A mở chi tiết | Từ trên xuống: thanh trên có nút Đóng (✕) và không có Sửa, Hủy; tiêu đề; ngày giờ; dòng Meet có nút "Tham gia Google Meet" và mã; dòng địa điểm; dòng khách ghi "2 khách · 1 Yes · 1 đang chờ" rồi người tổ chức và khách; dòng mô tả; chip tệp; chân popup "Tham gia?" với Yes, No, Maybe theo thứ tự | R-28 |
+| AC-125 | Sự kiện A là người tổ chức, không có Meet, không có địa điểm, mô tả hay tệp | A mở chi tiết | Thanh trên có Sửa, Hủy sự kiện và Đóng; không có dòng địa điểm, mô tả, tệp; không có chân "Tham gia?" | R-28 |
+| AC-126 | Chế độ tối; lần lượt mở popup chi tiết, form sửa và hộp xác nhận hủy | Xem từng hộp thoại | Mỗi hộp thoại có nền #2a2b2b, viền 1px #3a3b3b, có bóng; lớp phủ phía sau rgb(0 0 0 / 60%); ở chế độ sáng nền hộp thoại vẫn #ffffff | R-28 |
+| AC-127 | Popup như AC-124, A bấm Yes ở chân | Bấm Yes | Câu trả lời ghi như R-12; nút Yes ở trạng thái đã chọn | R-28, R-12 |
+| AC-128 | Sự kiện có 4 khách: người tổ chức Yes, một khách No, một khách Maybe, A chưa trả lời | A mở chi tiết rồi bấm Yes | Trước khi bấm dòng đếm là "4 khách · 1 Yes · 1 No · 1 Maybe · 1 đang chờ"; sau khi bấm là "4 khách · 2 Yes · 1 No · 1 Maybe" | R-28 |
+| AC-129 | Sự kiện có Meet nhưng không có số quay số và PIN | A mở chi tiết | Dòng Meet có nút "Tham gia Google Meet" và mã, không có dòng số quay số hay PIN | R-28 |
 
 ## 9. Non-functional
 
@@ -366,3 +373,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 0.3.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.2.2 (minor): Đính kèm sự kiện, Meet trong địa điểm (SRC-87#L22, SRC-87#L23, SRC-88) |
 | 1.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.3.0 (major): Thẻ lời mời đầu thư hai cột có Yes/Maybe/No trong thư (SRC-94, SRC-95, SRC-96) |
 | 2.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 1.0.0 (major): Thư có thẻ lời mời thu gọn nội dung gốc (SRC-98) |
+| 2.1.0 | 2026-11-18 | HoaNguyen | Approved revision of 2.0.0 (minor): Bố cục popup chi tiết sự kiện như Google Calendar, popup nổi rõ ở chế độ tối (SRC-100) |

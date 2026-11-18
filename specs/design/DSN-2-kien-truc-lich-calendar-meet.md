@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.4.0
+version: 0.5.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-2-0.4.0.md
-parent: [SPEC-8@2.0.0]
+review: specs/review/DSN-2-0.5.0.md
+parent: [SPEC-8@2.1.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-18
-approved_hash: sha256:b3d3c736fa19918e00f79cd5
+approved_hash: sha256:a47c555d8c6c57961aa894cc
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -104,6 +104,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RZ-25 | SPEC-8/R-25 | CMP-10, CMP-03, CMP-09 | Chi tiết thư có phần text/calendar gửi tới alias → trả `invitation` (API-11, không đồng bộ). Web dựng thẻ hai cột ở đầu thư, trước MessageBody; thư có `invitation` và nội dung không rỗng thì MessageBody nằm trong vùng thu gọn mặc định với nút Hiện/Ẩn nội dung gốc (`aria-expanded`), trạng thái giữ trong state của từng MessageCard, không lưu: trái ngày giờ (Intl.DateTimeFormat theo múi giờ công ty), tiêu đề, địa điểm, người tổ chức qua text node (RZ-16), Yes/No/Maybe khi chưa hủy và (`event` null mà `!organizerIsAlias`, hoặc `event.isGuest && !event.isOrganizer`); `cancelled` thì nhãn "Sự kiện đã bị hủy", không nút, không Meet, không chip; ba nút khóa trong lúc gửi, bấm câu đang chọn không gọi API; trả lời xong mà đã gọi API-10 thì tải lại chi tiết thư để có `event` và Meet; API-06 trả `outcome: partial` thì hiện kết quả một phần và Gửi lại (API-07) như RZ-18; lời mời METHOD:CANCEL đặt `cancelled`; API-11 đọc lịch lỗi thì `event` null, attachments vẫn từ thư; phải nút Meet màu accent (`rel="noopener noreferrer"`) khi `event.meet`, chip tệp (RZ-27), link Mở trên lịch; CSS grid hai cột, dưới 640px một cột. Bấm Yes/Maybe/No: nếu `event` null thì gọi API-10 (đồng bộ rồi tra), không có eventId thì báo lỗi; rồi gọi API-06 với eventId và hiện nút đã chọn theo `myResponse` trả về; lỗi thì dòng lỗi dưới hàng nút. Bấm Mở trên lịch → API-10 như trước |
 | RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-78#L61) |
 | RZ-27 | SPEC-8/R-27 | CMP-04, CMP-03, CMP-01, CMP-09 | Bộ đọc ICS lấy ATTACH có URL https (FILENAME, FMTTYPE), bỏ ATTACH nhị phân hay scheme khác; import gửi `attachments` với `supportsAttachments=true`; API-02 trả `attachments` chỉ gồm URL parse được, scheme https, không user-info, host đúng `drive.google.com` hoặc `docs.google.com` (SPEC-8/R-27); ATTACH bị bỏ không làm hỏng import; web hiện mục "Đính kèm (N)" với thẻ có nút "Mở" là thẻ a `target="_blank" rel="noopener noreferrer"`, giá trị hiển thị dạng text node (RZ-16) |
+| RZ-28 | SPEC-8/R-28 | CMP-09 | EventDetail dựng thanh trên (Sửa, Hủy chỉ khi `isOrganizer`, Đóng là IconButton ✕), tiêu đề, ngày giờ, rồi danh sách dòng `cal-detail-row` có biểu tượng lucide (Video, MapPin, Users, AlignLeft, Paperclip), dòng thiếu dữ liệu không dựng; số khách đếm từ `guests[].response`; chân `cal-detail-footer` có RsvpButtons thứ tự Yes, No, Maybe; số khách đếm theo Yes, No, Maybe, đang chờ, bỏ số 0, cập nhật từ `myResponse` sau API-06; tokens.css thêm `--surface-raised` (sáng giữ #ffffff như surface, tối #2a2b2b) và `--overlay` tối rgb(0 0 0 / 60%); `.dialog-box` dùng `--surface-raised`, viền `--border`, bóng `--shadow-popup` |
 
 ## 6. Decisions
 
@@ -163,3 +164,4 @@ flowchart LR
 | 0.2.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.1.2 (minor): realize SPEC-8/R-27, DF-15, R-21 (SRC-87, SRC-88) |
 | 0.3.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.2.0 (minor): realize SPEC-8/R-25 1.0.0: thẻ lời mời đầu thư có RSVP, SPEC-5/R-20 2.0.0 (SRC-94, SRC-95, SRC-96) |
 | 0.4.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.3.0 (minor): API-11 lấy tệp từ ATTACH của thư; web thu gọn nội dung gốc (SRC-98) |
+| 0.5.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.4.0 (minor): realize SPEC-8/R-28 (SRC-100) |

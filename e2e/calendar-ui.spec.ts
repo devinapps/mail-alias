@@ -251,7 +251,7 @@ test.describe('SPEC-8/F-03 nhận lời mời', () => {
     await page.screenshot({ path: shot(page, 'SPEC-8-AC-55'), fullPage: true });
   });
 
-  test('SPEC-8/AC-66 thư lời mời: thẻ "Đây là lời mời họp" không có Yes/Maybe/No; bấm mở lịch tại sự kiện ngày 12/11', async ({ page }) => {
+  test('SPEC-8/AC-66 thư lời mời: thẻ lời mời ở đầu thư có Yes, No, Maybe; bấm "Mở trên lịch" mở lịch tại sự kiện ngày 12/11', async ({ page }) => {
     const invitation = bodyOf('mail-thread-invitation.response');
     const threadId = fixture('mail-thread-invitation.request').params!.id;
     const messageId = (invitation.invitation as Body).messageId as string;
@@ -265,8 +265,9 @@ test.describe('SPEC-8/F-03 nhận lời mời', () => {
     );
     await page.route(`**/api/mail/threads/${threadId}/read`, (route) => route.fulfill({ status: 204 }));
     await page.goto(`/mail/thread/${threadId}?view=inbox`);
-    await expect(page.getByText('Đây là lời mời họp')).toBeVisible();
-    for (const name of ['Yes', 'Maybe', 'No']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    const card = page.getByRole('region', { name: 'Đây là lời mời họp' });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('group', { name: 'Trả lời' }).getByRole('button')).toHaveText(['Yes', 'No', 'Maybe']);
     await page.screenshot({ path: shot(page, 'SPEC-8-AC-66'), fullPage: true });
 
     await page.getByRole('button', { name: 'Mở trên lịch' }).click();
@@ -291,7 +292,7 @@ test.describe('SPEC-8/F-04 trả lời lời mời', () => {
     await page.goto(`/calendar?view=week&date=2026-11-12&event=${RSVP_ID}`);
     const detail = page.getByRole('complementary', { name: TITLE });
     const answers = detail.getByRole('group', { name: 'Trả lời' });
-    await expect(answers.getByRole('button')).toHaveText(['Yes', 'Maybe', 'No']);
+    await expect(answers.getByRole('button')).toHaveText(['Yes', 'No', 'Maybe']);
     await expect(detail.getByRole('button', { name: 'Sửa' })).toHaveCount(0);
     await expect(detail.getByRole('button', { name: 'Hủy sự kiện' })).toHaveCount(0);
     await expect(detail.getByText('Không có cuộc họp video')).toBeVisible();
@@ -331,7 +332,7 @@ test.describe('SPEC-8/F-05 link Meet', () => {
     await page.goto(`/calendar?view=week&date=2026-11-12&event=${DETAIL_ID}`);
     const detail = page.getByRole('complementary', { name: TITLE });
     const meet = DETAIL.meet as Body;
-    const join = detail.getByRole('link', { name: 'Join' });
+    const join = detail.getByRole('link', { name: 'Tham gia Google Meet' });
     await expect(join).toHaveAttribute('href', meet.joinUrl as string);
     await expect(join).toHaveAttribute('target', '_blank');
     await expect(join).toHaveAttribute('rel', /noreferrer/);
@@ -349,7 +350,7 @@ test.describe('SPEC-8/F-05 link Meet', () => {
     await dialog.getByRole('button', { name: 'Xác nhận gỡ' }).click();
     await expect(detail.getByText('Không có cuộc họp video')).toBeVisible();
     await expect(detail.getByText('Đã gỡ Meet. Hãy gửi cập nhật cho khách.')).toBeVisible();
-    await expect(detail.getByRole('link', { name: 'Join' })).toHaveCount(0);
+    await expect(detail.getByRole('link', { name: 'Tham gia Google Meet' })).toHaveCount(0);
     expect(sent(seen, 'DELETE', `/events/${DETAIL_ID}/meet`)).toHaveLength(1);
     await page.screenshot({ path: shot(page, 'SPEC-8-AC-61-done'), fullPage: true });
   });
@@ -372,7 +373,7 @@ test.describe('SPEC-8/F-05 link Meet', () => {
     await page.screenshot({ path: shot(page, 'SPEC-8-AC-60'), fullPage: true });
 
     await detail.getByRole('button', { name: 'Thêm Meet' }).click();
-    await expect(detail.getByRole('link', { name: 'Join' })).toHaveAttribute('href', (bodyOf('calendar-meet.response').meet as Body).joinUrl as string);
+    await expect(detail.getByRole('link', { name: 'Tham gia Google Meet' })).toHaveAttribute('href', (bodyOf('calendar-meet.response').meet as Body).joinUrl as string);
   });
 });
 
@@ -450,5 +451,33 @@ test.describe('SPEC-8/F-06 xem lịch', () => {
     await banner.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.getByRole('heading', { name: '16/11/2026 – 22/11/2026' })).toBeVisible();
     await expect(banner).toHaveCount(0);
+  });
+});
+
+// PLAN-9/TK-39: hộp thoại ở chế độ tối tách khỏi nền (SPEC-8/R-28, SRC-100, SRC-101).
+test.describe('SPEC-8/R-28 popup chi tiết', () => {
+  const look = (locator: import('@playwright/test').Locator) =>
+    locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { bg: style.backgroundColor, border: `${style.borderTopWidth} ${style.borderTopColor}`, shadow: style.boxShadow };
+    });
+
+  test('SPEC-8/AC-126 chế độ tối: popup chi tiết và hộp xác nhận hủy nền #2a2b2b, viền 1px #3a3b3b, có bóng, lớp phủ rgb(0 0 0 / 60%); chế độ sáng nền #ffffff', async ({ page }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'chỉ ở 1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockCalendar(page, { events: () => EVENTS });
+    await page.goto('/calendar?view=week&date=2026-11-12');
+    await gridEvent(page, TITLE).click();
+    const detail = page.getByRole('dialog', { name: 'Chi tiết sự kiện' });
+    await expect(detail).toBeVisible();
+    expect(await look(detail)).toMatchObject({ bg: 'rgb(42, 43, 43)', border: '1px rgb(58, 59, 59)' });
+    expect((await look(detail)).shadow).not.toBe('none');
+    expect(await page.locator('.dialog-overlay').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0.6)');
+    await page.screenshot({ path: shot(page, 'SPEC-8-AC-126-dark'), fullPage: true });
+    await page.getByRole('complementary', { name: TITLE }).getByRole('button', { name: 'Hủy sự kiện' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Hủy sự kiện?' });
+    expect((await look(confirm)).bg).toBe('rgb(42, 43, 43)');
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect((await look(detail)).bg).toBe('rgb(255, 255, 255)');
   });
 });

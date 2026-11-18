@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 import { safeHref, safeImageSrc } from './safe-url';
 
 // SPEC-4/R-15, DSN-1/RZ-91: link chỉ nhận http, https, mailto; địa chỉ khác thì chỉ còn chữ, không có href nên không bấm được.
-export function SafeLink({ href, children }: { href: string; children: ReactNode }) {
+export function SafeLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   const safe = safeHref(href);
   if (safe === undefined) return <span>{children}</span>;
   return (
-    <a href={safe} target="_blank" rel="noopener noreferrer">
+    <a href={safe} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
     </a>
   );

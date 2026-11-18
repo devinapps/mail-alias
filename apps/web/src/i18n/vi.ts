@@ -688,6 +688,11 @@ export const strings = {
     close: 'Đóng',
     loadError: 'Không tải được sự kiện. Hãy thử lại.',
     retry: 'Thử lại',
+    // SPEC-8/R-28 (SRC-100, SRC-101).
+    joinMeet: 'Tham gia Google Meet',
+    going: 'Tham gia?',
+    guestCount: (n: number) => `${n} khách`,
+    waiting: 'đang chờ',
   },
   // Ý theo SPEC-8/F-05 bước 1 và 2.
   meetActions: {

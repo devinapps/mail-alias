@@ -187,3 +187,22 @@
   display: flex;
   gap: var(--space-2);
 }
+
+/* SPEC-8/R-28 (SRC-100): popup chi tiết sự kiện như Google Calendar. */
+.cal-detail { display: flex; flex-direction: column; gap: 12px; }
+.cal-detail-bar { display: flex; justify-content: flex-end; gap: 4px; }
+.cal-detail-title { margin: 0; font-size: var(--font-size-heading); overflow-wrap: anywhere; }
+.cal-detail-when { margin: 0; color: var(--muted); }
+.cal-detail-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.cal-detail-icon { color: var(--muted); padding-top: 2px; display: flex; }
+.cal-detail-content { min-width: 0; display: grid; gap: 4px; }
+.cal-detail-content p, .cal-detail-content ul { margin: 0; }
+.cal-detail-content ul { padding-left: 0; list-style: none; display: grid; gap: 2px; }
+.cal-detail-count { color: var(--muted); }
+.cal-detail-content .cal-meet { display: grid; gap: 4px; }
+.cal-detail-content .invitation-meet { justify-self: start; text-decoration: none; background: var(--accent); color: #ffffff; }
+.cal-detail-files { display: flex !important; flex-wrap: wrap; gap: 6px; }
+.cal-detail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+.cal-detail-footer > span { color: var(--muted); margin-right: auto; }
+.cal-detail-footer [role='group'] { display: flex; gap: 8px; flex-wrap: wrap; }
+.cal-detail-footer .ui-button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
