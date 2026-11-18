@@ -278,4 +278,11 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     }
     expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'https://drive.google.com/file/d/7', mimeType: null, url: 'https://drive.google.com/file/d/7' }]);
   });
+
+  it('SPEC-5/AC-114 sự kiện có "Agenda.pdf" link Drive và "Hoa don.pdf" link https://evil.example/login: chỉ còn "Agenda.pdf"', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    await target(a.cookie);
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['Agenda.pdf']);
+  });
 });
