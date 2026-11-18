@@ -103,12 +103,12 @@ export function CancelDialog({ eventId, guestCount, address, recurring, onClose,
 
 const RSVP: { value: RsvpResponse; label: string }[] = [
   { value: 'accepted', label: 'Yes' },
-  { value: 'tentative', label: 'Maybe' },
   { value: 'declined', label: 'No' },
+  { value: 'tentative', label: 'Maybe' },
 ];
 
 // SPEC-8/R-12, F-04: chỉ hiện khi alias là khách và không phải người tổ chức (nơi gọi quyết định); câu trả lời chỉ đổi sau khi server đọc lại.
-export function RsvpButtons({ eventId, initial }: { eventId: string; initial: string | null }) {
+export function RsvpButtons({ eventId, initial, onAnswered }: { eventId: string; initial: string | null; onAnswered?: (response: string) => void }) {
   const eventActionStrings = useStrings().eventActions;
   const [mine, setMine] = useState<string | null>(initial);
   const [pending, setPending] = useState(false);
@@ -120,6 +120,7 @@ export function RsvpButtons({ eventId, initial }: { eventId: string; initial: st
     try {
       const result = await rsvpEvent(eventId, value);
       setMine(result.myResponse);
+      onAnswered?.(result.myResponse);
       setPartial(result.outcome === 'partial');
     } catch (failure) {
       setError(actionErrorText(failure));

@@ -58,7 +58,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--gutter);
-  background: rgb(15 23 42 / 0.5);
+  background: var(--dialog-overlay);
 }
 .dialog-box {
   display: flex;
@@ -70,7 +70,10 @@
   padding: var(--space-5);
   overflow-y: auto;
   border-radius: var(--radius);
-  background: var(--surface);
+  /* SPEC-8/R-28: hộp thoại tách khỏi nền ở chế độ tối. */
+  background: var(--surface-raised);
+  border: 1px solid var(--dialog-border);
+  box-shadow: var(--shadow-popup);
   overflow-wrap: anywhere;
 }
 .dialog-box h2,

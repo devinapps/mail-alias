@@ -665,6 +665,10 @@ export const strings: Strings = {
     close: 'Close',
     loadError: "Couldn't load the event. Please try again.",
     retry: 'Retry',
+    joinMeet: 'Join with Google Meet',
+    going: 'Going?',
+    guestCount: (n: number) => (n === 1 ? '1 guest' : `${n} guests`),
+    waiting: 'awaiting',
   },
   meetActions: {
     removeMeet: 'Remove Meet',

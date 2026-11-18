@@ -47,7 +47,7 @@ describe('MeetActions', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: meetActionStrings.confirmRemove }));
     expect(await screen.findByText(eventDetailStrings.noMeet)).toBeTruthy();
     expect(screen.getByText(meetActionStrings.sendUpdatePrompt)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: eventDetailStrings.join })).toBeNull();
+    expect(screen.queryByRole('link', { name: eventDetailStrings.joinMeet })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(meetCalls().map(([, init]) => init?.method)).toEqual(['DELETE']);
     fireEvent.click(screen.getByRole('button', { name: meetActionStrings.sendUpdate }));
@@ -61,18 +61,18 @@ describe('MeetActions', () => {
     fireEvent.click(screen.getByRole('button', { name: meetActionStrings.keep }));
     expect(meetCalls()).toHaveLength(0);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('link', { name: eventDetailStrings.join })).toBeTruthy();
+    expect(screen.getByRole('link', { name: eventDetailStrings.joinMeet })).toBeTruthy();
   });
 
   it('SPEC-8/AC-61: nút gỡ chỉ cho người tổ chức và Meet lấy từ conferenceData, không cho link lấy từ nội dung', async () => {
     serve({ ...detail, meet: { ...meetFixture.body.meet, source: 'text' } }, () => json(200, {}));
     show();
-    await screen.findByRole('link', { name: eventDetailStrings.join });
+    await screen.findByRole('link', { name: eventDetailStrings.joinMeet });
     expect(screen.queryByRole('button', { name: meetActionStrings.removeMeet })).toBeNull();
     cleanup();
     serve({ ...detail, isOrganizer: false, isGuest: true }, () => json(200, {}));
     show();
-    await screen.findByRole('link', { name: eventDetailStrings.join });
+    await screen.findByRole('link', { name: eventDetailStrings.joinMeet });
     expect(screen.queryByRole('button', { name: meetActionStrings.removeMeet })).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe('MeetActions', () => {
     fireEvent.click(await screen.findByRole('button', { name: eventDetailStrings.addMeet }));
     expect(await screen.findByText('Chờ một phút rồi thử lại')).toBeTruthy();
     expect(screen.getByText(eventDetailStrings.noMeet)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: eventDetailStrings.join })).toBeNull();
+    expect(screen.queryByRole('link', { name: eventDetailStrings.joinMeet })).toBeNull();
   });
 
   it('SPEC-8/AC-61: gỡ trả 502 MEET_NOT_REMOVED không có câu riêng thì hiện câu chung, Meet vẫn hiện', async () => {
@@ -93,6 +93,6 @@ describe('MeetActions', () => {
     fireEvent.click(await screen.findByRole('button', { name: meetActionStrings.removeMeet }));
     fireEvent.click(screen.getByRole('button', { name: meetActionStrings.confirmRemove }));
     expect(await screen.findByText('Không thực hiện được. Hãy thử lại.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: eventDetailStrings.join })).toBeTruthy();
+    expect(screen.getByRole('link', { name: eventDetailStrings.joinMeet })).toBeTruthy();
   });
 });
