@@ -88,6 +88,52 @@ describe('EventDetail', () => {
     expect(screen.queryByRole('button', { name: /gỡ/i })).toBeNull();
   });
 
+  it('SPEC-8/AC-97: hai tệp "Agenda.pdf" và "Ke hoach": mục "Đính kèm (2)", thẻ là link tab mới không referrer tới link Google', async () => {
+    serve({
+      ...detail,
+      attachments: [
+        { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' },
+        { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2' },
+      ],
+    });
+    show();
+    expect(await screen.findByText('Đính kèm (2)')).toBeTruthy();
+    const cards = screen.getAllByTestId('link-attachment-card');
+    expect(cards.map((card) => card.getAttribute('href'))).toEqual(['https://drive.google.com/file/d/1', 'https://docs.google.com/document/d/2']);
+    for (const card of cards) {
+      expect(card.getAttribute('target')).toBe('_blank');
+      expect(card.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(within(card).getByText('Mở')).toBeTruthy();
+    }
+    expect(within(cards[0]!).getByText('Agenda.pdf')).toBeTruthy();
+    expect(within(cards[1]!).getByText('Ke hoach')).toBeTruthy();
+  });
+
+  it('SPEC-8/AC-98: sự kiện không có tệp: không có mục Đính kèm', async () => {
+    serve({ ...detail, attachments: [] });
+    show();
+    await screen.findByText(detail.title);
+    expect(screen.queryByText(/Đính kèm/)).toBeNull();
+  });
+
+  it('SPEC-8/AC-102: tên tệp là markup chỉ hiện dạng văn bản', async () => {
+    const name = '<img src=x onerror=alert(1)>.pdf';
+    serve({ ...detail, attachments: [{ title: name, mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' }] });
+    const { container } = show();
+    expect(await screen.findByText(name)).toBeTruthy();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('SPEC-8/AC-101: người tổ chức có Meet lấy từ địa điểm: có Join, không nút thêm, không nút gỡ, không "Không có cuộc họp video"', async () => {
+    serve({ ...detail, isOrganizer: true, location: 'https://meet.google.com/abc-defg-hij', meet: { ...detail.meet, dialIn: [], pin: null, source: 'text' } });
+    show();
+    expect((await screen.findByRole('link', { name: eventDetailStrings.join })).getAttribute('href')).toBe('https://meet.google.com/abc-defg-hij');
+    expect(screen.getByText(eventDetailStrings.fromText)).toBeTruthy();
+    expect(screen.queryByText(eventDetailStrings.noMeet)).toBeNull();
+    expect(screen.queryByRole('button', { name: eventDetailStrings.addMeet })).toBeNull();
+    expect(screen.queryByRole('button', { name: /gỡ/i })).toBeNull();
+  });
+
   it('SPEC-8/AC-80: sự kiện có Meet trên tuần đang xem có dấu cuộc họp trên lưới', async () => {
     serve(detail);
     render(

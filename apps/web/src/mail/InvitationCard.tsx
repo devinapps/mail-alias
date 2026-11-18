@@ -3,11 +3,14 @@ import { useNavigate } from 'react-router';
 import { apiFetch } from '../api/client';
 import { Button } from '../ui/Button';
 import { liveStrings, useStrings } from '../i18n';
+import type { LinkAttachment } from './AttachmentCard';
 
 export interface Invitation {
   title: string | null;
   start: string | null;
   messageId: string;
+  // SPEC-5/R-20: tệp Google của sự kiện đã có trên lịch alias (API đã lọc host).
+  attachments: LinkAttachment[];
 }
 
 export const invitationStrings = liveStrings((s) => s.invitation);
@@ -17,9 +20,12 @@ export function invitationOf(raw: unknown): Invitation | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const value = (raw as { invitation?: unknown }).invitation;
   if (typeof value !== 'object' || value === null) return undefined;
-  const { title, start, messageId } = value as Record<string, unknown>;
+  const { title, start, messageId, attachments } = value as Record<string, unknown>;
   if (typeof messageId !== 'string') return undefined;
-  return { title: typeof title === 'string' ? title : null, start: typeof start === 'string' ? start : null, messageId };
+  const files = Array.isArray(attachments)
+    ? attachments.filter((file): file is LinkAttachment => typeof file?.title === 'string' && typeof file?.url === 'string').map((file) => ({ title: file.title, mimeType: typeof file.mimeType === 'string' ? file.mimeType : null, url: file.url }))
+    : [];
+  return { title: typeof title === 'string' ? title : null, start: typeof start === 'string' ? start : null, messageId, attachments: files };
 }
 
 const partsOf = (iso: string, timeZone: string) => {

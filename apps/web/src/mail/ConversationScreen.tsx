@@ -157,6 +157,7 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
           card={card}
           now={current}
           timeZone={timeZone ?? ''}
+          eventFiles={invitations[card.id]?.attachments}
           onToggle={() => {
             dispatch({ type: 'toggle', id: card.id });
             if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);

@@ -176,6 +176,8 @@ export class InvitationSyncService {
         summary: event.summary,
         ...(event.description === null ? {} : { description: event.description }),
         ...(event.location === null ? {} : { location: event.location }),
+        // SPEC-8/R-27: tệp theo lần cập nhật mới nhất của lời mời (mảng rỗng xoá tệp cũ).
+        attachments: event.attachments.map(({ title, mimeType, fileUrl }) => ({ fileUrl, title, ...(mimeType === null ? {} : { mimeType }) })),
         start: timeOf(event.start),
         end: timeOf(event.end),
         // SPEC-8/R-13: chuỗi lặp giữ RRULE để hiện ở mọi ngày diễn ra.
@@ -234,6 +236,8 @@ export class InvitationSyncService {
         summary: event.summary,
         ...(event.description === null ? {} : { description: event.description }),
         ...(event.location === null ? {} : { location: event.location }),
+        // SPEC-8/R-27: tệp theo lần cập nhật mới nhất của lời mời (mảng rỗng xoá tệp cũ).
+        attachments: event.attachments.map(({ title, mimeType, fileUrl }) => ({ fileUrl, title, ...(mimeType === null ? {} : { mimeType }) })),
         start: timeOf(event.start),
         end: timeOf(event.end),
       },

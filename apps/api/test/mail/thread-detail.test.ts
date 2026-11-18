@@ -503,4 +503,67 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
     expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(503);
     expect((await get(a.cookie, '/threads/t1?view=inbox')).status).toBe(200);
   });
+
+  // PLAN-6/TK-28: gộp phần lịch trùng (SPEC-5/R-21, SRC-90#L18, SRC-92#L16).
+  const ICS_A = 'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-a@google.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+  const ICS_B = ICS_A.replace('uid-a', 'uid-b');
+  const calendarMail = (parts: { type: string; name: string; text: string }[]) =>
+    [
+      `From: Nguoi Moi <moi@example.com>`,
+      `To: ${hub.address}`,
+      'Subject: Invitation',
+      'Content-Type: multipart/mixed; boundary="outer"',
+      '',
+      '--outer',
+      'Content-Type: text/plain; charset=UTF-8',
+      '',
+      'Loi moi',
+      ...parts.flatMap((part) => [
+        '--outer',
+        `Content-Type: ${part.type}; name="${part.name}"`,
+        `Content-Disposition: attachment; filename="${part.name}"`,
+        'Content-Transfer-Encoding: base64',
+        '',
+        Buffer.from(part.text).toString('base64'),
+      ]),
+      '--outer--',
+      '',
+    ].join('\r\n');
+  const attachmentsOf = async (raw: string) => {
+    await mail({ id: 'm1', thread: 't1', internalDate: NOW, raw, owners: [{ who: a }] });
+    return (await detail(a.cookie, 't1')).messages[0]!.attachments!;
+  };
+
+  it('SPEC-5/AC-105 hai phần invite.ics cùng nội dung, application/ics đứng trước text/calendar: một thẻ, giữ phần text/calendar', async () => {
+    const list = await attachmentsOf(calendarMail([
+      { type: 'application/ics', name: 'invite.ics', text: ICS_A },
+      { type: 'text/calendar', name: 'invite.ics', text: ICS_A },
+    ]));
+    expect(list).toEqual([{ id: '2', name: 'invite.ics', size: ICS_A.length, mimeType: 'text/calendar' }]);
+  });
+
+  it('SPEC-5/AC-106 hai phần lịch khác tên "invite.ics" và "update.ics": hai thẻ', async () => {
+    const list = await attachmentsOf(calendarMail([
+      { type: 'text/calendar', name: 'invite.ics', text: ICS_A },
+      { type: 'text/calendar', name: 'update.ics', text: ICS_A },
+    ]));
+    expect(list.map((x) => x.name)).toEqual(['invite.ics', 'update.ics']);
+  });
+
+  it('SPEC-5/AC-107 hai phần "invite.ics" cùng kích thước nhưng UID khác: hai thẻ', async () => {
+    expect(ICS_A.length).toBe(ICS_B.length);
+    const list = await attachmentsOf(calendarMail([
+      { type: 'text/calendar', name: 'invite.ics', text: ICS_A },
+      { type: 'application/ics', name: 'invite.ics', text: ICS_B },
+    ]));
+    expect(list).toHaveLength(2);
+  });
+
+  it('SPEC-5/AC-108 thư thường có hai phần "a.ics" loại application/octet-stream giống hệt: một thẻ', async () => {
+    const list = await attachmentsOf(calendarMail([
+      { type: 'application/octet-stream', name: 'a.ics', text: ICS_A },
+      { type: 'application/octet-stream', name: 'a.ics', text: ICS_A },
+    ]));
+    expect(list.map((x) => x.name)).toEqual(['a.ics']);
+  });
 });
