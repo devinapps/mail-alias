@@ -91,7 +91,7 @@ describe('InvitationCard', () => {
     );
     const card = await screen.findByRole('region', { name: invitationStrings.heading });
     expect(within(card).getByText('Họp kế hoạch')).toBeTruthy();
-    expect(card.compareDocumentPosition(screen.getByTestId('content')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(screen.getByRole('button', { name: invitationStrings.showOriginal })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getAllByRole('button', { name: /^(Yes|No|Maybe)$/ }).map((b) => b.textContent)).toEqual(['Yes', 'No', 'Maybe']);
     fireEvent.click(within(card).getByRole('button', { name: invitationStrings.open }));
     await screen.findByText('calendar');
@@ -310,5 +310,61 @@ describe('InvitationCard', () => {
     expect(await within(region).findByTestId('link-chip')).toBeTruthy();
     expect(within(region).getByRole('link', { name: invitationStrings.joinMeet })).toBeTruthy();
     expect(bodyCalls).toBe(1);
+  });
+
+  // PLAN-9/TK-38: thu gọn nội dung gốc (SPEC-8/R-25 2.0.0, SRC-98, SRC-99).
+  const openThread = () =>
+    render(
+      <MemoryRouter initialEntries={['/mail/T1']}>
+        <Routes>
+          <Route path="/mail/T1" element={<ConversationScreen threadId="T1" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('SPEC-8/AC-121: thư lời mời thu gọn nội dung gốc; bấm "Hiện nội dung gốc" thì hiện, bấm "Ẩn nội dung gốc" thì ẩn', async () => {
+    serve(json(200, targetFixture.body));
+    openThread();
+    const toggle = await screen.findByRole('button', { name: invitationStrings.showOriginal });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('content').textContent).toBe('Mời họp');
+    const hide = screen.getByRole('button', { name: invitationStrings.hideOriginal });
+    expect(hide.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(hide);
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('SPEC-8/AC-122: thư không phải lời mời hiện nội dung ngay, không có nút "Hiện nội dung gốc"', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/config.json') return json(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+      if (url.pathname === '/api/mail/threads/T1') return json(200, { threadId: 'T1', messages: detail.messages });
+      return json(204);
+    });
+    openThread();
+    expect((await screen.findByTestId('content')).textContent).toBe('Mời họp');
+    expect(screen.queryByRole('button', { name: invitationStrings.showOriginal })).toBeNull();
+  });
+
+  it('SPEC-8/AC-123: thư lời mời có nội dung gốc rỗng không có nút; mở lại hội thoại thì thu gọn lại', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/config.json') return json(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+      if (url.pathname === '/api/mail/threads/T1') return json(200, { ...detail, messages: [{ ...detail.messages[0], content: '' }] });
+      return json(204);
+    });
+    openThread();
+    await screen.findByRole('region', { name: invitationStrings.heading });
+    expect(screen.queryByRole('button', { name: invitationStrings.showOriginal })).toBeNull();
+    cleanup();
+    serve(json(200, targetFixture.body));
+    openThread();
+    fireEvent.click(await screen.findByRole('button', { name: invitationStrings.showOriginal }));
+    cleanup();
+    openThread();
+    expect(await screen.findByRole('button', { name: invitationStrings.showOriginal })).toBeTruthy();
+    expect(screen.queryByTestId('content')).toBeNull();
   });
 });

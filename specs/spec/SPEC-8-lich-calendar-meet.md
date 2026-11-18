@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 1.0.0
+version: 2.0.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-8-1.0.0.md
+review: specs/review/SPEC-8-2.0.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-18
-approved_hash: sha256:d1ca5c40f0335e42d2ddf361
+approved_hash: sha256:8f05c1f98679a801f81c0daa
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -111,7 +111,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
 | R-24 | Khi truy cập mở chưa được bật, tùy chọn họp Meet truy cập mở được ẩn và app hiện hướng dẫn các bước admin cần làm; pha này không bật truy cập mở | SRC-1#L174, SRC-48#L26 |
 | R-26 | Lịch đang tải hiện lưới trống với skeleton ở vị trí sự kiện; tuần không có sự kiện giữ lưới trống, không thêm câu nào, vẫn bấm ô để tạo sự kiện | SRC-49#L20 |
-| R-25 | Thư lời mời trong màn hình mail có thẻ lời mời ở đầu thư, trên nội dung thư gốc (nội dung giữ nguyên bên dưới). Thẻ hai cột: cột trái có ngày giờ theo R-14, tiêu đề, địa điểm, người tổ chức, và ba nút theo thứ tự Yes, No, Maybe khi alias là khách và không là người tổ chức (bảng quyết định của R-12; sự kiện chưa có trên lịch thì xét người tổ chức ghi trong lời mời); cột phải có nút "Tham gia Google Meet" màu accent kèm mã cuộc họp khi sự kiện có Meet (R-17, R-21), các tệp đính kèm của sự kiện dạng chip (R-27, SPEC-5/R-20), và link "Mở trên lịch". Bề rộng dưới 640px thì cột phải xuống dưới cột trái. Trong lúc đọc sự kiện, thẻ hiện khung xám; đọc lịch lỗi thì thẻ dùng dữ liệu của lời mời như sự kiện chưa có trên lịch. Mọi giá trị trên thẻ hiện dạng văn bản thuần (R-16). Sự kiện chưa có trên lịch thì thẻ dùng ngày giờ và tiêu đề đọc từ lời mời; bấm Yes, Maybe hay No thì app đồng bộ trước rồi trả lời như R-12, vẫn không thấy sự kiện thì hiện lỗi. Trả lời lỗi, kể cả khi đồng bộ xong vẫn không thấy sự kiện, hiện "Không thực hiện được. Hãy thử lại." dưới hàng nút. Trong lúc gửi, ba nút bị khóa; bấm lại câu trả lời đang chọn không gửi gì. Trả lời xong mà có đồng bộ thì thẻ tải lại để hiện Meet và chip. Gửi thư trả lời lỗi thì hiện kết quả một phần và nút gửi lại như R-18. Thư hủy (lệnh hủy của T-05) hoặc sự kiện đã bị người tổ chức hủy: thẻ giữ ngày giờ, tiêu đề, địa điểm, người tổ chức, thêm nhãn "Sự kiện đã bị hủy", không có nút trả lời, nút Meet hay chip. Bấm "Mở trên lịch": app đồng bộ trước rồi mở đúng sự kiện; vẫn không thấy thì mở lịch đúng ngày đó kèm câu "Lời mời chưa có trên lịch". | SRC-48#L28, SRC-51#L26, SRC-94#L20, SRC-94#L21, SRC-94#L22, SRC-94#L25, SRC-94#L28, SRC-95#L20, SRC-95#L32, SRC-95#L36, SRC-95#L47, SRC-95#L48, SRC-95#L49, SRC-95#L50, SRC-96#L18, SRC-96#L21, SRC-97#L18, SRC-97#L21, SRC-97#L24, SRC-1#L158, SRC-1#L274, code:apps/api/src/mail/thread-detail.service.ts |
+| R-25 | Thư lời mời trong màn hình mail có thẻ lời mời ở đầu thư; nội dung thư gốc nằm dưới thẻ và thu gọn mặc định sau nút "Hiện nội dung gốc", bấm thì hiện và nút đổi thành "Ẩn nội dung gốc"; mỗi thư thu gọn riêng, mở lại hội thoại thì thu gọn lại; thư lời mời có nội dung gốc rỗng thì không có nút; thư không có thẻ lời mời giữ nội dung như cũ. Thẻ hai cột: cột trái có ngày giờ theo R-14, tiêu đề, địa điểm, người tổ chức, và ba nút theo thứ tự Yes, No, Maybe khi alias là khách và không là người tổ chức (bảng quyết định của R-12; sự kiện chưa có trên lịch thì xét người tổ chức ghi trong lời mời); cột phải có nút "Tham gia Google Meet" màu accent kèm mã cuộc họp khi sự kiện có Meet (R-17, R-21), các tệp đính kèm của lời mời dạng chip (R-27, SPEC-5/R-20), và link "Mở trên lịch". Bề rộng dưới 640px thì cột phải xuống dưới cột trái. Trong lúc đọc sự kiện, thẻ hiện khung xám; đọc lịch lỗi thì thẻ dùng dữ liệu của lời mời như sự kiện chưa có trên lịch. Mọi giá trị trên thẻ hiện dạng văn bản thuần (R-16). Sự kiện chưa có trên lịch thì thẻ dùng ngày giờ và tiêu đề đọc từ lời mời; bấm Yes, Maybe hay No thì app đồng bộ trước rồi trả lời như R-12, vẫn không thấy sự kiện thì hiện lỗi. Trả lời lỗi, kể cả khi đồng bộ xong vẫn không thấy sự kiện, hiện "Không thực hiện được. Hãy thử lại." dưới hàng nút. Trong lúc gửi, ba nút bị khóa; bấm lại câu trả lời đang chọn không gửi gì. Trả lời xong mà có đồng bộ thì thẻ tải lại để hiện Meet. Gửi thư trả lời lỗi thì hiện kết quả một phần và nút gửi lại như R-18. Thư hủy (lệnh hủy của T-05) hoặc sự kiện đã bị người tổ chức hủy: thẻ giữ ngày giờ, tiêu đề, địa điểm, người tổ chức, thêm nhãn "Sự kiện đã bị hủy", không có nút trả lời, nút Meet hay chip. Bấm "Mở trên lịch": app đồng bộ trước rồi mở đúng sự kiện; vẫn không thấy thì mở lịch đúng ngày đó kèm câu "Lời mời chưa có trên lịch". | SRC-48#L28, SRC-51#L26, SRC-94#L20, SRC-94#L21, SRC-94#L22, SRC-94#L25, SRC-94#L28, SRC-95#L20, SRC-95#L32, SRC-95#L36, SRC-95#L47, SRC-95#L48, SRC-95#L49, SRC-95#L50, SRC-96#L18, SRC-96#L21, SRC-97#L18, SRC-97#L21, SRC-97#L24, SRC-98#L22, SRC-99#L18, SRC-1#L158, SRC-1#L274, code:apps/api/src/mail/thread-detail.service.ts |
 
 <!-- decision: R-12 -->
 | C: Alias là khách của sự kiện | C: Alias là người tổ chức | A: Kết quả RSVP |
@@ -320,13 +320,16 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-111 | Thư lời mời mà người tổ chức trong lời mời là A, sự kiện chưa đồng bộ vào lịch A | A mở thư | Thẻ không có nút Yes, No, Maybe | R-25 |
 | AC-112 | Thư lời mời của sự kiện đã bị người tổ chức hủy | A mở thư | Thẻ có nhãn "Sự kiện đã bị hủy", giữ ngày giờ và tiêu đề; không có nút Yes, No, Maybe, nút "Tham gia Google Meet" hay chip | R-25 |
 | AC-113 | Thư như AC-104, A đã trả lời Yes | A bấm Yes lần nữa; rồi bấm No hai lần liên tiếp thật nhanh | Lần bấm Yes không gửi gì; sau hai lần bấm No, người tổ chức nhận đúng một thư trả lời No và nút No ở trạng thái đã chọn | R-25, R-12 |
-| AC-114 | Thư lời mời chưa được đồng bộ, sự kiện có Meet và tệp "Agenda.pdf" | A bấm Yes | Sau khi trả lời xong, thẻ có nút "Tham gia Google Meet" và chip "Agenda.pdf" mà không cần mở lại hội thoại | R-25 |
+| AC-114 | Thư lời mời chưa được đồng bộ, sự kiện có Meet | A bấm Yes | Sau khi trả lời xong, thẻ có nút "Tham gia Google Meet" mà không cần mở lại hội thoại | R-25 |
 | AC-115 | Thư như AC-104, màn hình rộng 639 rồi 640 | A mở thư | Ở 639 cột phải nằm dưới cột trái; ở 640 hai cột nằm cạnh nhau | R-25 |
 | AC-116 | Thư lời mời chưa được đồng bộ; lời mời không còn tìm thấy khi đồng bộ | A bấm Maybe | Dưới hàng nút hiện "Không thực hiện được. Hãy thử lại." | R-25 |
 | AC-117 | Thư lời mời có tiêu đề, địa điểm và tên người tổ chức chứa thẻ img với onerror | A mở thư | Thẻ hiện đúng văn bản đó; không mã nào chạy | R-25, R-16 |
 | AC-118 | Thư như AC-104; ghi câu trả lời đạt nhưng gửi thư trả lời lỗi | A bấm Yes | Dưới hàng nút hiện "Đã lưu, nhưng gửi lời mời lỗi" và nút "Gửi lại"; nút Yes ở trạng thái đã chọn | R-25, R-18 |
 | AC-119 | Thư hủy (METHOD:CANCEL) của "Test attach file" | A mở thư | Thẻ có nhãn "Sự kiện đã bị hủy"; không có nút Yes, No, Maybe | R-25 |
-| AC-120 | Thư như AC-104; Google Calendar trả lỗi khi đọc sự kiện | A mở thư | Thẻ vẫn hiện ngày giờ, tiêu đề từ lời mời và nút Yes, No, Maybe; không có nút Meet hay chip; thư vẫn mở được | R-25 |
+| AC-120 | Thư như AC-104; Google Calendar trả lỗi khi đọc sự kiện | A mở thư | Thẻ vẫn hiện ngày giờ, tiêu đề từ lời mời, nút Yes, No, Maybe và chip tệp từ thư; không có nút Meet; thư vẫn mở được | R-25 |
+| AC-121 | Thư lời mời "Test attach file" có nội dung gốc dài của Google | A mở thư | Dưới thẻ chỉ có nút "Hiện nội dung gốc", không thấy chữ "Join by phone"; bấm nút thì nội dung gốc hiện và nút thành "Ẩn nội dung gốc"; bấm lại thì ẩn | R-25 |
+| AC-122 | Thư thường không phải lời mời | A mở thư | Nội dung thư hiện ngay, không có nút "Hiện nội dung gốc" | R-25 |
+| AC-123 | Hội thoại có hai thư lời mời của cùng sự kiện; một thư lời mời khác có nội dung gốc rỗng | A bấm "Hiện nội dung gốc" ở thư thứ nhất; rồi rời hội thoại và mở lại | Chỉ thư thứ nhất hiện nội dung gốc, thư thứ hai vẫn thu gọn; mở lại thì cả hai thu gọn; thư có nội dung rỗng không có nút | R-25 |
 
 ## 9. Non-functional
 
@@ -362,3 +365,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
 | 0.3.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.2.2 (minor): Đính kèm sự kiện, Meet trong địa điểm (SRC-87#L22, SRC-87#L23, SRC-88) |
 | 1.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.3.0 (major): Thẻ lời mời đầu thư hai cột có Yes/Maybe/No trong thư (SRC-94, SRC-95, SRC-96) |
+| 2.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 1.0.0 (major): Thư có thẻ lời mời thu gọn nội dung gốc (SRC-98) |

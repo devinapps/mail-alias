@@ -598,6 +598,9 @@ export const strings = {
     location: 'Địa điểm',
     organizer: 'Người tổ chức',
     files: 'Tệp đính kèm',
+    // SPEC-8/R-25 2.0.0, SRC-98#L22.
+    showOriginal: 'Hiện nội dung gốc',
+    hideOriginal: 'Ẩn nội dung gốc',
   },
   // Màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
   calendar: {

@@ -790,7 +790,7 @@ describe('màn hình hội thoại', () => {
     const footer = (third as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
     expect(footer.querySelector('.attachments')).toBeNull();
     expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
-    const content = within(third as HTMLElement).getByTestId('content');
-    expect(content.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const toggle = within(third as HTMLElement).getByRole('button', { name: 'Hiện nội dung gốc' });
+    expect(toggle.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

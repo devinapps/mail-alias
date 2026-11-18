@@ -579,6 +579,8 @@ export const strings: Strings = {
     location: 'Location',
     organizer: 'Organizer',
     files: 'Attachments',
+    showOriginal: 'Show original message',
+    hideOriginal: 'Hide original message',
   },
   calendar: {
     title: 'Calendar',
