@@ -78,6 +78,12 @@ const contextual: Record<string, string> = {
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
   // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
   'conversation.open': 'Open',
+  // PLAN-9/TK-37, SPEC-8/R-25 1.0.0: chữ thẻ lời mời (SRC-95, SRC-97) chưa có trong SRC-77.
+  'invitation.cancelled': 'This event was cancelled',
+  'invitation.joinMeet': 'Join with Google Meet',
+  'invitation.location': 'Location',
+  'invitation.organizer': 'Organizer',
+  'invitation.files': 'Attachments',
   // Báo cáo kiểm thử 2026-11-09 (A7, UI1, UI5): chữ mới chưa có trong mục 12 và SRC-77.
   'admin.audit.actions.account_delete': 'Delete account',
   'admin.audit.actions.account_disable': 'Disable sign-in',

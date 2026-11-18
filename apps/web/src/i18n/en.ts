@@ -574,6 +574,11 @@ export const strings: Strings = {
     open: 'Open in Calendar',
     syncing: 'Syncing calendar…',
     failed: "Couldn't open the calendar. Try again later.",
+    cancelled: 'This event was cancelled',
+    joinMeet: 'Join with Google Meet',
+    location: 'Location',
+    organizer: 'Organizer',
+    files: 'Attachments',
   },
   calendar: {
     title: 'Calendar',

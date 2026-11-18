@@ -345,4 +345,15 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     const card = ((await response.json()) as { invitation: Card & { attachments: unknown[] } }).invitation;
     expect(card).toMatchObject({ title: 'Test attach file', event: null, attachments: [] });
   });
+
+  it('SPEC-5/AC-115 tệp host giả, http và docs.google.com: chỉ còn tệp docs.google.com', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [
+      'ATTACH;FILENAME=A.pdf:https://drive.google.com.evil.example/file/d/5',
+      'ATTACH;FILENAME=B.pdf:http://drive.google.com/file/d/4',
+      'ATTACH;FILENAME=C.pdf:https://docs.google.com/document/d/2',
+    ]));
+    await target(a.cookie);
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['C.pdf']);
+  });
 });

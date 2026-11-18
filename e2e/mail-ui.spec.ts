@@ -897,3 +897,53 @@ test.describe('làm mới danh sách thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-99') });
   });
 });
+
+// PLAN-9/TK-37: thẻ lời mời hai cột ở đầu thư (SPEC-8/R-25 1.0.0, mockup SRC-95).
+test.describe('thẻ lời mời', () => {
+  const setup = async (page: Page) => {
+    await mockApi(page);
+    const open = {
+      id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Đình Hoà Nguyễn', address: 'hoa.nguyen@inapps.net' }, snippet: 'Test attach file', expanded: true,
+      to: ['an@example.test'], date: 'Wed, 18 Nov 2026 06:19:42 +0000', subject: 'Invitation: Test attach file', content: 'Test attach file\nJoin with Google Meet',
+      attachments: [{ id: '0.2', name: 'invite.ics', size: 1870, mimeType: 'text/calendar' }],
+    };
+    const invitation = {
+      title: 'Test attach file', start: '2026-11-19T14:30:00+07:00', end: '2026-11-19T15:30:00+07:00', allDay: false,
+      location: 'Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf', organizer: 'hoa.nguyen@inapps.net', organizerIsAlias: false, cancelled: false, messageId: 'm1',
+      event: { id: 'evt1', isOrganizer: false, isGuest: true, myResponse: 'needsAction', meet: { code: 'iik-cozj-jmf', joinUrl: 'https://meet.google.com/iik-cozj-jmf' } },
+      attachments: [{ title: 'InApps_Leadership_Operating_Sheet_Q3.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', url: 'https://drive.google.com/open?id=1' }],
+    };
+    await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', invitation, messages: [open] }) }));
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+    await page.goto('/mail/thread/T1?view=inbox');
+    return page.getByRole('region', { name: 'Đây là lời mời họp' });
+  };
+  const sideBelowMain = async (card: Locator) => {
+    const main = (await card.getByTestId('invitation-main').boundingBox())!;
+    const side = (await card.getByTestId('invitation-side').boundingBox())!;
+    return side.y >= main.y + main.height - 1;
+  };
+
+  test('SPEC-8/AC-105 ở 375: cột phải nằm dưới cột trái, không phần nào vượt khung nhìn', async ({ page }, testInfo) => {
+    test.skip(page.viewportSize()!.width !== 375, 'chỉ ở 375');
+    const card = await setup(page);
+    await expect(card.getByRole('link', { name: 'Tham gia Google Meet' })).toBeVisible();
+    expect(await sideBelowMain(card)).toBe(true);
+    const box = (await card.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.screenshot({ path: shot(page, 'SPEC-8-AC-105'), fullPage: true });
+    void testInfo;
+  });
+
+  test('SPEC-8/AC-115 ở 639 cột phải nằm dưới; ở 640 hai cột cạnh nhau', async ({ page }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'đổi bề rộng trong test');
+    await page.setViewportSize({ width: 639, height: 900 });
+    const card = await setup(page);
+    await expect(card.getByTestId('invitation-side')).toBeVisible();
+    expect(await sideBelowMain(card)).toBe(true);
+    await page.setViewportSize({ width: 640, height: 900 });
+    expect(await sideBelowMain(card)).toBe(false);
+    await page.screenshot({ path: `test-results/ui/SPEC-8-AC-115-w640.png`, fullPage: true });
+  });
+});

@@ -157,7 +157,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
           card={card}
           now={current}
           timeZone={timeZone ?? ''}
-          eventFiles={invitations[card.id]?.attachments}
+          header={
+            invitations[card.id] !== undefined ? (
+              <InvitationCard invitation={invitations[card.id]!} timeZone={timeZone ?? ''} onSynced={() => void fetchMessageBody(card.id).then(addInvitation, () => undefined)} />
+            ) : undefined
+          }
           onToggle={() => {
             dispatch({ type: 'toggle', id: card.id });
             if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
@@ -167,7 +171,6 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
             loadBody(card.id);
           }}
         />
-        {card.open && invitations[card.id] !== undefined && <InvitationCard invitation={invitations[card.id]} timeZone={timeZone ?? ''} />}
         </div>
       ))}
     </section>

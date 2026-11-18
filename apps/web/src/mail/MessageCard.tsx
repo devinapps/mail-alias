@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router';
 import { Button } from '../ui/Button';
 import { composePath, composeStrings } from './compose-state';
 import { type Card, conversationStrings } from './conversation-state';
-import { AttachmentCard, type LinkAttachment, LinkAttachmentCard } from './AttachmentCard';
+import type { ReactNode } from 'react';
+import { AttachmentCard } from './AttachmentCard';
 import { MessageBody } from './MessageBody';
 import { formatMailTime } from './time-format';
 import { ErrorBanner } from '../ui/ErrorBanner';
@@ -14,16 +15,16 @@ interface MessageCardProps {
   timeZone: string;
   onToggle: () => void;
   onRetryBody: () => void;
-  eventFiles?: LinkAttachment[];
+  // SPEC-8/R-25: thẻ lời mời ở đầu thư, trên nội dung.
+  header?: ReactNode;
 }
 
 // SPEC-3/R-09: thẻ thu gọn có người gửi, thời gian, snippet; thẻ mở rộng thêm From, To, Cc, ngày, nội dung và đính kèm; thư alias gửi gắn "Sent".
 // Nội dung do MessageBody hiện (TK-20): văn bản thuần chỉ là chuỗi (React tự thoát ký tự, không dựng HTML), HTML đã làm sạch qua DOMPurify lần hai.
-export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, eventFiles = [] }: MessageCardProps) {
+export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, header }: MessageCardProps) {
+  // SPEC-5/R-20 (2.0.0): khu Đính kèm chỉ có đính kèm thật; tệp Google của lời mời là chip trong thẻ lời mời.
   const attachments = card.attachments ?? [];
-  // SPEC-5/R-20: tệp của sự kiện lời mời đứng sau đính kèm thật; trùng tên và link chỉ hiện một lần.
-  const links = eventFiles.filter((file, index) => eventFiles.findIndex((other) => other.title === file.title && other.url === file.url) === index);
-  const total = attachments.length + links.length;
+  const total = attachments.length;
   const navigate = useNavigate();
   return (
     <article className="message-card" data-open={card.open}>
@@ -56,6 +57,7 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, eventF
               {conversationStrings.date} {card.date}
             </p>
           )}
+          {header}
           {card.body === 'loading' && <p>{conversationStrings.loading}</p>}
           {card.body === 'error' && (
             <ErrorBanner message={conversationStrings.bodyError} retryLabel={conversationStrings.tryAgain} onRetry={onRetryBody} />
@@ -71,11 +73,6 @@ export function MessageCard({ card, now, timeZone, onToggle, onRetryBody, eventF
                   {attachments.map((attachment) => (
                     <li key={attachment.id}>
                       <AttachmentCard messageId={card.id} attachment={attachment} />
-                    </li>
-                  ))}
-                  {links.map((file) => (
-                    <li key={`${file.title}|${file.url}`}>
-                      <LinkAttachmentCard file={file} />
                     </li>
                   ))}
                 </ul>

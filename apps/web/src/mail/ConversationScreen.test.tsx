@@ -708,70 +708,65 @@ describe('màn hình hội thoại', () => {
     expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
   });
 
-  // PLAN-6/TK-27: tệp Drive của sự kiện lời mời trong khu Đính kèm (SPEC-5/R-20).
+  // PLAN-6/TK-29: tệp Drive của sự kiện lời mời là chip trong thẻ lời mời (SPEC-5/R-20 2.0.0).
   const agenda = { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' };
   const plan = { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2' };
   const invite = { id: '1', name: 'invite.ics', size: 1707, mimeType: 'text/calendar' };
 
-  it('SPEC-5/AC-100 thư lời mời có invite.ics và sự kiện có "Agenda.pdf": "Đính kèm (2)", invite.ics có Tải về, Agenda.pdf có Mở, không kích thước, mở tab mới không referrer', async () => {
+  it('SPEC-5/AC-100 thư lời mời có invite.ics và sự kiện có "Agenda.pdf": chip "Agenda.pdf" trong thẻ lời mời mở tab mới không referrer; khu "Đính kèm (1)" chỉ có invite.ics', async () => {
     server.m3Attachments = [invite];
     server.invitation = { title: 'Họp kế hoạch', start: '2026-11-12T10:00:00+07:00', messageId: 'm3', attachments: [agenda] };
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const card = within(third as HTMLElement);
-    expect(card.getByText('Đính kèm (2)')).toBeTruthy();
-    const real = card.getByTestId('attachment-card');
-    expect(within(real).getByRole('button', { name: 'Tải về' })).toBeTruthy();
-    const drive = card.getByTestId('link-attachment-card');
-    expect(drive.getAttribute('href')).toBe(agenda.url);
-    expect(drive.getAttribute('target')).toBe('_blank');
-    expect(drive.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(drive.textContent).toContain('Mở');
-    expect(drive.textContent).not.toMatch(/KB|MB/);
-    expect(real.compareDocumentPosition(drive) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chip = within(card.getByRole('region', { name: 'Đây là lời mời họp' })).getByTestId('link-chip');
+    expect([chip.getAttribute('href'), chip.getAttribute('target'), chip.getAttribute('rel')]).toEqual([agenda.url, '_blank', 'noopener noreferrer']);
+    expect(chip.textContent).toContain('Agenda.pdf');
+    expect(card.getByText('Đính kèm (1)')).toBeTruthy();
+    expect(within(card.getByTestId('attachment-card')).getByRole('button', { name: 'Tải về' })).toBeTruthy();
+    expect(card.queryByTestId('link-attachment-card')).toBeNull();
   });
 
-  it('SPEC-5/AC-101 sự kiện chưa có trên lịch: khu Đính kèm chỉ có invite.ics', async () => {
+  it('SPEC-5/AC-101 sự kiện chưa có trên lịch: thẻ không có chip, khu Đính kèm chỉ có invite.ics', async () => {
     server.m3Attachments = [invite];
     server.invitation = { title: 'Họp kế hoạch', start: null, messageId: 'm3', attachments: [] };
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const card = within(third as HTMLElement);
     expect(card.getByText('Đính kèm (1)')).toBeTruthy();
-    expect(card.queryByTestId('link-attachment-card')).toBeNull();
+    expect(card.queryByTestId('link-chip')).toBeNull();
   });
 
-  it('SPEC-5/AC-104 không có đính kèm thật; sự kiện có "Agenda.pdf" và "Ke hoach" (trùng một lần): "Đính kèm (2)" theo thứ tự, cả thẻ là link', async () => {
+  it('SPEC-5/AC-104 không có đính kèm thật; sự kiện có "Agenda.pdf", "Ke hoach" và tên 120 ký tự: ba chip theo thứ tự, tên dài cắt, không có khu Đính kèm', async () => {
     server.m3Attachments = [];
-    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, plan, agenda] };
+    const long = { title: `${'x'.repeat(116)}.pdf`, mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/3' };
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, plan, long] };
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const card = within(third as HTMLElement);
-    expect(card.getByText('Đính kèm (2)')).toBeTruthy();
-    const links = card.getAllByTestId('link-attachment-card');
-    expect(links.map((link) => link.textContent)).toEqual([expect.stringContaining('Agenda.pdf'), expect.stringContaining('Ke hoach')]);
-    expect(links[1]!.tagName).toBe('A');
-    expect(links[1]!.getAttribute('href')).toBe(plan.url);
+    const chips = card.getAllByTestId('link-chip');
+    expect(chips.map((chip) => chip.getAttribute('href'))).toEqual([agenda.url, plan.url, long.url]);
+    expect(chips[2]!.querySelector('.link-chip-name')!.className).toBe('link-chip-name');
+    expect(chips[2]!.getAttribute('title')).toBe(long.title);
+    expect(card.queryByText(/Đính kèm \(/)).toBeNull();
   });
 
-  it('SPEC-5/AC-102 thư thường không phải lời mời, có một đính kèm: "Đính kèm (1)" như R-14, không có thẻ "Mở"', async () => {
+  it('SPEC-5/AC-102 thư không phải lời mời, có một đính kèm: không có thẻ lời mời, "Đính kèm (1)" như R-14', async () => {
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const card = within(third as HTMLElement);
     expect(card.getByText('Đính kèm (1)')).toBeTruthy();
-    expect(card.queryByTestId('link-attachment-card')).toBeNull();
-    expect(card.queryByText('Mở')).toBeNull();
+    expect(card.queryByRole('region', { name: 'Đây là lời mời họp' })).toBeNull();
+    expect(card.queryByTestId('link-chip')).toBeNull();
   });
 
-  it('SPEC-5/AC-109 sự kiện có "Agenda.pdf" link /d/1 hai lần và "Agenda.pdf" link /d/9: hai thẻ', async () => {
+  it('SPEC-5/AC-109 sự kiện có "Agenda.pdf" link /d/1 hai lần và "Agenda.pdf" link /d/9: hai chip', async () => {
     server.m3Attachments = [];
     const other = { ...agenda, url: 'https://drive.google.com/file/d/9' };
     server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, agenda, other] };
     open(conversationPath(THREAD));
     const [, , third] = await cards();
-    const card = within(third as HTMLElement);
-    expect(card.getByText('Đính kèm (2)')).toBeTruthy();
-    expect(card.getAllByTestId('link-attachment-card').map((link) => link.getAttribute('href'))).toEqual([agenda.url, other.url]);
+    expect(within(third as HTMLElement).getAllByTestId('link-chip').map((link) => link.getAttribute('href'))).toEqual([agenda.url, other.url]);
   });
 
   it('SPEC-5/AC-112 thẻ invite.ics đã gộp, API cấp link lỗi: thẻ hiện lỗi, không tải gì', async () => {
@@ -787,14 +782,14 @@ describe('màn hình hội thoại', () => {
     spy.mockRestore();
   });
 
-  it('SPEC-5/AC-113 thư lời mời chỉ có thẻ Drive: tiêu đề "Đính kèm (1)" và thẻ nằm trong khối phần cuối có đường kẻ, sau nội dung', async () => {
+  it('SPEC-5/AC-113 thư lời mời không có đính kèm thật: không có khu Đính kèm; phần cuối chỉ có hàng nút Reply, sau nội dung', async () => {
     server.m3Attachments = [];
     server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda] };
     open(conversationPath(THREAD));
     const [, , third] = await cards();
     const footer = (third as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
-    expect(within(footer).getByText('Đính kèm (1)')).toBeTruthy();
-    expect(within(footer).getByTestId('link-attachment-card')).toBeTruthy();
+    expect(footer.querySelector('.attachments')).toBeNull();
+    expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
     const content = within(third as HTMLElement).getByTestId('content');
     expect(content.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
