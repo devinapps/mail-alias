@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 0.2.2
+version: 0.3.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-8-0.3.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-07
-approved_hash: sha256:d89db4e128d51c5ce46a6d21
+approved_at: 2026-11-18
+approved_hash: sha256:713ef9f2dc5110d6201ffa86
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -56,6 +56,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | DF-12 | Event.from_spam | boolean | có | lời mời tìm thấy trong Spam được đánh dấu cho người dùng (R-09) | SRC-1#L273 |
 | DF-13 | AppliedInvitation | alias, thư lời mời, kết quả (đã áp, lỗi tạm, bỏ hẳn) | có | ghi riêng theo alias (R-10, R-11) | SRC-1#L160, SRC-1#L339 |
 | DF-14 | Attendee.response | Yes, Maybe, No, chưa trả lời | có | R-12 | SRC-1#L164 |
+| DF-15 | Event.attachments | danh sách tệp người tổ chức gắn vào sự kiện: tên, loại tệp, link mở của Google | không | R-27 | SRC-87#L22, SRC-88#L18, SRC-88#L21 |
 
 ## 4. States
 
@@ -99,12 +100,13 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | R-13 | Sự kiện lặp, nhận hay tạo, hiện ở mọi ngày diễn ra; sửa hay hủy một lần lặp chỉ ảnh hưởng lần đó; alias tạo và sửa được sự kiện lặp theo ngày, tuần, tháng, kết thúc theo ngày hoặc số lần | SRC-1#L168, SRC-1#L169, SRC-1#L417 |
 | R-14 | Mọi lịch và sự kiện lưu với múi giờ công ty đặt rõ, không dựa vào mặc định của hub; mọi thời gian hiển thị theo múi giờ công ty với quy tắc giờ mùa hè, bất kể thiết bị người xem | SRC-1#L165, SRC-1#L484 |
 | R-15 | Thời gian lời mời nhận được: chỉ có ngày là cả ngày, giờ UTC giữ UTC, múi giờ có tên giữ múi giờ đó (tên Windows ánh xạ sang IANA), không có hoặc không biết múi giờ thì dùng múi giờ công ty | SRC-1#L166, SRC-1#L416 |
-| R-16 | Mọi giá trị đến từ lời mời (tiêu đề, địa điểm, mô tả, tên và địa chỉ người tổ chức và khách) hiển thị dạng văn bản thuần, không bao giờ là markup | SRC-1#L274 |
+| R-16 | Mọi giá trị đến từ lời mời (tiêu đề, địa điểm, mô tả, tên và địa chỉ người tổ chức và khách, tên tệp đính kèm) hiển thị dạng văn bản thuần, không bao giờ là markup | SRC-1#L274, SRC-89#L18 |
 | R-17 | Link họp và link quay số từ dữ liệu sự kiện không bao giờ dùng nguyên: chỉ nhận mã cuộc họp từ link https có host đúng meet.google.com hoặc mã trần, dựng link mới từ mã; link quay số chỉ từ chữ số | SRC-1#L275 |
 | R-18 | Thay đổi sự kiện hay RSVP đã lưu mà thư gửi lỗi thì báo kết quả một phần, khác thành công, và cho người dùng gửi lại thư đó. Trong lúc đang gửi lại, nút Gửi lại bị khóa để khách chỉ nhận một thư; gửi lại vẫn lỗi thì giữ thông báo kết quả một phần và nút Gửi lại. | SRC-1#L158 , SRC-51#L24 |
 | R-19 | Đồng bộ lời mời chạy khi alias mở lịch, khi bấm Refresh và khi tab lịch hiện lại, rồi hiện tóm tắt ngắn; chuyển tuần chỉ đọc lịch, không đồng bộ. Lời mời vừa tới có thể chưa tìm thấy ngay vì Gmail lập chỉ mục chậm vài phút; giao diện nói rõ điều đó. Đồng bộ nền định kỳ không thuộc pha này. | SRC-1#L161, SRC-1#L415, SRC-48#L22 |
 | R-20 | Alias tổ chức thêm được link Meet khi tạo sự kiện (lấy link trước khi gửi lời mời), thêm vào sự kiện có sẵn hoặc gỡ sau khi xác nhận; kết quả được đọc lại; sự kiện đã có link thì trả lại link đó; Google từ chối tạo thì báo chờ rồi thử lại và để sự kiện nguyên; không gửi thư khi link còn đang chờ | SRC-1#L170, SRC-1#L171, SRC-1#L419, SRC-1#L420 |
-| R-21 | Lời mời nhận được giữ link Meet của người tổ chức; app không tạo cuộc họp riêng cho sự kiện của người khác; sự kiện có Meet hiện nút Join, mã cuộc họp, số quay số và PIN khi có, và ghi chú khách không có tài khoản Google có thể phải được cho vào; link chỉ tìm thấy trong nội dung lời mời được ghi rõ nguồn đó và không có nút gỡ; sự kiện có Meet có dấu cuộc họp trên lưới lịch | SRC-1#L172, SRC-1#L173, SRC-1#L418 |
+| R-21 | Lời mời nhận được giữ link Meet của người tổ chức; app không tạo cuộc họp riêng cho sự kiện của người khác; sự kiện có Meet hiện nút Join, mã cuộc họp, số quay số và PIN khi có, và ghi chú khách không có tài khoản Google có thể phải được cho vào; sự kiện không có Meet từ người tổ chức thì app tìm trong địa điểm rồi trong mô tả, chỉ nhận link https có host đúng meet.google.com theo R-17 (không nhận mã trần trong văn bản), địa điểm thắng mô tả; Meet tìm được như vậy hiện như Meet thường (Join, mã, ghi chú cho vào, dấu cuộc họp trên lưới), ghi rõ lấy từ nội dung lời mời, không có nút gỡ, không có nút thêm Meet, và không hiện "Không có cuộc họp video"; sự kiện có Meet có dấu cuộc họp trên lưới lịch | SRC-1#L172, SRC-1#L173, SRC-1#L418, SRC-87#L23, SRC-88#L27, SRC-89#L21 |
+| R-27 | Chi tiết sự kiện có tệp đính kèm (DF-15) hiện mục "Đính kèm (N)" với mỗi tệp một thẻ gồm biểu tượng theo loại, tên và nút "Mở"; chỉ tệp có link https với host đúng drive.google.com hoặc docs.google.com mới có thẻ, tệp khác bị bỏ và không tính vào N; bấm nút, tên tệp hay cả thẻ mở link đó trong tab mới không có referrer, quyền xem do Google quyết định; app không tải nội dung tệp; danh sách theo lần cập nhật mới nhất của lời mời; sự kiện không còn tệp hợp lệ nào không hiện mục này | SRC-87#L22, SRC-88#L18, SRC-88#L21, SRC-89#L18 |
 | R-22 | Sự kiện đã hủy coi như không tồn tại ở mọi nơi: không hiện, không sửa, không gửi thư cho khách lần nữa; hủy một sự kiện đã hủy trả thành công và không gửi thư nào | SRC-1#L154, SRC-1#L412 |
 | R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
 | R-24 | Khi truy cập mở chưa được bật, tùy chọn họp Meet truy cập mở được ẩn và app hiện hướng dẫn các bước admin cần làm; pha này không bật truy cập mở | SRC-1#L174, SRC-48#L26 |
@@ -191,7 +193,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 
 1. Người tổ chức thêm Meet vào sự kiện có sẵn, hoặc gỡ sau khi xác nhận cảnh báo người có link không vào được nữa (R-20).
 2. App đọc lại sự kiện rồi nhắc gửi cập nhật cho khách (R-20).
-3. Sự kiện có Meet hiện Join, mã, số quay số và PIN khi có, ghi chú khách không có tài khoản Google có thể phải chờ cho vào; không có Meet hiện "Không có cuộc họp video" và nút thêm chỉ cho người tổ chức (R-21, R-24).
+3. Sự kiện có Meet hiện Join, mã, số quay số và PIN khi có, ghi chú khách không có tài khoản Google có thể phải chờ cho vào; không có Meet ở người tổ chức, địa điểm hay mô tả hiện "Không có cuộc họp video" và nút thêm chỉ cho người tổ chức (R-21, R-24). Sự kiện có tệp đính kèm hiện mục "Đính kèm (N)" (R-27).
 4. Đường lỗi: Google từ chối vì giới hạn tần suất thì người dùng thấy lời nhắc chờ một phút rồi thử lại, sự kiện giữ nguyên (R-20).
 
 ### F-06 Xem lịch
@@ -282,7 +284,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-75 | Đọc lịch trả lỗi khi A đang xem tuần đã tải | A chuyển tuần | Banner lỗi trên lịch có nút Thử lại; tuần đã tải vẫn hiện | F-06 |
 | AC-77 | Alias A từ app cũ chưa có lịch | A mở Calendar lần đầu | Đúng một lịch được tạo bù và gắn cho A | R-01, F-06 |
 | AC-78 | Lời mời có số quay số "+84 28 1234 abc" và PIN "12#3" | A mở sự kiện | Link quay số chỉ chứa chữ số của số và PIN; ký tự khác bị bỏ | R-17 |
-| AC-79 | Lời mời có link Meet chỉ trong mô tả | A mở sự kiện | Link được ghi là lấy từ nội dung lời mời; không có nút gỡ | R-21 |
+| AC-79 | Lời mời có mô tả "Tham gia: https://meet.google.com/xyz-wxyz-xyz.", không có conferenceData, địa điểm trống | A mở sự kiện | Join tới https://meet.google.com/xyz-wxyz-xyz, mã xyz-wxyz-xyz, ghi chú cho vào và ghi chú lấy từ nội dung lời mời; không có nút gỡ; không có "Không có cuộc họp video" | R-21 |
 | AC-80 | Sự kiện có Meet trên tuần đang xem | A xem lưới tuần | Sự kiện có dấu cuộc họp | R-21 |
 | AC-81 | Google trả Meet ở trạng thái chờ, chưa có link | A tạo sự kiện có Meet và 1 khách | Không lời mời nào được gửi khi link còn chờ; không báo thành công trước khi đọc lại được link | R-20 |
 | AC-82 | Chuỗi hằng tuần 4 lần của A có 1 khách | A sửa giờ, chọn "lần này" cho lần 2 | Chỉ lần 2 đổi giờ; khách nhận cập nhật cho lần 2 | R-13, F-02 |
@@ -299,6 +301,15 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-92 | Sự kiện ở kết quả một phần; gửi thư vẫn lỗi | A bấm Gửi lại | Vẫn hiện "Đã lưu, nhưng gửi lời mời lỗi" và nút Gửi lại | R-18 |
 | AC-93 | Thư lời mời "Họp kế hoạch" ngày 12/11 chưa được đồng bộ vào lịch A | A bấm link trên thẻ | App đồng bộ rồi mở sự kiện "Họp kế hoạch" | R-25 |
 | AC-94 | Thư lời mời ngày 12/11 có dữ liệu lịch không đọc được | A bấm link trên thẻ | Lịch mở ngày 12/11 kèm câu "Lời mời chưa có trên lịch" | R-25 |
+| AC-95 | Lời mời có địa điểm "https://meet.google.com/abc-defg-hij", không có conferenceData, mô tả trống | A đồng bộ và mở sự kiện | Hiện nút Join tới https://meet.google.com/abc-defg-hij, mã abc-defg-hij, ghi chú lấy từ nội dung lời mời và ghi chú khách không có tài khoản Google có thể phải được cho vào; không có "Không có cuộc họp video", không có nút gỡ | R-21 |
+| AC-96 | Lời mời có địa điểm "https://meet.google.com.evil.example/abc-defg-hij" | A mở sự kiện | Không có nút Join; hiện "Không có cuộc họp video" | R-21, R-17 |
+| AC-97 | Sự kiện có hai tệp đính kèm "Agenda.pdf" (application/pdf) và "Ke hoach" (Google Docs) | A mở sự kiện | Mục "Đính kèm (2)" có hai thẻ với biểu tượng PDF và tài liệu; bấm "Mở" của "Agenda.pdf" rồi bấm tên "Ke hoach", mỗi lần mở link drive.google.com hoặc docs.google.com của tệp đó trong tab mới không có referrer | R-27 |
+| AC-98 | Sự kiện không có tệp đính kèm | A mở sự kiện | Không có mục "Đính kèm" | R-27 |
+| AC-99 | Lời mời có hai tệp: "Agenda.pdf" link https://drive.google.com/file/d/1 và "Hoa don.pdf" link https://evil.example/login | A mở sự kiện | Mục "Đính kèm (1)" chỉ có "Agenda.pdf" | R-27 |
+| AC-100 | Lời mời có mô tả "Mã đơn: abc-defg-hij", không có conferenceData, địa điểm trống | A mở sự kiện | Không có nút Join; hiện "Không có cuộc họp video" | R-21 |
+| AC-103 | Lời mời có địa điểm "Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf" và tệp "InApps_Leadership_Operating_Sheet_Q3.xlsx" link https://drive.google.com/open?id=1jcLptxUs86AlXykaIMtP1CCyeIVjBHrr (SRC-90#L45, SRC-90#L46) | A đồng bộ và mở sự kiện | Join tới https://meet.google.com/iik-cozj-jmf; địa điểm vẫn hiện nguyên văn; mục "Đính kèm (1)" có thẻ "InApps_Leadership_Operating_Sheet_Q3.xlsx" với nút "Mở" | R-21, R-27 |
+| AC-101 | Địa điểm "https://meet.google.com/abc-defg-hij", mô tả "https://meet.google.com/xyz-wxyz-xyz"; A là người tổ chức | A xem lưới tuần rồi mở sự kiện | Lưới có dấu cuộc họp; Join tới https://meet.google.com/abc-defg-hij; không có nút thêm Meet, không có nút gỡ | R-21 |
+| AC-102 | Lời mời có tệp tên "<img src=x onerror=alert(1)>.pdf" link drive.google.com | A mở sự kiện | Thẻ hiện đúng văn bản đó; không mã nào chạy | R-16, R-27 |
 
 ## 9. Non-functional
 
@@ -333,3 +344,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 0.2.0 | 2026-11-05 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
 | 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
 | 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
+| 0.3.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.2.2 (minor): Đính kèm sự kiện, Meet trong địa điểm (SRC-87#L22, SRC-87#L23, SRC-88) |

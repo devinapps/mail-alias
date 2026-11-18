@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.1.2
+version: 0.2.0
 status: approved
 owner: HoaNguyen
 risk: high
-review:
-parent: [SPEC-8@0.2.2]
+review: specs/review/DSN-2-0.2.0.md
+parent: [SPEC-8@0.3.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-07
-approved_hash: sha256:f773637138d63c0dd4eb68bf
+approved_at: 2026-11-18
+approved_hash: sha256:aedd6ecf7548690cb17e0cc5
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -55,13 +55,14 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | DM-13 | SPEC-8/DF-13 | PostgreSQL calendar_applied_invitation(account_id FK → account ON DELETE CASCADE, gmail_message_id text, status enum applied/temporary/discarded, reported_at timestamptz NULL, updated_at, PRIMARY KEY(account_id, gmail_message_id)) theo DEC-02 | Một bản ghi mỗi alias và thư lời mời: đã áp, lỗi tạm, bỏ hẳn, đã báo |
 | DM-14 | SPEC-8/DF-14 | Google: attendees[].responseStatus của dòng khách mang địa chỉ lịch (DM-01) | SRC-1#L411 |
 | DM-15 | SPEC-8/T-09 | PostgreSQL calendar_pending_email(id, account_id FK → account ON DELETE CASCADE, event_id, kind enum request/update/cancel/reply, scope_date date NULL, recipients text[] NOT NULL, created_at) | Chỉ metadata, không nội dung thư (DSN-1/IC-04); recipients chụp lúc gửi lỗi, vì vậy thư hủy cho khách bị bỏ hay cho sự kiện đã xóa vẫn gửi lại đúng người; nội dung thư dựng lại lúc gửi lại (thư hủy dựng từ UID và SEQUENCE lưu kèm) |
+| DM-16 | SPEC-8/DF-15 | Google: attachments[] của sự kiện (title, mimeType, fileUrl, iconLink); app không lưu riêng | Đọc và import với `supportsAttachments=true`; lời mời import lấy từ thuộc tính ATTACH có URL https của tệp ICS (RSK-06) |
 
 ## 4. Interfaces
 
 | Code | Operation | Input | Output | Errors | Covers |
 | --- | --- | --- | --- | --- | --- |
 | API-01 | `GET /api/calendar/events?from&to` | Cookie phiên alias; from, to là ngày theo múi giờ công ty, from tới to tối đa 42 ngày; fixtures/calendar-events.request.json | 200 `{timeZone, events[{id, title, start, end, allDay, hasMeet, fromSpam, isOrganizer}]}` mở rộng lần lặp, bỏ sự kiện cancelled; không phân trang; 42 ngày là 6 tuần của một view tháng, `to` tính cả ngày đó; fixtures/calendar-events.response.json, fixtures/calendar-events.empty.response.json | 401 không phiên SPEC-8/R-02; 403 admin SPEC-8/R-02; 400 from sau to hoặc quá 42 ngày | SPEC-8/R-01, SPEC-8/R-02, SPEC-8/R-14, SPEC-8/R-22, SPEC-8/R-23, SPEC-8/R-26, SPEC-8/P-01, SPEC-8/F-06 |
-| API-02 | `GET /api/calendar/events/:id` | Cookie phiên alias; fixtures/calendar-event-detail.request.json | 200 `{id, title, start, end, allDay, location, description, organizer, guests[{address, response}], recurrence, isOrganizer, isGuest, myResponse, meet{code, joinUrl, dialIn[], pin, source: conference\|text}\|null, fromSpam}`; fixtures/calendar-event-detail.response.json | 404 không thuộc alias, sai định dạng hoặc cancelled SPEC-8/R-02, SPEC-8/R-22 | SPEC-8/R-02, SPEC-8/R-16, SPEC-8/R-17, SPEC-8/R-21, SPEC-8/R-22 |
+| API-02 | `GET /api/calendar/events/:id` | Cookie phiên alias; fixtures/calendar-event-detail.request.json | 200 `{id, title, start, end, allDay, location, description, organizer, guests[{address, response}], recurrence, isOrganizer, isGuest, myResponse, meet{code, joinUrl, dialIn[], pin, source: conference\|text}\|null, attachments[{title, mimeType, url}], fromSpam}`; fixtures/calendar-event-detail.response.json | 404 không thuộc alias, sai định dạng hoặc cancelled SPEC-8/R-02, SPEC-8/R-22 | SPEC-8/R-02, SPEC-8/R-16, SPEC-8/R-17, SPEC-8/R-21, SPEC-8/R-22, SPEC-8/R-27 |
 | API-03 | `POST /api/calendar/events` | `{title, start, end, allDay, guests[], location, description, recurrence?, addMeet}`; fixtures/calendar-create.request.json | 201 `{event, outcome: sent\|partial\|no_guests, message?}` (message có khi partial); fixtures/calendar-create.response.json, fixtures/calendar-create.partial.response.json | 422 thiếu tiêu đề, start, end hoặc end trước start SPEC-8/R-05; 409 alias chưa có send-as SPEC-8/R-06; 502 Meet không có link: sự kiện vừa tạo bị xóa, không gửi gì SPEC-8/R-20; 429 Meet bị giới hạn SPEC-8/R-20; fixtures/calendar-create.no-send-as.response.json, fixtures/calendar-create.invalid.response.json, fixtures/calendar-create.meet-failed.response.json, fixtures/calendar-create.meet-rate-limited.response.json | SPEC-8/R-04, SPEC-8/R-05, SPEC-8/R-06, SPEC-8/R-07, SPEC-8/R-13, SPEC-8/R-14, SPEC-8/R-18, SPEC-8/R-20, SPEC-8/P-02, SPEC-8/F-01 |
 | API-04 | `PATCH /api/calendar/events/:id?scope=this\|all` | Trường sửa được (tiêu đề, thời gian, khách, địa điểm, mô tả); fixtures/calendar-update.request.json | 200 `{event, outcome}`; fixtures/calendar-update.response.json | 404 không thuộc alias hoặc cancelled SPEC-8/R-22; 403 không phải người tổ chức, không gửi thư SPEC-8/R-03; 422 SPEC-8/R-05; 409 alias chưa có send-as SPEC-8/R-06; fixtures/calendar-update.forbidden.response.json | SPEC-8/R-03, SPEC-8/R-06, SPEC-8/R-07, SPEC-8/R-13, SPEC-8/R-18, SPEC-8/P-03, SPEC-8/X-08, SPEC-8/F-02 |
 | API-05 | `DELETE /api/calendar/events/:id?scope=this\|all&occurrence=` | Cookie phiên; fixtures/calendar-cancel.request.json | 200 `{outcome}`; sự kiện đã cancelled trả 200 `{outcome: already_cancelled}` không gửi thư; fixtures/calendar-cancel.response.json | 403 không phải người tổ chức SPEC-8/R-03; 404 không thuộc alias; 409 alias chưa có send-as SPEC-8/R-06 | SPEC-8/R-03, SPEC-8/R-06, SPEC-8/R-22, SPEC-8/X-01, SPEC-8/F-02 |
@@ -70,7 +71,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | API-08 | `PUT /api/calendar/events/:id/meet`, `DELETE /api/calendar/events/:id/meet` | Cookie phiên; fixtures/calendar-meet.request.json | 200 `{meet}` sau khi đọc lại link; sự kiện đã có link trả link đó; fixtures/calendar-meet.response.json | 404 không thuộc alias hoặc cancelled SPEC-8/R-22 (kiểm trước 403); 403 không phải người tổ chức hoặc sự kiện nhận được SPEC-8/R-21; 429 bị giới hạn, sự kiện không đổi SPEC-8/R-20; 502 link còn chờ SPEC-8/R-20 | SPEC-8/R-20, SPEC-8/R-21, SPEC-8/R-24, SPEC-8/F-05 |
 | API-09 | `POST /api/calendar/sync` | Cookie phiên; fixtures/calendar-sync.request.json | 200 `{syncedAt, created, updatedAnswers, cancelled, failed, fromSpam, indexLagNote: true}`; fixtures/calendar-sync.response.json | 409 lượt đồng bộ của alias đang chạy SPEC-8/R-19; 403 admin SPEC-8/R-02 | SPEC-8/R-08, SPEC-8/R-09, SPEC-8/R-10, SPEC-8/R-11, SPEC-8/R-13, SPEC-8/R-15, SPEC-8/R-19, SPEC-8/P-05, SPEC-8/X-02, SPEC-8/X-03, SPEC-8/X-04, SPEC-8/X-05, SPEC-8/X-06, SPEC-8/X-07, SPEC-8/X-09, SPEC-8/F-03 |
 | API-10 | `GET /api/calendar/invitation-target?messageId=` | Cookie phiên; fixtures/calendar-invitation-target.request.json | 200 `{eventId}` hoặc `{date, notOnCalendar: true}` sau một lượt đồng bộ (lượt đang chạy thì chờ nó xong); date lấy từ DTSTART nếu đọc được, không thì từ header Date của thư theo múi giờ công ty; fixtures/calendar-invitation-target.response.json, fixtures/calendar-invitation-target.missing.response.json | 404 thư không thuộc alias | SPEC-8/R-25 |
-| API-11 | Chi tiết thư hiện có của DSN-1 (`GET /api/mail/threads/:id`) thêm trường `invitation{title\|null, start\|null, messageId}` cho thư có phần text/calendar gửi tới alias (title, start null khi không đọc được) | Như DSN-1; fixtures/mail-thread-invitation.request.json | fixtures/mail-thread-invitation.response.json | Như DSN-1 | SPEC-8/R-25 |
+| API-11 | Chi tiết thư hiện có của DSN-1 (`GET /api/mail/threads/:id`) thêm trường `invitation{title\|null, start\|null, messageId, attachments[{title, mimeType, url}]}` cho thư có phần text/calendar gửi tới alias (title, start null khi không đọc được; attachments lấy từ sự kiện đã có trên lịch alias theo iCalUID của thư như RZ-27, rỗng khi sự kiện chưa có hoặc đã hủy; lọc host như RZ-27; bỏ tệp trùng tên và link với đính kèm thật; không chạy đồng bộ) | Như DSN-1; fixtures/mail-thread-invitation.request.json | fixtures/mail-thread-invitation.response.json | Như DSN-1 | SPEC-8/R-25 |
 
 ## 5. Rule realization
 
@@ -96,12 +97,13 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RZ-18 | SPEC-8/R-18 | CMP-07, CMP-01 | Lưu Google thành công mà gửi thư lỗi → INSERT calendar_pending_email, trả `outcome: partial`; gửi lại: `pg_try_advisory_lock` theo id dòng, không lấy được → 409; gửi đạt → xóa dòng; lỗi → giữ dòng, trả partial; web khóa nút trong lúc chờ |
 | RZ-19 | SPEC-8/R-19 | CMP-03, CMP-09 | Web gọi API-09 khi mở lịch, Refresh và `visibilitychange` sang visible, giữ tối đa một lời gọi đang chạy; đổi tuần chỉ gọi API-01; server `pg_try_advisory_lock(hashtext('calsync:' \|\| account_id))`, không lấy được → 409 và web bỏ qua; dòng tóm tắt "Đã đồng bộ HH:mm" kèm câu báo lời mời mới có thể hiện sau vài phút |
 | RZ-20 | SPEC-8/R-20 | CMP-01, CMP-06 | conferenceData.createRequest với requestId ổn định = hash(event id + số lần đã gỡ Meet, lưu ở extendedProperties.private) để thử lại trả cùng cuộc họp, còn thêm lại sau khi gỡ tạo cuộc họp mới; đọc lại tới khi có link hoặc hết 10 giây (giá trị thiết kế, chỉnh ở PLAN theo đo thật); còn `pending` → 502, không gửi thư; 429 hoặc 403 rateLimitExceeded → 429 "Chờ một phút rồi thử lại", sự kiện giữ nguyên; tạo mới có Meet: tạo sự kiện, lấy link, rồi mới gửi lời mời; không có link → xóa sự kiện vừa tạo rồi trả 502, để thử lại không sinh sự kiện trùng; gỡ: patch conferenceData null, đọc lại xác nhận không còn |
-| RZ-21 | SPEC-8/R-21 | CMP-01, CMP-08, CMP-09 | Sự kiện import giữ conferenceData của người tổ chức; API-08 từ chối sự kiện alias không tổ chức; link chỉ có trong mô tả → `source: text`, web không có nút gỡ; lưới hiện biểu tượng cuộc họp khi `hasMeet`; nút Join mở tab mới `rel="noopener noreferrer"`; chi tiết luôn có ghi chú khách không có tài khoản Google có thể phải được cho vào |
+| RZ-21 | SPEC-8/R-21 | CMP-01, CMP-08, CMP-09 | Sự kiện import giữ conferenceData của người tổ chức; API-08 từ chối sự kiện alias không tổ chức; không có conferenceData thì quét địa điểm trước, rồi mô tả, chỉ nhận URL https host đúng `meet.google.com` có path là mã (không nhận mã trần trong văn bản, SPEC-8/R-21) → `source: text`, web hiện Join, mã, ghi chú cho vào, `hasMeet` true cho lưới, không có nút gỡ và nút thêm, không hiện câu không có cuộc họp, web không có nút gỡ; lưới hiện biểu tượng cuộc họp khi `hasMeet`; nút Join mở tab mới `rel="noopener noreferrer"`; chi tiết luôn có ghi chú khách không có tài khoản Google có thể phải được cho vào |
 | RZ-22 | SPEC-8/R-22 | CMP-01, CMP-06 | Mọi đọc lọc `status != cancelled`; get trả cancelled → 404; DELETE trên sự kiện cancelled trả `already_cancelled`, không gửi thư |
 | RZ-23 | SPEC-8/R-23 | CMP-09 | FullCalendar (DEC-03), CSS theo SRC-39; lưới ngày, tuần (thứ Hai đầu tuần), tháng; xếp sự kiện chồng nhau theo cột; sự kiện ngắn có chiều cao tối thiểu bấm được; sự kiện nhiều ngày cắt theo ngày; ô tháng "+N more" |
 | RZ-24 | SPEC-8/R-24 | CMP-09 | Form Meet không có ô truy cập mở; hiện đoạn hướng dẫn tĩnh các bước admin cần làm |
 | RZ-25 | SPEC-8/R-25 | CMP-10, CMP-03 | Chi tiết thư có phần text/calendar gửi tới alias → trả `invitation`; web hiện thẻ; bấm → API-10: chạy một lượt đồng bộ cho alias rồi tra sự kiện theo iCalUID của thư; thấy → eventId; không → ngày của lời mời và `notOnCalendar` |
 | RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-78#L61) |
+| RZ-27 | SPEC-8/R-27 | CMP-04, CMP-03, CMP-01, CMP-09 | Bộ đọc ICS lấy ATTACH có URL https (FILENAME, FMTTYPE), bỏ ATTACH nhị phân hay scheme khác; import gửi `attachments` với `supportsAttachments=true`; API-02 trả `attachments` chỉ gồm URL parse được, scheme https, không user-info, host đúng `drive.google.com` hoặc `docs.google.com` (SPEC-8/R-27); ATTACH bị bỏ không làm hỏng import; web hiện mục "Đính kèm (N)" với thẻ có nút "Mở" là thẻ a `target="_blank" rel="noopener noreferrer"`, giá trị hiển thị dạng text node (RZ-16) |
 
 ## 6. Decisions
 
@@ -134,6 +136,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RSK-03 | Bảng mới của lịch chưa có trong danh sách bảng khôi phục của DSN-1/RZ-83 | Khôi phục sao lưu bỏ sót liên kết lịch và bản ghi đồng bộ | PLAN thêm bảng mới vào danh sách khôi phục; liên kết mất thì RZ-01 tạo bù |
 | RSK-05 | Chưa có realization riêng cho SPEC-8/N-01 (p95 ≤ 2 giây lịch tuần) và SPEC-8/N-03 (health check liệt kê lịch) | Không đo được trước phát hành | SPEC-8/N-03 đã có ở DSN-1/RZ-88; PLAN thêm kịch bản lịch tuần vào bài tải của PLAN-5/TK-47 |
 | RSK-04 | Alias đã cấp phát lúc bước `calendar` còn hoãn (DSN-1/RZ-25 với ghi chú "chưa thực hiện") chưa có lịch | Lần mở đầu chậm hơn | RZ-01 tạo bù lúc mở lần đầu (SRC-48#L20) |
+| RSK-06 | Đã kiểm trên thư thật (SRC-90#L46): tệp ICS của Google mang ATTACH có FILENAME, FMTTYPE và link drive.google.com cho tệp người tổ chức gắn; chưa kiểm lời mời có nhiều tệp hay tệp Docs gốc | Lời mời nhiều tệp có thể khác | Test của PLAN-9/TK-35 dùng nguyên dòng ATTACH của SRC-90 |
 
 ## 9. Diagrams
 
@@ -157,3 +160,4 @@ flowchart LR
 | 0.1.0 | 2026-11-05 | HoaNguyen | Approved |
 | 0.1.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.1.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
 | 0.1.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.1.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
+| 0.2.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.1.2 (minor): realize SPEC-8/R-27, DF-15, R-21 (SRC-87, SRC-88) |
