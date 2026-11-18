@@ -1,6 +1,9 @@
 ---
 reviewer: claude
 date: 2026-11-18
+review_of: SPEC-8
+version: 2.0.0
+reviewed_hash: sha256:6f83f4872687e99ef5f93725
 ---
 
 # Review SPEC-8 2.0.0

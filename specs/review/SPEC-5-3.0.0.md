@@ -1,6 +1,9 @@
 ---
 reviewer: claude
 date: 2026-11-18
+review_of: SPEC-5
+version: 3.0.0
+reviewed_hash: sha256:7c53d5bc18bf6f9244195af3
 ---
 
 # Review SPEC-5 3.0.0
