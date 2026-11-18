@@ -2,15 +2,15 @@
 id: SRC-94
 title: Owner yêu cầu 2026-11-18: bố cục thẻ lời mời và đính kèm theo mẫu Gmail
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:fc44e7c02d8fdbec8db2589d
 ---
 Yêu cầu của owner (2026-11-18), kèm bốn ảnh chụp Gmail làm mẫu:
 "học hỏi để làm layout UI đơn giản và dễ nhìn hơn với email calenda và attachment"

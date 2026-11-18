@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 0.3.0
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-8-0.3.0.md
+review: specs/review/SPEC-8-1.0.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-18
-approved_hash: sha256:713ef9f2dc5110d6201ffa86
+approved_hash: sha256:d1ca5c40f0335e42d2ddf361
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -111,7 +111,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | R-23 | Lịch xem theo tuần (thứ Hai tới Chủ nhật, lưới giờ, dòng cả ngày, đánh dấu hôm nay với vạch giờ hiện tại, trước/sau/hôm nay, bấm ô trống để tạo), ngày và tháng (giữ ngày đang chọn, "+N more" khi không vừa); sự kiện chồng nhau đặt cạnh nhau, sự kiện rất ngắn vẫn bấm được, sự kiện nhiều ngày hay qua đêm vẽ ở mọi ngày | SRC-1#L149, SRC-1#L150, SRC-1#L151 |
 | R-24 | Khi truy cập mở chưa được bật, tùy chọn họp Meet truy cập mở được ẩn và app hiện hướng dẫn các bước admin cần làm; pha này không bật truy cập mở | SRC-1#L174, SRC-48#L26 |
 | R-26 | Lịch đang tải hiện lưới trống với skeleton ở vị trí sự kiện; tuần không có sự kiện giữ lưới trống, không thêm câu nào, vẫn bấm ô để tạo sự kiện | SRC-49#L20 |
-| R-25 | Thư lời mời trong màn hình mail hiện thẻ "Đây là lời mời họp" kèm link mở sự kiện trên lịch; trả lời Yes, Maybe, No làm ở lịch. Bấm link trên thẻ: app đồng bộ trước rồi mở đúng sự kiện; vẫn không thấy thì mở lịch đúng ngày đó kèm câu \"Lời mời chưa có trên lịch\". | SRC-48#L28 , SRC-51#L26 |
+| R-25 | Thư lời mời trong màn hình mail có thẻ lời mời ở đầu thư, trên nội dung thư gốc (nội dung giữ nguyên bên dưới). Thẻ hai cột: cột trái có ngày giờ theo R-14, tiêu đề, địa điểm, người tổ chức, và ba nút theo thứ tự Yes, No, Maybe khi alias là khách và không là người tổ chức (bảng quyết định của R-12; sự kiện chưa có trên lịch thì xét người tổ chức ghi trong lời mời); cột phải có nút "Tham gia Google Meet" màu accent kèm mã cuộc họp khi sự kiện có Meet (R-17, R-21), các tệp đính kèm của sự kiện dạng chip (R-27, SPEC-5/R-20), và link "Mở trên lịch". Bề rộng dưới 640px thì cột phải xuống dưới cột trái. Trong lúc đọc sự kiện, thẻ hiện khung xám; đọc lịch lỗi thì thẻ dùng dữ liệu của lời mời như sự kiện chưa có trên lịch. Mọi giá trị trên thẻ hiện dạng văn bản thuần (R-16). Sự kiện chưa có trên lịch thì thẻ dùng ngày giờ và tiêu đề đọc từ lời mời; bấm Yes, Maybe hay No thì app đồng bộ trước rồi trả lời như R-12, vẫn không thấy sự kiện thì hiện lỗi. Trả lời lỗi, kể cả khi đồng bộ xong vẫn không thấy sự kiện, hiện "Không thực hiện được. Hãy thử lại." dưới hàng nút. Trong lúc gửi, ba nút bị khóa; bấm lại câu trả lời đang chọn không gửi gì. Trả lời xong mà có đồng bộ thì thẻ tải lại để hiện Meet và chip. Gửi thư trả lời lỗi thì hiện kết quả một phần và nút gửi lại như R-18. Thư hủy (lệnh hủy của T-05) hoặc sự kiện đã bị người tổ chức hủy: thẻ giữ ngày giờ, tiêu đề, địa điểm, người tổ chức, thêm nhãn "Sự kiện đã bị hủy", không có nút trả lời, nút Meet hay chip. Bấm "Mở trên lịch": app đồng bộ trước rồi mở đúng sự kiện; vẫn không thấy thì mở lịch đúng ngày đó kèm câu "Lời mời chưa có trên lịch". | SRC-48#L28, SRC-51#L26, SRC-94#L20, SRC-94#L21, SRC-94#L22, SRC-94#L25, SRC-94#L28, SRC-95#L20, SRC-95#L32, SRC-95#L36, SRC-95#L47, SRC-95#L48, SRC-95#L49, SRC-95#L50, SRC-96#L18, SRC-96#L21, SRC-97#L18, SRC-97#L21, SRC-97#L24, SRC-1#L158, SRC-1#L274, code:apps/api/src/mail/thread-detail.service.ts |
 
 <!-- decision: R-12 -->
 | C: Alias là khách của sự kiện | C: Alias là người tổ chức | A: Kết quả RSVP |
@@ -184,7 +184,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 
 ### F-04 Trả lời lời mời
 
-1. Alias mở sự kiện mà nó là khách và chọn Yes, Maybe hoặc No (R-12).
+1. Alias mở sự kiện mà nó là khách, hoặc mở thư lời mời của sự kiện đó, và chọn Yes, Maybe hoặc No (R-12, R-25).
 2. App ghi câu trả lời, đọc lại, rồi gửi thư trả lời từ alias tới người tổ chức (R-12, R-06).
 3. Đường lỗi: không ghi được câu trả lời thì báo lỗi thay vì thành công (R-12).
 4. Đường lỗi: thư lỗi thì kết quả một phần và nút gửi lại (R-18).
@@ -272,7 +272,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-63 | Sự kiện có Meet kèm số quay số và PIN | A mở sự kiện | Hiện Join, mã cuộc họp, số quay số, PIN và ghi chú khách không có tài khoản Google có thể phải được cho vào; Join mở tab mới không có referrer và không với lại trang app | R-21, F-05 |
 | AC-64 | Sự kiện không có Meet | A là người tổ chức mở, rồi B là khách mở | Cả hai thấy "Không có cuộc họp video"; chỉ A thấy nút thêm | R-21, F-05 |
 | AC-65 | Truy cập mở chưa được bật; A mở form tạo sự kiện và chọn Meet | A xem phần tùy chọn Meet | Không có ô chọn "truy cập mở"; có dòng hướng dẫn các bước admin cần làm để bật | R-24 |
-| AC-66 | Thư lời mời "Họp kế hoạch" 10:00 ngày 12/11 trong Inbox của A | A mở thư rồi bấm link trên thẻ | Thẻ "Đây là lời mời họp" hiện trong thư, không có nút Yes/Maybe/No; bấm link mở lịch tại sự kiện "Họp kế hoạch" ngày 12/11 | R-25 |
+| AC-66 | Thư lời mời "Họp kế hoạch" 10:00 ngày 12/11 trong Inbox của A, A là khách, sự kiện đã có trên lịch A | A mở thư rồi bấm "Mở trên lịch" | Thẻ lời mời nằm trên nội dung thư, có Yes, No, Maybe; bấm "Mở trên lịch" mở lịch tại sự kiện "Họp kế hoạch" | R-25 |
 | AC-67 | Chủ nhật 8/11/2026 | A mở tuần chứa ngày đó | Tuần hiện từ thứ Hai 2/11/2026 tới Chủ nhật 8/11/2026 | R-23, F-06 |
 | AC-68 | A đang ở tuần khác | A bấm Hôm nay | Tuần hiện tại hiện, vạch giờ ở giờ hiện tại theo múi giờ công ty | R-23, F-06 |
 | AC-69 | Lưới tuần | A bấm ô trống 14:00 | Form tạo mở với start 14:00 | R-23, F-01 |
@@ -310,6 +310,23 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | AC-103 | Lời mời có địa điểm "Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf" và tệp "InApps_Leadership_Operating_Sheet_Q3.xlsx" link https://drive.google.com/open?id=1jcLptxUs86AlXykaIMtP1CCyeIVjBHrr (SRC-90#L45, SRC-90#L46) | A đồng bộ và mở sự kiện | Join tới https://meet.google.com/iik-cozj-jmf; địa điểm vẫn hiện nguyên văn; mục "Đính kèm (1)" có thẻ "InApps_Leadership_Operating_Sheet_Q3.xlsx" với nút "Mở" | R-21, R-27 |
 | AC-101 | Địa điểm "https://meet.google.com/abc-defg-hij", mô tả "https://meet.google.com/xyz-wxyz-xyz"; A là người tổ chức | A xem lưới tuần rồi mở sự kiện | Lưới có dấu cuộc họp; Join tới https://meet.google.com/abc-defg-hij; không có nút thêm Meet, không có nút gỡ | R-21 |
 | AC-102 | Lời mời có tệp tên "<img src=x onerror=alert(1)>.pdf" link drive.google.com | A mở sự kiện | Thẻ hiện đúng văn bản đó; không mã nào chạy | R-16, R-27 |
+| AC-104 | Thư lời mời "Test attach file" 14:30–15:30 ngày 19/11, địa điểm "Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf", tệp "InApps_Leadership_Operating_Sheet_Q3.xlsx"; sự kiện đã có trên lịch A; A là khách; màn hình rộng 1280 | A mở thư | Thẻ ở đầu thư: cột trái "Thứ Năm 19/11/2026 · 14:30 – 15:30", tiêu đề "Test attach file", địa điểm, người tổ chức, nút Yes, No, Maybe theo thứ tự đó; cột phải nút "Tham gia Google Meet" tới https://meet.google.com/iik-cozj-jmf kèm mã iik-cozj-jmf, chip "InApps_Leadership_Operating_Sheet_Q3.xlsx", link "Mở trên lịch"; nội dung thư gốc nằm dưới thẻ | R-25 |
+| AC-105 | Thư như AC-104, màn hình rộng 375 | A mở thư | Cột phải nằm dưới cột trái; không phần nào vượt khung nhìn | R-25 |
+| AC-106 | Thư như AC-104, sự kiện đã có trên lịch A, A chưa trả lời | A bấm Yes trên thẻ | Câu trả lời ghi trên lịch là Yes và được đọc lại; nút Yes ở trạng thái đã chọn; người tổ chức nhận thư trả lời từ A | R-25, R-12 |
+| AC-107 | Thư lời mời chưa được đồng bộ vào lịch A | A bấm Maybe trên thẻ | App đồng bộ rồi ghi Maybe cho sự kiện vừa nhập; nút Maybe ở trạng thái đã chọn | R-25 |
+| AC-108 | Thư lời mời của sự kiện mà A là người tổ chức | A mở thư | Thẻ không có nút Yes, Maybe, No | R-25, R-12 |
+| AC-109 | Thư như AC-104; API trả lời trả lỗi | A bấm No | Dưới hàng nút hiện "Không thực hiện được. Hãy thử lại."; nút No không ở trạng thái đã chọn | R-25 |
+| AC-110 | Thư lời mời của sự kiện không có Meet và không có tệp | A mở thư | Cột phải không có nút "Tham gia Google Meet" và không có chip; vẫn có "Mở trên lịch" | R-25 |
+| AC-111 | Thư lời mời mà người tổ chức trong lời mời là A, sự kiện chưa đồng bộ vào lịch A | A mở thư | Thẻ không có nút Yes, No, Maybe | R-25 |
+| AC-112 | Thư lời mời của sự kiện đã bị người tổ chức hủy | A mở thư | Thẻ có nhãn "Sự kiện đã bị hủy", giữ ngày giờ và tiêu đề; không có nút Yes, No, Maybe, nút "Tham gia Google Meet" hay chip | R-25 |
+| AC-113 | Thư như AC-104, A đã trả lời Yes | A bấm Yes lần nữa; rồi bấm No hai lần liên tiếp thật nhanh | Lần bấm Yes không gửi gì; sau hai lần bấm No, người tổ chức nhận đúng một thư trả lời No và nút No ở trạng thái đã chọn | R-25, R-12 |
+| AC-114 | Thư lời mời chưa được đồng bộ, sự kiện có Meet và tệp "Agenda.pdf" | A bấm Yes | Sau khi trả lời xong, thẻ có nút "Tham gia Google Meet" và chip "Agenda.pdf" mà không cần mở lại hội thoại | R-25 |
+| AC-115 | Thư như AC-104, màn hình rộng 639 rồi 640 | A mở thư | Ở 639 cột phải nằm dưới cột trái; ở 640 hai cột nằm cạnh nhau | R-25 |
+| AC-116 | Thư lời mời chưa được đồng bộ; lời mời không còn tìm thấy khi đồng bộ | A bấm Maybe | Dưới hàng nút hiện "Không thực hiện được. Hãy thử lại." | R-25 |
+| AC-117 | Thư lời mời có tiêu đề, địa điểm và tên người tổ chức chứa thẻ img với onerror | A mở thư | Thẻ hiện đúng văn bản đó; không mã nào chạy | R-25, R-16 |
+| AC-118 | Thư như AC-104; ghi câu trả lời đạt nhưng gửi thư trả lời lỗi | A bấm Yes | Dưới hàng nút hiện "Đã lưu, nhưng gửi lời mời lỗi" và nút "Gửi lại"; nút Yes ở trạng thái đã chọn | R-25, R-18 |
+| AC-119 | Thư hủy (METHOD:CANCEL) của "Test attach file" | A mở thư | Thẻ có nhãn "Sự kiện đã bị hủy"; không có nút Yes, No, Maybe | R-25 |
+| AC-120 | Thư như AC-104; Google Calendar trả lỗi khi đọc sự kiện | A mở thư | Thẻ vẫn hiện ngày giờ, tiêu đề từ lời mời và nút Yes, No, Maybe; không có nút Meet hay chip; thư vẫn mở được | R-25 |
 
 ## 9. Non-functional
 
@@ -331,7 +348,6 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 - Tạo địa chỉ alias dạng group và chuyển plain alias sang group: SPEC-2/R-05 và module chuyển đổi (SRC-1#L167, SRC-1#L360).
 - Đồng bộ lời mời nền định kỳ (SRC-1#L163): pha sau (SRC-48#L22).
 - Họp Meet truy cập mở (SRC-1#L174): pha sau; pha này ẩn tùy chọn và hiện hướng dẫn cho admin (R-24, SRC-48#L26).
-- Trả lời lời mời ngay trong màn hình mail: không làm; mail chỉ hiện thẻ lời mời dẫn tới lịch (R-25, SRC-48#L28).
 
 ## Change log
 
@@ -345,3 +361,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
 | 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
 | 0.3.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.2.2 (minor): Đính kèm sự kiện, Meet trong địa điểm (SRC-87#L22, SRC-87#L23, SRC-88) |
+| 1.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.3.0 (major): Thẻ lời mời đầu thư hai cột có Yes/Maybe/No trong thư (SRC-94, SRC-95, SRC-96) |

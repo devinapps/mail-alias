@@ -2,15 +2,15 @@
 id: SRC-97
 title: Owner answers 2026-11-18: phát hiện review change SRC-94
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:8b513bb443b48d272bfbac7f
 ---
 Trả lời phát hiện review của SPEC-8 1.0.0, SPEC-5 2.0.0, DSN-2 0.3.0 (change SRC-94).
 

@@ -2,15 +2,15 @@
 id: SRC-96
 title: Owner answers 2026-11-18: chọn phương án B của mockup SRC-95
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:a7a147b05f46491ac6f4aea8
 ---
 Trả lời vòng mockup SRC-95 (trang xem trước https://claude.ai/artifact/9qZbaPKGXC4iTUvDRYr97m).
 

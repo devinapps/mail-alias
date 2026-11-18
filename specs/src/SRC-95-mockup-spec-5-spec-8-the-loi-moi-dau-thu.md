@@ -2,15 +2,15 @@
 id: SRC-95
 title: Mockup SPEC-5, SPEC-8: thẻ lời mời đầu thư
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: mockup
 received: 2026-11-18
 from: claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:3738408a099b8f4dd8ed85db
 ---
 Mockup thẻ lời mời đầu thư và khu đính kèm trong màn hội thoại, theo yêu cầu SRC-94 (mẫu Gmail). Dữ liệu ví dụ lấy từ lời mời thật "Test attach file" (SRC-90). Owner chọn phương án B, thẻ hai cột (SRC-96#L18); phương án A đã bỏ.
 
