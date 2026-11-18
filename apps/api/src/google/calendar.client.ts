@@ -98,6 +98,8 @@ export interface CalendarListOptions {
   timeZone?: string;
   // Mặc định true (DSN-2/RZ-13).
   singleEvents?: boolean;
+  // SPEC-8/R-25: thẻ lời mời cần biết sự kiện đã bị hủy.
+  showDeleted?: boolean;
 }
 
 export interface CalendarEventPage {

@@ -78,7 +78,7 @@ describe('InvitationCard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-8/AC-66: thư lời mời "Họp kế hoạch" 10:00 12/11 hiện thẻ "Đây là lời mời họp", không có Yes/Maybe/No; bấm link mở lịch tại sự kiện ngày 12/11', async () => {
+  it('SPEC-8/AC-66: thẻ lời mời nằm trên nội dung thư, có Yes, No, Maybe; bấm "Mở trên lịch" mở lịch tại sự kiện ngày 12/11', async () => {
     serve(json(200, targetFixture.body));
     render(
       <MemoryRouter initialEntries={['/mail/T1']}>
@@ -89,10 +89,10 @@ describe('InvitationCard', () => {
         </Routes>
       </MemoryRouter>,
     );
-    const card = await screen.findByRole('region', { name: 'Đây là lời mời họp' });
+    const card = await screen.findByRole('region', { name: invitationStrings.heading });
     expect(within(card).getByText('Họp kế hoạch')).toBeTruthy();
-    expect(within(card).getByText('10:00, 12/11/2026')).toBeTruthy();
-    for (const answer of ['Yes', 'Maybe', 'No']) expect(screen.queryByRole('button', { name: answer })).toBeNull();
+    expect(card.compareDocumentPosition(screen.getByTestId('content')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(card).getAllByRole('button', { name: /^(Yes|No|Maybe)$/ }).map((b) => b.textContent)).toEqual(['Yes', 'No', 'Maybe']);
     fireEvent.click(within(card).getByRole('button', { name: invitationStrings.open }));
     await screen.findByText('calendar');
     expect(location).toBe('/calendar?date=2026-11-12&event=evt_9f2c');
@@ -136,5 +136,179 @@ describe('InvitationCard', () => {
     serve(json(503));
     fireEvent.click(screen.getByRole('button', { name: invitationStrings.open }));
     expect((await screen.findByText(invitationStrings.failed)).getAttribute('role')).toBe('alert');
+  });
+
+  // PLAN-9/TK-37: thẻ hai cột (SPEC-8/R-25 1.0.0).
+  const base = {
+    ...invitation,
+    title: 'Test attach file',
+    start: '2026-11-19T14:30:00+07:00',
+    end: '2026-11-19T15:30:00+07:00',
+    location: 'Ho Chi Minh City, Vietnam',
+    organizer: 'hoa.nguyen@inapps.net',
+    organizerIsAlias: false,
+    cancelled: false,
+    event: { id: 'evt_9f2c', isOrganizer: false, isGuest: true, myResponse: 'needsAction', meet: { code: 'iik-cozj-jmf', joinUrl: 'https://meet.google.com/iik-cozj-jmf' } },
+    attachments: [{ title: 'InApps_Leadership_Operating_Sheet_Q3.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', url: 'https://drive.google.com/open?id=1' }],
+  };
+  type Inv = typeof base;
+  const calls: string[] = [];
+  const serveCard = (handlers: { rsvp?: () => Response | Promise<Response>; target?: () => Response }) =>
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      calls.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      if (url.pathname === '/config.json') return json(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+      if (url.pathname.endsWith('/rsvp')) return handlers.rsvp ? handlers.rsvp() : json(200, { myResponse: JSON.parse(String(init?.body)).response, outcome: 'sent' });
+      if (url.pathname === '/api/calendar/invitation-target') return handlers.target ? handlers.target() : json(200, { eventId: 'evt_new' });
+      return json(204);
+    });
+  const showCard = (value: Partial<Inv> | Record<string, unknown>, onSynced = () => {}) => {
+    calls.length = 0;
+    return render(
+      <MemoryRouter initialEntries={['/mail']}>
+        <Routes>
+          <Route path="/mail" element={<InvitationCard invitation={{ ...base, ...value } as never} timeZone="Asia/Ho_Chi_Minh" onSynced={onSynced} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  };
+  const card = () => screen.getByRole('region', { name: invitationStrings.heading });
+  const answer = (name: string) => within(card()).queryByRole('button', { name });
+
+  it('SPEC-8/AC-104: cột trái giờ, tiêu đề, địa điểm, người tổ chức, Yes No Maybe; cột phải nút Meet, mã, chip tệp, Mở trên lịch', () => {
+    serveCard({});
+    showCard({});
+    const left = within(card()).getByTestId('invitation-main');
+    expect(left.textContent).toContain('19/11/2026 · 14:30 – 15:30');
+    expect(within(left).getByText('Test attach file')).toBeTruthy();
+    expect(left.textContent).toContain('Ho Chi Minh City, Vietnam');
+    expect(left.textContent).toContain('hoa.nguyen@inapps.net');
+    const side = within(card()).getByTestId('invitation-side');
+    const meet = within(side).getByRole('link', { name: invitationStrings.joinMeet });
+    expect([meet.getAttribute('href'), meet.getAttribute('target'), meet.getAttribute('rel')]).toEqual(['https://meet.google.com/iik-cozj-jmf', '_blank', 'noopener noreferrer']);
+    expect(side.textContent).toContain('iik-cozj-jmf');
+    expect(within(side).getByTestId('link-chip').getAttribute('href')).toBe('https://drive.google.com/open?id=1');
+    expect(within(side).getByRole('button', { name: invitationStrings.open })).toBeTruthy();
+  });
+
+  it('SPEC-8/AC-106: bấm Yes ghi câu trả lời cho sự kiện trên lịch, Yes ở trạng thái đã chọn', async () => {
+    serveCard({});
+    showCard({});
+    fireEvent.click(answer('Yes')!);
+    await vi.waitFor(() => expect(answer('Yes')!.getAttribute('aria-pressed')).toBe('true'));
+    expect(calls).toContain('POST /api/calendar/events/evt_9f2c/rsvp');
+  });
+
+  it('SPEC-8/AC-107, SPEC-8/AC-120: sự kiện chưa có trên lịch (hoặc đọc lịch lỗi): bấm Maybe thì đồng bộ, trả lời sự kiện vừa nhập rồi tải lại thẻ', async () => {
+    serveCard({});
+    const synced = vi.fn();
+    showCard({ event: null, attachments: [] }, synced);
+    fireEvent.click(answer('Maybe')!);
+    await vi.waitFor(() => expect(synced).toHaveBeenCalled());
+    expect(calls.filter((c) => !c.includes('config'))).toEqual(['GET /api/calendar/invitation-target', 'POST /api/calendar/events/evt_new/rsvp']);
+    expect(answer('Maybe')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('SPEC-8/AC-108, SPEC-8/AC-111: A là người tổ chức (trên lịch, hoặc theo lời mời khi chưa đồng bộ): không có nút trả lời', () => {
+    serveCard({});
+    showCard({ event: { ...base.event, isOrganizer: true, isGuest: false } });
+    expect(answer('Yes')).toBeNull();
+    cleanup();
+    showCard({ event: null, organizerIsAlias: true });
+    expect(answer('Yes')).toBeNull();
+  });
+
+  it('SPEC-8/AC-109: trả lời lỗi hiện câu lỗi dưới hàng nút, No không được chọn', async () => {
+    serveCard({ rsvp: () => json(503) });
+    showCard({});
+    fireEvent.click(answer('No')!);
+    expect(await within(card()).findByText('Không thực hiện được. Hãy thử lại.')).toBeTruthy();
+    expect(answer('No')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('SPEC-8/AC-110: không có Meet và tệp: không nút Meet, không chip, vẫn có Mở trên lịch', () => {
+    serveCard({});
+    showCard({ event: { ...base.event, meet: null }, attachments: [] });
+    expect(within(card()).queryByRole('link', { name: invitationStrings.joinMeet })).toBeNull();
+    expect(within(card()).queryByTestId('link-chip')).toBeNull();
+    expect(within(card()).getByRole('button', { name: invitationStrings.open })).toBeTruthy();
+  });
+
+  it('SPEC-8/AC-112, SPEC-8/AC-119: sự kiện đã hủy hoặc thư hủy: nhãn "Sự kiện đã bị hủy", không nút, không Meet, không chip', () => {
+    serveCard({});
+    showCard({ cancelled: true, event: null });
+    expect(within(card()).getByText(invitationStrings.cancelled)).toBeTruthy();
+    expect(within(card()).getByText('Test attach file')).toBeTruthy();
+    expect(answer('Yes')).toBeNull();
+    expect(within(card()).queryByRole('link', { name: invitationStrings.joinMeet })).toBeNull();
+    expect(within(card()).queryByTestId('link-chip')).toBeNull();
+  });
+
+  it('SPEC-8/AC-113: bấm lại câu đang chọn không gửi; bấm No hai lần nhanh chỉ gửi một lần', async () => {
+    let release: (r: Response) => void = () => undefined;
+    serveCard({ rsvp: () => new Promise<Response>((resolve) => (release = resolve)) });
+    showCard({ event: { ...base.event, myResponse: 'accepted' } });
+    fireEvent.click(answer('Yes')!);
+    expect(calls.filter((c) => c.endsWith('/rsvp'))).toHaveLength(0);
+    fireEvent.click(answer('No')!);
+    fireEvent.click(answer('No')!);
+    release(json(200, { myResponse: 'declined', outcome: 'sent' }));
+    await vi.waitFor(() => expect(answer('No')!.getAttribute('aria-pressed')).toBe('true'));
+    expect(calls.filter((c) => c.endsWith('/rsvp'))).toHaveLength(1);
+  });
+
+  it('SPEC-8/AC-116: đồng bộ xong vẫn không thấy sự kiện: câu lỗi dưới hàng nút', async () => {
+    serveCard({ target: () => json(200, missingFixture.body) });
+    showCard({ event: null });
+    fireEvent.click(answer('Maybe')!);
+    expect(await within(card()).findByText('Không thực hiện được. Hãy thử lại.')).toBeTruthy();
+  });
+
+  it('SPEC-8/AC-117: tiêu đề, địa điểm, người tổ chức có markup chỉ hiện dạng văn bản', () => {
+    serveCard({});
+    const html = '<img src=x onerror=alert(1)>';
+    const { container } = showCard({ title: html, location: html, organizer: html });
+    expect(within(card()).getAllByText(html, { exact: false }).length).toBeGreaterThan(0);
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('SPEC-8/AC-118: gửi thư trả lời lỗi: "Đã lưu, nhưng gửi lời mời lỗi" và Gửi lại, Yes vẫn được chọn', async () => {
+    serveCard({ rsvp: () => json(200, { myResponse: 'accepted', outcome: 'partial' }) });
+    showCard({});
+    fireEvent.click(answer('Yes')!);
+    expect(await within(card()).findByText('Đã lưu, nhưng gửi lời mời lỗi')).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Gửi lại' })).toBeTruthy();
+    expect(answer('Yes')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('SPEC-8/AC-114: lời mời chưa đồng bộ, bấm Yes: sau khi trả lời thẻ có nút Meet và chip mà không mở lại hội thoại', async () => {
+    const synced = { ...base };
+    const before = { ...base, event: null, attachments: [] };
+    let bodyCalls = 0;
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/config.json') return json(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+      if (url.pathname === '/api/mail/threads/T1') return json(200, { ...detail, invitation: before });
+      if (url.pathname === '/api/calendar/invitation-target') return json(200, { eventId: 'evt_9f2c' });
+      if (url.pathname.endsWith('/rsvp')) return json(200, { myResponse: JSON.parse(String(init?.body)).response, outcome: 'sent' });
+      if (url.pathname === `/api/mail/messages/${messageId}/body`) {
+        bodyCalls += 1;
+        return json(200, { id: messageId, content: 'Mời họp', attachments: [], invitation: synced });
+      }
+      return json(204);
+    });
+    render(
+      <MemoryRouter initialEntries={['/mail/T1']}>
+        <Routes>
+          <Route path="/mail/T1" element={<ConversationScreen threadId="T1" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const region = await screen.findByRole('region', { name: invitationStrings.heading });
+    expect(within(region).queryByTestId('link-chip')).toBeNull();
+    fireEvent.click(within(region).getByRole('button', { name: 'Yes' }));
+    expect(await within(region).findByTestId('link-chip')).toBeTruthy();
+    expect(within(region).getByRole('link', { name: invitationStrings.joinMeet })).toBeTruthy();
+    expect(bodyCalls).toBe(1);
   });
 });

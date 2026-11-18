@@ -592,6 +592,12 @@ export const strings = {
     open: 'Mở trên lịch',
     syncing: 'Đang đồng bộ lịch…',
     failed: 'Không mở được lịch, thử lại sau',
+    // SPEC-8/R-25 1.0.0, SRC-95, SRC-97.
+    cancelled: 'Sự kiện đã bị hủy',
+    joinMeet: 'Tham gia Google Meet',
+    location: 'Địa điểm',
+    organizer: 'Người tổ chức',
+    files: 'Tệp đính kèm',
   },
   // Màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
   calendar: {

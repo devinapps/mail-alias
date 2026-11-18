@@ -4,7 +4,14 @@
     "invitation": {
       "title": "Họp kế hoạch",
       "start": "2026-11-12T10:00:00+07:00",
+      "end": "2026-11-12T11:00:00+07:00",
+      "allDay": false,
+      "location": null,
+      "organizer": "nguoi-to-chuc@example.com",
+      "organizerIsAlias": false,
+      "cancelled": false,
       "messageId": "18c2f0a1b2",
+      "event": null,
       "attachments": []
     }
   }

@@ -96,3 +96,17 @@ export function LinkAttachmentCard({ file }: { file: LinkAttachment }) {
     </a>
   );
 }
+
+// SPEC-5/R-20 (2.0.0), SPEC-8/R-25: chip tệp Google trong cột phải của thẻ lời mời; tên dài cắt bằng dấu ba chấm; mở tab mới không referrer.
+export function LinkChip({ file }: { file: LinkAttachment }) {
+  const conversationStrings = useStrings().conversation;
+  const kind = kindOf(file.mimeType);
+  return (
+    <a className="link-chip" data-testid="link-chip" href={file.url} target="_blank" rel="noopener noreferrer" title={file.title}>
+      <span className="link-chip-icon" data-kind={kind} aria-hidden="true">
+        {conversationStrings.kinds[kind]}
+      </span>
+      <span className="link-chip-name">{file.title}</span>
+    </a>
+  );
+}

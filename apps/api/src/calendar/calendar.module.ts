@@ -43,6 +43,6 @@ import { SyncController } from './sync/sync.controller';
         calendars === undefined || client === undefined || gmail === undefined ? undefined : new InvitationSyncService(pool, repository, config, calendars, client, gmail),
     },
   ],
-  exports: [CalendarClient, AliasCalendarRepository, AliasCalendarService],
+  exports: [CalendarClient, AliasCalendarRepository, AliasCalendarService, CalendarReadService],
 })
 export class CalendarModule {}
