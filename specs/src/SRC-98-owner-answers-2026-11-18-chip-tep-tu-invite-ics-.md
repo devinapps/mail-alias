@@ -2,15 +2,15 @@
 id: SRC-98
 title: Owner answers 2026-11-18: chip tệp từ invite.ics và thu gọn nội dung gốc
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-18
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-18
+approved_hash: sha256:c98fc6e167eb0d1dd4fdf4ff
 ---
 Phản hồi của owner sau khi deploy thẻ lời mời (2026-11-18), kèm ảnh thư "Test attach file" trên production: thẻ có Join, Mở trên lịch nhưng không có chip tệp; nội dung thư gốc của Google bên dưới vẫn có mục "Attachments InApps_Leadership_Operating_Sheet_Q3.xlsx" và link Drive.
 "file attachment nhưng không show như wireframe.các nội dung có thể  collapse lại."
