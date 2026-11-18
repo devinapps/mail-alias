@@ -285,4 +285,64 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     await target(a.cookie);
     expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['Agenda.pdf']);
   });
+
+  // PLAN-9/TK-37: thẻ lời mời đầu thư (SPEC-8/R-25 1.0.0, DSN-2/API-11).
+  const cardIcs = (alias: string, lines: string[] = [], method = 'REQUEST', organizer = 'nguoi-to-chuc@example.com') =>
+    ics([
+      'UID:the-loi-moi@example.com',
+      'SEQUENCE:0',
+      'DTSTAMP:20261101T000000Z',
+      'DTSTART;TZID=Asia/Ho_Chi_Minh:20261119T143000',
+      'DTEND;TZID=Asia/Ho_Chi_Minh:20261119T153000',
+      'SUMMARY:Test attach file',
+      'LOCATION:Ho Chi Minh City\\, Vietnam\\; https://meet.google.com/iik-cozj-jmf',
+      `ORGANIZER;CN=Hoa:mailto:${organizer}`,
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${alias}`,
+      ...lines,
+    ]).replace('METHOD:REQUEST', `METHOD:${method}`);
+  type Card = { start: string; end: string | null; allDay: boolean; location: string | null; organizer: string | null; organizerIsAlias: boolean; cancelled: boolean; event: { id: string; isGuest: boolean; isOrganizer: boolean; myResponse: string | null; meet: { joinUrl: string } | null } | null };
+  const cardOf = async (cookie: string) => (await invitationOf(cookie)) as unknown as Card;
+
+  it('SPEC-8/AC-104 sự kiện đã có trên lịch, A là khách: invitation có giờ kết thúc, địa điểm, người tổ chức và event với Meet', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ start: '2026-11-19T14:30:00+07:00', end: '2026-11-19T15:30:00+07:00', allDay: false, organizer: 'nguoi-to-chuc@example.com', organizerIsAlias: false, cancelled: false });
+    expect(card.location).toContain('https://meet.google.com/iik-cozj-jmf');
+    expect(card.event).toMatchObject({ isGuest: true, isOrganizer: false, myResponse: 'needsAction', meet: { joinUrl: 'https://meet.google.com/iik-cozj-jmf' } });
+  });
+
+  it('SPEC-8/AC-111 người tổ chức trong lời mời là A, chưa đồng bộ: organizerIsAlias true, event null', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [], 'REQUEST', a.address));
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ organizerIsAlias: true, event: null, cancelled: false });
+  });
+
+  it('SPEC-8/AC-112 sự kiện đã bị người tổ chức hủy trên lịch: cancelled true, event null', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    const { rows } = await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id]);
+    for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) event.resource.status = 'cancelled';
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true, event: null });
+  });
+
+  it('SPEC-8/AC-119 thư hủy METHOD:CANCEL: cancelled true', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [], 'CANCEL'));
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true });
+  });
+
+  it('SPEC-8/AC-120 Google Calendar lỗi khi đọc sự kiện: thư vẫn mở, event null, không tệp', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    calendarFake.failNext('events.list', { status: 503 });
+    const response = await thread(a.cookie);
+    expect(response.status).toBe(200);
+    const card = ((await response.json()) as { invitation: Card & { attachments: unknown[] } }).invitation;
+    expect(card).toMatchObject({ title: 'Test attach file', event: null, attachments: [] });
+  });
 });
