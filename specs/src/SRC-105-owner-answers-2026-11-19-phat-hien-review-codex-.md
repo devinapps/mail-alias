@@ -2,15 +2,15 @@
 id: SRC-105
 title: Owner answers 2026-11-19: phát hiện review Codex SPEC-8 2.2.0
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-19
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-19
+approved_hash: sha256:bfd7bad97ec46f3a0da004a8
 ---
 Trả lời phát hiện review Codex của SPEC-8 2.2.0 (R-29 gắn tệp).
 

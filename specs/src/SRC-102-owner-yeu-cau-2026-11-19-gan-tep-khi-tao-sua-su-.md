@@ -2,15 +2,15 @@
 id: SRC-102
 title: Owner yêu cầu 2026-11-19: gắn tệp khi tạo, sửa sự kiện
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-19
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-19
+approved_hash: sha256:fc2b0e15fa763b4b8bec9058
 ---
 Yêu cầu của owner (2026-11-19), kèm ảnh form "Sự kiện mới" của Lịch (Tiêu đề, Cả ngày, Bắt đầu, Kết thúc, Khách, Địa điểm, Mô tả, Lặp lại, Thêm Google Meet, Hủy, Lưu):
 "cho phép attach file"

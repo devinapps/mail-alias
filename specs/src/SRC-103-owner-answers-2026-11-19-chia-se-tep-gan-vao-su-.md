@@ -2,15 +2,15 @@
 id: SRC-103
 title: Owner answers 2026-11-19: chia sẻ tệp gắn vào sự kiện
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-19
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-19
+approved_hash: sha256:cfa1a5d4b54fec2377a3503c
 ---
 Trả lời các điểm còn mở của yêu cầu SRC-102 (gắn tệp khi tạo, sửa sự kiện).
 
