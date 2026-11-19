@@ -7,7 +7,7 @@ owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-8-2.2.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by:
