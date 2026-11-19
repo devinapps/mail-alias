@@ -341,4 +341,15 @@ describe('EventForm: tệp đính kèm (SPEC-8/R-29)', () => {
     expect(JSON.parse(String(calls('PATCH', '/api/calendar/events/evt_9f2c')[0][1]?.body)).attachments).toEqual([{ fileId: 'f2' }]);
   });
 
+
+  it('SPEC-8/AC-138 tệp cũ không có fileId: hiện chip và giữ bằng url khi lưu', async () => {
+    serve((url) => (url.pathname === '/api/calendar/events/evt_9f2c' ? json(200, { event: createResponse.body.event, outcome: 'sent' }) : undefined));
+    const event = { ...editWithFiles, attachments: [{ title: 'Cu.pdf', mimeType: null, url: 'https://drive.google.com/file/d/old', fileId: null }] };
+    render(<EventForm start="2026-11-12T10:00" timeZone={TZ} event={event} onClose={() => {}} onSaved={onSaved} />);
+    expect(screen.getByRole('button', { name: 'Gỡ Cu.pdf' })).toBeTruthy();
+    save();
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(String(calls('PATCH', '/api/calendar/events/evt_9f2c')[0][1]?.body)).attachments).toEqual([{ url: 'https://drive.google.com/file/d/old' }]);
+  });
+
 });

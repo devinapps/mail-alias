@@ -254,4 +254,37 @@ describe('gắn tệp cho sự kiện (PLAN-9/TK-40)', () => {
     expect(await retry.json()).toEqual({ failed: [] });
     expect(readers(file.id)).toEqual([M]);
   });
+
+  // PLAN-9/TK-42: giữ tệp cũ khi sửa (DSN-2 0.7.0, SRC-106).
+  const attachDirect = async (eventId: string, attachments: { fileUrl: string; title: string; fileId?: string }[]) => {
+    const { calendarId } = await calendars.ensure(a.id);
+    await client.patchEvent({ flow: GOOGLE_FLOW.hub, mailbox: hubAddress }, calendarId, eventId, { attachments }, { timeZone: COMPANY_TZ });
+  };
+
+  it('SPEC-8/AC-137 chỉ sửa tiêu đề: tệp cũ còn nguyên', async () => {
+    const file = agenda();
+    const { id } = await create({ guests: [K], attachments: [{ fileId: file.id }] });
+    expect((await patch(id, 'all', { title: 'Họp mới' })).status).toBe(200);
+    expect((await detail(id)).attachments.map((x: { title: string }) => x.title)).toEqual(['Agenda.pdf']);
+  });
+
+  it('SPEC-8/AC-137 tệp đã có trên sự kiện không thuộc Drive của A: gửi lại fileId đó khi sửa vẫn được, không bị kiểm lại', async () => {
+    const { id } = await create({ guests: [K] });
+    const b = await newAlias('alias-b2');
+    const foreign = driveFake.seed({ name: 'B.pdf', mimeType: 'application/pdf', appProperties: ownerTag(b.id) });
+    await attachDirect(id, [{ fileUrl: `https://drive.google.com/file/d/${foreign.id}`, title: 'B.pdf', fileId: foreign.id }]);
+    expect((await patch(id, 'all', { title: 'X', attachments: [{ fileId: foreign.id }] })).status).toBe(200);
+    expect((await detail(id)).attachments.map((x: { title: string }) => x.title)).toEqual(['B.pdf']);
+  });
+
+  it('SPEC-8/AC-138 tệp cũ không có fileId: giữ bằng url khi sửa; gỡ thì mất; url không khớp tệp nào thì 422', async () => {
+    const { id } = await create({ guests: [K] });
+    const url = 'https://drive.google.com/file/d/old';
+    await attachDirect(id, [{ fileUrl: url, title: 'Cu.pdf' }]);
+    expect((await patch(id, 'all', { attachments: [{ url }] })).status).toBe(200);
+    expect((await detail(id)).attachments.map((x: { title: string }) => x.title)).toEqual(['Cu.pdf']);
+    expect((await patch(id, 'all', { attachments: [{ url: 'https://drive.google.com/file/d/khac' }] })).status).toBe(422);
+    expect((await patch(id, 'all', { attachments: [] })).status).toBe(200);
+    expect((await detail(id)).attachments).toEqual([]);
+  });
 });

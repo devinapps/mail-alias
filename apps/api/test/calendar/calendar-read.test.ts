@@ -360,4 +360,11 @@ describe('đọc lịch alias: GET /api/calendar/events và /events/:id (PLAN-9/
     const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
     expect(body.attachments.map((file) => file.fileId)).toEqual(['f1', null]);
   });
+
+  it('SPEC-8/AC-139 khách (không là người tổ chức) xem chi tiết: fileId luôn null', async () => {
+    const { calendarId, id } = await seedEvent(b, { summary: 'Có tệp', ...slot19, attachments: [{ title: 'Agenda.pdf', fileUrl: 'https://drive.google.com/file/d/1', fileId: 'f1' }] });
+    resourceOf(calendarId, id).extendedProperties = { private: { organizer: a.address } };
+    const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
+    expect(body.attachments.map((file) => file.fileId)).toEqual([null]);
+  });
 });

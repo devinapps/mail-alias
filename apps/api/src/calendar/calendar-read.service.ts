@@ -196,7 +196,7 @@ export class CalendarReadService {
       myResponse: isGuest ? responseOf(address.toLowerCase()) : null,
       meet: meetOf(event),
       // DSN-2/API-02 0.7.0: fileId để form sửa giữ tệp cũ (SPEC-8/R-29).
-      attachments: eventAttachments(event).map((file) => ({ ...file, fileId: event.attachments?.find((raw) => raw.fileUrl === file.url)?.fileId ?? null })),
+      attachments: eventAttachments(event).map((file) => ({ ...file, fileId: summary.isOrganizer ? (event.attachments?.find((raw) => raw.fileUrl === file.url)?.fileId ?? null) : null })),
     };
   }
 

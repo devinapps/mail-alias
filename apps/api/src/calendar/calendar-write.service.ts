@@ -13,6 +13,7 @@ import { CalendarReadService, type EventSummary, type OwnEvent } from './calenda
 import type { CreateEventDto } from './dto/event.dto';
 import { EventFilesService } from './event-files.service';
 import { EventGuestRepository } from './event-guest.repository';
+import { MAX_EVENT_FILES } from './event-files.service';
 import type { OutgoingEvent, OutgoingTime } from './ical/ical-writer';
 import { CalendarMailer, SendAsMissingError } from './mailer/calendar-mailer';
 import { PendingEmailRepository, type PendingEmail, type PendingEmailKind } from './mailer/pending-email.repository';
@@ -58,7 +59,7 @@ export interface UpdateEventInput {
   guests?: string[];
   location?: string | null;
   description?: string | null;
-  attachments?: { fileId: string }[];
+  attachments?: { fileId?: string; url?: string }[];
 }
 
 const PARTIAL_MESSAGE = 'Đã lưu, nhưng gửi lời mời lỗi';
@@ -159,7 +160,9 @@ export class CalendarWriteService {
     const ref: CalendarRef = { flow: GOOGLE_FLOW.hub, mailbox: owner.hubAddress };
     const guests = [...new Set(input.guests.map((guest) => guest.trim().toLowerCase()))];
     // SPEC-8/R-29: tệp quá 5 hay không thuộc Drive của alias bị từ chối trước mọi ghi Google.
-    const attachments = await this.resolveFiles(accountId, owner.hubAddress, input.attachments);
+    // Lúc tạo chỉ nhận {fileId}; {url} chỉ dùng để giữ tệp cũ khi sửa (DSN-2/API-04).
+    if ((input.attachments ?? []).some((ref) => ref.fileId === undefined)) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+    const attachments = await this.resolveFiles(accountId, owner.hubAddress, input.attachments as { fileId: string }[] | undefined);
 
     // SPEC-8/R-06: alias không có send-as thì chặn trước mọi ghi Google.
     if (guests.length > 0) {
@@ -277,7 +280,7 @@ export class CalendarWriteService {
     // SPEC-8/R-06: không send-as thì chặn trước mọi ghi Google.
     if (next.length + removed.length > 0) await this.assertCanSend(mailer, ref, address);
     // SPEC-8/R-29: danh sách tệp mới thay toàn bộ (chỉ scope=all); kiểm trước mọi ghi Google.
-    const files = scope === 'all' && input.attachments !== undefined ? await this.resolveFiles(accountId, ref.mailbox, input.attachments) : undefined;
+    const files = scope === 'all' && input.attachments !== undefined ? await this.keepOrResolve(accountId, ref.mailbox, target, input.attachments) : undefined;
 
     const sequence = (target.sequence ?? 0) + 1;
     // SPEC-8/R-03, DSN-2/RZ-03: chỉ tiêu đề, thời gian, địa điểm, mô tả; organizer, attendees và Meet giữ nguyên.
@@ -304,7 +307,7 @@ export class CalendarWriteService {
     await this.guests.add(accountId, iCalUID, added);
     // SPEC-8/R-29, DSN-2/RZ-29: chỉ cấp cho tệp mới (mọi khách) và khách mới (mọi tệp); không thu hồi quyền đã cấp.
     const before = fileIdsOf(target);
-    const after = files === undefined ? before : files.map((file) => file.fileId);
+    const after = files === undefined ? before : files.flatMap((file) => (file.fileId === undefined ? [] : [file.fileId]));
     const newFiles = after.filter((id) => !before.includes(id));
     const keptFiles = after.filter((id) => before.includes(id));
     const failed = new Set([...(await this.shareFiles_(accountId, ref.mailbox, newFiles, next)), ...(await this.shareFiles_(accountId, ref.mailbox, keptFiles, added))]);
@@ -344,6 +347,36 @@ export class CalendarWriteService {
     if (organizerOf(event) !== address.toLowerCase()) throw notOrganizer();
     const guests = await this.storedGuests(accountId, event.iCalUID ?? `${event.id}@google.com`);
     return { failed: await this.shareFiles_(accountId, ref.mailbox, fileIdsOf(event), guests) };
+  }
+
+  // DSN-2/API-04 0.7.0 (SRC-106): tệp đang có trên sự kiện (theo fileId, hay theo url khi không có fileId) giữ nguyên, không kiểm lại quyền sở hữu;
+  // tệp mới đi qua resolve (thẻ của alias). url không khớp tệp nào đang có là 422; tổng quá 5 là 422.
+  private async keepOrResolve(
+    accountId: string,
+    hubAddress: string,
+    event: CalendarEvent,
+    refs: { fileId?: string; url?: string }[],
+  ): Promise<CalendarAttachment[]> {
+    const current = event.attachments ?? [];
+    const kept: CalendarAttachment[] = [];
+    const fresh: { fileId: string }[] = [];
+    const seen = new Set<string>();
+    for (const ref of refs) {
+      const key = ref.fileId ?? `url:${ref.url ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (ref.fileId !== undefined) {
+        const existing = current.find((file) => file.fileId === ref.fileId);
+        if (existing) kept.push(existing);
+        else fresh.push({ fileId: ref.fileId });
+      } else {
+        const existing = current.find((file) => file.fileId === undefined && file.fileUrl === ref.url);
+        if (!existing) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+        kept.push(existing);
+      }
+    }
+    if (kept.length + fresh.length > MAX_EVENT_FILES) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+    return [...kept, ...(await this.resolveFiles(accountId, hubAddress, fresh))];
   }
 
   private async resolveFiles(accountId: string, hubAddress: string, refs: { fileId: string }[] | undefined): Promise<(CalendarAttachment & { fileId: string })[]> {

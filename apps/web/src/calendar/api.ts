@@ -69,7 +69,8 @@ export interface EventUpdate {
   location: string;
   description: string;
   // SPEC-8/R-29: chỉ gửi với scope=all, thay toàn bộ danh sách.
-  attachments?: { fileId: string }[];
+  // DSN-2/API-04 0.7.0: {fileId}, hay {url} để giữ tệp cũ không có fileId.
+  attachments?: ({ fileId: string } | { url: string })[];
 }
 
 // DSN-2/API-04.

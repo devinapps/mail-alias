@@ -59,7 +59,11 @@ type Frequency = '' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
 const MAX_FILES = 5;
 
 // SPEC-8/R-29: chip tệp đã gắn (kiểu LinkChip) kèm nút gỡ.
-function FileChip({ file, onRemove }: { file: PickedFile; onRemove: () => void }) {
+// Tệp cũ không có fileId giữ bằng url (DSN-2/API-04 0.7.0, SRC-106); fileId của nó là khóa nội bộ `url:<url>`.
+type FormFile = PickedFile & { url?: string };
+const refOf = (file: FormFile) => (file.url !== undefined ? { url: file.url } : { fileId: file.fileId });
+
+function FileChip({ file, onRemove }: { file: FormFile; onRemove: () => void }) {
   const strings = useStrings().eventForm;
   return (
     <span className="link-chip" data-testid="file-chip" title={file.name}>
@@ -145,12 +149,11 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
   const [partialId, setPartialId] = useState<string | null>(null);
   const [shared, setShared] = useState<{ eventId: string; failed: string[] } | null>(null);
   const existing = editing?.attachments ?? [];
-  // Tệp cũ có fileId thì hiện sẵn chip; còn tệp không có id thì chỉ gửi danh sách khi người dùng đổi tệp, để không xóa nhầm.
-  const [files, setFiles] = useState<PickedFile[]>(() =>
-    existing.flatMap((file) => (file.fileId ? [{ fileId: file.fileId, name: file.title, kind: 'file' }] : [])),
+  // SPEC-8/R-29, SRC-106: mọi tệp cũ hiện sẵn thành chip; tệp không có fileId giữ bằng url.
+  const [files, setFiles] = useState<FormFile[]>(() =>
+    existing.map((file) => (file.fileId ? { fileId: file.fileId, name: file.title, kind: 'file' } : { fileId: `url:${file.url}`, url: file.url, name: file.title, kind: 'file' })),
   );
-  const allKnown = existing.every((file) => !!file.fileId);
-  const [filesTouched, setFilesTouched] = useState(existing.length > 0 && allKnown);
+  const [filesTouched, setFilesTouched] = useState(existing.length > 0);
   const [picking, setPicking] = useState(false);
   const [addMeet, setAddMeet] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,8 +227,8 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
           guests: guestList,
           location,
           description,
-          // SPEC-8/R-29: tệp chỉ đổi khi sửa "Mọi lần"; API-02 chưa trả fileId nên chỉ gửi khi alias đã đổi danh sách tệp.
-          ...(editScope === 'all' && filesTouched ? { attachments: files.map(({ fileId }) => ({ fileId })) } : {}),
+          // SPEC-8/R-29: tệp chỉ đổi khi sửa "Mọi lần"; gửi cả danh sách khi sự kiện đã có tệp hay alias đã đổi tệp.
+          ...(editScope === 'all' && filesTouched ? { attachments: files.map(refOf) } : {}),
         });
         // SPEC-8/R-18: lưu được mà thư lỗi là kết quả một phần, không phải thành công.
         if (finish(editing.id, result.outcome, result.shareFailed)) return;
