@@ -2,15 +2,15 @@
 id: SRC-106
 title: Owner answers 2026-11-19: tệp cũ khi sửa sự kiện
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-19
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-19
+approved_hash: sha256:7b64ce9ebf4f53ecd1d407ef
 ---
 Trả lời phát hiện review DSN-2 0.7.0 (API-02 trả fileId để form sửa giữ tệp cũ).
 

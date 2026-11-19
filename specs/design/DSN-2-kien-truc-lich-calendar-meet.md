@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.6.0
+version: 0.7.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-2-0.6.0.md
+review: specs/review/DSN-2-0.7.0.md
 parent: [SPEC-8@2.2.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-19
-approved_hash: sha256:16a9b4a0afb0c549153a15a9
+approved_hash: sha256:0f7625dbc7b21e7e7f051ac6
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -62,9 +62,9 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | Code | Operation | Input | Output | Errors | Covers |
 | --- | --- | --- | --- | --- | --- |
 | API-01 | `GET /api/calendar/events?from&to` | Cookie phiên alias; from, to là ngày theo múi giờ công ty, from tới to tối đa 42 ngày; fixtures/calendar-events.request.json | 200 `{timeZone, events[{id, title, start, end, allDay, hasMeet, fromSpam, isOrganizer}]}` mở rộng lần lặp, bỏ sự kiện cancelled; không phân trang; 42 ngày là 6 tuần của một view tháng, `to` tính cả ngày đó; fixtures/calendar-events.response.json, fixtures/calendar-events.empty.response.json | 401 không phiên SPEC-8/R-02; 403 admin SPEC-8/R-02; 400 from sau to hoặc quá 42 ngày | SPEC-8/R-01, SPEC-8/R-02, SPEC-8/R-14, SPEC-8/R-22, SPEC-8/R-23, SPEC-8/R-26, SPEC-8/P-01, SPEC-8/F-06 |
-| API-02 | `GET /api/calendar/events/:id` | Cookie phiên alias; fixtures/calendar-event-detail.request.json | 200 `{id, title, start, end, allDay, location, description, organizer, guests[{address, response}], recurrence, isOrganizer, isGuest, myResponse, meet{code, joinUrl, dialIn[], pin, source: conference\|text}\|null, attachments[{title, mimeType, url}], fromSpam}`; fixtures/calendar-event-detail.response.json | 404 không thuộc alias, sai định dạng hoặc cancelled SPEC-8/R-02, SPEC-8/R-22 | SPEC-8/R-02, SPEC-8/R-16, SPEC-8/R-17, SPEC-8/R-21, SPEC-8/R-22, SPEC-8/R-27 |
+| API-02 | `GET /api/calendar/events/:id` | Cookie phiên alias; fixtures/calendar-event-detail.request.json | 200 `{id, title, start, end, allDay, location, description, organizer, guests[{address, response}], recurrence, isOrganizer, isGuest, myResponse, meet{code, joinUrl, dialIn[], pin, source: conference\|text}\|null, attachments[{title, mimeType, url, fileId\|null}] (fileId là id tệp Drive Google trả trong attachments của sự kiện, null với tệp không có id và luôn null khi người xem không là người tổ chức; chỉ tệp qua bộ lọc RZ-27; form sửa dùng fileId hay url để giữ tệp cũ, SPEC-8/R-29, SRC-106#L18), fromSpam}`; fixtures/calendar-event-detail.response.json | 404 không thuộc alias, sai định dạng hoặc cancelled SPEC-8/R-02, SPEC-8/R-22 | SPEC-8/R-02, SPEC-8/R-16, SPEC-8/R-17, SPEC-8/R-21, SPEC-8/R-22, SPEC-8/R-27 |
 | API-03 | `POST /api/calendar/events` | `{title, start, end, allDay, guests[], location, description, recurrence?, addMeet, attachments?: [{fileId}] (tối đa 5)}`; fixtures/calendar-create.request.json | 201 `{event, outcome: sent\|partial\|no_guests, message?, shareFailed?: [address]}` (message có khi partial; shareFailed có khi cấp quyền tệp lỗi cho ít nhất một khách); 422 khi quá 5 tệp, 404 khi tệp không thuộc Drive của alias (SPEC-8/R-29); fixtures/calendar-create.response.json, fixtures/calendar-create.partial.response.json | 422 thiếu tiêu đề, start, end hoặc end trước start SPEC-8/R-05; 409 alias chưa có send-as SPEC-8/R-06; 502 Meet không có link: sự kiện vừa tạo bị xóa, không gửi gì SPEC-8/R-20; 429 Meet bị giới hạn SPEC-8/R-20; fixtures/calendar-create.no-send-as.response.json, fixtures/calendar-create.invalid.response.json, fixtures/calendar-create.meet-failed.response.json, fixtures/calendar-create.meet-rate-limited.response.json | SPEC-8/R-04, SPEC-8/R-05, SPEC-8/R-06, SPEC-8/R-07, SPEC-8/R-13, SPEC-8/R-14, SPEC-8/R-18, SPEC-8/R-20, SPEC-8/P-02, SPEC-8/F-01 |
-| API-04 | `PATCH /api/calendar/events/:id?scope=this\|all` | Trường sửa được (tiêu đề, thời gian, khách, địa điểm, mô tả, `attachments: [{fileId}]` tối đa 5, thay toàn bộ danh sách, chỉ nhận với scope=all); fixtures/calendar-update.request.json | 200 `{event, outcome, shareFailed?: [address]}`; 422 khi quá 5 tệp hoặc gửi attachments với scope=this, 404 khi tệp không thuộc Drive của alias (SPEC-8/R-29); fixtures/calendar-update.response.json | 404 không thuộc alias hoặc cancelled SPEC-8/R-22; 403 không phải người tổ chức, không gửi thư SPEC-8/R-03; 422 SPEC-8/R-05; 409 alias chưa có send-as SPEC-8/R-06; fixtures/calendar-update.forbidden.response.json | SPEC-8/R-03, SPEC-8/R-06, SPEC-8/R-07, SPEC-8/R-13, SPEC-8/R-18, SPEC-8/P-03, SPEC-8/X-08, SPEC-8/F-02 |
+| API-04 | `PATCH /api/calendar/events/:id?scope=this\|all` | Trường sửa được (tiêu đề, thời gian, khách, địa điểm, mô tả, `attachments: [{fileId} hoặc {url}]` tối đa 5, thay toàn bộ danh sách, chỉ nhận với scope=all; `{url}` chỉ giữ một tệp đang có trên sự kiện không có fileId, url không khớp tệp nào đang có thì 422; fileId đang có trên sự kiện không bị kiểm lại quyền sở hữu, SRC-106#L18); fixtures/calendar-update.request.json | 200 `{event, outcome, shareFailed?: [address]}`; 422 khi quá 5 tệp hoặc gửi attachments với scope=this, 404 khi tệp không thuộc Drive của alias (SPEC-8/R-29); fixtures/calendar-update.response.json | 404 không thuộc alias hoặc cancelled SPEC-8/R-22; 403 không phải người tổ chức, không gửi thư SPEC-8/R-03; 422 SPEC-8/R-05; 409 alias chưa có send-as SPEC-8/R-06; fixtures/calendar-update.forbidden.response.json | SPEC-8/R-03, SPEC-8/R-06, SPEC-8/R-07, SPEC-8/R-13, SPEC-8/R-18, SPEC-8/P-03, SPEC-8/X-08, SPEC-8/F-02 |
 | API-05 | `DELETE /api/calendar/events/:id?scope=this\|all&occurrence=` | Cookie phiên; fixtures/calendar-cancel.request.json | 200 `{outcome}`; sự kiện đã cancelled trả 200 `{outcome: already_cancelled}` không gửi thư; fixtures/calendar-cancel.response.json | 403 không phải người tổ chức SPEC-8/R-03; 404 không thuộc alias; 409 alias chưa có send-as SPEC-8/R-06 | SPEC-8/R-03, SPEC-8/R-06, SPEC-8/R-22, SPEC-8/X-01, SPEC-8/F-02 |
 | API-06 | `POST /api/calendar/events/:id/rsvp` | `{response: accepted\|tentative\|declined}`; fixtures/calendar-rsvp.request.json | 200 `{myResponse, outcome}` sau khi đọc lại; fixtures/calendar-rsvp.response.json | 403 alias không phải khách hoặc là người tổ chức SPEC-8/R-12; 404 cancelled SPEC-8/R-22; 502 đọc lại không khớp SPEC-8/R-12; 409 alias chưa có send-as SPEC-8/R-06; fixtures/calendar-rsvp.forbidden.response.json, fixtures/calendar-rsvp.not-recorded.response.json | SPEC-8/R-12, SPEC-8/R-18, SPEC-8/P-04, SPEC-8/F-04 |
 | API-07 | `POST /api/calendar/events/:id/resend` | Cookie phiên; fixtures/calendar-resend.request.json | 200 `{outcome: sent\|partial}`; fixtures/calendar-resend.response.json | 409 đang gửi lại SPEC-8/R-18; 404 không có thư chờ | SPEC-8/R-18 |
@@ -168,3 +168,4 @@ flowchart LR
 | 0.4.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.3.0 (minor): API-11 lấy tệp từ ATTACH của thư; web thu gọn nội dung gốc (SRC-98) |
 | 0.5.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.4.0 (minor): realize SPEC-8/R-28 (SRC-100) |
 | 0.6.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.5.0 (minor): realize SPEC-8/R-29 (SRC-102, SRC-103) |
+| 0.7.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.6.0 (minor): API-02 trả fileId của tệp để form sửa giữ tệp cũ (SPEC-8/R-29, SRC-102#L19) |
