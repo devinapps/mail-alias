@@ -1,7 +1,14 @@
-import { IsArray, IsBoolean, IsEmail, IsOptional, IsString, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsEmail, IsOptional, IsString, Matches, ValidateNested } from 'class-validator';
 
 // Ngày cả ngày (YYYY-MM-DD) hoặc mốc RFC 3339 có độ lệch.
 const TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2}))?$/;
+
+// SPEC-8/R-29, DSN-2/API-03, API-04: tệp Drive gắn vào sự kiện; số tệp (tối đa 5, 422) do EventFilesService kiểm.
+export class EventAttachmentRefDto {
+  @IsString()
+  fileId!: string;
+}
 
 // DSN-2/API-03. Kiểu và dạng sai là 400 (ValidationPipe); tiêu đề, start, end thiếu hay end trước start do dịch vụ trả 422 (SPEC-8/R-05).
 export class CreateEventDto {
@@ -39,4 +46,10 @@ export class CreateEventDto {
 
   @IsBoolean()
   addMeet!: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EventAttachmentRefDto)
+  attachments?: EventAttachmentRefDto[];
 }

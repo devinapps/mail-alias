@@ -58,6 +58,8 @@ export interface CalendarConferenceData {
 
 export interface CalendarAttachment {
   fileUrl: string;
+  // DSN-2/RZ-29: id tệp Drive (Google trả lại khi đọc).
+  fileId?: string;
   title?: string;
   mimeType?: string;
   iconLink?: string;
@@ -193,7 +195,7 @@ export class CalendarClient {
   }
 
   insertEvent(ref: CalendarRef, calendarId: string, event: CalendarEventInput, options: CalendarWriteOptions): Promise<CalendarEvent> {
-    return this.json(ref, 'POST', this.eventsPath(calendarId), { sendUpdates: 'none', conferenceDataVersion: 1 }, withTimeZone(event, options.timeZone));
+    return this.json(ref, 'POST', this.eventsPath(calendarId), { sendUpdates: 'none', conferenceDataVersion: 1, supportsAttachments: true }, withTimeZone(event, options.timeZone));
   }
 
   // DSN-2/RZ-08: nhận lời mời từ ngoài; Google không gửi thư cho import và không nhận sendUpdates ở đây.

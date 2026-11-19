@@ -645,6 +645,7 @@ export class FakeDrive {
       createdTime: file.createdTime,
       modifiedTime: file.modifiedTime,
       shared: file.shared,
+      webViewLink: `https://drive.google.com/file/d/${file.id}/view?usp=drivesdk`,
     };
   }
 }
