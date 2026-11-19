@@ -38,7 +38,7 @@ export interface EventDetail extends EventSummary {
   isGuest: boolean;
   myResponse: string | null;
   meet: EventMeet | null;
-  attachments: EventAttachment[];
+  attachments: (EventAttachment & { fileId: string | null })[];
 }
 
 export interface EventAttachment {
@@ -195,7 +195,8 @@ export class CalendarReadService {
       isGuest,
       myResponse: isGuest ? responseOf(address.toLowerCase()) : null,
       meet: meetOf(event),
-      attachments: eventAttachments(event),
+      // DSN-2/API-02 0.7.0: fileId để form sửa giữ tệp cũ (SPEC-8/R-29).
+      attachments: eventAttachments(event).map((file) => ({ ...file, fileId: summary.isOrganizer ? (event.attachments?.find((raw) => raw.fileUrl === file.url)?.fileId ?? null) : null })),
     };
   }
 

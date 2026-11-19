@@ -163,6 +163,84 @@
   color: var(--text);
   font: inherit;
 }
+/* SPEC-8/R-29: phần tệp đính kèm của form; chip như LinkChip kèm nút gỡ, hộp "Thêm tệp" nằm trong form. */
+.cal-files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.cal-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cal-files .link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+}
+.cal-files .link-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-file-remove {
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cal-attach-dialog {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.cal-attach-dialog h4 {
+  margin: 0;
+}
+.cal-attach-crumbs,
+.cal-attach-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cal-attach-list {
+  flex-direction: column;
+  max-height: 240px;
+  overflow: auto;
+}
+.cal-attach-dialog button:not(.ui-button) {
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cal-attach-list button[data-kind='folder'] {
+  font-weight: 600;
+}
+.cal-form .cal-attach-error {
+  color: var(--danger);
+}
 .cal-form-actions {
   display: flex;
   justify-content: flex-end;

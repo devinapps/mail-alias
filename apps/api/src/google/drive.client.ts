@@ -38,6 +38,8 @@ export interface DriveFile {
   createdTime?: string;
   modifiedTime?: string;
   shared?: boolean;
+  // DSN-2/RZ-29: link mở tệp, gắn vào sự kiện.
+  webViewLink?: string;
 }
 
 export interface DriveFileMetadata {

@@ -10,6 +10,7 @@ import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
 import { CalendarController } from './calendar.controller';
 import { CalendarReadService } from './calendar-read.service';
 import { CalendarWriteService } from './calendar-write.service';
+import { EventFilesService } from './event-files.service';
 import { InvitationSyncService } from './sync/invitation-sync.service';
 import { SyncController } from './sync/sync.controller';
 
@@ -24,6 +25,8 @@ import { SyncController } from './sync/sync.controller';
     AliasCalendarRepository,
     CalendarReadService,
     CalendarWriteService,
+    // PLAN-9/TK-40, DSN-2/RZ-29: tệp Drive gắn vào sự kiện; DriveClient vắng khi không có Google.
+    EventFilesService,
     {
       provide: CalendarClient,
       inject: [{ token: GoogleAuthService, optional: true }],

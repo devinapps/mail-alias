@@ -4,14 +4,16 @@ import type { Pool } from 'pg';
 import { CONFIG } from '../common/config/config.module';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
 import { PG_POOL } from '../db/db.module';
-import { CalendarApiError, CalendarClient, type CalendarEvent, type CalendarEventInput, type CalendarRef } from '../google/calendar.client';
+import { CalendarApiError, CalendarClient, type CalendarAttachment, type CalendarEvent, type CalendarEventInput, type CalendarRef } from '../google/calendar.client';
 import { GmailMailClient } from '../google/gmail-mail.client';
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { AliasCalendarRepository } from './alias-calendar/alias-calendar.repository';
 import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
 import { CalendarReadService, type EventSummary, type OwnEvent } from './calendar-read.service';
 import type { CreateEventDto } from './dto/event.dto';
+import { EventFilesService } from './event-files.service';
 import { EventGuestRepository } from './event-guest.repository';
+import { MAX_EVENT_FILES } from './event-files.service';
 import type { OutgoingEvent, OutgoingTime } from './ical/ical-writer';
 import { CalendarMailer, SendAsMissingError } from './mailer/calendar-mailer';
 import { PendingEmailRepository, type PendingEmail, type PendingEmailKind } from './mailer/pending-email.repository';
@@ -22,12 +24,20 @@ export interface CreateEventResult {
   event: EventSummary;
   outcome: 'sent' | 'partial' | 'no_guests';
   message?: string;
+  // SPEC-8/R-29: khách chưa cấp được quyền xem tệp; chỉ có khi khác rỗng.
+  shareFailed?: string[];
 }
 
 export interface UpdateEventResult {
   event: EventSummary;
   outcome: 'sent' | 'partial' | 'no_guests';
   message?: string;
+  shareFailed?: string[];
+}
+
+// DSN-2/API-12.
+export interface ShareFilesResult {
+  failed: string[];
 }
 
 export interface CancelEventResult {
@@ -49,6 +59,7 @@ export interface UpdateEventInput {
   guests?: string[];
   location?: string | null;
   description?: string | null;
+  attachments?: { fileId?: string; url?: string }[];
 }
 
 const PARTIAL_MESSAGE = 'Đã lưu, nhưng gửi lời mời lỗi';
@@ -89,7 +100,14 @@ function outgoing(time: CalendarEvent['start']): OutgoingTime {
 // DSN-2/DM-07: người tổ chức là địa chỉ alias ghi lúc tạo, hoặc organizer của lời mời đã nhận.
 const organizerOf = (event: CalendarEvent): string => (event.extendedProperties?.private?.organizer ?? event.organizer?.email ?? '').toLowerCase();
 
+const mailFile = (file: CalendarAttachment): { url: string; title?: string; mimeType?: string } => ({ url: file.fileUrl, title: file.title, mimeType: file.mimeType });
+
 const notOrganizer = (): AppError => new AppError('NOT_ORGANIZER', 403);
+
+// SPEC-8/R-29: tệp Drive của sự kiện (id lưu cùng attachment khi gắn).
+const fileIdsOf = (event: CalendarEvent): string[] => (event.attachments ?? []).flatMap((file) => (file.fileId === undefined ? [] : [file.fileId]));
+
+const shareResult = (failed: string[]): { shareFailed?: string[] } => (failed.length > 0 ? { shareFailed: failed } : {});
 
 const timeMs = (time: CalendarEvent['start']): number => Date.parse(time?.date ?? time?.dateTime ?? '');
 
@@ -126,6 +144,7 @@ export class CalendarWriteService {
     @Optional() @Inject(AliasCalendarService) private readonly calendars?: AliasCalendarService,
     @Optional() @Inject(CalendarClient) private readonly client?: CalendarClient,
     @Optional() @Inject(GmailMailClient) gmail?: GmailMailClient,
+    @Optional() @Inject(EventFilesService) private readonly files?: EventFilesService,
   ) {
     this.mailer = gmail === undefined ? undefined : new CalendarMailer(gmail, this.config.company.timezone);
     this.guests = new EventGuestRepository(pool);
@@ -140,6 +159,10 @@ export class CalendarWriteService {
     const { client, mailer } = this;
     const ref: CalendarRef = { flow: GOOGLE_FLOW.hub, mailbox: owner.hubAddress };
     const guests = [...new Set(input.guests.map((guest) => guest.trim().toLowerCase()))];
+    // SPEC-8/R-29: tệp quá 5 hay không thuộc Drive của alias bị từ chối trước mọi ghi Google.
+    // Lúc tạo chỉ nhận {fileId}; {url} chỉ dùng để giữ tệp cũ khi sửa (DSN-2/API-04).
+    if ((input.attachments ?? []).some((ref) => ref.fileId === undefined)) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+    const attachments = await this.resolveFiles(accountId, owner.hubAddress, input.attachments as { fileId: string }[] | undefined);
 
     // SPEC-8/R-06: alias không có send-as thì chặn trước mọi ghi Google.
     if (guests.length > 0) {
@@ -161,6 +184,8 @@ export class CalendarWriteService {
       ...(input.description ? { description: input.description } : {}),
       // SPEC-8/R-13.
       ...(input.recurrence ? { recurrence: [input.recurrence] } : {}),
+      // SPEC-8/R-29, DSN-2/RZ-29.
+      ...(attachments.length > 0 ? { attachments } : {}),
       // SPEC-8/R-04, DSN-2/DM-07: Google ghi lịch làm organizer, app giữ địa chỉ alias ở đây. DSN-2/RZ-20: số lần đã gỡ Meet.
       extendedProperties: { private: { organizer: owner.address, ...(input.addMeet ? { meetRemovals: '0' } : {}) } },
       // SPEC-8/R-20, DSN-2/RZ-20: requestId ổn định = hash(event id + số lần đã gỡ Meet).
@@ -199,6 +224,8 @@ export class CalendarWriteService {
       fromSpam: detail.fromSpam,
       isOrganizer: detail.isOrganizer,
     };
+    // SPEC-8/R-29: cấp quyền xem trước khi gửi thư; lỗi không chặn lưu hay thư.
+    const shared = shareResult(await this.shareFiles_(accountId, owner.hubAddress, attachments.map((file) => file.fileId), guests));
     if (guests.length === 0) return { event, outcome: 'no_guests' };
 
     const instant = (value: string): OutgoingTime => (input.allDay ? { allDay: true, date: value } : { allDay: false, instant: new Date(value).toISOString() });
@@ -215,15 +242,15 @@ export class CalendarWriteService {
         message: {
           method: 'REQUEST',
           organizer: owner.address,
-          event: { uid: iCalUID, sequence: 0, summary: title, description: description || null, location: input.location ?? null, start: instant(start), end: instant(end), attendees: guests.map((email) => ({ email })), rrule: input.recurrence ?? null, meetUrl: link },
+          event: { uid: iCalUID, sequence: 0, summary: title, description: description || null, location: input.location ?? null, start: instant(start), end: instant(end), attendees: guests.map((email) => ({ email })), rrule: input.recurrence ?? null, meetUrl: link, attachments: attachments.map(mailFile) },
         },
       });
     } catch {
       // SPEC-8/R-18, DSN-2/RZ-18: đã lưu mà thư lỗi là kết quả một phần; khách được chụp lại để gửi lại.
       await this.pending.add(accountId, id, 'request', guests);
-      return { event, outcome: 'partial', message: PARTIAL_MESSAGE };
+      return { event, outcome: 'partial', message: PARTIAL_MESSAGE, ...shared };
     }
-    return { event, outcome: sent.length === 0 ? 'no_guests' : 'sent' };
+    return { event, outcome: sent.length === 0 ? 'no_guests' : 'sent', ...shared };
   }
 
   // DSN-2/API-04: sửa "lần này" (patch lần lặp) hay "mọi lần" (patch sự kiện gốc).
@@ -252,6 +279,8 @@ export class CalendarWriteService {
     const kept = next.filter((guest) => stored.includes(guest));
     // SPEC-8/R-06: không send-as thì chặn trước mọi ghi Google.
     if (next.length + removed.length > 0) await this.assertCanSend(mailer, ref, address);
+    // SPEC-8/R-29: danh sách tệp mới thay toàn bộ (chỉ scope=all); kiểm trước mọi ghi Google.
+    const files = scope === 'all' && input.attachments !== undefined ? await this.keepOrResolve(accountId, ref.mailbox, target, input.attachments) : undefined;
 
     const sequence = (target.sequence ?? 0) + 1;
     // SPEC-8/R-03, DSN-2/RZ-03: chỉ tiêu đề, thời gian, địa điểm, mô tả; organizer, attendees và Meet giữ nguyên.
@@ -259,6 +288,7 @@ export class CalendarWriteService {
     if (input.title !== undefined) body.summary = input.title.trim();
     if (input.location !== undefined) body.location = input.location ?? '';
     if (input.description !== undefined) body.description = input.description ?? '';
+    if (files !== undefined) body.attachments = files;
     if (input.start !== undefined || input.end !== undefined) {
       const time = (value: string) => (allDay ? { date: value } : { dateTime: value });
       if (target === event) {
@@ -275,9 +305,16 @@ export class CalendarWriteService {
 
     await this.pool.query('DELETE FROM event_guest WHERE account_id = $1 AND ical_uid = $2 AND address = ANY($3::text[])', [accountId, iCalUID, removed]);
     await this.guests.add(accountId, iCalUID, added);
+    // SPEC-8/R-29, DSN-2/RZ-29: chỉ cấp cho tệp mới (mọi khách) và khách mới (mọi tệp); không thu hồi quyền đã cấp.
+    const before = fileIdsOf(target);
+    const after = files === undefined ? before : files.flatMap((file) => (file.fileId === undefined ? [] : [file.fileId]));
+    const newFiles = after.filter((id) => !before.includes(id));
+    const keptFiles = after.filter((id) => before.includes(id));
+    const failed = new Set([...(await this.shareFiles_(accountId, ref.mailbox, newFiles, next)), ...(await this.shareFiles_(accountId, ref.mailbox, keptFiles, added))]);
+    const shared = shareResult(next.filter((guest) => failed.has(guest)));
     // Dời cả chuỗi đổi id các lần lặp; trả sự kiện đã patch.
     const summary = await this.summary(accountId, target.id);
-    if (next.length + removed.length === 0) return { event: summary, outcome: 'no_guests' };
+    if (next.length + removed.length === 0) return { event: summary, outcome: 'no_guests', ...shared };
 
     const mail: OutgoingEvent = { ...this.outgoingEvent(patched, iCalUID, sequence, next), ...this.recurrenceId(target) };
     const sender = await this.sender(accountId, address);
@@ -296,10 +333,61 @@ export class CalendarWriteService {
       } catch {
         // SPEC-8/R-18, DSN-2/RZ-18: đã lưu mà thư lỗi là kết quả một phần; nhóm lỗi và các nhóm chưa gửi chờ gửi lại.
         for (const [kind, rest] of groups.slice(index)) await this.pending.add(accountId, target.id, kind, rest);
-        return { event: summary, outcome: 'partial', message: PARTIAL_MESSAGE };
+        return { event: summary, outcome: 'partial', message: PARTIAL_MESSAGE, ...shared };
       }
     }
-    return { event: summary, outcome: delivered === 0 ? 'no_guests' : 'sent' };
+    return { event: summary, outcome: delivered === 0 ? 'no_guests' : 'sent', ...shared };
+  }
+
+  // DSN-2/API-12, SPEC-8/R-29: cấp lại quyền xem mọi tệp hiện tại cho khách hiện tại.
+  async shareFiles(accountId: string, eventId: string): Promise<ShareFilesResult> {
+    // SPEC-8/R-22: như API-02, không thuộc alias hay đã hủy là 404.
+    const { event, ref, address } = await this.reads.loadOwnEvent(accountId, eventId);
+    // SPEC-8/R-03: chỉ người tổ chức.
+    if (organizerOf(event) !== address.toLowerCase()) throw notOrganizer();
+    const guests = await this.storedGuests(accountId, event.iCalUID ?? `${event.id}@google.com`);
+    return { failed: await this.shareFiles_(accountId, ref.mailbox, fileIdsOf(event), guests) };
+  }
+
+  // DSN-2/API-04 0.7.0 (SRC-106): tệp đang có trên sự kiện (theo fileId, hay theo url khi không có fileId) giữ nguyên, không kiểm lại quyền sở hữu;
+  // tệp mới đi qua resolve (thẻ của alias). url không khớp tệp nào đang có là 422; tổng quá 5 là 422.
+  private async keepOrResolve(
+    accountId: string,
+    hubAddress: string,
+    event: CalendarEvent,
+    refs: { fileId?: string; url?: string }[],
+  ): Promise<CalendarAttachment[]> {
+    const current = event.attachments ?? [];
+    const kept: CalendarAttachment[] = [];
+    const fresh: { fileId: string }[] = [];
+    const seen = new Set<string>();
+    for (const ref of refs) {
+      const key = ref.fileId ?? `url:${ref.url ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (ref.fileId !== undefined) {
+        const existing = current.find((file) => file.fileId === ref.fileId);
+        if (existing) kept.push(existing);
+        else fresh.push({ fileId: ref.fileId });
+      } else {
+        const existing = current.find((file) => file.fileId === undefined && file.fileUrl === ref.url);
+        if (!existing) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+        kept.push(existing);
+      }
+    }
+    if (kept.length + fresh.length > MAX_EVENT_FILES) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
+    return [...kept, ...(await this.resolveFiles(accountId, hubAddress, fresh))];
+  }
+
+  private async resolveFiles(accountId: string, hubAddress: string, refs: { fileId: string }[] | undefined): Promise<(CalendarAttachment & { fileId: string })[]> {
+    if (refs === undefined || refs.length === 0) return [];
+    if (this.files === undefined) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503);
+    return this.files.resolve(accountId, hubAddress, refs);
+  }
+
+  private async shareFiles_(accountId: string, hubAddress: string, fileIds: string[], guests: string[]): Promise<string[]> {
+    if (fileIds.length === 0 || guests.length === 0 || this.files === undefined) return [];
+    return this.files.share(accountId, hubAddress, fileIds, guests);
   }
 
   // DSN-2/API-05: hộp xác nhận ở web; API gửi CANCEL cho mọi khách rồi mới xóa.
@@ -415,6 +503,8 @@ export class CalendarWriteService {
       // SPEC-8/R-13: sự kiện gốc của chuỗi mang RRULE; R-20: link Meet cho nút Join.
       rrule: event.recurrence?.find((rule) => rule.startsWith('RRULE:')) ?? null,
       meetUrl: linkOf(event),
+      // SPEC-8/R-29: cập nhật gửi khách mang các tệp của sự kiện.
+      attachments: (event.attachments ?? []).map(mailFile),
     };
   }
 

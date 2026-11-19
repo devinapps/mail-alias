@@ -91,6 +91,12 @@ const contextual: Record<string, string> = {
   'eventDetail.going': 'Going?',
   'eventDetail.waiting': 'awaiting',
   'invitation.hideOriginal': 'Hide original message',
+  // PLAN-9/TK-41, SPEC-8/R-29 (SRC-102..SRC-105): chưa có trong SRC-77.
+  'eventForm.addFile': 'Add file',
+  'eventForm.uploadFile': 'Upload file',
+  'eventForm.driveEmpty': 'Drive has no files yet',
+  'eventForm.retryShare': 'Retry sharing',
+  'eventForm.shareDone': 'Files shared',
   // Báo cáo kiểm thử 2026-11-09 (A7, UI1, UI5): chữ mới chưa có trong mục 12 và SRC-77.
   'admin.audit.actions.account_delete': 'Delete account',
   'admin.audit.actions.account_disable': 'Disable sign-in',

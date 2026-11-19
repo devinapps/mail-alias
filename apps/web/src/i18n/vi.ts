@@ -654,6 +654,15 @@ export const strings = {
     missingEnd: 'Thiếu giờ kết thúc',
     endBeforeStart: 'Giờ kết thúc trước giờ bắt đầu',
     saveError: 'Không lưu được sự kiện. Hãy thử lại.',
+    // PLAN-9/TK-41, SPEC-8/R-29: chữ của phần tệp đính kèm và hộp "Thêm tệp".
+    files: 'Tệp đính kèm',
+    addFile: 'Thêm tệp',
+    removeFile: (name: string) => `Gỡ ${name}`,
+    uploadFile: 'Tải tệp lên',
+    driveEmpty: 'Drive chưa có tệp nào',
+    shareFailed: (addresses: string) => `Đã lưu, nhưng chưa chia sẻ được tệp cho: ${addresses}`,
+    retryShare: 'Thử lại chia sẻ',
+    shareDone: 'Đã chia sẻ tệp',
   },
   // "Đã lưu, nhưng gửi lời mời lỗi" là chữ của SPEC-8/F-01 bước 8; "Gửi lại", "lần này", "mọi lần" theo SPEC-8/R-18, R-13.
   eventActions: {

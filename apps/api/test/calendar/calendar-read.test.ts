@@ -325,8 +325,8 @@ describe('đọc lịch alias: GET /api/calendar/events và /events/:id (PLAN-9/
       ],
     });
     expect((await detailOf(id)).attachments).toEqual([
-      { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' },
-      { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2' },
+      { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1', fileId: null },
+      { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2', fileId: null },
     ]);
   });
 
@@ -347,5 +347,24 @@ describe('đọc lịch alias: GET /api/calendar/events và /events/:id (PLAN-9/
       ],
     });
     expect((await detailOf(id)).attachments.map((file) => file.title)).toEqual(['Agenda.pdf']);
+  });
+
+  it('SPEC-8/AC-137 chi tiết trả fileId của từng tệp (DSN-2/API-02 0.7.0) để form sửa giữ tệp cũ; tệp không có fileId trả null', async () => {
+    const { id } = await seedEvent(b, {
+      summary: 'Có tệp', ...slot19,
+      attachments: [
+        { title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: 'https://drive.google.com/file/d/1', fileId: 'f1' },
+        { title: 'Ke hoach', fileUrl: 'https://docs.google.com/document/d/2' },
+      ],
+    });
+    const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
+    expect(body.attachments.map((file) => file.fileId)).toEqual(['f1', null]);
+  });
+
+  it('SPEC-8/AC-139 khách (không là người tổ chức) xem chi tiết: fileId luôn null', async () => {
+    const { calendarId, id } = await seedEvent(b, { summary: 'Có tệp', ...slot19, attachments: [{ title: 'Agenda.pdf', fileUrl: 'https://drive.google.com/file/d/1', fileId: 'f1' }] });
+    resourceOf(calendarId, id).extendedProperties = { private: { organizer: a.address } };
+    const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
+    expect(body.attachments.map((file) => file.fileId)).toEqual([null]);
   });
 });
