@@ -304,4 +304,41 @@ describe('EventForm: tệp đính kèm (SPEC-8/R-29)', () => {
     expect(screen.getByText('Đã lưu, nhưng chưa chia sẻ được tệp cho: k@example.com')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thử lại chia sẻ' })).toBeTruthy();
   });
+
+  // PLAN-9/TK-42: form sửa giữ tệp cũ (DSN-2/API-02 0.7.0 trả fileId).
+  const editWithFiles = {
+    id: 'evt_9f2c',
+    title: 'Họp',
+    start: '2026-11-12T10:00:00+07:00',
+    end: '2026-11-12T11:00:00+07:00',
+    allDay: false,
+    location: null,
+    description: null,
+    guests: [{ address: 'k@example.com' }],
+    recurrence: null,
+    attachments: [
+      { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1', fileId: 'f1' },
+      { title: 'Ke hoach', mimeType: null, url: 'https://docs.google.com/document/d/2', fileId: 'f2' },
+    ],
+  };
+
+  it('SPEC-8/AC-137: sửa sự kiện có tệp, thêm khách: form hiện sẵn chip tệp cũ và gửi lại đủ tệp', async () => {
+    serve((url) => (url.pathname === '/api/calendar/events/evt_9f2c' ? json(200, { event: createResponse.body.event, outcome: 'sent' }) : undefined));
+    render(<EventForm start="2026-11-12T10:00" timeZone={TZ} event={editWithFiles} onClose={() => {}} onSaved={onSaved} />);
+    expect(screen.getByRole('button', { name: 'Gỡ Agenda.pdf' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Gỡ Ke hoach' })).toBeTruthy();
+    save();
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(String(calls('PATCH', '/api/calendar/events/evt_9f2c')[0][1]?.body)).attachments).toEqual([{ fileId: 'f1' }, { fileId: 'f2' }]);
+  });
+
+  it('SPEC-8/AC-138: gỡ "Agenda.pdf" khi sửa: chỉ gửi lại "Ke hoach"', async () => {
+    serve((url) => (url.pathname === '/api/calendar/events/evt_9f2c' ? json(200, { event: createResponse.body.event, outcome: 'sent' }) : undefined));
+    render(<EventForm start="2026-11-12T10:00" timeZone={TZ} event={editWithFiles} onClose={() => {}} onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gỡ Agenda.pdf' }));
+    save();
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(String(calls('PATCH', '/api/calendar/events/evt_9f2c')[0][1]?.body)).attachments).toEqual([{ fileId: 'f2' }]);
+  });
+
 });

@@ -112,6 +112,8 @@ export interface EditableEvent {
   description: string | null;
   guests: { address: string }[];
   recurrence: string | null;
+  // DSN-2/API-02 0.7.0: tệp đã gắn, fileId để form sửa giữ tệp cũ (SPEC-8/R-29).
+  attachments?: { title: string; mimeType: string | null; url: string; fileId?: string | null }[];
 }
 
 interface EventFormProps {
@@ -142,8 +144,13 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
   const [scope, setScope] = useState<Scope>('all');
   const [partialId, setPartialId] = useState<string | null>(null);
   const [shared, setShared] = useState<{ eventId: string; failed: string[] } | null>(null);
-  const [files, setFiles] = useState<PickedFile[]>([]);
-  const [filesTouched, setFilesTouched] = useState(false);
+  const existing = editing?.attachments ?? [];
+  // Tệp cũ có fileId thì hiện sẵn chip; còn tệp không có id thì chỉ gửi danh sách khi người dùng đổi tệp, để không xóa nhầm.
+  const [files, setFiles] = useState<PickedFile[]>(() =>
+    existing.flatMap((file) => (file.fileId ? [{ fileId: file.fileId, name: file.title, kind: 'file' }] : [])),
+  );
+  const allKnown = existing.every((file) => !!file.fileId);
+  const [filesTouched, setFilesTouched] = useState(existing.length > 0 && allKnown);
   const [picking, setPicking] = useState(false);
   const [addMeet, setAddMeet] = useState(false);
   const [error, setError] = useState<string | null>(null);
