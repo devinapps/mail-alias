@@ -174,6 +174,26 @@ test.describe('SPEC-8/F-01 tạo sự kiện và mời khách', () => {
     await expect(partial).toHaveCount(0);
     expect(sent(seen, 'POST', `/events/${DETAIL_ID}/resend`)).toHaveLength(1);
   });
+
+  // PLAN-9/TK-41, SPEC-8/R-29: Drive API-01 giả bằng fixtures/drive-list.response.json, thêm tệp "Agenda.pdf" của AC.
+  test('SPEC-8/AC-130 bấm "Thêm tệp", chọn "Agenda.pdf" trong Drive thì form có chip với nút gỡ; bấm gỡ thì chip mất', async ({ page }) => {
+    await mockCalendar(page, {});
+    const list = fixture('drive-list.response').body as { items: Body[] };
+    const agenda = { ...list.items[1], id: 'fil_agenda', name: 'Agenda.pdf' };
+    await page.route('**/api/drive/items?**', (route) => reply(route, { status: 200, body: { ...list, items: [list.items[0], agenda] } }));
+    await page.goto('/calendar?view=week&date=2026-11-12');
+    await clickSlot(page, '2026-11-12', '10:00:00');
+    const form = page.locator('form.cal-form');
+    await form.getByRole('button', { name: 'Thêm tệp' }).click();
+    const picker = form.getByRole('dialog', { name: 'Thêm tệp' });
+    await picker.getByRole('button', { name: 'Agenda.pdf' }).click();
+    await expect(picker).toHaveCount(0);
+    const chip = form.getByTestId('file-chip');
+    await expect(chip).toHaveText(/Agenda\.pdf/);
+    await page.screenshot({ path: shot(page, 'SPEC-8-AC-130'), fullPage: true });
+    await form.getByRole('button', { name: 'Gỡ Agenda.pdf' }).click();
+    await expect(chip).toHaveCount(0);
+  });
 });
 
 test.describe('SPEC-8/F-02 sửa hoặc hủy sự kiện', () => {

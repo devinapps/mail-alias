@@ -68,11 +68,16 @@ export interface EventUpdate {
   guests: string[];
   location: string;
   description: string;
+  // SPEC-8/R-29: chỉ gửi với scope=all, thay toàn bộ danh sách.
+  attachments?: { fileId: string }[];
 }
 
 // DSN-2/API-04.
 export const updateEvent = (id: string, scope: Scope, body: EventUpdate) =>
-  send<{ event: CalendarEventSummary; outcome: SendOutcome }>(`${eventPath(id)}?${new URLSearchParams({ scope })}`, 'PATCH', body);
+  send<{ event: CalendarEventSummary; outcome: SendOutcome; shareFailed?: string[] }>(`${eventPath(id)}?${new URLSearchParams({ scope })}`, 'PATCH', body);
+
+// DSN-2/API-12, SPEC-8/R-29: cấp lại quyền xem tệp cho khách hiện tại; `failed` là địa chỉ vẫn lỗi.
+export const shareEventFiles = (id: string) => send<{ failed: string[] }>(`${eventPath(id)}/share-files`, 'POST');
 
 // DSN-2/API-05.
 export const cancelEvent = (id: string, scope: Scope) => send<{ outcome: SendOutcome }>(`${eventPath(id)}?${new URLSearchParams({ scope })}`, 'DELETE');
