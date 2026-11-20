@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.7.0
+version: 0.8.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-2-0.7.0.md
-parent: [SPEC-8@2.2.0]
+review: specs/review/DSN-2-0.8.0.md
+parent: [SPEC-8@2.3.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-19
-approved_hash: sha256:0f7625dbc7b21e7e7f051ac6
+approved_at: 2026-11-20
+approved_hash: sha256:95b804e8c3989e9156f64cc6
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -106,7 +106,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-78#L61) |
 | RZ-27 | SPEC-8/R-27 | CMP-04, CMP-03, CMP-01, CMP-09 | Bộ đọc ICS lấy ATTACH có URL https (FILENAME, FMTTYPE), bỏ ATTACH nhị phân hay scheme khác; import gửi `attachments` với `supportsAttachments=true`; API-02 trả `attachments` chỉ gồm URL parse được, scheme https, không user-info, host đúng `drive.google.com` hoặc `docs.google.com` (SPEC-8/R-27); ATTACH bị bỏ không làm hỏng import; web hiện mục "Đính kèm (N)" với thẻ có nút "Mở" là thẻ a `target="_blank" rel="noopener noreferrer"`, giá trị hiển thị dạng text node (RZ-16) |
 | RZ-28 | SPEC-8/R-28 | CMP-09 | EventDetail dựng thanh trên (Sửa, Hủy chỉ khi `isOrganizer`, Đóng là IconButton ✕), tiêu đề, ngày giờ, rồi danh sách dòng `cal-detail-row` có biểu tượng lucide (Video, MapPin, Users, AlignLeft, Paperclip), dòng thiếu dữ liệu không dựng; số khách đếm từ `guests[].response`; chân `cal-detail-footer` có RsvpButtons thứ tự Yes, No, Maybe; số khách đếm theo Yes, No, Maybe, đang chờ, bỏ số 0, cập nhật từ `myResponse` sau API-06; tokens.css thêm `--surface-raised` (sáng giữ #ffffff như surface, tối #2a2b2b) và `--overlay` tối rgb(0 0 0 / 60%); `.dialog-box` dùng `--surface-raised`, viền `--border`, bóng `--shadow-popup` |
-| RZ-29 | SPEC-8/R-29 | CMP-01, CMP-04, CMP-06, CMP-09, DSN-3/CMP-04 | DTO API-03/04 nhận `attachments` tối đa 5 (`ArrayMaxSize(5)`, 422); server đọc từng fileId bằng Drive files.get qua mạo danh hub với fields `id,name,mimeType,webViewLink,appProperties`, owner tag (DSN-3) khác alias thì 404 như không tồn tại; insert và patch gửi `attachments[{fileUrl: webViewLink, title, mimeType}]` với `supportsAttachments=true`; ical-writer thêm dòng `ATTACH;FILENAME=;FMTTYPE=:<webViewLink>`; fileId trùng chỉ giữ một; sau khi lưu, cấp `reader` cho từng khách qua DriveClient.createPermission (`sendNotificationEmail=false`), rồi đọc lại bằng listPermissions như DSN-3/RZ-06, không thấy thì tính là lỗi; bỏ hub và alias cùng hub như DSN-3 share; lỗi thì trả `shareFailed: [address]`, web hiện kết quả một phần và gọi API-12 (chỉ khách hiện tại, nút khóa khi đang gửi); API-04 với scope=this không nhận attachments; sửa chỉ cấp cho tệp và khách mới, không xóa permission; web: hộp "Thêm tệp" dùng Drive API-01 (danh sách tệp trong Drive của alias, không có tệp được chia sẻ, chỉ chọn tệp) và luồng tải lên của DSN-3 (lỗi kích thước, dung lượng hiện câu lỗi của Drive trong hộp), chip có nút gỡ, chọn trùng không thêm chip, khóa nút khi đủ 5; form sửa với "Lần này" ẩn phần tệp |
+| RZ-29 | SPEC-8/R-29 | CMP-01, CMP-04, CMP-06, CMP-09, DSN-3/CMP-04 | DTO API-03/04 nhận `attachments` tối đa 5 (`ArrayMaxSize(5)`, 422); server đọc từng fileId bằng Drive files.get qua mạo danh hub với fields `id,name,mimeType,webViewLink,appProperties`, owner tag (DSN-3) khác alias thì 404 như không tồn tại; insert và patch gửi `attachments[{fileUrl: webViewLink, title, mimeType}]` với `supportsAttachments=true`; calendar-write.service dựng khối bằng một hàm dùng chung cho lúc tạo và `outgoingEvent` (nên cả thư cập nhật và thư gửi lại có khối), ghép vào `description` của thư sau mô tả và link Meet, cách một dòng trống: `Tệp đính kèm:` rồi mỗi tệp một dòng `<title>: <fileUrl>` (tiêu đề gộp xuống dòng và khoảng trắng thành một dấu cách, rỗng thì chỉ link; chỉ link https của drive.google.com hoặc docs.google.com; không có tệp thì không ghép; CANCEL không ghép; không ghi vào body Google insert/patch); ical-writer thêm dòng `ATTACH;FILENAME=;FMTTYPE=:<webViewLink>`; fileId trùng chỉ giữ một; sau khi lưu, cấp `reader` cho từng khách qua DriveClient.createPermission (`sendNotificationEmail=false`), rồi đọc lại bằng listPermissions như DSN-3/RZ-06, không thấy thì tính là lỗi; bỏ hub và alias cùng hub như DSN-3 share; lỗi thì trả `shareFailed: [address]`, web hiện kết quả một phần và gọi API-12 (chỉ khách hiện tại, nút khóa khi đang gửi); API-04 với scope=this không nhận attachments; sửa chỉ cấp cho tệp và khách mới, không xóa permission; web: hộp "Thêm tệp" dùng Drive API-01 (danh sách tệp trong Drive của alias, không có tệp được chia sẻ, chỉ chọn tệp) và luồng tải lên của DSN-3 (lỗi kích thước, dung lượng hiện câu lỗi của Drive trong hộp), chip có nút gỡ, chọn trùng không thêm chip, khóa nút khi đủ 5; form sửa với "Lần này" ẩn phần tệp |
 
 ## 6. Decisions
 
@@ -169,3 +169,4 @@ flowchart LR
 | 0.5.0 | 2026-11-18 | HoaNguyen | Approved revision of 0.4.0 (minor): realize SPEC-8/R-28 (SRC-100) |
 | 0.6.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.5.0 (minor): realize SPEC-8/R-29 (SRC-102, SRC-103) |
 | 0.7.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.6.0 (minor): API-02 trả fileId của tệp để form sửa giữ tệp cũ (SPEC-8/R-29, SRC-102#L19) |
+| 0.8.0 | 2026-11-20 | HoaNguyen | Approved revision of 0.7.0 (minor): realize SPEC-8/R-29 link tệp trong mô tả thư mời (SRC-107) |
