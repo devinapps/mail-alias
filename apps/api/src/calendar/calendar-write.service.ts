@@ -9,7 +9,7 @@ import { GmailMailClient } from '../google/gmail-mail.client';
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { AliasCalendarRepository } from './alias-calendar/alias-calendar.repository';
 import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
-import { CalendarReadService, type EventSummary, type OwnEvent } from './calendar-read.service';
+import { CalendarReadService, eventAttachments, type EventSummary, type OwnEvent } from './calendar-read.service';
 import type { CreateEventDto } from './dto/event.dto';
 import { EventFilesService } from './event-files.service';
 import { EventGuestRepository } from './event-guest.repository';
@@ -101,6 +101,15 @@ function outgoing(time: CalendarEvent['start']): OutgoingTime {
 const organizerOf = (event: CalendarEvent): string => (event.extendedProperties?.private?.organizer ?? event.organizer?.email ?? '').toLowerCase();
 
 const mailFile = (file: CalendarAttachment): { url: string; title?: string; mimeType?: string } => ({ url: file.fileUrl, title: file.title, mimeType: file.mimeType });
+
+// SPEC-8/R-29, DSN-2/RZ-29: Google Calendar của khách bỏ ATTACH trong thư, nên mô tả của thư thêm khối tên và link từng tệp (chỉ host Drive, R-27).
+const fileBlock = (files: CalendarAttachment[]): string | null => {
+  const lines = eventAttachments({ attachments: files }).map((file) => {
+    const name = file.title.replace(/\s+/g, ' ').trim();
+    return name === '' ? file.url : `${name}: ${file.url}`;
+  });
+  return lines.length === 0 ? null : `Tệp đính kèm:\n${lines.join('\n')}`;
+};
 
 const notOrganizer = (): AppError => new AppError('NOT_ORGANIZER', 403);
 
@@ -230,7 +239,7 @@ export class CalendarWriteService {
 
     const instant = (value: string): OutgoingTime => (input.allDay ? { allDay: true, date: value } : { allDay: false, instant: new Date(value).toISOString() });
     // SPEC-8/R-20: link Meet đúng một lần trong mô tả của lời mời.
-    const description = [input.description, link].filter((part): part is string => !!part).join('\n\n');
+    const description = [input.description, link, fileBlock(attachments)].filter((part): part is string => !!part).join('\n\n');
     let sent: string[];
     try {
       // SPEC-8/R-04, R-06, R-07: gửi từ alias tới từng khách theo danh sách app giữ.
@@ -470,7 +479,7 @@ export class CalendarWriteService {
         alias: await this.sender(accountId, address),
         calendarId,
         guests,
-        message: { method: 'CANCEL', organizer: address, event: { ...this.outgoingEvent(target, iCalUID, (target.sequence ?? 0) + 1, guests), ...this.recurrenceId(target) } },
+        message: { method: 'CANCEL', organizer: address, event: { ...this.outgoingEvent(target, iCalUID, (target.sequence ?? 0) + 1, guests, false), ...this.recurrenceId(target) } },
       });
       return true;
     } catch {
@@ -489,8 +498,8 @@ export class CalendarWriteService {
   }
 
   // SPEC-8/R-20: link Meet giữ nguyên, nằm đúng một lần trong mô tả của thư.
-  private outgoingEvent(event: CalendarEvent, uid: string, sequence: number, guests: string[]): OutgoingEvent {
-    const description = [event.description, linkOf(event)].filter((part): part is string => !!part).join('\n\n');
+  private outgoingEvent(event: CalendarEvent, uid: string, sequence: number, guests: string[], withFiles = true): OutgoingEvent {
+    const description = [event.description, linkOf(event), withFiles ? fileBlock(event.attachments ?? []) : null].filter((part): part is string => !!part).join('\n\n');
     return {
       uid,
       sequence,

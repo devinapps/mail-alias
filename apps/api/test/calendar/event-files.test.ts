@@ -287,4 +287,81 @@ describe('gắn tệp cho sự kiện (PLAN-9/TK-40)', () => {
     expect((await patch(id, 'all', { attachments: [] })).status).toBe(200);
     expect((await detail(id)).attachments).toEqual([]);
   });
+
+  // PLAN-9/TK-43: khối "Tệp đính kèm:" trong mô tả của thư (DSN-2 0.8.0, SRC-107).
+  const BLOCK = 'Tệp đính kèm:';
+  const descriptionOf = (raw: string): string => {
+    const match = /^DESCRIPTION:(.*)$/m.exec(calendarPart(raw));
+    return match === null ? '' : match[1]!.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  };
+  const storedDescription = (): unknown => (calendarFake.calls.filter((call) => call.operation === 'events.insert').at(-1)!.body as { description?: string }).description;
+  const urlOf = async (id: string): Promise<string> => (await detail(id)).attachments[0]!.url;
+
+  it('SPEC-8/AC-146 mô tả "Họp quý", khách k, gắn "Agenda.pdf": mô tả thư có khối tệp; mô tả lưu trên Google chỉ "Họp quý"', async () => {
+    const { id } = await create({ guests: [K], description: 'Họp quý', attachments: [{ fileId: agenda().id }] });
+    expect(descriptionOf(sent()[0]!.raw)).toBe(`Họp quý\n\n${BLOCK}\nAgenda.pdf: ${await urlOf(id)}`);
+    expect(storedDescription()).toBe('Họp quý');
+  });
+
+  it('SPEC-8/AC-147 sự kiện có "Agenda.pdf" gửi k; A thêm m và đổi tiêu đề: thư cập nhật gửi k và thư mời gửi m đều có khối', async () => {
+    const { id } = await create({ guests: [K], attachments: [{ fileId: agenda().id }] });
+    expect((await patch(id, 'all', { title: 'Họp mới', guests: [K, M] })).status).toBe(200);
+    const later = sent().slice(1);
+    expect(later).toHaveLength(2);
+    for (const mail of later) expect(descriptionOf(mail.raw)).toContain(`${BLOCK}\nAgenda.pdf: ${await urlOf(id)}`);
+  });
+
+  it('SPEC-8/AC-148 sự kiện không có tệp: thư mời và thư cập nhật không có khối', async () => {
+    const { id } = await create({ guests: [K], description: 'Họp quý' });
+    expect((await patch(id, 'all', { title: 'Họp mới' })).status).toBe(200);
+    expect(sent()).toHaveLength(2);
+    for (const mail of sent()) expect(descriptionOf(mail.raw)).not.toContain(BLOCK);
+  });
+
+  it('SPEC-8/AC-149 thư hủy không có khối; thư gửi lại sau khi gửi lỗi có khối', async () => {
+    const { id } = await create({ guests: [K], attachments: [{ fileId: agenda().id }] });
+    expect((await fetch(`${harness.baseUrl}/api/calendar/events/${id}?scope=all`, { method: 'DELETE', headers: headers() })).status).toBeLessThan(300);
+    const cancel = sent().at(-1)!;
+    expect(calendarPart(cancel.raw)).toContain('METHOD:CANCEL');
+    expect(descriptionOf(cancel.raw)).not.toContain(BLOCK);
+
+    gmailFake.failNext('messages.send', { status: 400 });
+    const failed = await post({ guests: [K], attachments: [{ fileId: agenda().id }] });
+    const partial = (await failed.json()) as { outcome: string; event: { id: string } };
+    expect(partial.outcome).toBe('partial');
+    const before = sent().length;
+    const eventId = partial.event.id;
+    expect((await fetch(`${harness.baseUrl}/api/calendar/events/${eventId}/resend`, { method: 'POST', headers: headers() })).status).toBeLessThan(300);
+    expect(sent().length).toBe(before + 1);
+    expect(descriptionOf(sent().at(-1)!.raw)).toContain(BLOCK);
+  });
+
+  it('SPEC-8/AC-150 mô tả rỗng không Meet: thư chỉ có khối; mô tả có Meet: mô tả, Meet, khối theo thứ tự, Meet một lần', async () => {
+    const first = await create({ guests: [K], description: '', attachments: [{ fileId: agenda().id }] });
+    expect(descriptionOf(sent()[0]!.raw)).toBe(`${BLOCK}\nAgenda.pdf: ${await urlOf(first.id)}`);
+    const second = await create({ guests: [K], description: 'Họp quý', addMeet: true, attachments: [{ fileId: agenda().id }] });
+    const text = descriptionOf(sent()[1]!.raw);
+    const meet = /https:\/\/meet\.google\.com\/\S+/.exec(text)![0];
+    expect(text).toBe(`Họp quý\n\n${meet}\n\n${BLOCK}\nAgenda.pdf: ${await urlOf(second.id)}`);
+  });
+
+  it('SPEC-8/AC-151 tên tệp xuống dòng, rỗng, có ký tự đặc biệt và dài; link ngoài Drive bị bỏ; mô tả lưu không có khối', async () => {
+    const newline = driveFake.seed({ name: 'a\nb: https://x', mimeType: 'application/pdf', appProperties: ownerTag(a.id) });
+    const empty = driveFake.seed({ name: '', mimeType: 'application/pdf', appProperties: ownerTag(a.id) });
+    const long = `x, y; z\\ ${'đ'.repeat(60)}.pdf`;
+    const odd = driveFake.seed({ name: long, mimeType: 'application/pdf', appProperties: ownerTag(a.id) });
+    const { id } = await create({ guests: [K], description: '', attachments: [newline, empty, odd].map((f) => ({ fileId: f.id })) });
+    const kept = (await detail(id)).attachments.map((x) => ({ fileUrl: x.url, title: x.title }));
+    await attachDirect(id, [...kept, { fileUrl: 'http://evil.example/x', title: 'Ngoai.pdf' }]);
+    const lines = (text: string) => text.split('\n').filter((line) => line.length > 0);
+    const created = lines(descriptionOf(sent()[0]!.raw));
+    expect(created[0]).toBe(BLOCK);
+    expect(created).toHaveLength(4);
+    expect(created[1]).toMatch(/^a b: https:\/\/x: https:\/\/drive\.google\.com\//);
+    expect(created[2]).toMatch(/^https:\/\/drive\.google\.com\//);
+    expect(created[3]).toMatch(new RegExp(`^${long.replace(/[\\.]/g, '\\$&')}: https://drive\\.google\\.com/`));
+    expect((await patch(id, 'all', { title: 'Sửa' })).status).toBe(200);
+    expect(descriptionOf(sent().at(-1)!.raw)).not.toContain('Ngoai.pdf');
+    expect(storedDescription() ?? '').not.toContain(BLOCK);
+  });
 });
