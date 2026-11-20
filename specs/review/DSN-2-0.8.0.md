@@ -3,6 +3,7 @@ reviewer: claude
 date: 2026-11-20
 review_of: DSN-2
 version: 0.8.0
+reviewed_hash: sha256:73b0be14aa08c7821be67252
 ---
 
 # Review DSN-2 0.8.0
