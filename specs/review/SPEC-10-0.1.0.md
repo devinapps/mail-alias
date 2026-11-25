@@ -1,7 +1,7 @@
 ---
 review_of: SPEC-10
 version: 0.1.0
-reviewed_hash: sha256:f3d1ed1e268077362e9ae247
+reviewed_hash: sha256:51bbdbfc293712edbe6c9cf7
 ---
 
 # Review SPEC-10 0.1.0
@@ -59,3 +59,9 @@ Owner trả lời "Theo đề xuất" (SRC-112#L43) cho các câu 1 tới 8 (SRC
 | 18 (S-03 trùng SPEC-2/S-04) | Bỏ S-03 và X-15, X-17; gỡ hỏng giữ trạng thái danh tính, tài khoản ở SPEC-2/S-04; R-08 ghi gỡ là một bước dọn của SPEC-2/R-09; AC-32, AC-33, AC-40 sửa (SRC-112#L25) |
 | 16 (tự tạo file) | R-09 chặn tạo file mới, tạo bản sao, tải lên, tạo thư mục; thêm AC-57, AC-58, AC-59 (SRC-112#L26) |
 | 6, 21 (không suy ra được, ".doc") | R-01 thêm thông báo "không mở được trong Google" kèm đề nghị trình xem trong app; AC-45; từ chối tạo alias ".doc" ghi ở Out of scope, là revision riêng của SPEC-2 (SRC-112#L27) |
+
+## Re-stamps
+
+| Date | From | To | Note |
+| --- | --- | --- | --- |
+| 2026-11-25 | sha256:f3d1ed1e268077362e9ae247 | sha256:51bbdbfc293712edbe6c9cf7 | Chỉ đổi trích dẫn: 6 tham chiếu SPEC-11/R-12, R-13, R-16, R-18 thay bằng dòng SRC-1 tương ứng (L243, L245, L303, L309) để bỏ phụ thuộc vòng khi duyệt; không đổi hành vi. Claude kiểm bằng skyline check. |
