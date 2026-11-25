@@ -1,3 +1,9 @@
+---
+review_of: SPEC-11
+version: 0.1.0
+reviewed_hash: sha256:54b469554ebc3a4174280e2d
+---
+
 # Review SPEC-11 0.1.0 (draft, full, risk high)
 
 Reviewer: subagent độc lập (Claude, ngữ cảnh mới, không có lịch sử hội thoại, chỉ đọc), ngày 2026-11-25. Cột "Cách giải quyết" do tác giả ghi sau khi sửa bản nháp.

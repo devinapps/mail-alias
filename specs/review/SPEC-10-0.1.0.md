@@ -1,6 +1,7 @@
 ---
 review_of: SPEC-10
 version: 0.1.0
+reviewed_hash: sha256:f3d1ed1e268077362e9ae247
 ---
 
 # Review SPEC-10 0.1.0
