@@ -1,0 +1,6 @@
+{
+  "revoked": [
+    { "fileId": "fil_q3", "identity": "an.nguyen.doc@inapps.net", "role": "writer", "permissionId": "perm_88" }
+  ],
+  "audit": { "action": "sso_grant_revoked", "target": "an.nguyen@inapps.net", "result": "revoked" }
+}

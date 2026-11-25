@@ -1,0 +1,11 @@
+{
+  "status": 400,
+  "headers": {
+    "Content-Type": "text/html; charset=utf-8"
+  },
+  "body": {
+    "page": "Yêu cầu đăng nhập không hợp lệ.",
+    "button": "Về app",
+    "redirect": false
+  }
+}

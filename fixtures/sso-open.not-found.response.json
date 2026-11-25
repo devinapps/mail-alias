@@ -1,0 +1,9 @@
+{
+  "status": 404,
+  "body": {
+    "code": "NOT_FOUND",
+    "details": {
+      "message": "Không tìm thấy."
+    }
+  }
+}

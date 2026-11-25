@@ -2,15 +2,15 @@
 id: SRC-115
 title: Mockup SPEC-11: Đăng nhập Google qua app và mở file trong Google
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: mockup
 received: 2026-11-25
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-25
+approved_hash: sha256:9a5c25ca0a8b37ab88a1f308
 ---
 Mockup SPEC-11: Đăng nhập Google qua app và mở file trong Google. Bố cục do Claude đề xuất; hành vi lấy từ SPEC-11 0.1.0 đã duyệt. Màn hình Drive hiện có dựng từ code:apps/web/src/drive/DriveScreen.tsx#L160, code:apps/web/src/drive/ItemMenu.tsx#L6, hộp thoại hiện có ở code:apps/web/src/drive/DriveScreen.tsx#L269.
 

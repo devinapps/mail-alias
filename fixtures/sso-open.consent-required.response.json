@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "status": "consent_required",
+    "identityAddress": "an.nguyen.doc@inapps.net",
+    "fileName": "Bao cao Q4",
+    "ownerName": "Khach Hang Ngoai"
+  }
+}

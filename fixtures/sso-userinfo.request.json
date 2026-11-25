@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/oidc/userinfo",
+  "headers": {
+    "Authorization": "Bearer <access_token do app cấp, còn hạn>"
+  }
+}

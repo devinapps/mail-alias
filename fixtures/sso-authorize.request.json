@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/oidc/authorize",
+  "query": {
+    "client_id": "google-sso-client",
+    "redirect_uri": "https://accounts.google.com/oidcrp/01659hun1zngvsw/cb",
+    "response_type": "code",
+    "scope": "openid email profile",
+    "state": "st_81c4",
+    "nonce": "nc_55f0",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "code_challenge_method": "S256",
+    "login_hint": "an.nguyen.doc@inapps.net"
+  },
+  "cookies": {
+    "sso_session": "<giá trị phiên SSO còn hiệu lực của an.nguyen, cấp 100 giây trước>"
+  }
+}

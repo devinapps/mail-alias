@@ -1,0 +1,17 @@
+{
+  "exitCode": 0,
+  "report": {
+    "mode": "apply",
+    "adopted": [
+      { "alias": "an.nguyen@inapps.net", "identity": "an.nguyen.doc@inapps.net", "adoptedAt": "2026-11-26T01:00:00Z" }
+    ],
+    "skipped": [
+      { "alias": "da.xoa@inapps.net", "identity": "da.xoa.doc@inapps.net", "reason": "alias không có trong hệ thống mới" },
+      { "alias": "binh.tran@inapps.net", "identity": "binh.tran.doc@inapps.net", "reason": "alias đang ở clean-up pending" },
+      { "alias": "cuong.le@inapps.net", "identity": "cuong.le.doc@inapps.net", "reason": "danh tính giữ licence trả phí, không gỡ licence" }
+    ],
+    "unchanged": [
+      { "alias": "dung.pham@inapps.net", "identity": "dung.pham.doc@inapps.net", "note": "đã có danh tính; dữ liệu cũ nêu địa chỉ khác dung.pham.doc2@inapps.net, giữ địa chỉ đang ghi" }
+    ]
+  }
+}

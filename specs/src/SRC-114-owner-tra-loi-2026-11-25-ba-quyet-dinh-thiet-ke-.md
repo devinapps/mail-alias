@@ -2,15 +2,15 @@
 id: SRC-114
 title: Owner trả lời 2026-11-25 ba quyết định thiết kế DSN-4 OIDC provider
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-25
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-25
+approved_hash: sha256:95703a7bbb4a09574841fd3a
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-114#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Owner (HoaNguyen), chat ngày 2026-11-25, sau khi SPEC-10 và SPEC-11 0.1.0 được duyệt.

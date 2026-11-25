@@ -1,0 +1,8 @@
+{
+  "operation": "revokeIdentityGrants",
+  "input": {
+    "accountId": "7b0f2c1e-4d6a-4e7f-9a31-2d8c5b1e6f40",
+    "fileId": "fil_q3",
+    "cause": "alias_lost_access"
+  }
+}

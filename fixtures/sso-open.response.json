@@ -1,0 +1,8 @@
+{
+  "status": 200,
+  "body": {
+    "status": "ready",
+    "identityAddress": "an.nguyen.doc@inapps.net",
+    "openUrl": "https://alias-mail.inapps.net/oidc/open?ticket=<ticket mở>"
+  }
+}

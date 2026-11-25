@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "body": {
+    "identityAddress": null,
+    "reason": "not_derivable"
+  }
+}

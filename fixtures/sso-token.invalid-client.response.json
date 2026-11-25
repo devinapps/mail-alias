@@ -1,0 +1,11 @@
+{
+  "status": 401,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Pragma": "no-cache"
+  },
+  "body": {
+    "error": "invalid_client",
+    "error_description": "client authentication failed"
+  }
+}

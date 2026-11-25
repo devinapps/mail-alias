@@ -1,0 +1,9 @@
+{
+  "status": 503,
+  "body": {
+    "code": "SSO_NOT_CONFIGURED",
+    "details": {
+      "message": "Đăng nhập Google qua app chưa cấu hình."
+    }
+  }
+}

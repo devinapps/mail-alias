@@ -1,0 +1,7 @@
+{
+  "status": 302,
+  "headers": {
+    "Location": "https://accounts.google.com/oidcrp/01659hun1zngvsw/cb?code=<mã ủy quyền dùng một lần>&state=st_81c4"
+  },
+  "body": null
+}

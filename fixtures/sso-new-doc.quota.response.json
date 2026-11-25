@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "body": {
+    "code": "QUOTA_EXCEEDED",
+    "details": {
+      "message": "Drive của bạn đã đầy, chưa tạo được Doc mới."
+    }
+  }
+}

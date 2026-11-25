@@ -1,0 +1,9 @@
+{
+  "status": 403,
+  "body": {
+    "code": "ADMIN_HAS_NO_MAILBOX",
+    "details": {
+      "message": "Login admin không có hộp thư."
+    }
+  }
+}

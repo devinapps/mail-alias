@@ -1,0 +1,9 @@
+{
+  "status": 503,
+  "body": {
+    "code": "SSO_KEY_UNAVAILABLE",
+    "details": {
+      "message": "Khóa ký không dùng được: /mailalias/production/sso/signing-key."
+    }
+  }
+}

@@ -2,15 +2,15 @@
 id: SRC-116
 title: Owner trả lời 2026-11-25 duyệt bố cục mockup SPEC-11
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-25
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-25
+approved_hash: sha256:26f7de1feba8ffb1f4adc84d
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-116#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Owner (HoaNguyen), chat ngày 2026-11-25, sau khi xem trang wireframe của SRC-115.

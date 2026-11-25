@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "sub": "an.nguyen.doc@inapps.net",
+    "email": "an.nguyen.doc@inapps.net",
+    "email_verified": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "body": {
+    "code": "IDENTITY_CAP_REACHED",
+    "details": {
+      "message": "Đã chạm hạn mức tài khoản Google miễn phí, chưa tạo được danh tính để mở file trong Google."
+    }
+  }
+}
