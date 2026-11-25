@@ -2,7 +2,7 @@
 id: SPEC-10
 title: Danh tính Google của alias
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: project
 depth: full
@@ -10,9 +10,9 @@ risk: high
 review: specs/review/SPEC-10-0.1.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-25
+approved_hash: sha256:798624577aa911b376e4f42e
 ---
 
 # SPEC-10: Danh tính Google của alias
@@ -271,3 +271,4 @@ S-04 là terminal: bản ghi alias đã xóa (SPEC-2/R-08), không sửa, không
 | 0.1.0 | 2026-11-25 | Claude | Sau review (specs/review/SPEC-10-0.1.0.md): R-05 thêm không sửa tài khoản bị chiếm; R-08 chỉ gỡ own_identity, bảng R-08 thêm điều kiện; R-09 bỏ vế lặp SPEC-11/R-16, bỏ AC-38; sửa AC-01, AC-02, AC-04, AC-14, AC-21, AC-30, AC-32, AC-34; thêm AC-42, AC-43, AC-44; 9 CLARIFY |
 | 0.1.0 | 2026-11-25 | Claude | Câu trả lời SRC-112: thay 9 CLARIFY; R-02 tạo sau khi đồng ý, danh tính mất ở Google thì báo lỗi; R-04 cả hai lần mở mở được, alias thua suất cuối thấy chạm hạn mức; R-05 dấu app cũ chỉ tính qua R-07; R-06 bỏ qua danh tính giữ licence trả phí; R-07 thứ tự, trạng thái alias, giờ nhận lại, lỗi giữa chừng, audit; R-08 bỏ S-03, gỡ hỏng dùng SPEC-2/S-04; R-09 bốn cách tự tạo file; R-01 thông báo khi không suy ra được; thêm X-18, X-19, AC-45 tới AC-59 |
 | 0.1.0 | 2026-11-25 | Claude | Detail: lưới trạng thái, bảng quyết định R-01, R-02, R-07, R-08, AC-01 tới AC-39; thêm S-03, T-07, R-10 |
+| 0.1.0 | 2026-11-25 | HoaNguyen | Approved |

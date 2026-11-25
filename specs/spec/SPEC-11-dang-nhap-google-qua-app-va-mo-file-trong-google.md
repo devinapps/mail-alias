@@ -2,7 +2,7 @@
 id: SPEC-11
 title: Đăng nhập Google qua app và mở file trong Google
 version: 0.1.0
-status: draft
+status: approved
 owner: HoaNguyen
 flow: project
 depth: full
@@ -10,9 +10,9 @@ risk: high
 review: specs/review/SPEC-11-0.1.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-25
+approved_hash: sha256:ce735b876099f82443589c37
 ---
 
 # SPEC-11: Đăng nhập Google qua app và mở file trong Google
@@ -353,3 +353,4 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-25 | Claude | Câu trả lời SRC-112: thay 12 CLARIFY; tuổi tính tới mili giây; verifier sai invalid_grant không giới hạn; ticket không gắn trình duyệt; R-12 mọi sự kiện SPEC-1/R-10; R-13 chỉ nhận quyền Drive ghi trực tiếp làm bằng chứng; R-14 file của mình thành writer, thư mục không cấp quyền, lỗi khác dùng thông báo R-17; R-15 link khi bị chặn tab; R-16 tên mặc định, thư mục gốc, hạn mức; R-17 hộp thoại, cắt tên, nút Về app; R-21 công bố trước rồi chờ cache; R-23 issuer và path, chạy thử staging; F-01 nút mở lại khi từ chối; thêm AC-76 tới AC-88; còn CLARIFY thu hồi quyền (câu 15) và dán link |
 | 0.1.0 | 2026-11-25 | Claude | Outline từ BRIEF-1/C-69 tới BRIEF-1/C-75, SRC-108, SRC-109; detail lên full: lưới trạng thái ba máy, bảng quyết định R-02, R-03, R-06, R-13, R-14, R-18, 72 AC; áp review specs/review/SPEC-11-0.1.0.md: R-13 thêm từ chối file hub sở hữu và công tắc bằng chứng mail, R-11 mọi route, R-06 phiên SSO và thông báo admin, R-19 thêm client secret, X-05/X-07/X-12 theo bảng R-03, DF-13, bỏ AC-29 và ASM-01, thêm AC-73 tới AC-75, 13 CLARIFY |
+| 0.1.0 | 2026-11-25 | HoaNguyen | Approved |
