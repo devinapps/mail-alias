@@ -70,11 +70,15 @@ test.describe('khung ứng dụng mail', () => {
   test('SPEC-5/AC-19 phiên admin mở /mail: chuyển về /admin, không có cột menu, ngăn kéo thư hay nút Soạn thư', async ({ page }) => {
     await mockApi(page, { role: 'admin' });
     await page.goto('/mail');
-    await expect(page).toHaveURL(/\/admin$/);
+    // SPEC-5/AC-19 chuyển về /admin; SPEC-6/R-12 cho /admin chuyển tiếp tới /admin/accounts.
+    await expect(page).toHaveURL(/\/admin\/accounts$/);
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-19') });
+    // SPEC-6/R-01: khung quản trị có nút ☰ của menu quản trị; bấm nó không mở ngăn kéo thư.
+    await page.getByRole('button', { name: '☰' }).click();
+    await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
   });
 
   test('SPEC-5/AC-48 ở 1280: cột icon 72px (ba mục icon 24px, nhãn dưới, tên khi di chuột, Hộp thư nền #fff4ed chữ #9a3412), cột menu 256px, nội dung Inbox, một thanh trên', async ({ page }, testInfo) => {
@@ -324,13 +328,13 @@ test.describe('danh sách thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-04-loaded') });
   });
 
-  test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách', async ({ page }) => {
+  test('SPEC-5/AC-05 Inbox rỗng: câu giải thích riêng của Inbox, không có nút trong vùng danh sách ngoài "Làm mới"', async ({ page }) => {
     await mockApi(page, { threads: () => ({ threads: [], nextCursor: null }) });
     await page.goto('/inbox');
     const empty = page.getByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
     await expect(empty).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
-    await expect(page.locator('.thread-list button')).toHaveCount(0);
+    await expect(page.locator('.thread-list button')).toHaveText(['Làm mới']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-05') });
   });
 
@@ -864,5 +868,82 @@ test.describe('màn soạn thư', () => {
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-27') });
+  });
+});
+
+// PLAN-6/TK-26: nút Làm mới của danh sách thư (SPEC-5/R-19).
+test.describe('làm mới danh sách thư', () => {
+  test('SPEC-5/AC-80 bấm "Làm mới": dòng cũ còn, không skeleton; xong thì thư mới ở đầu', async ({ page }) => {
+    let calls = 0;
+    await mockApi(page, { threads: () => (++calls === 1 ? { threads: many(3), nextCursor: null } : { threads: many(4), nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Làm mới' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(4);
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-80') });
+  });
+
+  test('SPEC-5/AC-99 English: nút "Refresh" ở đầu danh sách, trong khung nhìn, trang không cuộn ngang', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'system' })));
+    await mockApi(page, { threads: () => ({ threads: many(3), nextCursor: null }) });
+    await page.goto('/inbox');
+    const refresh = page.getByRole('button', { name: 'Refresh' });
+    await expect(refresh).toBeInViewport();
+    const [buttonBox, firstRow, search] = await Promise.all([refresh.boundingBox(), page.getByRole('listitem').first().boundingBox(), page.getByRole('searchbox').boundingBox()]);
+    expect(buttonBox!.y).toBeLessThan(firstRow!.y);
+    expect(buttonBox!.y).toBeGreaterThan(search!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-99') });
+  });
+});
+
+// PLAN-9/TK-37: thẻ lời mời hai cột ở đầu thư (SPEC-8/R-25 1.0.0, mockup SRC-95).
+test.describe('thẻ lời mời', () => {
+  const setup = async (page: Page) => {
+    await mockApi(page);
+    const open = {
+      id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Đình Hoà Nguyễn', address: 'hoa.nguyen@inapps.net' }, snippet: 'Test attach file', expanded: true,
+      to: ['an@example.test'], date: 'Wed, 18 Nov 2026 06:19:42 +0000', subject: 'Invitation: Test attach file', content: 'Test attach file\nJoin with Google Meet',
+      attachments: [{ id: '0.2', name: 'invite.ics', size: 1870, mimeType: 'text/calendar' }],
+    };
+    const invitation = {
+      title: 'Test attach file', start: '2026-11-19T14:30:00+07:00', end: '2026-11-19T15:30:00+07:00', allDay: false,
+      location: 'Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf', organizer: 'hoa.nguyen@inapps.net', organizerIsAlias: false, cancelled: false, messageId: 'm1',
+      event: { id: 'evt1', isOrganizer: false, isGuest: true, myResponse: 'needsAction', meet: { code: 'iik-cozj-jmf', joinUrl: 'https://meet.google.com/iik-cozj-jmf' } },
+      attachments: [{ title: 'InApps_Leadership_Operating_Sheet_Q3.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', url: 'https://drive.google.com/open?id=1' }],
+    };
+    await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', invitation, messages: [open] }) }));
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+    await page.goto('/mail/thread/T1?view=inbox');
+    return page.getByRole('region', { name: 'Đây là lời mời họp' });
+  };
+  const sideBelowMain = async (card: Locator) => {
+    const main = (await card.getByTestId('invitation-main').boundingBox())!;
+    const side = (await card.getByTestId('invitation-side').boundingBox())!;
+    return side.y >= main.y + main.height - 1;
+  };
+
+  test('SPEC-8/AC-105 ở 375: cột phải nằm dưới cột trái, không phần nào vượt khung nhìn', async ({ page }, testInfo) => {
+    test.skip(page.viewportSize()!.width !== 375, 'chỉ ở 375');
+    const card = await setup(page);
+    await expect(card.getByRole('link', { name: 'Tham gia Google Meet' })).toBeVisible();
+    expect(await sideBelowMain(card)).toBe(true);
+    const box = (await card.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.screenshot({ path: shot(page, 'SPEC-8-AC-105'), fullPage: true });
+    void testInfo;
+  });
+
+  test('SPEC-8/AC-115 ở 639 cột phải nằm dưới; ở 640 hai cột cạnh nhau', async ({ page }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'đổi bề rộng trong test');
+    await page.setViewportSize({ width: 639, height: 900 });
+    const card = await setup(page);
+    await expect(card.getByTestId('invitation-side')).toBeVisible();
+    expect(await sideBelowMain(card)).toBe(true);
+    await page.setViewportSize({ width: 640, height: 900 });
+    expect(await sideBelowMain(card)).toBe(false);
+    await page.screenshot({ path: `test-results/ui/SPEC-8-AC-115-w640.png`, fullPage: true });
   });
 });

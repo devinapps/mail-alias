@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { apiFetch } from '../api/client';
 import { sessionStore } from '../auth/session-store';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorBanner';
-import { updateEvent, type Scope } from './api';
+import { shareEventFiles, updateEvent, type Scope } from './api';
+import { AttachFileDialog, type PickedFile } from './AttachFileDialog';
 import { PartialResult, ScopeChoice, actionErrorText } from './EventActions';
 import { liveStrings, useStrings } from '../i18n';
 
@@ -54,6 +55,56 @@ function toLocal(value: string, timeZone: string): string {
 
 type Frequency = '' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
 
+// SPEC-8/R-29: mỗi sự kiện gắn tối đa 5 tệp.
+const MAX_FILES = 5;
+
+// SPEC-8/R-29: chip tệp đã gắn (kiểu LinkChip) kèm nút gỡ.
+// Tệp cũ không có fileId giữ bằng url (DSN-2/API-04 0.7.0, SRC-106); fileId của nó là khóa nội bộ `url:<url>`.
+type FormFile = PickedFile & { url?: string };
+const refOf = (file: FormFile) => (file.url !== undefined ? { url: file.url } : { fileId: file.fileId });
+
+function FileChip({ file, onRemove }: { file: FormFile; onRemove: () => void }) {
+  const strings = useStrings().eventForm;
+  return (
+    <span className="link-chip" data-testid="file-chip" title={file.name}>
+      <span className="link-chip-name">{file.name}</span>
+      <button type="button" className="cal-file-remove" aria-label={strings.removeFile(file.name)} onClick={onRemove}>
+        ✕
+      </button>
+    </span>
+  );
+}
+
+// SPEC-8/R-29, DSN-2/API-12: chia sẻ tệp lỗi là kết quả một phần; "Thử lại chia sẻ" khóa khi đang gửi, chỉ cấp cho khách hiện tại (server quyết).
+function ShareResult({ eventId, failed: initial }: { eventId: string; failed: string[] }) {
+  const strings = useStrings().eventForm;
+  const [failed, setFailed] = useState(initial);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false);
+  const retry = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setSending(true);
+    try {
+      setFailed((await shareEventFiles(eventId)).failed);
+    } catch {
+      // Giữ thông báo và nút thử lại.
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  };
+  if (failed.length === 0) return <p role="status">{strings.shareDone}</p>;
+  return (
+    <div role="alert" className="ui-error-banner">
+      <p>{strings.shareFailed(failed.join(', '))}</p>
+      <Button onClick={() => void retry()} disabled={sending}>
+        {strings.retryShare}
+      </Button>
+    </div>
+  );
+}
+
 // Sự kiện đang sửa (DSN-2/API-02); recurrence khác null là sự kiện lặp.
 export interface EditableEvent {
   id: string;
@@ -65,6 +116,8 @@ export interface EditableEvent {
   description: string | null;
   guests: { address: string }[];
   recurrence: string | null;
+  // DSN-2/API-02 0.7.0: tệp đã gắn, fileId để form sửa giữ tệp cũ (SPEC-8/R-29).
+  attachments?: { title: string; mimeType: string | null; url: string; fileId?: string | null }[];
 }
 
 interface EventFormProps {
@@ -94,6 +147,14 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
   const [count, setCount] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [partialId, setPartialId] = useState<string | null>(null);
+  const [shared, setShared] = useState<{ eventId: string; failed: string[] } | null>(null);
+  const existing = editing?.attachments ?? [];
+  // SPEC-8/R-29, SRC-106: mọi tệp cũ hiện sẵn thành chip; tệp không có fileId giữ bằng url.
+  const [files, setFiles] = useState<FormFile[]>(() =>
+    existing.map((file) => (file.fileId ? { fileId: file.fileId, name: file.title, kind: 'file' } : { fileId: `url:${file.url}`, url: file.url, name: file.title, kind: 'file' })),
+  );
+  const [filesTouched, setFilesTouched] = useState(existing.length > 0);
+  const [picking, setPicking] = useState(false);
   const [addMeet, setAddMeet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -122,6 +183,30 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
     return `RRULE:FREQ=${frequency};${endBy === 'date' ? `UNTIL=${until.replaceAll('-', '')}` : `COUNT=${count}`}`;
   };
 
+  const editScope: Scope = editing?.recurrence === null ? 'all' : scope;
+  // SPEC-8/R-29: sửa "Lần này" không đổi tệp, nên không có phần tệp.
+  const showFiles = !editing || editScope === 'all';
+
+  // SPEC-8/R-18, R-29: thư lỗi và chia sẻ lỗi là hai kết quả một phần riêng; có một trong hai thì form giữ lại để báo. Trả true khi cần báo.
+  const finish = (eventId: string, outcome: string | undefined, shareFailed: string[] | undefined): boolean => {
+    const partial = outcome === 'partial';
+    const failedShare = shareFailed !== undefined && shareFailed.length > 0;
+    if (partial) setPartialId(eventId);
+    if (failedShare) setShared({ eventId, failed: shareFailed });
+    return partial || failedShare;
+  };
+
+  // SPEC-8/R-29: chọn cùng một tệp hai lần chỉ tính một.
+  const attach = (file: PickedFile) => {
+    setPicking(false);
+    setFilesTouched(true);
+    setFiles((current) => (current.some((existing) => existing.fileId === file.fileId) ? current : [...current, file]));
+  };
+  const detach = (fileId: string) => {
+    setFilesTouched(true);
+    setFiles((current) => current.filter((file) => file.fileId !== fileId));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const problem = invalid();
@@ -133,18 +218,20 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
       .map((guest) => guest.trim())
       .filter((guest) => guest !== '');
     if (editing) {
-      // SPEC-8/R-03: sửa chỉ gửi tiêu đề, thời gian, khách, địa điểm, mô tả; SPEC-8/R-13: phạm vi "lần này" hay "mọi lần".
+      // SPEC-8/R-03: sửa chỉ gửi tiêu đề, thời gian, khách, địa điểm, mô tả, tệp; SPEC-8/R-13: phạm vi "lần này" hay "mọi lần".
       try {
-        const result = await updateEvent(editing.id, editing.recurrence === null ? 'all' : scope, {
+        const result = await updateEvent(editing.id, editScope, {
           title: title.trim(),
           start: allDay ? start : withOffset(start, timeZone),
           end: allDay ? end : withOffset(end, timeZone),
           guests: guestList,
           location,
           description,
+          // SPEC-8/R-29: tệp chỉ đổi khi sửa "Mọi lần"; gửi cả danh sách khi sự kiện đã có tệp hay alias đã đổi tệp.
+          ...(editScope === 'all' && filesTouched ? { attachments: files.map(refOf) } : {}),
         });
         // SPEC-8/R-18: lưu được mà thư lỗi là kết quả một phần, không phải thành công.
-        if (result.outcome === 'partial') return setPartialId(editing.id);
+        if (finish(editing.id, result.outcome, result.shareFailed)) return;
         onSaved();
       } catch (failure) {
         setError(actionErrorText(failure));
@@ -163,6 +250,7 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
       description,
       recurrence: recurrence(),
       addMeet,
+      ...(files.length > 0 ? { attachments: files.map(({ fileId }) => ({ fileId })) } : {}),
     };
     try {
       const response = await apiFetch('/api/calendar/events', {
@@ -175,11 +263,12 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
         details?: { message?: string };
         outcome?: string;
         event?: { id: string };
+        shareFailed?: string[];
       } | null;
       // Lỗi lịch theo hình dạng chung (PLAN-9 Notes): câu riêng ở `details.message`; thiếu thì câu chung kèm mã tham chiếu ở `message` gốc (DSN-1/RZ-93).
       if (!response.ok) return setError(payload?.details?.message ?? payload?.message ?? eventFormStrings.saveError);
       // SPEC-8/R-18, F-01 bước 8: sự kiện đã lưu, thư lỗi: báo kết quả một phần kèm Gửi lại.
-      if (payload?.outcome === 'partial' && payload.event) return setPartialId(payload.event.id);
+      if (payload?.event && finish(payload.event.id, payload.outcome, payload.shareFailed)) return;
       onSaved();
     } catch {
       setError(eventFormStrings.saveError);
@@ -189,11 +278,12 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
   };
 
   const type = allDay ? 'date' : 'datetime-local';
-  if (partialId !== null)
+  if (partialId !== null || shared !== null)
     return (
       <div className="cal-form">
         <h3>{editing ? eventFormStrings.editHeading : eventFormStrings.heading}</h3>
-        <PartialResult eventId={partialId} onResent={onSaved} />
+        {partialId !== null && <PartialResult eventId={partialId} onResent={() => (shared === null ? onSaved() : setPartialId(null))} />}
+        {shared !== null && <ShareResult eventId={shared.eventId} failed={shared.failed} />}
         <div className="cal-form-actions">
           <Button onClick={onSaved}>{eventFormStrings.close}</Button>
         </div>
@@ -279,6 +369,21 @@ export function EventForm({ start: initialStart, timeZone, event: editing, onClo
           {/* SPEC-8/R-24: không có ô truy cập mở; chỉ dòng hướng dẫn tĩnh các bước admin. */}
           {addMeet && <p>{eventFormStrings.adminSteps}</p>}
         </>
+      )}
+      {/* SPEC-8/R-29: phần tệp đính kèm; đủ 5 tệp thì khóa "Thêm tệp". */}
+      {showFiles && (
+        <div className="cal-files">
+          <span>{eventFormStrings.files}</span>
+          <div className="cal-file-chips">
+            {files.map((file) => (
+              <FileChip key={file.fileId} file={file} onRemove={() => detach(file.fileId)} />
+            ))}
+          </div>
+          <Button onClick={() => setPicking(true)} disabled={files.length >= MAX_FILES}>
+            {eventFormStrings.addFile}
+          </Button>
+          {picking && <AttachFileDialog onPick={attach} onClose={() => setPicking(false)} />}
+        </div>
       )}
       <div className="cal-form-actions">
         <Button onClick={onClose}>{eventFormStrings.cancel}</Button>

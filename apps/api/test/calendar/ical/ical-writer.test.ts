@@ -111,4 +111,12 @@ describe('iCalendar writer', () => {
     expect(description.split(url)).toHaveLength(2);
     expect(message.text.split(url)).toHaveLength(2);
   });
+  it('SPEC-8/AC-132 sự kiện gắn "Agenda.pdf": lời mời mang tệp đó (ATTACH có FILENAME, FMTTYPE và link Drive)', async () => {
+    const url = 'https://drive.google.com/file/d/f1/view?usp=drivesdk';
+    const message = buildCalendarMessage({ method: 'REQUEST', organizer: ALIAS, event: event({ attachments: [{ url, title: 'Agenda.pdf', mimeType: 'application/pdf' }] }), now: NOW });
+    const unfolded = message.calendar.replace(/\r\n[ \t]/g, '');
+    expect(unfolded).toContain(`\r\nATTACH;FILENAME=Agenda.pdf;FMTTYPE=application/pdf:${url}\r\n`);
+    const [read] = await readInvitations({ mimeType: 'text/calendar', body: { data: b64u(message.calendar) } }, async () => '', 'Asia/Ho_Chi_Minh');
+    expect(read!.attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: url }]);
+  });
 });

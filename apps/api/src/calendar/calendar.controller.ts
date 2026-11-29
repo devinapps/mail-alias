@@ -1,6 +1,7 @@
 import { Body, Controller, Inject, Optional, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
-import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, validateSync } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, ValidateNested, validateSync } from 'class-validator';
 import type { Pool } from 'pg';
 import { CONFIG } from '../common/config/config.module';
 import { AppError, ErrorCode } from '../common/errors/error-codes';
@@ -10,10 +11,10 @@ import { CalendarClient } from '../google/calendar.client';
 import { GmailMailClient } from '../google/gmail-mail.client';
 import { getSession, unauthorized } from '../common/guards/session.guard';
 import { CalendarReadService, type EventDetail, type EventSummary } from './calendar-read.service';
-import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type UpdateEventResult } from './calendar-write.service';
+import { CalendarWriteService, type CancelEventResult, type CreateEventResult, type ResendResult, type ShareFilesResult, type UpdateEventResult } from './calendar-write.service';
 import { AliasCalendarRepository } from './alias-calendar/alias-calendar.repository';
 import { AliasCalendarService } from './alias-calendar/alias-calendar.service';
-import { CreateEventDto } from './dto/event.dto';
+import { CreateEventDto, EventAttachmentRefDto } from './dto/event.dto';
 import { InvitationTargetService, type InvitationTarget } from './invitation-target.service';
 import { InvitationSyncService } from './sync/invitation-sync.service';
 import { MeetService, type MeetResult } from './meet.service';
@@ -66,6 +67,13 @@ export class UpdateEventDto {
   @IsOptional()
   @IsString()
   description?: string | null;
+
+  // SPEC-8/R-29: thay toàn bộ danh sách tệp; chỉ nhận với scope=all.
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EventAttachmentRefDto)
+  attachments?: EventAttachmentRefDto[];
 }
 
 // DSN-2/API-06: fixtures/calendar-rsvp.request.json.
@@ -80,10 +88,12 @@ export class InvitationTargetQueryDto {
   messageId!: string;
 }
 
-const UPDATE_FIELDS = ['title', 'start', 'end', 'guests', 'location', 'description'] as const;
+const UPDATE_FIELDS = ['title', 'start', 'end', 'guests', 'location', 'description', 'attachments'] as const;
 
-function pickUpdate(body: unknown): UpdateEventDto {
+function pickUpdate(body: unknown, scope: 'this' | 'all'): UpdateEventDto {
   const source = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  // SPEC-8/R-29, DSN-2/API-04: sửa "Lần này" không đổi tệp.
+  if (scope === 'this' && 'attachments' in source) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
   const picked = Object.fromEntries(UPDATE_FIELDS.filter((key) => key in source).map((key) => [key, source[key]]));
   const dto = plainToInstance(UpdateEventDto, picked);
   if (validateSync(dto).length > 0) throw new AppError(ErrorCode.BAD_REQUEST, 400);
@@ -145,7 +155,7 @@ export class CalendarController {
   update(@Req() request: object, @Param('id') id: string, @Query() { scope }: CalendarScopeQueryDto, @Body() body: unknown): Promise<UpdateEventResult> {
     const session = getSession(request);
     if (!session) throw unauthorized();
-    return this.writes.update(session.accountId, id, scope, pickUpdate(body));
+    return this.writes.update(session.accountId, id, scope, pickUpdate(body, scope));
   }
 
   // DSN-2/API-05. Hộp xác nhận ở web; API gửi hủy rồi xóa.
@@ -172,6 +182,15 @@ export class CalendarController {
     const session = getSession(request);
     if (!session) throw unauthorized();
     return (await this.rsvps.resend(session.accountId, id)) ?? this.writes.resend(session.accountId, id);
+  }
+
+  // DSN-2/API-12. SPEC-8/R-29: cấp lại quyền xem mọi tệp của sự kiện cho khách hiện tại; chỉ người tổ chức.
+  @Post('events/:id/share-files')
+  @HttpCode(200)
+  shareFiles(@Req() request: object, @Param('id') id: string): Promise<ShareFilesResult> {
+    const session = getSession(request);
+    if (!session) throw unauthorized();
+    return this.writes.shareFiles(session.accountId, id);
   }
 
   // DSN-2/API-08. SPEC-8/R-20: thêm Meet, trả link sau khi đọc lại.

@@ -232,4 +232,143 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     expect(response.status).toBe(200);
     expect(((await response.json()) as { invitation: unknown }).invitation).toEqual(expected.body.invitation);
   });
+
+  // PLAN-6/TK-27: tệp Drive của sự kiện trong khu Đính kèm của thư lời mời (SPEC-5/R-20, DSN-2/API-11).
+  const ATTACH_ICS = PLAN_ICS.replace('SEQUENCE:0', 'SEQUENCE:0\r\nATTACH;FILENAME=Agenda.pdf;FMTTYPE=application/pdf:https://drive.google.com/file/d/1\r\nATTACH;FILENAME=Hoa don.pdf:https://evil.example/login');
+  const invitationOf = async (cookie: string) => ((await (await thread(cookie)).json()) as { invitation: { attachments: unknown[] } }).invitation;
+
+  it('SPEC-5/AC-100 thư lời mời có invite.ics; sự kiện đã đồng bộ có "Agenda.pdf": invitation.attachments có tệp Drive, link lạ bị bỏ', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    expect((await target(a.cookie)).status).toBe(200);
+    expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' }]);
+  });
+
+  it('SPEC-5/AC-101 sự kiện chưa có trên lịch alias: chip lấy từ ATTACH của thư ("Agenda.pdf"), link lạ bị bỏ, mở thư không chạy đồng bộ', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' }]);
+    expect(calendarFake.calls.filter((call) => call.operation === 'events.import')).toHaveLength(0);
+  });
+
+  it('SPEC-5/AC-103 sự kiện đã bị hủy: invitation.attachments rỗng', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    await target(a.cookie);
+    const { rows } = await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id]);
+    for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) event.resource.status = 'cancelled';
+    expect((await invitationOf(a.cookie)).attachments).toEqual([]);
+  });
+
+  it('SPEC-5/AC-110 thư cập nhật có hai ATTACH: chip theo tệp lịch của chính thư, trùng tên và link chỉ một lần; thư mở sau qua /body cũng vậy', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS.replace('SEQUENCE:0', 'SEQUENCE:0\r\nATTACH;FILENAME=Ke hoach:https://docs.google.com/document/d/2\r\nATTACH;FILENAME=Agenda.pdf;FMTTYPE=application/pdf:https://drive.google.com/file/d/1'));
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['Ke hoach', 'Agenda.pdf']);
+    const body = (await (await realFetch(`${harness.baseUrl}/api/mail/messages/${MESSAGE_ID}/body`, { headers: { cookie: a.cookie } })).json()) as { invitation: { attachments: { title: string }[] } };
+    expect(body.invitation.attachments.map((file) => file.title)).toEqual(['Ke hoach', 'Agenda.pdf']);
+  });
+
+  it('SPEC-5/AC-111 alias đã trả lời No vẫn thấy tệp; tệp không có tên hiện link làm tên', async () => {
+    const a = await login();
+    await mail(a, PLAN_ICS.replace('SEQUENCE:0', 'SEQUENCE:0\r\nATTACH:https://drive.google.com/file/d/7'));
+    await target(a.cookie);
+    const { rows } = await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id]);
+    for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) {
+      event.resource.attendees = [{ email: rows[0]!.calendar_id, responseStatus: 'declined' }];
+    }
+    expect((await invitationOf(a.cookie)).attachments).toEqual([{ title: 'https://drive.google.com/file/d/7', mimeType: null, url: 'https://drive.google.com/file/d/7' }]);
+  });
+
+  it('SPEC-5/AC-114 sự kiện có "Agenda.pdf" link Drive và "Hoa don.pdf" link https://evil.example/login: chỉ còn "Agenda.pdf"', async () => {
+    const a = await login();
+    await mail(a, ATTACH_ICS);
+    await target(a.cookie);
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['Agenda.pdf']);
+  });
+
+  // PLAN-9/TK-37: thẻ lời mời đầu thư (SPEC-8/R-25 1.0.0, DSN-2/API-11).
+  const cardIcs = (alias: string, lines: string[] = [], method = 'REQUEST', organizer = 'nguoi-to-chuc@example.com') =>
+    ics([
+      'UID:the-loi-moi@example.com',
+      'SEQUENCE:0',
+      'DTSTAMP:20261101T000000Z',
+      'DTSTART;TZID=Asia/Ho_Chi_Minh:20261119T143000',
+      'DTEND;TZID=Asia/Ho_Chi_Minh:20261119T153000',
+      'SUMMARY:Test attach file',
+      'LOCATION:Ho Chi Minh City\\, Vietnam\\; https://meet.google.com/iik-cozj-jmf',
+      `ORGANIZER;CN=Hoa:mailto:${organizer}`,
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${alias}`,
+      ...lines,
+    ]).replace('METHOD:REQUEST', `METHOD:${method}`);
+  type Card = { start: string; end: string | null; allDay: boolean; location: string | null; organizer: string | null; organizerIsAlias: boolean; cancelled: boolean; event: { id: string; isGuest: boolean; isOrganizer: boolean; myResponse: string | null; meet: { joinUrl: string } | null } | null };
+  const cardOf = async (cookie: string) => (await invitationOf(cookie)) as unknown as Card;
+
+  it('SPEC-8/AC-104 sự kiện đã có trên lịch, A là khách: invitation có giờ kết thúc, địa điểm, người tổ chức và event với Meet', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ start: '2026-11-19T14:30:00+07:00', end: '2026-11-19T15:30:00+07:00', allDay: false, organizer: 'nguoi-to-chuc@example.com', organizerIsAlias: false, cancelled: false });
+    expect(card.location).toContain('https://meet.google.com/iik-cozj-jmf');
+    expect(card.event).toMatchObject({ isGuest: true, isOrganizer: false, myResponse: 'needsAction', meet: { joinUrl: 'https://meet.google.com/iik-cozj-jmf' } });
+  });
+
+  it('SPEC-8/AC-111 người tổ chức trong lời mời là A, chưa đồng bộ: organizerIsAlias true, event null', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [], 'REQUEST', a.address));
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ organizerIsAlias: true, event: null, cancelled: false });
+  });
+
+  it('SPEC-8/AC-112 sự kiện đã bị người tổ chức hủy trên lịch: cancelled true, event null', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    const { rows } = await harness.pool.query<{ calendar_id: string }>('SELECT calendar_id FROM alias_calendar WHERE account_id = $1', [a.id]);
+    for (const event of calendarFake.calendar(rows[0]!.calendar_id)!.events.values()) event.resource.status = 'cancelled';
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true, event: null });
+  });
+
+  it('SPEC-8/AC-119 thư hủy METHOD:CANCEL: cancelled true', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [], 'CANCEL'));
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true });
+  });
+
+  it('SPEC-8/AC-120 Google Calendar lỗi khi đọc sự kiện: thư vẫn mở, event null, không tệp', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    calendarFake.failNext('events.list', { status: 503 });
+    const response = await thread(a.cookie);
+    expect(response.status).toBe(200);
+    const card = ((await response.json()) as { invitation: Card & { attachments: unknown[] } }).invitation;
+    expect(card).toMatchObject({ title: 'Test attach file', event: null, attachments: [] });
+  });
+
+  it('SPEC-5/AC-115 tệp host giả, http và docs.google.com: chỉ còn tệp docs.google.com', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, [
+      'ATTACH;FILENAME=A.pdf:https://drive.google.com.evil.example/file/d/5',
+      'ATTACH;FILENAME=B.pdf:http://drive.google.com/file/d/4',
+      'ATTACH;FILENAME=C.pdf:https://docs.google.com/document/d/2',
+    ]));
+    await target(a.cookie);
+    expect((await invitationOf(a.cookie)).attachments.map((file) => (file as { title: string }).title)).toEqual(['C.pdf']);
+  });
+
+  it('SPEC-5/AC-116 thư hủy METHOD:CANCEL có ATTACH "Agenda.pdf": không có chip', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, ['ATTACH;FILENAME=Agenda.pdf:https://drive.google.com/file/d/1'], 'CANCEL'));
+    expect(await cardOf(a.cookie)).toMatchObject({ cancelled: true, attachments: [] });
+  });
+
+  it('SPEC-5/AC-117 Google Calendar lỗi khi đọc sự kiện: vẫn có chip "Agenda.pdf" từ thư', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address, ['ATTACH;FILENAME=Agenda.pdf:https://drive.google.com/file/d/1']));
+    await target(a.cookie);
+    calendarFake.failNext('events.list', { status: 503 });
+    const card = await cardOf(a.cookie);
+    expect(card).toMatchObject({ event: null, attachments: [{ title: 'Agenda.pdf', mimeType: null, url: 'https://drive.google.com/file/d/1' }] });
+  });
 });

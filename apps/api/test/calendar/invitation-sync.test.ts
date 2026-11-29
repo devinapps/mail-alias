@@ -56,6 +56,7 @@ interface IcsInput {
   start?: string;
   end?: string;
   attendees: { email: string; partstat?: string }[];
+  extra?: string[];
 }
 
 const ics = (input: IcsInput): string =>
@@ -73,6 +74,7 @@ const ics = (input: IcsInput): string =>
     'SUMMARY:Hop du an',
     `ORGANIZER;CN=Nguoi To Chuc:mailto:${ORGANIZER}`,
     ...input.attendees.map((a) => `ATTENDEE;PARTSTAT=${a.partstat ?? 'NEEDS-ACTION'}:mailto:${a.email}`),
+    ...(input.extra ?? []),
     'END:VEVENT',
     'END:VCALENDAR',
     '',
@@ -313,5 +315,21 @@ describe('đồng bộ lời mời, đường chính (PLAN-9/TK-11)', () => {
     expect(await eventsOf(b.id)).toHaveLength(1);
     const applied = await pool.query<{ account_id: string }>('SELECT account_id FROM calendar_applied_invitation WHERE gmail_message_id = $1 ORDER BY account_id', [message.id]);
     expect(applied.rows.map((row) => row.account_id)).toEqual([slash.id, b.id].sort());
+  });
+
+  it('SPEC-8/AC-97 lời mời có ATTACH link Drive; A đồng bộ: sự kiện mang attachments, import gửi supportsAttachments=true; cập nhật bỏ tệp thì sự kiện hết tệp', async () => {
+    const attach = 'ATTACH;FILENAME=Agenda.pdf;FMTTYPE=application/pdf:https://drive.google.com/file/d/1';
+    const mail = (sequence: number, extra: string[]) =>
+      hub.deliver({ raw: invitationMail({ to: [a.address], ics: ics({ method: 'REQUEST', uid: 'uid-att@example.com', sequence, attendees: [{ email: a.address }], extra }) }) });
+    mail(0, [attach]);
+    await sync.syncAlias(a.id);
+    const [event] = await eventsOf(a.id);
+    expect(event!.attachments).toEqual([{ title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: 'https://drive.google.com/file/d/1' }]);
+    const imports = calendarFake.calls.filter((call) => call.operation === 'events.import');
+    expect(imports.at(-1)!.query.supportsAttachments).toBe('true');
+
+    mail(1, []);
+    await sync.syncAlias(a.id);
+    expect((await eventsOf(a.id))[0]!.attachments ?? []).toEqual([]);
   });
 });

@@ -50,6 +50,8 @@ interface Server {
   readStatus: number;
   threadStatus: number;
   calls: string[];
+  invitation?: unknown;
+  m3Attachments?: unknown[];
 }
 
 describe('màn hình hội thoại', () => {
@@ -91,7 +93,13 @@ describe('màn hình hội thoại', () => {
       if (!(mailViews as readonly (string | null)[]).includes(url.searchParams.get('view'))) return json(400, { error: 'bad view' });
       const focus = url.searchParams.get('focus');
       if (focus !== null && !stored.some((m) => m.id === focus)) return json(404, { error: 'not found' });
-      return server.threadStatus === 200 ? json(200, detailFor(focus)) : json(server.threadStatus);
+      if (server.threadStatus !== 200) return json(server.threadStatus);
+      const detail = detailFor(focus);
+      return json(200, {
+        ...detail,
+        ...(server.invitation === undefined ? {} : { invitation: server.invitation }),
+        messages: detail.messages.map((m) => (m.id === 'm3' && server.m3Attachments !== undefined ? { ...m, attachments: server.m3Attachments } : m)),
+      });
     }
     // PLAN-4/TK-43: link ký tải đính kèm.
     const link = /^\/api\/mail\/messages\/([^/]+)\/attachments\/([^/]+)\/link$/.exec(url.pathname);
@@ -698,5 +706,91 @@ describe('màn hình hội thoại', () => {
     expect(footer).not.toBeNull();
     expect(footer.querySelector('.attachments')).toBeNull();
     expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
+  });
+
+  // PLAN-6/TK-29: tệp Drive của sự kiện lời mời là chip trong thẻ lời mời (SPEC-5/R-20 2.0.0).
+  const agenda = { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1' };
+  const plan = { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2' };
+  const invite = { id: '1', name: 'invite.ics', size: 1707, mimeType: 'text/calendar' };
+
+  it('SPEC-5/AC-100 thư lời mời có invite.ics và sự kiện có "Agenda.pdf": chip "Agenda.pdf" trong thẻ lời mời mở tab mới không referrer; khu "Đính kèm (1)" chỉ có invite.ics', async () => {
+    server.m3Attachments = [invite];
+    server.invitation = { title: 'Họp kế hoạch', start: '2026-11-12T10:00:00+07:00', messageId: 'm3', attachments: [agenda] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    const chip = within(card.getByRole('region', { name: 'Đây là lời mời họp' })).getByTestId('link-chip');
+    expect([chip.getAttribute('href'), chip.getAttribute('target'), chip.getAttribute('rel')]).toEqual([agenda.url, '_blank', 'noopener noreferrer']);
+    expect(chip.textContent).toContain('Agenda.pdf');
+    expect(card.getByText('Đính kèm (1)')).toBeTruthy();
+    expect(within(card.getByTestId('attachment-card')).getByRole('button', { name: 'Tải về' })).toBeTruthy();
+    expect(card.queryByTestId('link-attachment-card')).toBeNull();
+  });
+
+  it('SPEC-5/AC-101 sự kiện chưa có trên lịch: thẻ không có chip, khu Đính kèm chỉ có invite.ics', async () => {
+    server.m3Attachments = [invite];
+    server.invitation = { title: 'Họp kế hoạch', start: null, messageId: 'm3', attachments: [] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    expect(card.getByText('Đính kèm (1)')).toBeTruthy();
+    expect(card.queryByTestId('link-chip')).toBeNull();
+  });
+
+  it('SPEC-5/AC-104 không có đính kèm thật; sự kiện có "Agenda.pdf", "Ke hoach" và tên 120 ký tự: ba chip theo thứ tự, tên dài cắt, không có khu Đính kèm', async () => {
+    server.m3Attachments = [];
+    const long = { title: `${'x'.repeat(116)}.pdf`, mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/3' };
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, plan, long] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    const chips = card.getAllByTestId('link-chip');
+    expect(chips.map((chip) => chip.getAttribute('href'))).toEqual([agenda.url, plan.url, long.url]);
+    expect(chips[2]!.querySelector('.link-chip-name')!.className).toBe('link-chip-name');
+    expect(chips[2]!.getAttribute('title')).toBe(long.title);
+    expect(card.queryByText(/Đính kèm \(/)).toBeNull();
+  });
+
+  it('SPEC-5/AC-102 thư không phải lời mời, có một đính kèm: không có thẻ lời mời, "Đính kèm (1)" như R-14', async () => {
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const card = within(third as HTMLElement);
+    expect(card.getByText('Đính kèm (1)')).toBeTruthy();
+    expect(card.queryByRole('region', { name: 'Đây là lời mời họp' })).toBeNull();
+    expect(card.queryByTestId('link-chip')).toBeNull();
+  });
+
+  it('SPEC-5/AC-109 sự kiện có "Agenda.pdf" link /d/1 hai lần và "Agenda.pdf" link /d/9: hai chip', async () => {
+    server.m3Attachments = [];
+    const other = { ...agenda, url: 'https://drive.google.com/file/d/9' };
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda, agenda, other] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    expect(within(third as HTMLElement).getAllByTestId('link-chip').map((link) => link.getAttribute('href'))).toEqual([agenda.url, other.url]);
+  });
+
+  it('SPEC-5/AC-112 thẻ invite.ics đã gộp, API cấp link lỗi: thẻ hiện lỗi, không tải gì', async () => {
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    server.m3Attachments = [invite];
+    server.linkStatus = 503;
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const file = within(third as HTMLElement).getByTestId('attachment-card');
+    fireEvent.click(within(file).getByRole('button', { name: 'Tải về' }));
+    await within(file).findByText('Không tải được tệp. Hãy thử lại.');
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('SPEC-5/AC-113 thư lời mời không có đính kèm thật: không có khu Đính kèm; phần cuối chỉ có hàng nút Reply, sau nội dung', async () => {
+    server.m3Attachments = [];
+    server.invitation = { title: 'Họp', start: null, messageId: 'm3', attachments: [agenda] };
+    open(conversationPath(THREAD));
+    const [, , third] = await cards();
+    const footer = (third as HTMLElement).querySelector('.message-card-footer') as HTMLElement;
+    expect(footer.querySelector('.attachments')).toBeNull();
+    expect(within(footer).getByRole('button', { name: 'Reply' })).toBeTruthy();
+    const toggle = within(third as HTMLElement).getByRole('button', { name: 'Hiện nội dung gốc' });
+    expect(toggle.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

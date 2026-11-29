@@ -22,6 +22,8 @@ export interface OutgoingEvent {
   rrule?: string | null;
   // SPEC-8/R-20: link Meet, gửi như thuộc tính hội nghị để client hiện nút Join.
   meetUrl?: string | null;
+  // SPEC-8/R-29, DSN-2/RZ-29: tệp Drive gắn vào sự kiện, gửi như ATTACH có FILENAME và FMTTYPE.
+  attachments?: { url: string; title?: string | null; mimeType?: string | null }[];
 }
 
 export type ReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE';
@@ -155,6 +157,14 @@ export function buildCalendarMessage(input: CalendarMessageInput): CalendarMessa
     conference.setValue(event.meetUrl);
     vevent.addProperty(conference);
     vevent.addPropertyWithValue('x-google-conference', event.meetUrl);
+  }
+  // SPEC-8/R-29: thư mời, cập nhật mang link Drive của từng tệp.
+  for (const file of event.attachments ?? []) {
+    const attach = new ICAL.Property('attach', vevent);
+    if (file.title) attach.setParameter('filename', file.title);
+    if (file.mimeType) attach.setParameter('fmttype', file.mimeType);
+    attach.setValue(file.url);
+    vevent.addProperty(attach);
   }
   vevent.addPropertyWithValue('status', method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED');
   addPerson(vevent, 'organizer', input.organizer, {});

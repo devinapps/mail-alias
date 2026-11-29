@@ -76,6 +76,27 @@ const contextual: Record<string, string> = {
   // PLAN-7/TK-31: cột "Kết quả xem trước" của SPEC-6/R-19; mục 12 và SRC-77 chưa có bản EN.
   'admin.upgrades.columns.previewResult': 'Preview result',
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
+  // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
+  'conversation.open': 'Open',
+  // PLAN-9/TK-37, SPEC-8/R-25 1.0.0: chữ thẻ lời mời (SRC-95, SRC-97) chưa có trong SRC-77.
+  'invitation.cancelled': 'This event was cancelled',
+  'invitation.joinMeet': 'Join with Google Meet',
+  'invitation.location': 'Location',
+  'invitation.organizer': 'Organizer',
+  'invitation.files': 'Attachments',
+  // PLAN-9/TK-38, SPEC-8/R-25 2.0.0 (SRC-98): chưa có trong SRC-77.
+  'invitation.showOriginal': 'Show original message',
+  // PLAN-9/TK-39, SPEC-8/R-28 (SRC-100, SRC-101): chưa có trong SRC-77.
+  'eventDetail.joinMeet': 'Join with Google Meet',
+  'eventDetail.going': 'Going?',
+  'eventDetail.waiting': 'awaiting',
+  'invitation.hideOriginal': 'Hide original message',
+  // PLAN-9/TK-41, SPEC-8/R-29 (SRC-102..SRC-105): chưa có trong SRC-77.
+  'eventForm.addFile': 'Add file',
+  'eventForm.uploadFile': 'Upload file',
+  'eventForm.driveEmpty': 'Drive has no files yet',
+  'eventForm.retryShare': 'Retry sharing',
+  'eventForm.shareDone': 'Files shared',
   // Báo cáo kiểm thử 2026-11-09 (A7, UI1, UI5): chữ mới chưa có trong mục 12 và SRC-77.
   'admin.audit.actions.account_delete': 'Delete account',
   'admin.audit.actions.account_disable': 'Disable sign-in',

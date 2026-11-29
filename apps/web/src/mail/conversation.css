@@ -158,3 +158,40 @@
 .attachments + .message-card-actions {
   margin-top: 16px;
 }
+
+/* SPEC-8/R-25 1.0.0, SRC-95: thẻ lời mời hai cột ở đầu thư; dưới 640px một cột (SRC-97#L24). */
+.invitation-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+  gap: 16px;
+  margin: 12px 0 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.invitation-main, .invitation-side { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.invitation-side { border-left: 1px solid var(--border); padding-left: 16px; }
+.invitation-when { margin: 0; color: var(--muted); font-weight: 600; font-size: var(--font-size-small); }
+.invitation-title { margin: 0; font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.invitation-meta { margin: 0; overflow-wrap: anywhere; }
+.invitation-cancelled { margin: 0; color: var(--danger); font-weight: 600; }
+.invitation-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.invitation-answers .ui-button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
+.invitation-error { margin: 0; color: var(--danger); }
+.invitation-meet { background: var(--accent); color: #ffffff; text-decoration: none; text-align: center; }
+.invitation-code { margin: 0; color: var(--muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.invitation-files-title { margin: 0; color: var(--muted); font-size: var(--font-size-small); }
+.invitation-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.invitation-main > *, .invitation-side > *, .invitation-files > li { min-width: 0; max-width: 100%; }
+.link-chip { box-sizing: border-box; }
+.link-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 12px 4px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; }
+.link-chip-icon { flex: none; font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-soft-text); }
+.link-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 639px) {
+  .invitation-card { grid-template-columns: minmax(0, 1fr); }
+  .invitation-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
+}
+
+/* SPEC-8/R-25 2.0.0: nút hiện/ẩn nội dung gốc của thư lời mời. */
+.original-toggle { font: inherit; background: none; border: 0; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.original-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

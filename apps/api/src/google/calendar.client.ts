@@ -56,6 +56,15 @@ export interface CalendarConferenceData {
   entryPoints?: { entryPointType: string; uri: string; label?: string }[];
 }
 
+export interface CalendarAttachment {
+  fileUrl: string;
+  // DSN-2/RZ-29: id tệp Drive (Google trả lại khi đọc).
+  fileId?: string;
+  title?: string;
+  mimeType?: string;
+  iconLink?: string;
+}
+
 export interface CalendarEvent {
   id: string;
   iCalUID?: string;
@@ -72,6 +81,8 @@ export interface CalendarEvent {
   attendees?: CalendarAttendee[];
   conferenceData?: CalendarConferenceData;
   hangoutLink?: string;
+  // SPEC-8/DF-15 (DSN-2/DM-16): chỉ đọc, ghi khi có supportsAttachments=true.
+  attachments?: CalendarAttachment[];
   extendedProperties?: { private?: Record<string, string>; shared?: Record<string, string> };
   sequence?: number;
 }
@@ -89,6 +100,8 @@ export interface CalendarListOptions {
   timeZone?: string;
   // Mặc định true (DSN-2/RZ-13).
   singleEvents?: boolean;
+  // SPEC-8/R-25: thẻ lời mời cần biết sự kiện đã bị hủy.
+  showDeleted?: boolean;
 }
 
 export interface CalendarEventPage {
@@ -182,16 +195,16 @@ export class CalendarClient {
   }
 
   insertEvent(ref: CalendarRef, calendarId: string, event: CalendarEventInput, options: CalendarWriteOptions): Promise<CalendarEvent> {
-    return this.json(ref, 'POST', this.eventsPath(calendarId), { sendUpdates: 'none', conferenceDataVersion: 1 }, withTimeZone(event, options.timeZone));
+    return this.json(ref, 'POST', this.eventsPath(calendarId), { sendUpdates: 'none', conferenceDataVersion: 1, supportsAttachments: true }, withTimeZone(event, options.timeZone));
   }
 
   // DSN-2/RZ-08: nhận lời mời từ ngoài; Google không gửi thư cho import và không nhận sendUpdates ở đây.
   importEvent(ref: CalendarRef, calendarId: string, event: CalendarEventInput & { iCalUID: string }, options: CalendarWriteOptions): Promise<CalendarEvent> {
-    return this.json(ref, 'POST', `${this.eventsPath(calendarId)}/import`, { conferenceDataVersion: 1 }, withTimeZone(event, options.timeZone));
+    return this.json(ref, 'POST', `${this.eventsPath(calendarId)}/import`, { conferenceDataVersion: 1, supportsAttachments: true }, withTimeZone(event, options.timeZone));
   }
 
   patchEvent(ref: CalendarRef, calendarId: string, eventId: string, patch: CalendarEventInput, options: CalendarWriteOptions): Promise<CalendarEvent> {
-    return this.json(ref, 'PATCH', this.eventPath(calendarId, eventId), { sendUpdates: 'none', conferenceDataVersion: 1 }, withTimeZone(patch, options.timeZone));
+    return this.json(ref, 'PATCH', this.eventPath(calendarId, eventId), { sendUpdates: 'none', conferenceDataVersion: 1, supportsAttachments: true }, withTimeZone(patch, options.timeZone));
   }
 
   async deleteEvent(ref: CalendarRef, calendarId: string, eventId: string): Promise<void> {

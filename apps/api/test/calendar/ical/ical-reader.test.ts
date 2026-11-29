@@ -169,4 +169,18 @@ describe('iCalendar reader', () => {
     const [single] = await readInvitations(singleIcs(base), noAttachments, COMPANY_TZ);
     expect(single.recurrence).toEqual([]);
   });
+
+  it('SPEC-8/AC-103 dòng ATTACH thật của Google (SRC-90#L46) thành tệp đính kèm; ATTACH không phải https bị bỏ', async () => {
+    const base = sample('google-invite.ics');
+    const withAttach = base.replace(
+      'SEQUENCE:0',
+      'SEQUENCE:0\r\nATTACH;FILENAME=InApps_Leadership_Operating_Sheet_Q3.xlsx;FMTTYPE=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:https://drive.google.com/open?id=1jcLptxUs86AlXykaIMtP1CCyeIVjBHrr\r\nATTACH;FILENAME=x.pdf:ftp://drive.google.com/x',
+    );
+    const [event] = await readInvitations(singleIcs(withAttach), noAttachments, COMPANY_TZ);
+    expect(event.attachments).toEqual([
+      { title: 'InApps_Leadership_Operating_Sheet_Q3.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileUrl: 'https://drive.google.com/open?id=1jcLptxUs86AlXykaIMtP1CCyeIVjBHrr' },
+    ]);
+    const [plain] = await readInvitations(singleIcs(base), noAttachments, COMPANY_TZ);
+    expect(plain.attachments).toEqual([]);
+  });
 });

@@ -3,6 +3,10 @@
   color-scheme: light;
 
   --surface: #ffffff;
+  /* SPEC-8/R-28 (SRC-100, SRC-101): nền hộp thoại và lớp phủ; chế độ sáng giữ như cũ. */
+  --surface-raised: #ffffff;
+  --dialog-overlay: rgb(15 23 42 / 50%);
+  --dialog-border: transparent;
   --page: #f7f7f7;
   --surface-muted: #f0f0f0;
   --text: #2b2c2c;
@@ -46,6 +50,9 @@
   --surface: #1f2020;
   --page: #141515;
   --surface-muted: #2a2b2b;
+  --surface-raised: #2a2b2b;
+  --dialog-overlay: rgb(0 0 0 / 60%);
+  --dialog-border: #3a3b3b;
   --text: #e8e6e3;
   --muted: #a6a8a8;
   --primary: #cf4416;
@@ -72,6 +79,13 @@
     --surface: #1f2020;
     --page: #141515;
     --surface-muted: #2a2b2b;
+    --surface-raised: #2a2b2b;
+    --dialog-overlay: rgb(0 0 0 / 60%);
+    --dialog-border: #3a3b3b;
+  --dialog-border: #3a3b3b;
+  --surface-raised: #2a2b2b;
+  --dialog-overlay: rgb(0 0 0 / 60%);
+  --dialog-border: #3a3b3b;
     --text: #e8e6e3;
     --muted: #a6a8a8;
     --primary: #cf4416;

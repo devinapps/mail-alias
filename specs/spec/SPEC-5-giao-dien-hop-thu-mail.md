@@ -1,18 +1,18 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 1.4.1
+version: 3.0.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-5-3.0.0.md
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-07
-approved_hash: sha256:d2b45a965dae1148588a0c15
+approved_at: 2026-11-18
+approved_hash: sha256:146cfa4fc993743442399dc9
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -50,6 +50,7 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 | S-03 | Danh sách thư | rỗng | normal |
 | S-04 | Danh sách thư | lỗi lần tải đầu | normal |
 | S-05 | Danh sách thư | có thư kèm lỗi tải thêm | normal |
+| S-06 | Danh sách thư | dữ liệu cũ kèm lỗi làm mới do bấm | normal |
 
 | Code | From | Event | Guard | To | Rules |
 | --- | --- | --- | --- | --- | --- |
@@ -63,15 +64,30 @@ Owner yêu cầu tập trung phát triển UI/UX cho bản MVP (SRC-27#L16), the
 | X-08 | S-05 | bấm Thử lại | | S-02 | R-02 |
 | X-09 | S-05 | đổi view | | S-01 | R-01 |
 | X-10 | S-04 | đổi view | | S-01 | R-01 |
+| X-11 | S-02 | làm mới xong | threads > 0 | S-02 | R-19 | Ở năm view của danh sách thư, khi danh sách đã tải xong lần đầu (S-02, S-03, S-05, S-06), đầu danh sách có nút "Làm mới" (English "Refresh"); bấm thì tải lại danh sách của view đang xem tại chỗ, không hiện skeleton, các dòng đang hiện vẫn ở đó cho tới khi có kết quả (SRC-86#L18, SRC-86#L21, SRC-86#L28). Trong lúc danh sách đang hiện và tab đang hiện, danh sách tự làm mới mỗi 5 phút; tab bị ẩn thì không tự làm mới; tab hiện lại thì làm mới ngay (SRC-86#L18, SRC-86#L22, SRC-86#L28). Đã bấm Load more thì làm mới (bấm hay tự động) tải lại đủ số dòng đang hiện, không chỉ trang đầu, để không hội thoại nào biến mất ở chỗ nối, không dòng nào lặp, và Load more sau đó tiếp từ cuối danh sách mới; hội thoại vừa chuyển đi đang chờ Undo (SPEC-3/R-17) vẫn ẩn (SRC-86#L23, SRC-86#L28). Làm mới lỗi do tự làm mới thì giữ danh sách cũ, không hiện thông báo; do bấm "Làm mới" thì giữ danh sách cũ và hiện banner lỗi của R-02 có nút "Try again" phía trên danh sách, nút Load more và banner tải thêm ẩn cho tới khi làm mới xong (SRC-86#L24, SRC-86#L28). Các điểm sau theo ASM-04: mỗi lúc chỉ có một lần làm mới; trong lúc đang làm mới (bấm hay tự động) nút "Làm mới" bị khóa và tab hiện lại không gọi thêm; lần làm mới do đồng hồ hay do tab hiện lại là tự làm mới; đồng hồ 5 phút đếm lại sau mỗi lần tải đầu hay làm mới xong, Load more không đếm lại; kết quả tìm của R-12 không có nút "Làm mới"; đổi view hay tìm thư trong lúc đang làm mới thì kết quả đến muộn bị bỏ. Trong bảng chuyển trạng thái, trigger = button là làm mới do bấm "Làm mới" hay "Try again" của banner làm mới, trigger = timer là tự làm mới | SRC-86#L18, SRC-86#L21, SRC-86#L22, SRC-86#L23, SRC-86#L24, SRC-86#L28 |
+| X-12 | S-02 | làm mới xong | threads = 0 | S-03 | R-19 |
+| X-13 | S-03 | làm mới xong | threads > 0 | S-02 | R-19 |
+| X-14 | S-03 | làm mới xong | threads = 0 | S-03 | R-19 |
+| X-15 | S-02 | làm mới lỗi | trigger = button | S-06 | R-19, R-02 |
+| X-16 | S-03 | làm mới lỗi | trigger = button | S-06 | R-19, R-02 |
+| X-17 | S-02 | làm mới lỗi | trigger = timer | S-02 | R-19 |
+| X-18 | S-03 | làm mới lỗi | trigger = timer | S-03 | R-19 |
+| X-19 | S-06 | làm mới xong | threads > 0 | S-02 | R-19 |
+| X-20 | S-06 | làm mới xong | threads = 0 | S-03 | R-19 |
+| X-21 | S-06 | làm mới lỗi | | S-06 | R-19 |
+| X-22 | S-06 | đổi view | | S-01 | R-01 |
+| X-23 | S-05 | làm mới xong | | S-05 | R-19 |
+| X-24 | S-05 | làm mới lỗi | trigger = timer | S-05 | R-19 |
+| X-25 | S-05 | làm mới lỗi | trigger = button | S-06 | R-19, R-02 |
 
-Các ô còn lại của lưới bị từ chối vì màn hình không có điều khiển đó: S-01 không có Thử lại, đổi view hay tải thêm; S-03 và S-04 không có tải thêm; S-02, S-03 và S-04 không có Thử lại; sau "tải xong" của S-01, các trạng thái khác không nhận thêm "tải xong".
+Các ô còn lại của lưới bị từ chối vì màn hình không có điều khiển đó: S-01 không có Thử lại, đổi view hay tải thêm; S-03 và S-04 không có tải thêm; S-02, S-03 và S-04 không có Thử lại; sau "tải xong" của S-01, các trạng thái khác không nhận thêm "tải xong"; S-01 và S-04 không có làm mới (chưa có danh sách để làm mới, S-04 đã có Thử lại); S-06 không có tải thêm (ở S-06 nút Load more và banner tải thêm không hiện, R-19). "Làm mới" ở S-06 là bấm nút "Try again" của banner hay nút "Làm mới", hay tự làm mới (R-19). Ở S-05, làm mới xong thì banner tải thêm và nút "Try again" của nó giữ nguyên ở cuối (X-23).
 
 ## 5. Rules
 
 | Code | Rule | Source |
 | --- | --- | --- |
 | R-01 | Ở bề rộng 1280 khung ứng dụng là ba cột theo R-17: cột menu của Hộp thư có nút "Soạn thư" rồi năm view, ô "Tìm thư" nằm ở thanh trên; ở bề rộng 375 cột icon và cột menu ẩn, nút ☰ ở thanh trên mở ngăn kéo chứa ba ứng dụng và menu của Hộp thư, không còn thanh dưới năm view hay nút Soạn thư nổi | SRC-72#L18, SRC-72#L20, SRC-72#L21, SRC-72#L29, SRC-72#L31, SRC-78#L19 |
-| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải và có nút Thử lại khi lỗi; danh sách khi có thư | SRC-78#L59, SRC-78#L60, SRC-78#L61 |
+| R-02 | Danh sách thư hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; câu giải thích ngắn theo view và không có nút nào ngoài nút "Làm mới" của R-19 khi rỗng; banner lỗi trên danh sách, giữ dữ liệu đã tải (các dòng thư hay câu giải thích khi rỗng) và có nút Thử lại khi lỗi; danh sách khi có thư (SRC-86#L21, SRC-86#L24 cho nút "Làm mới" và banner lỗi làm mới) | SRC-78#L59, SRC-78#L60, SRC-78#L61, SRC-86#L21, SRC-86#L24 |
 | R-03 | Mỗi dòng thư cắt tiêu đề và snippet ở một dòng, hiện tối đa ba tên người gửi rồi "+N", và hiện thời gian theo cách của SPEC-3/R-07 | SRC-78#L62, SRC-78#L22 |
 | R-04 | Giao diện dùng các token của SRC-78 ở chế độ sáng, và bộ màu "Chế độ tối" của SRC-78 khi giao diện là Tối theo R-18 (SRC-76#L16, SRC-76#L28), font Plus Jakarta Sans tải từ Google Fonts với phương án dự phòng system-ui, cỡ chữ thân không nhỏ hơn 14px | SRC-78#L34, SRC-78#L47, SRC-78#L49, SRC-78#L69, SRC-61#L26, SRC-76#L16, SRC-76#L28, SRC-78 |
 | R-05 | Chữ và nền có độ tương phản tối thiểu 4.5:1 | SRC-78#L20 |
@@ -88,14 +104,19 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-16 | Trong thư đang mở, một đường kẻ mảnh #e5e5e5 (chế độ Sáng; token border ở chế độ Tối) tách nội dung thư với phần cuối (đính kèm của R-14 rồi nút của R-13), phần cuối cách nội dung 24px; hàng nút cách phần đính kèm 16px; các nút cách nhau 8px (SRC-47#L18, SRC-47#L24) | SRC-47#L18, SRC-47#L24, SRC-61#L26 |
 | R-17 | Mọi màn hình alias sau đăng nhập (Hộp thư kể cả soạn thư và hội thoại, Lịch, Drive, Đổi mật khẩu, Lịch sử bảo mật) dùng chung bố cục ba cột; phiên mật khẩu tạm đang bị buộc đổi (SPEC-1/R-14) chỉ có thanh trên, không có cột icon và cột menu; admin giữ khung quản trị riêng của SPEC-6 (SRC-72#L39, SRC-72#L41). Cột 1 rộng 72px chỉ có ba mục Hộp thư, Lịch, Drive, mỗi mục là icon lucide 24px với nhãn nhỏ bên dưới và tên khi di chuột; cột 2 rộng 256px là menu của ứng dụng đang mở với nút tạo ở đầu ("Soạn thư" rồi năm view của Hộp thư; chỉ nút "Tạo sự kiện" ở Lịch; "New" rồi My Drive, Recent, Starred, Trash ở Drive, thanh dung lượng của SPEC-9/R-09 nằm cuối cột 2); ở Đổi mật khẩu và Lịch sử bảo mật cột 2 là menu của Hộp thư; mục đang mở ở cột 1 và mục đang chọn ở cột 2 nền #fff4ed chữ #9a3412 ở chế độ Sáng, token accent-soft và accent-soft-text của SRC-78 ở chế độ Tối (SRC-72#L43, SRC-72#L45); hai dòng điều hướng "nav w375" và "nav w1280" cũ của SRC-62 nay là SRC-78#L58, SRC-78#L65 và khớp quy tắc này; cột 3 là nội dung, khối thông báo đặt lại mật khẩu (SPEC-7/R-05) nằm đầu cột 3 ngay dưới thanh trên; thanh trên là thanh phiên của R-09 (SRC-72#L23, SRC-72#L25, SRC-72#L27): logo InApps, nút ☰ (ở mép phải cột menu khi cột menu hiện, ngay bên phải logo khi thu gọn; SRC-73#L22, SRC-74#L18, SRC-74#L21), ô tìm của ứng dụng đang mở (Hộp thư: ô "Tìm thư" theo R-12; Drive: ô tìm sẵn có của SPEC-9, phím `/` của SPEC-9/R-21 vẫn đưa tiêu điểm vào ô; Lịch, Đổi mật khẩu, Lịch sử bảo mật: không có ô) và nút menu tài khoản; ở bề rộng 1280 nút ☰ ẩn hoặc hiện cột 2 (ẩn cả thanh dung lượng), trạng thái này giữ khi đổi view hay đổi ứng dụng và không cần giữ qua lần tải lại trang (SRC-72#L33, SRC-72#L35); nút ☰ có `aria-expanded` theo trạng thái; ở bề rộng 375 cột 1 và cột 2 ẩn, ô tìm nằm ở hàng thứ hai của thanh trên, nút ☰ mở ngăn kéo chứa ba ứng dụng và menu của ứng dụng đang mở, tiêu điểm vào ngăn kéo khi mở và trả về nút ☰ khi đóng; ngăn kéo đóng khi chọn bất kỳ mục nào (ứng dụng, view, nút tạo), khi nhấn Escape hay bấm lớp phủ (SRC-72#L29, SRC-72#L31); chữ của nút và mục giữ như hiện có, không thêm chức năng mới | SRC-72#L18, SRC-72#L20, SRC-72#L21, SRC-72#L22, SRC-72#L23, SRC-72#L25, SRC-72#L27, SRC-72#L29, SRC-72#L31, SRC-72#L33, SRC-72#L35, SRC-72#L39, SRC-72#L41, SRC-72#L43, SRC-72#L45 |
 | R-18 | Menu tài khoản ở thanh trên, của alias và của admin, có thêm hai nhóm chọn: "Ngôn ngữ" với Tiếng Việt và English (mặc định Tiếng Việt), và "Giao diện" với Sáng, Tối và Theo hệ thống (mặc định Theo hệ thống, theo cài đặt sáng hay tối của máy) (SRC-76#L16, SRC-76#L26, SRC-76#L28, SRC-76#L32, SRC-76#L34); mục đang chọn có dấu chọn; lựa chọn lưu trên trình duyệt đó, không lưu trên server và không theo tài khoản; trình duyệt chặn lưu thì dùng mặc định và vẫn đổi được trong phiên đó; đổi ở một tab thì các tab khác của cùng trình duyệt áp theo; khi đang Theo hệ thống mà máy đổi sáng hay tối thì giao diện đổi theo ngay (SRC-76#L28, SRC-76#L32, SRC-76#L34); đổi lựa chọn thì áp ngay, không tải lại trang, không mất thư đang soạn và không đóng hộp thoại đang mở; mọi màn web (alias, admin, đăng nhập, đổi mật khẩu kể cả khi bị buộc đổi) theo lựa chọn đã lưu; trang đăng nhập dùng lựa chọn đã lưu trên trình duyệt đó hay mặc định; thuộc tính `lang` của trang là `vi` hay `en` theo ngôn ngữ (SRC-76#L32, SRC-76#L34); khi chọn English mọi chữ giao diện dùng bản dịch đã duyệt (SRC-77), tên thứ và tên tháng bằng tiếng Anh, ngày giữ dạng dd/mm hay dd/mm/yyyy (SRC-76#L36, SRC-76#L38), thông báo lỗi có mã từ server hiện bằng chữ của ngôn ngữ đang chọn; nội dung thư, tiêu đề thư, tên tệp, tên sự kiện, tên hub, địa chỉ, tên hiển thị và mọi dữ liệu người dùng không dịch (SRC-76#L32, SRC-76#L34); chữ tiếng Việt của SPEC-6/R-07 và SPEC-7/R-07 giữ nguyên khi chọn Tiếng Việt (SRC-76#L22, SRC-76#L24); chế độ Tối dùng bộ màu "Chế độ tối" của SRC-78, nút chính nền #cf4416 (cam logo làm đậm) chữ #ffffff, tương phản chữ không dưới 4.5 (SRC-76#L40, SRC-76#L42, SRC-76#L46); chữ thân trên nền có tương phản không dưới 4.5 ở cả hai chế độ (SRC-78#L20, SRC-78) | SRC-76#L16, SRC-76#L20, SRC-76#L22, SRC-76#L24, SRC-76#L26, SRC-76#L28, SRC-76#L32, SRC-76#L34, SRC-76#L36, SRC-76#L38, SRC-76#L40, SRC-76#L42, SRC-77, SRC-78, SRC-78#L20 |
+| R-19 | Ở năm view của danh sách thư (không gồm kết quả tìm của R-12), khi danh sách đã tải xong lần đầu (S-02, S-03, S-05, S-06), đầu danh sách có nút "Làm mới"; bấm thì tải lại trang đầu của view đang xem tại chỗ, không hiện skeleton, các dòng đang hiện vẫn ở đó cho tới khi có kết quả; trong lúc đang làm mới nút bị khóa (SRC-86#L18, SRC-86#L21, SRC-86#L28). Trang đang mở, tab đang hiện thì danh sách tự làm mới mỗi 5 phút kể từ lần làm mới hay lần tải gần nhất; tab bị ẩn thì không tự làm mới; tab hiện lại thì làm mới ngay rồi đếm lại 5 phút (SRC-86#L18, SRC-86#L22, SRC-86#L28). Kết quả làm mới thay 20 hội thoại của trang đầu; các hội thoại đã tải thêm bằng Load more (R-08) vẫn giữ ở dưới, bỏ dòng trùng với trang đầu mới, và nút Load more giữ con trỏ cũ; hội thoại vừa chuyển đi đang chờ Undo (SPEC-3/R-17) vẫn ẩn (SRC-86#L23, SRC-86#L28). Làm mới lỗi do tự làm mới thì giữ danh sách cũ, không hiện thông báo; do bấm "Làm mới" thì giữ danh sách cũ và hiện banner lỗi của R-02 có nút "Thử lại" phía trên danh sách (SRC-86#L24, SRC-86#L28). Đổi view hay tìm thư thì hủy lần làm mới đang chờ, kết quả đến muộn bị bỏ. Trong bảng chuyển trạng thái, trigger = button là làm mới do bấm "Làm mới" hay "Thử lại" của banner làm mới, trigger = timer là tự làm mới | SRC-86#L18, SRC-86#L21, SRC-86#L22, SRC-86#L23, SRC-86#L24, SRC-86#L28 |
+| R-20 | Mọi thư lời mời mà lời mời chưa bị người tổ chức hủy (alias trả lời No vẫn tính): mỗi dòng ATTACH trong tệp lịch của chính thư đó có link hợp lệ theo SPEC-8/R-27 (link https host drive.google.com hoặc docs.google.com) là một chip ở cột phải của thẻ lời mời (SPEC-8/R-25), theo thứ tự trong tệp lịch, kể cả khi sự kiện chưa có trên lịch alias; tệp trùng cả tên và link chỉ có một chip, cùng tên khác link là hai chip; chip có biểu tượng theo loại và tên (tệp không có tên thì hiện link làm tên), tên dài cắt bằng dấu ba chấm trong chip, tên hiện dạng văn bản thuần (SPEC-8/R-16); bấm chip mở link trong tab mới không có referrer, app không tải nội dung tệp (SPEC-8/R-27); các tệp này không nằm trong khu "Đính kèm (N)" của R-14, khu đó chỉ có đính kèm thật của thư (kể cả invite.ics, gộp theo R-21) và không hiện khi thư không có đính kèm thật, như R-14; mở thư không tự đồng bộ lịch; thư hủy (METHOD:CANCEL) hoặc sự kiện trên lịch đã bị hủy thì thẻ không có chip; đọc lịch lỗi thì vẫn hiện chip từ thư | SRC-87#L17, SRC-88#L21, SRC-89#L18, SRC-89#L27, SRC-93#L18, SRC-93#L21, SRC-93#L24, SRC-94#L22, SRC-95#L34, SRC-95#L35, SRC-95#L39, SRC-96#L18, SRC-97#L24, SRC-98#L16, SRC-98#L19, SRC-99#L18 |
+| R-21 | Trong mọi thư, các phần lịch (loại text/calendar, application/ics, hoặc tên tệp đuôi .ics) có cùng tên tệp và nội dung tệp (sau khi giải mã truyền tải) giống hệt từng byte chỉ hiện một thẻ trong khu "Đính kèm (N)" và chỉ tính một lần vào N; thẻ đó tải về phần loại text/calendar nếu có, không thì phần gặp trước khi duyệt cây MIME của thư từ trên xuống; tải lỗi thì thẻ hiện lỗi như R-14, không tự chuyển sang phần còn lại; phần lịch khác tên hoặc khác nội dung, kể cả cùng tên và cùng kích thước, vẫn là thẻ riêng | SRC-90#L18, SRC-90#L19, SRC-90#L39, SRC-91#L16, SRC-92#L16, SRC-93#L24 |
 
 <!-- decision: R-02 -->
-| C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
-| --- | --- | --- | --- |
-| N | - | - | skeleton năm dòng |
-| Y | Y | - | banner lỗi và nút Thử lại, không có dòng thư |
-| Y | N | N | câu giải thích ngắn theo view, không có nút |
-| Y | N | Y | các dòng thư |
+| C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Lần làm mới bấm tay gần nhất lỗi | C: Số hội thoại đã tải > 0 | A: Danh sách hiện |
+| --- | --- | --- | --- | --- |
+| N | - | - | - | skeleton năm dòng |
+| Y | Y | - | - | banner lỗi và nút Thử lại, không có dòng thư |
+| Y | N | N | N | câu giải thích ngắn theo view, chỉ có nút "Làm mới" |
+| Y | N | N | Y | các dòng thư |
+| Y | N | Y | N | banner lỗi và nút Thử lại phía trên câu giải thích theo view |
+| Y | N | Y | Y | banner lỗi và nút Thử lại phía trên các dòng thư đã có |
 
 ## 6. Permissions
 
@@ -114,6 +135,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 4. Tải lỗi thì hiện banner lỗi, alias bấm Thử lại để tải lại (X-03, X-04).
 5. Alias bấm view khác ở cột menu (hay trong ngăn kéo ở 375) thì quay về bước 2 (X-05, X-06, X-10, R-17).
 6. Còn hơn 20 hội thoại thì alias bấm Load more ở cuối danh sách (R-08); lỗi khi tải thêm thì giữ các dòng đã tải và hiện banner lỗi, bấm Thử lại để tải tiếp (X-07, X-08); đổi view trong lúc đó thì quay về bước 2 (X-09).
+7. Alias bấm "Làm mới" ở đầu danh sách, hoặc chờ lần tự làm mới 5 phút, thì trang đầu cập nhật tại chỗ (R-19, X-11 đến X-24).
 
 ### F-03 Tìm thư
 
@@ -134,7 +156,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-02 | Alias đăng nhập, màn hình rộng 375 | Mở /mail | Không có thanh dưới, nút Soạn thư nổi hay cột menu; bấm ☰ thì ngăn kéo hiện nút Soạn thư rồi năm view đúng thứ tự trên với Inbox đang chọn | R-01, F-01 |
 | AC-03 | Khung mail đang hiện với phiên admin và API mail trả 403 (lưới an toàn của SPEC-3/R-29) | Khung nhận 403 | Trang hiện "Tài khoản admin không có hộp thư." và không có cột icon, cột menu hay nút Soạn thư | P-01 |
 | AC-04 | API trả lời chậm, Inbox có 3 hội thoại | Mở /mail | Hiện đúng 5 dòng skeleton; khi API trả lời, skeleton biến mất và hiện 3 dòng thư | R-02, X-01, F-01 |
-| AC-05 | Inbox có 0 hội thoại | Mở /mail | Hiện một câu giải thích riêng của Inbox, không có dòng thư và không có nút nào trong vùng danh sách | R-02, X-02, F-01 |
+| AC-05 | Inbox có 0 hội thoại | Mở /mail | Hiện một câu giải thích riêng của Inbox, không có dòng thư và không có nút nào trong vùng danh sách ngoài nút "Làm mới" | R-02, X-02, F-01 |
 | AC-06 | API trả lỗi ở lần tải đầu | Mở /mail | Hiện banner lỗi có nút "Try again" phía trên danh sách và 0 dòng thư | R-02, X-03, F-01 |
 | AC-07 | Đang ở banner lỗi của AC-06, API đã hồi phục và có 3 hội thoại | Bấm "Try again" | Hiện 5 dòng skeleton rồi 3 dòng thư; banner biến mất | R-02, X-04, F-01 |
 | AC-08 | Inbox có 21 hội thoại, đã tải 20 | Bấm Load more nhưng API trả lỗi | 20 dòng đã tải vẫn hiện; banner lỗi có nút "Try again" hiện ngay dưới các dòng đó, thay chỗ của nút Load more (không có nút Load more riêng) | R-02, R-08, X-07, F-01 |
@@ -207,6 +229,44 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-77 | Alias ở /inbox | Chọn English rồi chọn Tiếng Việt | Thuộc tính `lang` của trang lần lượt là `en` rồi `vi` | R-18 |
 | AC-78 | Đã chọn English | Mở menu tài khoản | Nhóm giao diện có chữ "Light", "Dark", "System"; nhóm ngôn ngữ có "Tiếng Việt", "English" | R-18 |
 | AC-79 | Chế độ Tối, alias ở /inbox | Đo nút "Compose" | Nút nền #cf4416, chữ #ffffff, tương phản chữ trên nền nút ≥ 4.5 | R-18 |
+| AC-80 | Alias ở Inbox đã tải 3 hội thoại; server có thêm hội thoại mới "Thu moi" | Bấm "Làm mới" | Không hiện skeleton, 3 dòng cũ vẫn hiện trong lúc chờ và nút "Làm mới" bị khóa; khi API trả lời, "Thu moi" hiện ở đầu danh sách, nút mở lại | R-19, X-11, F-01 |
+| AC-81 | Alias ở Inbox đã tải 3 hội thoại, tab đang hiện; server có thêm "Thu moi" | Chờ 5 phút không thao tác | Danh sách tự gọi API một lần và hiện "Thu moi" ở đầu, không hiện skeleton; sau 4 phút 59 giây chưa gọi | R-19, X-11 |
+| AC-82 | Alias ở Inbox, tab bị ẩn | Tab ẩn 10 phút rồi hiện lại | Trong lúc ẩn không gọi API danh sách; khi tab hiện lại gọi đúng một lần ngay | R-19 |
+| AC-83 | Inbox có 25 hội thoại, đã bấm Load more và đang hiện 25 dòng; server có thêm "Thu moi" | Bấm "Làm mới" | Hiện 26 dòng, "Thu moi" ở đầu, không dòng nào lặp, hội thoại thứ 20 và thứ 21 cũ đều còn; 5 dòng đã tải thêm vẫn còn | R-19, R-08 |
+| AC-84 | Alias vừa chuyển hội thoại "A" vào Trash và Undo còn hiện; API vẫn trả "A" ở trang đầu | Bấm "Làm mới" | "A" không hiện lại; bấm Undo thì "A" trở lại | R-19 |
+| AC-85 | Alias ở Inbox đã tải 3 hội thoại; API danh sách trả lỗi | Bấm "Làm mới" | 3 dòng vẫn hiện; banner lỗi có nút "Try again" hiện phía trên; API hồi phục, bấm "Try again" thì banner biến mất và danh sách cập nhật | R-19, R-02, X-15, X-19, F-01 |
+| AC-86 | Alias ở Inbox đã tải 3 hội thoại; API danh sách trả lỗi | Chờ lần tự làm mới 5 phút | 3 dòng vẫn hiện, không có banner lỗi hay thông báo nào | R-19, X-17, F-01 |
+| AC-87 | Inbox có 0 hội thoại, đang hiện câu giải thích; server có thêm "Thu moi" | Bấm "Làm mới" | Câu giải thích biến mất, hiện 1 dòng "Thu moi" | R-19, X-13 |
+| AC-88 | Alias ở Inbox, API làm mới trả lời chậm | Bấm "Làm mới" rồi bấm Sent trước khi API trả lời | Hiện view Sent; kết quả của Inbox đến muộn không hiện trong Sent | R-19, X-05 |
+| AC-89 | Đang xem kết quả tìm "kiem tra"; lần khác danh sách đang skeleton; lần khác đang banner lỗi lần tải đầu | Mở màn hình | Không có nút "Làm mới" | R-19 |
+| AC-90 | Inbox đang hiện 1 hội thoại; hội thoại đó đã bị xóa ở nơi khác, API trả 0 | Bấm "Làm mới"; rồi bấm lần nữa khi API vẫn trả 0 | Lần đầu dòng biến mất và hiện câu giải thích của Inbox; lần sau vẫn câu giải thích, không có skeleton | R-19, X-12, X-14 |
+| AC-91 | Inbox có 0 hội thoại, đang hiện câu giải thích; API danh sách trả lỗi | Bấm "Làm mới"; lần khác chờ lần tự làm mới 5 phút | Lần bấm: câu giải thích vẫn hiện và banner lỗi có nút "Try again" hiện phía trên; lần tự làm mới: câu giải thích vẫn hiện, không có banner | R-19, X-16, X-18 |
+| AC-92 | Đang ở banner lỗi làm mới của AC-85 | API vẫn lỗi, bấm "Try again"; sau đó API trả 0 hội thoại, bấm "Try again" | Lần đầu banner vẫn hiện, 3 dòng vẫn hiện; lần sau banner biến mất và hiện câu giải thích của Inbox | R-19, X-21, X-20 |
+| AC-93 | Đang ở banner lỗi làm mới của AC-85 | Bấm Sent | Hiện skeleton rồi dữ liệu Sent, không còn banner | R-01, X-22 |
+| AC-94 | Inbox có 21 hội thoại, đã tải 20, Load more lỗi, banner tải thêm đang hiện (AC-08); server có thêm "Thu moi" | Bấm "Làm mới"; lần khác API làm mới trả lỗi khi bấm; lần khác API làm mới trả lỗi ở lần tự làm mới | Lần đầu "Thu moi" hiện ở đầu, banner tải thêm và nút "Try again" của nó vẫn ở cuối; lần lỗi khi bấm 20 dòng vẫn hiện, banner lỗi làm mới hiện phía trên và banner tải thêm ẩn; lần tự làm mới lỗi danh sách và banner tải thêm giữ nguyên, không thông báo | R-19, X-23, X-24, X-25 |
+| AC-95 | Alias ở Inbox đã tải 3 hội thoại, tab đang hiện | Bấm "Làm mới" ở phút 3; chờ tới phút 8 | Không gọi API danh sách ở phút 5; gọi đúng một lần ở phút 8 | R-19 |
+| AC-96 | Alias ở Inbox đã tải 21 hội thoại (20 hiện, có Load more), tab đang hiện | Bấm Load more ở phút 4; chờ tới phút 5 | Lần tự làm mới chạy ở phút 5 | R-19 |
+| AC-97 | Lần tự làm mới đang chờ API trả lời chậm | Bấm "Làm mới"; rồi ẩn và hiện lại tab; rồi API trả lỗi | Nút "Làm mới" bị khóa, không có lần gọi thứ hai; khi lỗi không hiện banner | R-19 |
+| AC-98 | Alias ở Inbox, API làm mới trả lời chậm | Bấm "Làm mới" rồi tìm "abc" trước khi API trả lời | Hiện "Kết quả cho "abc""; dòng của Inbox đến muộn không hiện trong kết quả tìm | R-19, R-12 |
+| AC-99 | Đã chọn English; alias ở Inbox, rộng 375 rồi 1280 | Mở trang | Nút "Refresh" ở đầu danh sách, nằm trong khung nhìn, dưới ô tìm ở 375; trang không cuộn ngang | R-19, R-18, R-06 |
+| AC-100 | Thư lời mời "Họp kế hoạch" có invite.ics với ATTACH "Agenda.pdf" | Mở hội thoại; bấm chip "Agenda.pdf" | Thẻ lời mời có chip "Agenda.pdf" với biểu tượng PDF; tab mới mở link của Google không có referrer; khu "Đính kèm (1)" ở cuối thư chỉ có "invite.ics" với "Tải về" | R-20, R-14 |
+| AC-101 | Thư lời mời có invite.ics với dòng ATTACH "Agenda.pdf" link https://drive.google.com/file/d/1; sự kiện chưa có trên lịch alias | Mở hội thoại | Thẻ lời mời có chip "Agenda.pdf"; khu "Đính kèm (1)" chỉ có "invite.ics"; không có lời gọi đồng bộ | R-20 |
+| AC-102 | Thư thường không phải lời mời, có một đính kèm | Mở hội thoại | Không có thẻ lời mời; khu "Đính kèm (1)" như R-14 | R-20 |
+| AC-103 | Thư lời mời có invite.ics với ATTACH "Agenda.pdf"; sự kiện tương ứng trên lịch đã bị người tổ chức hủy | Mở hội thoại | Thẻ lời mời không có chip; khu "Đính kèm (1)" chỉ có "invite.ics" | R-20 |
+| AC-104 | Thư lời mời không có đính kèm thật; invite.ics có ATTACH "Agenda.pdf" rồi "Ke hoach" rồi một tệp tên 120 ký tự, đều link Google; màn hình rộng 375 | Mở hội thoại; bấm chip "Ke hoach" | Thẻ có ba chip theo thứ tự ATTACH; tên dài cắt bằng dấu ba chấm, không chip nào vượt khung nhìn; tab mới mở link của "Ke hoach"; không có khu "Đính kèm" | R-20 |
+| AC-114 | invite.ics có ATTACH "Agenda.pdf" link https://drive.google.com/file/d/1 và "Hoa don.pdf" link https://evil.example/login | Mở hội thoại | Thẻ có đúng một chip "Agenda.pdf"; không có chip "Hoa don.pdf" | R-20 |
+| AC-115 | invite.ics có ATTACH "A.pdf" link https://drive.google.com.evil.example/file/d/5, "B.pdf" link http://drive.google.com/file/d/4 và "C.pdf" link https://docs.google.com/document/d/2 | Mở hội thoại | Thẻ chỉ có chip "C.pdf" | R-20 |
+| AC-116 | Thư hủy (METHOD:CANCEL) có invite.ics với ATTACH "Agenda.pdf" | Mở hội thoại | Thẻ không có chip | R-20 |
+| AC-117 | invite.ics có ATTACH "Agenda.pdf"; Google Calendar trả lỗi khi đọc sự kiện | Mở hội thoại | Thẻ vẫn có chip "Agenda.pdf"; thư mở được | R-20 |
+| AC-105 | Thư lời mời có hai phần "invite.ics" 1707 byte cùng nội dung; phần loại application/ics gặp trước phần loại text/calendar khi duyệt cây MIME | Mở hội thoại; bấm "Tải về" | Khu "Đính kèm (1)" có đúng một thẻ "invite.ics"; tệp tải về lấy từ phần loại text/calendar | R-21 |
+| AC-106 | Thư có hai phần lịch "invite.ics" 1707 byte và "update.ics" 900 byte | Mở hội thoại | Khu "Đính kèm (2)" có hai thẻ "invite.ics" và "update.ics" | R-21 |
+| AC-107 | Thư chuyển tiếp có hai phần "invite.ics" cùng 1707 byte nhưng nội dung khác nhau (UID khác nhau) | Mở hội thoại | Khu "Đính kèm (2)" có hai thẻ "invite.ics" | R-21 |
+| AC-109 | invite.ics có ATTACH "Agenda.pdf" link https://drive.google.com/file/d/1 hai lần và "Agenda.pdf" link https://drive.google.com/file/d/9 | Mở hội thoại | Thẻ có hai chip: một cho link /d/1 và một cho link /d/9 | R-20 |
+| AC-110 | Hội thoại có thư lời mời ban đầu (ATTACH "Agenda.pdf") và thư cập nhật (ATTACH "Agenda.pdf" và "Ke hoach") của cùng sự kiện | Mở cả hai thư | Thẻ của thư ban đầu có chip "Agenda.pdf"; thẻ của thư cập nhật có chip "Agenda.pdf" và "Ke hoach" | R-20 |
+| AC-111 | Alias đã trả lời No cho sự kiện mà invite.ics có ATTACH "Agenda.pdf"; lần khác invite.ics có ATTACH không có FILENAME, link https://drive.google.com/file/d/7 | Mở hội thoại | Lần đầu thẻ vẫn có chip "Agenda.pdf"; lần sau chip hiện tên "https://drive.google.com/file/d/7" | R-20 |
+| AC-112 | Thẻ "invite.ics" đã gộp; API cấp link tải trả lỗi | Bấm "Tải về" | Thẻ hiện "Không tải được tệp. Hãy thử lại." màu #b91c1c; không có tệp nào được tải | R-21, R-14 |
+| AC-113 | Thư lời mời không có đính kèm thật, invite.ics có ATTACH "Agenda.pdf" | Mở hội thoại | Không có khu "Đính kèm"; đường kẻ #e5e5e5 của R-16 nằm giữa nội dung và hàng nút "Reply", cách nhau không dưới 24px | R-20, R-16 |
+| AC-108 | Thư thường không phải lời mời có hai phần "a.ics" loại application/octet-stream, nội dung giống hệt | Mở hội thoại | Khu "Đính kèm (1)" có một thẻ "a.ics" | R-21 |
 
 ## 9. Non-functional
 
@@ -222,11 +282,13 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | ASM-01 | Giao diện không đổi hành vi hay API đã duyệt của SPEC-3 | review diff của các task: chỉ đổi tệp giao diện |
 | ASM-02 | Nút "Chuyển vào Trash" không mở hội thoại, và cả dòng nhận tiêu điểm bằng Tab, nhấn Enter mở hội thoại: Claude đề xuất (SRC-42#L17, SRC-42#L26); owner trả lời "bor link nayf" cho phần kiểu link và "dong y" cho điểm 2 đến 5, chưa trả lời riêng hai ý này | owner xác nhận khi duyệt |
 | ASM-03 | Chữ "Đính kèm (N)", "Tải về" và "Không tải được tệp. Hãy thử lại.", cách chia bốn loại biểu tượng và việc hiện lỗi trong thẻ là đề xuất của Claude theo lựa chọn của owner ở SRC-46#L21 | owner xác nhận khi duyệt |
+| ASM-04 | Chữ nút "Làm mới" (English "Refresh"), vị trí ở đầu danh sách, mỗi lúc một lần làm mới và khóa nút khi đang làm mới, tab hiện lại tính là tự làm mới, đếm lại 5 phút sau mỗi lần làm mới (Load more không đếm lại), đồng hồ chỉ chạy khi danh sách đang hiện, không có nút ở kết quả tìm, bỏ kết quả đến muộn khi đổi view hay tìm thư, và khi đã Load more thì làm mới tải lại đủ số dòng đang hiện (thay cho "chỉ cập nhật trang đầu" của SRC-86#L23, để không mất hội thoại ở chỗ nối) là đề xuất của Claude sau review (SRC-86#L21, SRC-86#L23); owner trả lời "Đồng ý, mở change" (SRC-86#L28) cho đề xuất ban đầu, chưa trả lời riêng các điểm này | owner xác nhận khi duyệt |
 
 ## 11. Out of scope
 
 - Đăng nhập, đổi mật khẩu và màn hình admin: làm ở các vòng sau (SRC-27#L19); giao diện soạn thư đưa vào từ 0.4.0 (SRC-40#L16); ô tìm thư và màn kết quả tìm đưa vào từ 0.5.0 (SRC-41#L17).
 - Chế độ tối (SRC-26#L18).
+- Làm thư về server sớm hơn: R-19 chỉ lấy lại dữ liệu server đang có; độ trễ đồng bộ từ Gmail về server xem riêng (SRC-86#L25).
 
 ## Change log
 
@@ -257,3 +319,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 1.3.1 | 2026-11-07 | HoaNguyen | Approved revision of 1.3.0 (patch): SRC-74: ☰ ở mép phải cột menu khi hiện, sát logo khi thu gọn; review skipped: chỉ đổi vị trí ☰ theo trạng thái cột menu |
 | 1.4.0 | 2026-11-07 | HoaNguyen | Approved revision of 1.3.1 (minor): SRC-76: chuyển Anh/Việt và chế độ sáng/tối |
 | 1.4.1 | 2026-11-07 | HoaNguyen | Approved revision of 1.4.0 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
+| 1.5.0 | 2026-11-17 | HoaNguyen | Approved revision of 1.4.1 (minor): Thêm nút Làm mới và tự làm mới 5 phút cho danh sách thư (SRC-86) |
+| 1.6.0 | 2026-11-18 | HoaNguyen | Approved revision of 1.5.0 (minor): Đính kèm Drive của lời mời và gộp invite.ics trùng (SRC-87, SRC-88, SRC-89, SRC-90, SRC-91, SRC-92); chuyển lên main, đổi mã thành R-20, R-21, AC-100..AC-108 |
+| 2.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 1.6.0 (major): Tệp Drive của lời mời thành chip trong thẻ lời mời, khu Đính kèm chỉ còn đính kèm thật (SRC-94, SRC-95, SRC-96) |
+| 3.0.0 | 2026-11-18 | HoaNguyen | Approved revision of 2.0.0 (major): Chip tệp lấy từ ATTACH của invite.ics trong thư (SRC-98) |

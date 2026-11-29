@@ -106,6 +106,7 @@ describe('đọc lịch alias: GET /api/calendar/events và /events/:id (PLAN-9/
       end: { dateTime: '2026-11-12T11:00:00+07:00' },
       location: 'Phòng 3',
       description: 'Chốt kế hoạch quý',
+      attachments: [{ title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: 'https://drive.google.com/file/d/1' }],
     });
   const eventsPath = (from: string, to: string) => `/api/calendar/events?from=${from}&to=${to}`;
   const fixtureEventsPath = () => eventsPath(eventsRequest.query!.from!, eventsRequest.query!.to!);
@@ -267,5 +268,103 @@ describe('đọc lịch alias: GET /api/calendar/events và /events/:id (PLAN-9/
     expect(body.meet).toEqual({ code: 'xyz-abcd-efg', joinUrl: 'https://meet.google.com/xyz-abcd-efg', dialIn: [], pin: null, source: 'text' });
     expect(body).toMatchObject({ hasMeet: true, fromSpam: true, isOrganizer: false, isGuest: true, myResponse: 'tentative', organizer: a.address });
     expect(body.guests).toEqual([{ address: b.address.toLowerCase(), response: 'tentative' }]);
+  });
+
+  // PLAN-9/TK-34: Meet chỉ có trong địa điểm hay mô tả (SRC-87#L23, SRC-90).
+  const meetFromText = async (fields: { location?: string; description?: string }) => {
+    const { id } = await seedEvent(b, { summary: 'Lời mời', start: { dateTime: '2026-11-19T13:00:00+07:00' }, end: { dateTime: '2026-11-19T14:00:00+07:00' }, ...fields });
+    return (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as Record<string, unknown>;
+  };
+
+  it('SPEC-8/AC-95 địa điểm là link Meet, không có conferenceData, mô tả trống: Join tới link đó, nguồn text', async () => {
+    const body = await meetFromText({ location: 'https://meet.google.com/abc-defg-hij' });
+    expect(body.meet).toEqual({ code: 'abc-defg-hij', joinUrl: 'https://meet.google.com/abc-defg-hij', dialIn: [], pin: null, source: 'text' });
+    expect(body.hasMeet).toBe(true);
+  });
+
+  it('SPEC-8/AC-103 địa điểm thật của SRC-90 có chữ trước link Meet: vẫn nhận link', async () => {
+    const body = await meetFromText({ location: 'Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf' });
+    expect(body.meet).toMatchObject({ joinUrl: 'https://meet.google.com/iik-cozj-jmf', source: 'text' });
+    expect(body.location).toBe('Ho Chi Minh City, Ho Chi Minh, Vietnam; https://meet.google.com/iik-cozj-jmf');
+  });
+
+  it('SPEC-8/AC-96 địa điểm có host giả meet.google.com.evil.example: không có Meet', async () => {
+    const body = await meetFromText({ location: 'https://meet.google.com.evil.example/abc-defg-hij' });
+    expect(body.meet).toBeNull();
+    expect(body.hasMeet).toBe(false);
+  });
+
+  it('SPEC-8/AC-79 mô tả "Tham gia: https://meet.google.com/xyz-wxyz-xyz." có dấu chấm cuối: Join tới xyz-wxyz-xyz', async () => {
+    const body = await meetFromText({ description: 'Tham gia: https://meet.google.com/xyz-wxyz-xyz.' });
+    expect(body.meet).toMatchObject({ code: 'xyz-wxyz-xyz', joinUrl: 'https://meet.google.com/xyz-wxyz-xyz', source: 'text' });
+  });
+
+  it('SPEC-8/AC-100 mô tả chỉ có mã trần "Mã đơn: abc-defg-hij": không có Meet', async () => {
+    const body = await meetFromText({ description: 'Mã đơn: abc-defg-hij' });
+    expect(body.meet).toBeNull();
+  });
+
+  it('SPEC-8/AC-101 địa điểm và mô tả có hai link khác nhau: địa điểm thắng, lưới có dấu cuộc họp', async () => {
+    const body = await meetFromText({ location: 'https://meet.google.com/abc-defg-hij', description: 'https://meet.google.com/xyz-wxyz-xyz' });
+    expect(body.meet).toMatchObject({ joinUrl: 'https://meet.google.com/abc-defg-hij', source: 'text' });
+    const list = (await (await get('/api/calendar/events?from=2026-11-19&to=2026-11-19', b.cookie)).json()) as { hasMeet: boolean }[] | { events: { hasMeet: boolean }[] };
+    const events = Array.isArray(list) ? list : list.events;
+    expect(events.some((event) => event.hasMeet)).toBe(true);
+  });
+
+  // PLAN-9/TK-35: tệp đính kèm của sự kiện (SPEC-8/R-27).
+  const slot19 = { start: { dateTime: '2026-11-19T13:00:00+07:00' }, end: { dateTime: '2026-11-19T14:00:00+07:00' } };
+  const detailOf = async (id: string) => (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { title: string }[] };
+
+  it('SPEC-8/AC-97 sự kiện có "Agenda.pdf" và "Ke hoach" link Google: chi tiết trả hai tệp', async () => {
+    const { id } = await seedEvent(b, {
+      summary: 'Có tệp', ...slot19,
+      attachments: [
+        { title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: 'https://drive.google.com/file/d/1' },
+        { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', fileUrl: 'https://docs.google.com/document/d/2' },
+      ],
+    });
+    expect((await detailOf(id)).attachments).toEqual([
+      { title: 'Agenda.pdf', mimeType: 'application/pdf', url: 'https://drive.google.com/file/d/1', fileId: null },
+      { title: 'Ke hoach', mimeType: 'application/vnd.google-apps.document', url: 'https://docs.google.com/document/d/2', fileId: null },
+    ]);
+  });
+
+  it('SPEC-8/AC-98 sự kiện không có tệp: attachments rỗng', async () => {
+    const { id } = await seedEvent(b, { summary: 'Không tệp', ...slot19 });
+    expect((await detailOf(id)).attachments).toEqual([]);
+  });
+
+  it('SPEC-8/AC-99 tệp link https://evil.example/login, user-info, http hay host giả bị bỏ; chỉ còn tệp Drive', async () => {
+    const { id } = await seedEvent(b, {
+      summary: 'Tệp lạ', ...slot19,
+      attachments: [
+        { title: 'Agenda.pdf', fileUrl: 'https://drive.google.com/file/d/1' },
+        { title: 'Hoa don.pdf', fileUrl: 'https://evil.example/login' },
+        { title: 'B.pdf', fileUrl: 'https://x@drive.google.com/file/d/3' },
+        { title: 'C.pdf', fileUrl: 'http://drive.google.com/file/d/4' },
+        { title: 'D.pdf', fileUrl: 'https://drive.google.com.evil.example/file/d/5' },
+      ],
+    });
+    expect((await detailOf(id)).attachments.map((file) => file.title)).toEqual(['Agenda.pdf']);
+  });
+
+  it('SPEC-8/AC-137 chi tiết trả fileId của từng tệp (DSN-2/API-02 0.7.0) để form sửa giữ tệp cũ; tệp không có fileId trả null', async () => {
+    const { id } = await seedEvent(b, {
+      summary: 'Có tệp', ...slot19,
+      attachments: [
+        { title: 'Agenda.pdf', mimeType: 'application/pdf', fileUrl: 'https://drive.google.com/file/d/1', fileId: 'f1' },
+        { title: 'Ke hoach', fileUrl: 'https://docs.google.com/document/d/2' },
+      ],
+    });
+    const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
+    expect(body.attachments.map((file) => file.fileId)).toEqual(['f1', null]);
+  });
+
+  it('SPEC-8/AC-139 khách (không là người tổ chức) xem chi tiết: fileId luôn null', async () => {
+    const { calendarId, id } = await seedEvent(b, { summary: 'Có tệp', ...slot19, attachments: [{ title: 'Agenda.pdf', fileUrl: 'https://drive.google.com/file/d/1', fileId: 'f1' }] });
+    resourceOf(calendarId, id).extendedProperties = { private: { organizer: a.address } };
+    const body = (await (await get(`/api/calendar/events/${id}`, b.cookie)).json()) as { attachments: { fileId: string | null }[] };
+    expect(body.attachments.map((file) => file.fileId)).toEqual([null]);
   });
 });

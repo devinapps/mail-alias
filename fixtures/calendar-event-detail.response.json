@@ -29,6 +29,14 @@
       ],
       "pin": "123",
       "source": "conference"
-    }
+    },
+    "attachments": [
+      {
+        "title": "Agenda.pdf",
+        "mimeType": "application/pdf",
+        "url": "https://drive.google.com/file/d/1",
+        "fileId": null
+      }
+    ]
   }
 }

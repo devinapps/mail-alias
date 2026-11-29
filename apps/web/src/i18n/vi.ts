@@ -551,6 +551,8 @@ export const strings = {
     loadError: 'Chưa tải được danh sách thư. Google đang tạm thời gặp lỗi.',
     tryAgain: 'Try again',
     loadMore: 'Load more',
+    // SPEC-5/R-19 (SRC-86)
+    refresh: 'Làm mới',
     emptyByView: {
       inbox: 'Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.',
       sent: 'Bạn chưa gửi thư nào.',
@@ -579,6 +581,8 @@ export const strings = {
     attachments: 'Đính kèm',
     attachmentsTitle: (count: number) => `Đính kèm (${count})`,
     download: 'Tải về',
+    // SPEC-5/R-20, SPEC-8/R-27: thẻ tệp Google mở link (SRC-88#L21).
+    open: 'Mở',
     downloadError: 'Không tải được tệp. Hãy thử lại.',
     // SPEC-5/R-14: nhãn bốn loại tệp đính kèm.
     kinds: { pdf: 'PDF', image: 'ẢNH', doc: 'TÀI LIỆU', other: 'TỆP' },
@@ -588,6 +592,15 @@ export const strings = {
     open: 'Mở trên lịch',
     syncing: 'Đang đồng bộ lịch…',
     failed: 'Không mở được lịch, thử lại sau',
+    // SPEC-8/R-25 1.0.0, SRC-95, SRC-97.
+    cancelled: 'Sự kiện đã bị hủy',
+    joinMeet: 'Tham gia Google Meet',
+    location: 'Địa điểm',
+    organizer: 'Người tổ chức',
+    files: 'Tệp đính kèm',
+    // SPEC-8/R-25 2.0.0, SRC-98#L22.
+    showOriginal: 'Hiện nội dung gốc',
+    hideOriginal: 'Ẩn nội dung gốc',
   },
   // Màn hình lịch; "Hôm nay", "Thử lại" là chữ của SPEC-8/AC-68, SPEC-8/AC-75.
   calendar: {
@@ -641,6 +654,15 @@ export const strings = {
     missingEnd: 'Thiếu giờ kết thúc',
     endBeforeStart: 'Giờ kết thúc trước giờ bắt đầu',
     saveError: 'Không lưu được sự kiện. Hãy thử lại.',
+    // PLAN-9/TK-41, SPEC-8/R-29: chữ của phần tệp đính kèm và hộp "Thêm tệp".
+    files: 'Tệp đính kèm',
+    addFile: 'Thêm tệp',
+    removeFile: (name: string) => `Gỡ ${name}`,
+    uploadFile: 'Tải tệp lên',
+    driveEmpty: 'Drive chưa có tệp nào',
+    shareFailed: (addresses: string) => `Đã lưu, nhưng chưa chia sẻ được tệp cho: ${addresses}`,
+    retryShare: 'Thử lại chia sẻ',
+    shareDone: 'Đã chia sẻ tệp',
   },
   // "Đã lưu, nhưng gửi lời mời lỗi" là chữ của SPEC-8/F-01 bước 8; "Gửi lại", "lần này", "mọi lần" theo SPEC-8/R-18, R-13.
   eventActions: {
@@ -675,6 +697,11 @@ export const strings = {
     close: 'Đóng',
     loadError: 'Không tải được sự kiện. Hãy thử lại.',
     retry: 'Thử lại',
+    // SPEC-8/R-28 (SRC-100, SRC-101).
+    joinMeet: 'Tham gia Google Meet',
+    going: 'Tham gia?',
+    guestCount: (n: number) => `${n} khách`,
+    waiting: 'đang chờ',
   },
   // Ý theo SPEC-8/F-05 bước 1 và 2.
   meetActions: {
