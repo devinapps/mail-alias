@@ -1,0 +1,33 @@
+---
+review_of: SPEC-11
+version: 2.0.0
+---
+
+# Review SPEC-11 revision 2.0.0
+
+Reviewer: subagent độc lập (Claude, ngữ cảnh mới, chỉ đọc), ngày 2026-11-29. Phạm vi: R-14 và AC-96 (thu hồi quyền làm thẳng trong Google tối đa 15 phút, SRC-125). Codex không chạy lượt này.
+
+## Reviewer Claude
+
+| # | Mục | Loại | Phát hiện | Cách giải quyết |
+| --- | --- | --- | --- | --- |
+| 1 | R-14 nguồn | 1 | SRC-125 còn draft; SRC-113#L19, L23 ("Thu hồi ngay") vẫn được trích | Duyệt cùng SPEC bằng `--with-sources`; R-14 giữ trích SRC-113 cho thu hồi qua app |
+| 2 | R-14 nguồn | 1 | SRC-125#L18 là lời Claude; "15 phút" có thể hiểu là chu kỳ, không phải trần | Câu hỏi Q-K1 |
+| 3 | R-14 so với SRC-1#L304 | 3 (inference) | Cửa sổ 15 phút nới yêu cầu gốc "không bao giờ hơn" | Câu hỏi Q-K1: ghi vào Change log đây là nới có chủ ý |
+| 4 | R-14, AC-96 | 2 | Chủ file hạ vai trò của alias trong Google: alias chưa mất quyền nhưng danh tính còn vai trò cao hơn | Câu hỏi Q-K2 |
+| 5 | R-14, R-12, AC-89 | 5 | Sự kiện R-12 có tính là "qua app" (thu hồi ngay) không; chưa có AC | Câu hỏi Q-K2 |
+| 6 | R-14, AC-89 | 2 | Thao tác app lỗi giữa chừng khi gọi Google thu hồi: không có yêu cầu | Câu hỏi Q-K3 |
+| 7 | AC-96 | 6 | AC đo T+14 và T+16, không đo T+15; chu kỳ 15 phút cộng thời gian chạy có thể vượt 15 phút | Câu hỏi Q-K1 |
+| 8 | R-14 | 5 | "Mất quyền" chưa định nghĩa cho file ngoài hub (gỡ trực tiếp, thùng rác, xóa, qua nhóm) | Câu hỏi Q-K2 |
+| 9 | R-22, AC-89, AC-96 | 3 | AC đòi audit thu hồi nhưng R-22 không liệt kê thu hồi quyền file, nguyên nhân (app hay đối soát) | Câu hỏi Q-K3, sửa R-22 cùng đợt |
+| 10 | AC-89, AC-96 | 3 | "Ngay" ở AC-89 không có số; chuyển chủ trực tiếp trong Google không thuộc AC nào | Câu hỏi Q-K2 |
+
+## Ba điểm hàng đầu
+
+1. Cửa sổ 15 phút nới yêu cầu gốc "không bao giờ hơn" (SRC-1#L304), chưa ghi là nới có chủ ý; "15 phút" chưa rõ là trần hay chu kỳ.
+2. Phạm vi "mất quyền" và ranh giới "qua app / trong Google" chưa rõ: hạ vai trò, thùng rác, sự kiện R-12, lỗi giữa chừng.
+3. AC-96 không chứng minh được trần 15 phút; R-22 không liệt kê thu hồi quyền file.
+
+## Cách giải quyết
+
+Chưa sửa artifact; các điểm #2 đến #10 chờ owner (Q-K1..Q-K3). Chưa `review-stamp`.
