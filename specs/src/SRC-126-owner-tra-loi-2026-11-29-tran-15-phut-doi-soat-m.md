@@ -2,15 +2,15 @@
 id: SRC-126
 title: Owner trả lời 2026-11-29 trần 15 phút, đối soát mỗi 5 phút
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:e80bef698d088233771af7de
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau review SPEC-11 2.0.0.
 

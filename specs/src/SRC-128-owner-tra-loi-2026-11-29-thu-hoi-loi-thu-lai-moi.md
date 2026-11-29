@@ -2,15 +2,15 @@
 id: SRC-128
 title: Owner trả lời 2026-11-29 thu hồi lỗi thử lại mỗi lượt, báo vận hành sau hai lượt
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:ea20e1681235a5fa46680e6e
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi mở rộng phạm vi mất quyền (SRC-127).
 

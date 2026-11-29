@@ -2,15 +2,15 @@
 id: SRC-125
 title: Owner trả lời 2026-11-29 giữ đối soát 15 phút cho thu hồi quyền làm thẳng trong Google
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:fadba91c2cb7bfd61f0e2cb0
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi chốt thứ tự cắt chuyển (SRC-124).
 
