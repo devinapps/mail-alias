@@ -1,0 +1,10 @@
+{
+  "status": 502,
+  "body": {
+    "code": "GOOGLE_UNAVAILABLE",
+    "details": {
+      "message": "Google chưa trả lời được lúc này. Hãy thử lại sau ít phút.",
+      "previewable": true
+    }
+  }
+}

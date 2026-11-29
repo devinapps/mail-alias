@@ -1,0 +1,10 @@
+{
+  "status": 502,
+  "body": {
+    "code": "IDENTITY_MISSING",
+    "details": {
+      "message": "Không mở được trong Google: tài khoản Google của alias này không còn. Quản trị viên đã được báo.",
+      "previewable": true
+    }
+  }
+}
