@@ -2,15 +2,15 @@
 id: SRC-131
 title: Owner trả lời 2026-11-29 không mở thư mục trong Google
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:59328534f272ee38ca5659f3
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi chốt các lỗi thiếu (SRC-130).
 
