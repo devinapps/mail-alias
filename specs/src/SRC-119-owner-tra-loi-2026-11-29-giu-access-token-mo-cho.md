@@ -2,15 +2,15 @@
 id: SRC-119
 title: Owner trả lời 2026-11-29 giữ access token mờ cho OIDC provider
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:4d27e87d4f5ec0d751148835
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi spike SRC-118 cho thấy oidc-provider cấp access token mờ.
 

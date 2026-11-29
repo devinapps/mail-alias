@@ -1,18 +1,18 @@
 ---
 id: SPEC-11
 title: Đăng nhập Google qua app và mở file trong Google
-version: 0.1.0
+version: 1.0.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-11-0.1.0.md
+review: specs/review/SPEC-11-1.0.0.md
 parent: [BRIEF-1@1.0.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-25
-approved_hash: sha256:ce735b876099f82443589c37
+approved_at: 2026-11-29
+approved_hash: sha256:9b48f87e047c6e72dda9dbf7
 ---
 
 # SPEC-11: Đăng nhập Google qua app và mở file trong Google
@@ -97,16 +97,16 @@ Hiện thực BRIEF-1/C-69, BRIEF-1/C-70, BRIEF-1/C-71, BRIEF-1/C-72, BRIEF-1/C-
 | --- | --- | --- |
 | R-01 | App công bố không cần xác thực một tài liệu discovery OpenID Connect nêu issuer, các endpoint authorization, token, userinfo và JWKS, luồng authorization code, ký RS256, scope openid, email và profile, xác thực client bằng client_secret_basic và client_secret_post, và PKCE S256; khi issuer hay thông tin client SSO chưa cấu hình thì trả lỗi dịch vụ không sẵn sàng "chưa cấu hình" thay vì tài liệu thiếu; mỗi lần lấy được ghi audit | SRC-1#L240 |
 | R-02 | Yêu cầu authorize chỉ được nhận khi redirect URI đúng bằng callback Google đã đăng ký, client id là client đã cấu hình, response type là code, scope chứa openid và có PKCE challenge S256; mọi lần từ chối hiện thành trang lỗi, không bao giờ thành chuyển hướng | SRC-1#L297 |
-| R-03 | Token chỉ cấp cho client xác thực bằng client_secret_basic hoặc client_secret_post, so sánh hằng thời gian và giá trị rỗng không bao giờ khớp, chỉ cho grant authorization_code, chỉ cho mã cấp không quá 60 giây trước, và chỉ sau khi kiểm PKCE verifier trước khi tiêu mã; client sai hay rỗng nhận invalid_client, grant khác bị từ chối, mã không tồn tại, đã dùng hay hết hạn nhận invalid_grant với cùng câu chữ cho không tồn tại và đã dùng, verifier sai nhận invalid_grant, không giới hạn số lần thử vì mã chỉ sống 60 giây, và mã vẫn đổi được bằng verifier đúng; mọi phản hồi token đánh dấu không được cache | SRC-1#L298, SRC-112#L30, SRC-112#L43 |
+| R-03 | Token chỉ cấp cho client xác thực bằng client_secret_basic hoặc client_secret_post, so sánh hằng thời gian và giá trị rỗng không bao giờ khớp, chỉ cho grant authorization_code, chỉ cho mã cấp không quá 60 giây trước, và chỉ sau khi kiểm PKCE verifier trước khi tiêu mã; client sai hay rỗng nhận invalid_client, grant khác bị từ chối, mã không tồn tại, đã dùng hay hết hạn nhận invalid_grant với cùng câu chữ cho không tồn tại và đã dùng, dùng lại mã đã đổi trong 60 giây đầu với client và verifier đúng thì access token đã cấp từ mã đó bị hủy (request thua trong một cuộc đua hai request đồng thời không tính là dùng lại), verifier sai nhận invalid_grant, không giới hạn số lần thử vì mã chỉ sống 60 giây, và mã vẫn đổi được bằng verifier đúng; mọi phản hồi token đánh dấu không được cache | SRC-1#L298, SRC-112#L30, SRC-112#L43, SRC-121#L19, SRC-121#L22 |
 | R-04 | ID token là JWT ký RS256 mang kid của khóa ký, issuer của app, audience chỉ là client id SSO, địa chỉ danh tính làm cả subject lẫn email, email_verified true, nonce của Google chỉ khi Google gửi, thời hạn cố định tối đa 300 giây; không bên gọi nào chọn được thuật toán hay thời hạn | SRC-1#L299 |
-| R-05 | Userinfo chỉ trả lời cho bearer token chính app cấp, kiểm bằng khóa của app theo RS256 bất kể header token nói gì, kiểm hạn, issuer và audience, trả subject, email và email_verified trong phản hồi không được cache; mọi request khác nhận HTTP 401 invalid_token | SRC-1#L300 |
+| R-05 | Userinfo chỉ trả lời cho bearer token là access token mờ chính app cấp ở bước đổi mã, do app tra cứu (token không mang thuật toán nào để bên gọi chọn), kiểm hạn, issuer và audience, hạn của access token là 300 giây kể từ lúc cấp, hết hiệu lực tại đúng giây 300, và `expires_in` trong phản hồi token là 300, trả subject, email và email_verified trong phản hồi không được cache; ID token dùng làm bearer, token chưa từng cấp và mọi request khác nhận HTTP 401 invalid_token | SRC-1#L300, SRC-119#L21, SRC-120#L21, SRC-121#L18, SRC-121#L22, SRC-118#L25 |
 | R-06 | App chỉ xác nhận danh tính đã cấp của chính alias đang đăng nhập: subject chỉ lấy từ phiên SSO (T-03) của alias, không bao giờ từ login_hint hay trường nào khác của yêu cầu; request authorize không có phiên SSO, phiên SSO không gắn alias nào (ví dụ gắn địa chỉ hub), hay phiên của alias chưa có danh tính ghi nhận bị từ chối "không đủ điều kiện" và không ký gì; hub thêm sau khi triển khai bị từ chối như vậy mà không đổi mã; phiên app của admin gọi chức năng SSO bị từ chối với thông báo login admin không có hộp thư (SPEC-1/R-16) | SRC-1#L88, SRC-1#L302 |
 | R-07 | Google chỉ tin app qua một hồ sơ SSO gán cho OU danh tính (SPEC-10/T-03), không bao giờ cho gốc hay OU chứa tài khoản nhân viên; Workspace admin kiểm lại việc gán sau mỗi thay đổi cài đặt SSO hay OU trong Google Admin: tài khoản nhân viên vẫn đăng nhập Google bằng mật khẩu riêng và vẫn nhận mail | SRC-1#L301 |
 | R-08 | Phiên app sang luồng Google qua một ticket mở chỉ cấp cho alias đã xác thực, không phải admin, hiệu lực tối đa 60 giây, cố định alias, file và đích lúc cấp; ticket không gắn với phiên app hay trình duyệt đã xin nó, rủi ro lộ URL ticket được giới hạn bằng hạn 60 giây và dùng một lần (R-10); ticket không tồn tại, đã dùng hay hết hạn nhận cùng lỗi "ticket không hợp lệ"; đổi ticket tạo một phiên SSO riêng có giá trị không bằng và không chứa token phiên app; request đổi ticket không đổi được đích | SRC-1#L305, SRC-112#L31, SRC-112#L43 |
 | R-09 | Phiên SSO nằm trong cookie HttpOnly, Secure, SameSite=Lax, host-only, hết hạn trong 300 giây, path giới hạn ở các endpoint SSO đúng như trình duyệt thấy; cookie chỉ được đọc theo đúng tên: cookie có tên chỉ chứa tên đó bị bỏ qua, có cookie trùng tên thì chỉ dùng cái đầu tiên | SRC-1#L306 |
 | R-10 | Mỗi ticket mở và mỗi mã ủy quyền chỉ đổi được đúng một lần, nguyên tử: hai yêu cầu đồng thời không bao giờ cùng đổi được, và mọi lần sau đều bị từ chối | SRC-1#L307 |
-| R-11 | Ticket mở, giá trị phiên SSO, mã ủy quyền không bao giờ được nhận làm phiên khi gọi app: bị từ chối 401 trên mọi route (SPEC-1/R-07) | SRC-1#L308 |
-| R-12 | Mọi ticket mở, phiên SSO và mã ủy quyền đang chờ của alias bị hủy cùng phiên app ở mọi sự kiện kết thúc phiên của SPEC-1/R-10: đổi hoặc đặt lại mật khẩu (kể cả admin đặt mật khẩu tạm), đổi vai trò, đổi hub, tắt tài khoản, xóa alias, retire hub; của alias khác vẫn dùng được | SRC-1#L309, SRC-112#L32, SRC-112#L43 |
+| R-11 | Ticket mở, giá trị phiên SSO, mã ủy quyền và access token không bao giờ được nhận làm phiên khi gọi app: bị từ chối 401 trên mọi route (SPEC-1/R-07) | SRC-1#L308, SRC-119#L21 |
+| R-12 | Mọi ticket mở, phiên SSO, mã ủy quyền đang chờ và access token đã cấp của alias bị hủy cùng phiên app ở mọi sự kiện kết thúc phiên của SPEC-1/R-10: đổi hoặc đặt lại mật khẩu (kể cả admin đặt mật khẩu tạm), đổi vai trò, đổi hub, tắt tài khoản, xóa alias, retire hub; của alias khác vẫn dùng được | SRC-1#L309, SRC-112#L32, SRC-112#L43, SRC-121#L19, SRC-121#L22 |
 | R-13 | Mở file trong Google được cho phép đúng như đọc file đó trong app: file mang thẻ của alias (SPEC-9/R-02) qua; file hub sở hữu mà không mang thẻ của alias bị từ chối trước khi xét bằng chứng; file chia sẻ có bằng chứng được chia sẻ cho alias qua; cho tới khi có SPEC "Shared with me", bằng chứng duy nhất được nhận là quyền Drive ghi trực tiếp cho alias, mail mời không được nhận làm bằng chứng, vì vậy công tắc bằng chứng mail SPEC-4/R-23 chưa có gì để chặn ở đây; file của alias khác cùng hub, file trong thùng rác hay không tồn tại, và file chia sẻ không có bằng chứng bị từ chối với cùng câu trả lời "không tìm thấy"; mở file chỉ đi từ nút Mở trong app, không có chức năng dán link file | SRC-1#L303, SRC-1#L285, SRC-1#L362, SRC-112#L33, SRC-112#L43, SRC-113#L20, SRC-113#L23 |
 | R-14 | Trước khi chuyển hướng, danh tính được cấp đúng vai trò alias có trên file và không bao giờ hơn: reader, commenter, writer giữ nguyên, owner hay organizer thành writer, vai trò không xác định được thành reader; quyền hiện có bằng hoặc cao hơn giữ nguyên, thấp hơn được nâng, lần mở lặp lại với quyền đủ không ghi gì; không lần cấp nào gửi email cho chủ file hay danh tính; file mang thẻ của chính alias (chủ là hub) cho danh tính quyền writer; mở thư mục không cấp quyền nào trên thư mục, để mục con của alias khác cùng hub không lộ; cấp quyền thất bại vì lý do khác chủ tắt chia sẻ lại thì dùng chung thông báo của R-17; quyền đã cấp cho danh tính bị thu hồi ngay khi alias mất quyền trên file, không chờ lần mở kế tiếp | SRC-1#L304, SRC-1#L89, SRC-112#L34, SRC-112#L35, SRC-112#L36, SRC-112#L37, SRC-112#L43, SRC-113#L19, SRC-113#L23 |
 | R-15 | Docs, Sheets, Slides mở trong trình soạn của Google, thư mục mở trong Drive, loại file khác mở trong trình xem Drive; đích không phải https trên đúng host Docs hay Drive của Google bị từ chối trước mọi chuyển hướng; id file chứa "/" hay ".." không thêm được đoạn path vào đích; trình duyệt đi qua trang chọn tài khoản của Google với địa chỉ danh tính điền sẵn và đích đã kiểm làm trang tiếp theo, đích không an toàn không bao giờ được bọc vào đó; lần mở đầu trong một trình duyệt tốn tối đa một lần bấm "Tiếp" và không mật khẩu, lần sau không cần bấm khi phiên Google còn; file mở trong tab mới; trình duyệt chặn tab mới thì app hiện một link để người dùng tự bấm, không mở trong tab hiện tại | SRC-1#L241, SRC-1#L242, SRC-1#L89, SRC-112#L38, SRC-112#L43 |
@@ -245,7 +245,7 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | AC-08 | Phiên SSO hợp lệ | Authorize với response type token, id_token, rồi "code id_token" | Mỗi lần là trang lỗi; không cấp mã | R-02 |
 | AC-09 | Phiên SSO hợp lệ | Authorize với scope "email profile" không có openid | Trang lỗi; không cấp mã | R-02 |
 | AC-10 | Phiên SSO hợp lệ | Authorize không có PKCE challenge, rồi với method plain | Mỗi lần là trang lỗi; không cấp mã | R-02 |
-| AC-11 | Mã cấp cho an.doc@inapps.net 60 giây trước, client và verifier đúng | Google gọi token | Nhận ID token; mã chuyển sang đã đổi | R-03, X-04, N-02 |
+| AC-11 | Mã cấp cho an.doc@inapps.net 60 giây trước, client và verifier đúng | Google gọi token | Nhận ID token và access token mờ kiểu Bearer với expires_in 300; mã chuyển sang đã đổi | R-03, X-04, N-02 |
 | AC-12 | Mã cấp 61 giây trước, client và verifier đúng | Google gọi token | invalid_grant; không có ID token | R-03, X-07, N-02 |
 | AC-13 | Mã cấp 10 giây trước, và một mã cấp 70 giây trước | Gọi token với client secret sai, rồi với client id rỗng, cho từng mã | Mỗi lần nhận invalid_client; mã 10 giây vẫn đổi được ngay sau đó bằng client đúng | R-03, X-05 |
 | AC-14 | Mã cấp 10 giây trước, client đúng | Gọi token với grant refresh_token, rồi với grant authorization_code và verifier đúng | Lần đầu bị từ chối, không có ID token; lần sau nhận ID token | R-03, X-12 |
@@ -255,11 +255,11 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | AC-77 | Một ticket và một mã cấp lúc 10:00:00.000 | Đổi ticket lúc 10:01:00.000 và đổi mã lúc 10:01:00.000; với cặp khác đổi lúc 10:01:00.001 | Lúc 10:01:00.000 cả hai được nhận; lúc 10:01:00.001 ticket nhận "ticket không hợp lệ" và mã nhận invalid_grant | R-03, R-08, X-01, X-02, X-04, X-07 |
 | AC-17 | Mã hợp lệ | Gọi token thành công và gọi token thất bại | Cả hai phản hồi đánh dấu không được cache | R-03 |
 | AC-18 | ID token cấp cho an | Giải mã token | Có đúng kid, iss là issuer của app, aud là client id SSO, sub và email là an.doc@inapps.net, email_verified true; exp trừ iat không quá 300; kid có trong JWKS | R-04, N-04 |
-| AC-19 | Một authorize có nonce "n-123", một authorize không có nonce | Đổi từng mã lấy token | Token thứ nhất có nonce "n-123"; token thứ hai không có claim nonce | R-04 |
-| AC-20 | Mã hợp lệ | Gọi token kèm yêu cầu alg none, alg HS256 và thời hạn 3600 giây | Token vẫn ký RS256 và exp trừ iat không quá 300 | R-04 |
-| AC-21 | Phiên của an | Đổi mã lấy token | Claim email là an.doc@inapps.net, không phải an@inapps.net hay địa chỉ hub | R-04 |
-| AC-22 | ID token hợp lệ app cấp cho an | Gọi userinfo với token đó | Trả sub, email an.doc@inapps.net và email_verified true; phản hồi không được cache | R-05 |
-| AC-23 | Token bị sửa một ký tự, token alg none, token hết hạn, token issuer khác, token audience khác | Gọi userinfo với từng token | Mỗi lần HTTP 401 invalid_token | R-05 |
+| AC-19 | Một authorize có nonce "n-123", một authorize không có nonce | Đổi từng mã lấy token | ID token thứ nhất có nonce "n-123"; ID token thứ hai không có claim nonce | R-04 |
+| AC-20 | Mã hợp lệ | Gọi token kèm yêu cầu alg none, alg HS256 và thời hạn 3600 giây | ID token vẫn ký RS256 và exp trừ iat không quá 300; expires_in của phản hồi vẫn là 300 | R-04, R-05 |
+| AC-21 | Phiên của an | Đổi mã lấy token | Claim email của ID token là an.doc@inapps.net, không phải an@inapps.net hay địa chỉ hub | R-04 |
+| AC-22 | Access token mờ app cấp cho an ở bước đổi mã | Gọi userinfo với token đó | Trả sub, email an.doc@inapps.net và email_verified true; phản hồi không được cache | R-05 |
+| AC-23 | Access token bị sửa một ký tự, chuỗi chưa từng cấp, JWT giả ký alg none, ID token thật của an dùng làm bearer | Gọi userinfo với từng token | Mỗi lần HTTP 401 invalid_token | R-05, SRC-120#L21 |
 | AC-24 | Không có bearer token | Gọi userinfo | HTTP 401 | R-05 |
 | AC-25 | Phiên SSO của an | Authorize với login_hint lần lượt binh.doc@inapps.net, địa chỉ hub, địa chỉ admin, địa chỉ ngoài công ty | Mỗi mã cấp ra chỉ cho an.doc@inapps.net | R-06 |
 | AC-26 | Request authorize không kèm cookie phiên SSO, kèm cookie phiên SSO không gắn alias nào, và kèm phiên SSO của alias chưa có danh tính | Google gọi authorize với từng request | Mỗi lần từ chối "không đủ điều kiện"; không token nào được ký; audit ghi lý do | R-06, R-22 |
@@ -280,7 +280,7 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | AC-39 | Phiên SSO 300 giây tuổi và phiên SSO 301 giây tuổi | Google gọi authorize với từng phiên | Phiên 300 giây được nhận; phiên 301 giây nhận trang lỗi, không chuyển hướng | R-09, X-09, X-10, F-05, N-03 |
 | AC-40 | Một mã hợp lệ | Hai request token song song cùng mã và verifier | Đúng một request nhận ID token; lần gọi sau đó bị từ chối | R-10 |
 | AC-41 | Một ticket hợp lệ | Hai request đổi ticket song song | Đúng một request tạo phiên SSO | R-10 |
-| AC-42 | Một ticket, một giá trị cookie phiên SSO, một mã ủy quyền của an | Dùng từng cái làm bearer token gọi mail, Drive, lịch, đổi mật khẩu và một route admin | Mỗi lần HTTP 401 | R-11 |
+| AC-42 | Một ticket, một giá trị cookie phiên SSO, một mã ủy quyền và một access token của an | Dùng từng cái làm bearer token gọi mail, Drive, lịch, đổi mật khẩu và một route admin | Mỗi lần HTTP 401 | R-11 |
 | AC-43 | An có một ticket, một phiên SSO, một mã đang chờ | An đổi mật khẩu rồi dùng từng cái | Cả ba bị từ chối | R-12, X-03, X-08, X-11 |
 | AC-44 | An có một ticket, một phiên SSO, một mã đang chờ | Admin xóa an rồi dùng từng cái | Cả ba bị từ chối | R-12 |
 | AC-79 | An có một ticket, một phiên SSO, một mã đang chờ, lặp lại cho từng sự kiện | Lần lượt: admin đặt mật khẩu tạm cho an, admin đổi vai trò an, admin đổi hub của an, admin tắt tài khoản an, hub của an bị retire; sau mỗi sự kiện dùng ticket, phiên SSO và mã | Sau mỗi sự kiện cả ba bị từ chối | R-12, X-03, X-08, X-11 |
@@ -325,6 +325,11 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | AC-88 | Kế hoạch cắt chuyển | Đối chiếu thứ tự các bước | Bước chạy thử F-01 trên staging hoàn tất đứng trước bước trỏ DNS alias-mail.inapps.net sang app mới | R-23, F-03 |
 | AC-89 | An đã mở "Bao cao Q4" trong Google, an.nguyen.doc@inapps.net đang là writer trên file | Alias mất quyền trên file (file được giao cho binh), an không mở lại file | Ngay sau thay đổi, an.nguyen.doc@inapps.net không còn quyền nào trên "Bao cao Q4" mà không cần lần mở kế tiếp; một bản ghi audit thu hồi quyền ghi alias, file và vai trò bị gỡ | R-14, R-22 |
 | AC-90 | Danh sách chức năng của app | Tìm chỗ dán link file để mở trong Google | Không có ô hay chức năng nào nhận link file; mở trong Google chỉ có ở nút Mở | R-13 |
+| AC-91 | Hai access token thật của an, một bản ghi có issuer khác issuer của app, một bản ghi có audience khác client id SSO (tạo bằng cách sửa bản ghi lưu trong bài test) | Gọi userinfo với từng token | Mỗi lần HTTP 401 invalid_token | R-05 |
+| AC-92 | Access token cấp cho an lúc T | Gọi userinfo ở T+299 giây, ở T+300 giây và ở T+301 giây | T+299 trả sub, email, email_verified; T+300 và T+301 trả HTTP 401 invalid_token | R-05, N-05, SRC-121#L18, SRC-122#L19, SRC-122#L23 |
+| AC-93 | An có một access token đang còn hạn, lặp lại cho từng sự kiện với một access token cấp ngay trước sự kiện đó | Lần lượt: đổi mật khẩu, admin đặt mật khẩu tạm, đổi vai trò, đổi hub, tắt tài khoản, xóa an, retire hub; sau mỗi sự kiện gọi userinfo với access token cấp trước sự kiện | Sau mỗi sự kiện HTTP 401 invalid_token; access token của alias khác vẫn trả sub và email | R-12, SRC-121#L19 |
+| AC-94 | Mã đã đổi thành công lúc T lấy access token | Hai ca: (a) gọi token lần hai với cùng mã, client và verifier đúng ở T+30 giây; (b) gọi token lần hai ở T+30 giây với verifier sai; rồi gọi userinfo với access token của lần đầu | (a) lần hai nhận invalid_grant, userinfo với access token lần đầu trả HTTP 401 invalid_token; (b) lần hai nhận invalid_grant, userinfo với access token lần đầu vẫn trả sub và email | R-03, SRC-121#L19, SRC-122#L18, SRC-122#L23 |
+| AC-95 | Một mã hợp lệ | Hai request token song song cùng mã, client và verifier đúng, rồi gọi userinfo với access token của request thắng | Đúng một request nhận access token; request thua nhận invalid_grant; userinfo với access token của request thắng vẫn trả sub và email | R-03, R-10, SRC-122#L18, SRC-122#L23 |
 
 ## 9. Non-functional
 
@@ -334,6 +339,7 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | N-02 | Hạn mã ủy quyền | Thời gian từ lúc cấp | tối đa 60 giây | SRC-1#L298 |
 | N-03 | Hạn phiên SSO | Thời gian sống của cookie | tối đa 300 giây | SRC-1#L306 |
 | N-04 | Hạn ID token | exp trừ iat | tối đa 300 giây | SRC-1#L299 |
+| N-05 | Hạn access token | Thời gian từ lúc cấp | tối đa 300 giây | SRC-121#L18, SRC-121#L22 |
 
 ## 10. Assumptions
 
@@ -354,3 +360,4 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | 0.1.0 | 2026-11-25 | Claude | Câu trả lời SRC-112: thay 12 CLARIFY; tuổi tính tới mili giây; verifier sai invalid_grant không giới hạn; ticket không gắn trình duyệt; R-12 mọi sự kiện SPEC-1/R-10; R-13 chỉ nhận quyền Drive ghi trực tiếp làm bằng chứng; R-14 file của mình thành writer, thư mục không cấp quyền, lỗi khác dùng thông báo R-17; R-15 link khi bị chặn tab; R-16 tên mặc định, thư mục gốc, hạn mức; R-17 hộp thoại, cắt tên, nút Về app; R-21 công bố trước rồi chờ cache; R-23 issuer và path, chạy thử staging; F-01 nút mở lại khi từ chối; thêm AC-76 tới AC-88; còn CLARIFY thu hồi quyền (câu 15) và dán link |
 | 0.1.0 | 2026-11-25 | Claude | Outline từ BRIEF-1/C-69 tới BRIEF-1/C-75, SRC-108, SRC-109; detail lên full: lưới trạng thái ba máy, bảng quyết định R-02, R-03, R-06, R-13, R-14, R-18, 72 AC; áp review specs/review/SPEC-11-0.1.0.md: R-13 thêm từ chối file hub sở hữu và công tắc bằng chứng mail, R-11 mọi route, R-06 phiên SSO và thông báo admin, R-19 thêm client secret, X-05/X-07/X-12 theo bảng R-03, DF-13, bỏ AC-29 và ASM-01, thêm AC-73 tới AC-75, 13 CLARIFY |
 | 0.1.0 | 2026-11-25 | HoaNguyen | Approved |
+| 1.0.0 | 2026-11-29 | HoaNguyen | Approved revision of 0.1.0 (major): access token mờ thay JWT RS256 theo quyết định owner (SRC-119, SRC-118#L25) |

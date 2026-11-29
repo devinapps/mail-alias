@@ -2,15 +2,15 @@
 id: SRC-118
 title: Spike: oidc-provider, quyền file ngoài hub và giới hạn OU cho DSN-4
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: spike-findings
 received: 2026-11-29
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:cbd530365161876f57c82d4f
 ---
 Spike cho DSN-4, 2026-11-29. Người làm: Claude. Môi trường: Node v24.21.0, oidc-provider 9.15.1 (npm, cài với --ignore-scripts), bộ nhớ thay adapter PostgreSQL. Mã thử nằm ngoài repo (thư mục scratchpad của phiên), không merge.
 

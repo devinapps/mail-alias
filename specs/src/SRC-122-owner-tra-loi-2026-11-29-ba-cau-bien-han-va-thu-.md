@@ -2,15 +2,15 @@
 id: SRC-122
 title: Owner trả lời 2026-11-29 ba câu biên hạn và thu hồi access token
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:696ebb2e48ce23369711926b
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau review lượt hai của revision SPEC-11 1.0.0.
 

@@ -2,15 +2,15 @@
 id: SRC-120
 title: Owner trả lời 2026-11-29 chấp nhận sửa SSO-012 cho userinfo token mờ
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-29
+approved_hash: sha256:c1d2932133179999dc361725
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau review revision SPEC-11 1.0.0.
 
