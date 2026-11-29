@@ -1,0 +1,7 @@
+{
+  "operation": "removeIdentity",
+  "input": {
+    "aliasAddress": "an.nguyen@inapps.net",
+    "recordedIdentity": "an.nguyen.doc@inapps.net"
+  }
+}

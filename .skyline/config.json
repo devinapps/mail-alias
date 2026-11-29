@@ -3,10 +3,49 @@
   "project": "mailAlias",
   "owner": "HoaNguyen",
   "root": "specs",
-  "tests": { 
-    "fast": ["pnpm typecheck", "pnpm test:unit"], 
-    "e2eFile":    "pnpm test:e2e {file}", 
-    "e2eFull": "pnpm test:e2e" 
+  "tests": {
+    "fast": [
+      "pnpm typecheck",
+      "pnpm test:unit"
+    ],
+    "e2eFile": "pnpm test:e2e {file}",
+    "e2eFull": "pnpm test:e2e"
   },
-  "testDirs": ["apps", "infra", "tools", "e2e"]
+  "testDirs": [
+    "apps",
+    "infra",
+    "tools",
+    "e2e"
+  ],
+  "domains": {
+    "tai-khoan": [
+      "SPEC-1",
+      "SPEC-7",
+      "SPEC-10",
+      "SPEC-11"
+    ],
+    "alias": [
+      "SPEC-2",
+      "SPEC-6"
+    ],
+    "mail": [
+      "SPEC-3",
+      "SPEC-5"
+    ],
+    "lich": [
+      "SPEC-8"
+    ],
+    "drive": [
+      "SPEC-9"
+    ],
+    "nen-tang": [
+      "SPEC-4"
+    ]
+  },
+  "domainDeps": {
+    "tai-khoan": [
+      "alias",
+      "drive"
+    ]
+  }
 }

@@ -1,0 +1,12 @@
+{
+  "status": 409,
+  "body": {
+    "code": "SHARING_DISABLED",
+    "details": {
+      "message": "Chủ file Khach Hang Ngoai đã tắt chia sẻ lại, nên không mở được \"Bao cao Q4\" trong Google. Bạn hãy hỏi chủ file.",
+      "fileName": "Bao cao Q4",
+      "ownerName": "Khach Hang Ngoai",
+      "previewable": true
+    }
+  }
+}

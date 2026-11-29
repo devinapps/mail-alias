@@ -1,0 +1,10 @@
+{
+  "status": 422,
+  "body": {
+    "code": "IDENTITY_NOT_DERIVABLE",
+    "details": {
+      "message": "Không mở được trong Google với địa chỉ này. Bạn có thể xem file trong app.",
+      "previewable": true
+    }
+  }
+}

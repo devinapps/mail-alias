@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Pragma": "no-cache"
+  },
+  "body": {
+    "access_token": "<bearer token app cấp>",
+    "token_type": "Bearer",
+    "expires_in": 300,
+    "id_token": "<JWT RS256: iss https://alias-mail.inapps.net, aud google-sso-client, sub và email an.nguyen.doc@inapps.net, email_verified true, nonce nc_55f0, exp tối đa 300 giây>"
+  }
+}

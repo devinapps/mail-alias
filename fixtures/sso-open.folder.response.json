@@ -1,0 +1,9 @@
+{
+  "status": 422,
+  "body": {
+    "code": "FOLDER_NOT_OPENABLE",
+    "details": {
+      "message": "Thư mục không mở được trong Google. Hãy mở thư mục trong app."
+    }
+  }
+}

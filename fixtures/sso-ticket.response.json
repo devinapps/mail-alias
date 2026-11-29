@@ -1,0 +1,8 @@
+{
+  "status": 302,
+  "headers": {
+    "Set-Cookie": "sso_session=<giá trị phiên SSO>; HttpOnly; Secure; SameSite=Lax; Path=/oidc; Max-Age=300",
+    "Location": "https://accounts.google.com/AccountChooser?Email=an.nguyen.doc%40inapps.net&continue=https%3A%2F%2Fdocs.google.com%2Fdocument%2Fd%2Ffil_q3%2Fedit"
+  },
+  "body": null
+}

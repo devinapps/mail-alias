@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "body": {
+    "code": "IDENTITY_ADDRESS_TAKEN",
+    "details": {
+      "message": "Địa chỉ an.nguyen.doc@inapps.net đã có người dùng, chưa tạo được danh tính để mở file trong Google."
+    }
+  }
+}

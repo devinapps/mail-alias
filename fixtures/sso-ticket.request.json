@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/oidc/open",
+  "query": {
+    "ticket": "<ticket mở cấp cho an.nguyen cách đây 20 giây>"
+  }
+}

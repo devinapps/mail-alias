@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "body": {
+    "issuer": "https://alias-mail.inapps.net",
+    "authorization_endpoint": "https://alias-mail.inapps.net/oidc/authorize",
+    "token_endpoint": "https://alias-mail.inapps.net/oidc/token",
+    "userinfo_endpoint": "https://alias-mail.inapps.net/oidc/userinfo",
+    "jwks_uri": "https://alias-mail.inapps.net/oidc/jwks.json",
+    "response_types_supported": ["code"],
+    "grant_types_supported": ["authorization_code"],
+    "subject_types_supported": ["public"],
+    "id_token_signing_alg_values_supported": ["RS256"],
+    "scopes_supported": ["openid", "email", "profile"],
+    "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
+    "code_challenge_methods_supported": ["S256"]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "result": "partial",
+  "removed": [],
+  "leftover": [
+    { "account": "an.nguyen.doc@inapps.net", "reason": "Google không xác nhận gỡ xong" }
+  ],
+  "accountState": "cleanup_pending"
+}

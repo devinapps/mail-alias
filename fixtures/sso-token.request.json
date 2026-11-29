@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/oidc/token",
+  "headers": {
+    "Authorization": "Basic <client_id:client_secret>",
+    "Content-Type": "application/x-www-form-urlencoded"
+  },
+  "form": {
+    "grant_type": "authorization_code",
+    "code": "<mã ủy quyền cấp 30 giây trước>",
+    "redirect_uri": "https://accounts.google.com/oidcrp/01659hun1zngvsw/cb",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status": 403,
+  "headers": {
+    "Content-Type": "text/html; charset=utf-8"
+  },
+  "body": {
+    "page": "Không đủ điều kiện để đăng nhập Google qua app.",
+    "button": "Về app",
+    "redirect": false,
+    "signed": false
+  }
+}

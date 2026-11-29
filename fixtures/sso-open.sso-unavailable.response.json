@@ -1,0 +1,9 @@
+{
+  "status": 503,
+  "body": {
+    "code": "SSO_UNAVAILABLE",
+    "details": {
+      "message": "Đăng nhập Google không dùng được lúc này."
+    }
+  }
+}

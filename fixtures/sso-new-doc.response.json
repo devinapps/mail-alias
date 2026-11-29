@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "body": {
+    "status": "ready",
+    "fileId": "fil_new1",
+    "fileName": "Tài liệu không có tiêu đề",
+    "identityAddress": "an.nguyen.doc@inapps.net",
+    "openUrl": "https://alias-mail.inapps.net/oidc/open?ticket=<ticket mở>"
+  }
+}

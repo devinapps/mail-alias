@@ -1,0 +1,9 @@
+{
+  "command": "ops identity-adopt",
+  "args": ["--apply"],
+  "env": {
+    "DATABASE_URL": "<chuỗi kết nối>",
+    "CONFIG_FILE": "<đường dẫn cấu hình>",
+    "LEGACY_AWS_REGION": "ap-southeast-1"
+  }
+}

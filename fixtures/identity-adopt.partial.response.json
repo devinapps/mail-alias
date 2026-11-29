@@ -1,0 +1,14 @@
+{
+  "exitCode": 1,
+  "report": {
+    "mode": "apply",
+    "error": "Không đọc được DynamoDB của app cũ sau alias thứ 2",
+    "adopted": [
+      { "alias": "an.nguyen@inapps.net", "identity": "an.nguyen.doc@inapps.net", "adoptedAt": "2026-11-26T01:00:00Z" },
+      { "alias": "binh.le@inapps.net", "identity": "binh.le.doc@inapps.net", "adoptedAt": "2026-11-26T01:00:02Z" }
+    ],
+    "skipped": [],
+    "unchanged": [],
+    "rerun": "Chạy lại lệnh: các alias đã ghi không đổi (SPEC-10/R-10)"
+  }
+}
