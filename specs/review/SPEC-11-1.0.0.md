@@ -50,4 +50,6 @@ Phạm vi: ba mục đổi (R-05, AC-22, AC-23) do owner giữ access token mờ
 | 11 | N-04 | 3 | Thiếu dòng NFR cho hạn access token | Đã sửa: thêm N-05 |
 | 12 | R-05 ↔ SRC-1#L300 | 7 | Lệch khỏi yêu cầu khách chưa ghi | R-05 đã trích SRC-120#L21; dòng Change log khi duyệt ghi lý do |
 
-Số phát hiện làm artifact đổi: 6 (#4, #6, #7, #10, #11 và cite). Q-J1..Q-J3 chờ owner; chưa `review-stamp`.
+Số phát hiện làm artifact đổi: 6 (#4, #6, #7, #10, #11 và cite).
+
+Owner trả lời Q-J1..Q-J3 theo đề xuất (SRC-122): R-03 giới hạn thu hồi trong 60 giây đầu với client và verifier đúng, bên thua cuộc đua không tính là dùng lại (đã sửa, AC-94 tách hai ca, thêm AC-95 cho cuộc đua); R-05 ghi hết hiệu lực tại đúng giây 300 và AC-92 đo thêm T+300; AC-91 giữ như phòng thủ chiều sâu. Các thay đổi này áp dụng đúng đề xuất của reviewer, chưa có reviewer thứ ba kiểm lại.
