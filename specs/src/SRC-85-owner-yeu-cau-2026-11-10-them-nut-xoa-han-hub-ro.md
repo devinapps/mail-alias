@@ -2,15 +2,15 @@
 id: SRC-85
 title: Owner yêu cầu 2026-11-10 thêm nút Xóa hẳn hub rỗng
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: ticket
 received: 2026-11-10
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-10
+approved_hash: sha256:fd27d5cb27a0788307daa534
 ---
 Owner (HoaNguyen), chat ngày 2026-11-10, trang https://mailalias.inapps.technology/admin/hubs.
 
