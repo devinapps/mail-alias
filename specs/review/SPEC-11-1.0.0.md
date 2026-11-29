@@ -29,6 +29,25 @@ Phạm vi: ba mục đổi (R-05, AC-22, AC-23) do owner giữ access token mờ
 2. Hạn access token và việc hủy access token khi kết thúc phiên (R-12) chưa có trong SPEC.
 3. Phản hồi token và AC-19/20/21 mơ hồ giữa hai loại token (AC đã sửa; thêm AC cho `access_token`, `expires_in` chờ Q-I2).
 
-## Cách giải quyết
+## Cách giải quyết (lượt 1)
 
-Đã sửa 3 điểm (#6, #8 và CLARIFY cho #3). Q-I1..Q-I3 chờ owner; chưa `review-stamp`.
+Đã sửa 3 điểm (#6, #8 và CLARIFY cho #3). Q-I1..Q-I3 đã được owner trả lời (SRC-120, SRC-121) và đưa vào revision.
+
+## Lượt review thứ hai (reviewer Claude mới, phần R-03, R-05, R-12, AC mới)
+
+| # | Mục | Loại | Phát hiện | Cách giải quyết |
+| --- | --- | --- | --- | --- |
+| 1 | R-03, AC-94 | 2, 7 | Thu hồi khi dùng lại mã chỉ xảy ra khi mã chưa hết hạn 60 giây và client, verifier đúng (SRC-118#L21, L24); R-03 viết vô điều kiện | Câu hỏi Q-J1 cho owner |
+| 2 | R-03/R-10, AC-40, AC-94 | 7, 2 | Hai request đồng thời: bên thua có bị tính là dùng lại, và token bên thắng sống không | Q-J1 |
+| 3 | AC-92, R-05 | 3 | Biên 300 giây (≤ hay <, giây hay mili giây); thư viện hết hạn tại đúng 300 giây | Q-J2 |
+| 4 | R-05, AC-92 nguồn | 1 | Trích SRC-121#L22 đơn lẻ không nêu giá trị 300 | Đã sửa: trích SRC-121#L18, L19, L22 |
+| 5 | T-04, DF, S/X | 2, 5 | Chưa có thực thể access token trong dữ liệu và máy trạng thái | Ghi nhận; thêm khi viết PLAN hoặc nếu owner muốn, chưa chặn check |
+| 6 | AC-93 | 4, 6 | Câu chữ "mỗi lần một access token mới" không dựng được sau khi tắt hay xóa alias | Đã sửa: token cấp ngay trước từng sự kiện |
+| 7 | R-11, AC-42 | 2 | Access token chưa nằm trong cấm làm phiên app | Đã sửa: thêm vào R-11 và AC-42 |
+| 8 | AC-91 | 6, 8 | Dựng issuer, audience sai bằng cách sửa bản ghi lưu | Q-J3: giữ như phòng thủ chiều sâu hay bỏ |
+| 9 | AC-11 | 5 | Gộp nhiều điều; `token_type` Bearer chưa có rule | Ghi nhận cho test: assert từng vế |
+| 10 | AC-20 | 3 | Không kiểm bên gọi đổi được hạn access token | Đã sửa: AC-20 kiểm `expires_in` vẫn 300 |
+| 11 | N-04 | 3 | Thiếu dòng NFR cho hạn access token | Đã sửa: thêm N-05 |
+| 12 | R-05 ↔ SRC-1#L300 | 7 | Lệch khỏi yêu cầu khách chưa ghi | R-05 đã trích SRC-120#L21; dòng Change log khi duyệt ghi lý do |
+
+Số phát hiện làm artifact đổi: 6 (#4, #6, #7, #10, #11 và cite). Q-J1..Q-J3 chờ owner; chưa `review-stamp`.
