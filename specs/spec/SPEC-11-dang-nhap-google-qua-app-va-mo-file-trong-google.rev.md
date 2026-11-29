@@ -331,7 +331,7 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | AC-92 | Access token cấp cho an lúc T | Gọi userinfo ở T+299 giây, ở T+300 giây và ở T+301 giây | T+299 trả sub, email, email_verified; T+300 và T+301 trả HTTP 401 invalid_token | R-05, N-05, SRC-121#L18, SRC-122#L19, SRC-122#L23 |
 | AC-93 | An có một access token đang còn hạn, lặp lại cho từng sự kiện với một access token cấp ngay trước sự kiện đó | Lần lượt: đổi mật khẩu, admin đặt mật khẩu tạm, đổi vai trò, đổi hub, tắt tài khoản, xóa an, retire hub; sau mỗi sự kiện gọi userinfo với access token cấp trước sự kiện | Sau mỗi sự kiện HTTP 401 invalid_token; access token của alias khác vẫn trả sub và email | R-12, SRC-121#L19 |
 | AC-94 | Mã đã đổi thành công lúc T lấy access token | Hai ca: (a) gọi token lần hai với cùng mã, client và verifier đúng ở T+30 giây; (b) gọi token lần hai ở T+30 giây với verifier sai; rồi gọi userinfo với access token của lần đầu | (a) lần hai nhận invalid_grant, userinfo với access token lần đầu trả HTTP 401 invalid_token; (b) lần hai nhận invalid_grant, userinfo với access token lần đầu vẫn trả sub và email | R-03, SRC-121#L19, SRC-122#L18, SRC-122#L23 |
-| AC-96 | An.nguyen.doc@inapps.net đang là writer trên "Bao cao Q4"; chủ file gỡ quyền của an trực tiếp trong Google lúc T (không qua app) | Đo lúc T+14 phút và T+16 phút | Lúc T+16 phút danh tính không còn quyền nào trên "Bao cao Q4" và có một bản ghi audit thu hồi nêu alias, file, vai trò bị gỡ; không có yêu cầu nào về trạng thái lúc T+14 phút | R-14, R-22, SRC-125#L21 |
+| AC-96 | An.nguyen.doc@inapps.net đang là writer trên "Bao cao Q4"; chủ file gỡ quyền của an trực tiếp trong Google lúc T (không qua app) | Đo lúc T+15 phút | Lúc T+15 phút danh tính không còn quyền nào trên "Bao cao Q4" và có một bản ghi audit thu hồi nêu alias, file, vai trò bị gỡ; không có yêu cầu nào về trạng thái trước T+15 phút | R-14, R-22, N-06, SRC-125#L21, SRC-126#L21 |
 | AC-95 | Một mã hợp lệ | Hai request token song song cùng mã, client và verifier đúng, rồi gọi userinfo với access token của request thắng | Đúng một request nhận access token; request thua nhận invalid_grant; userinfo với access token của request thắng vẫn trả sub và email | R-03, R-10, SRC-122#L18, SRC-122#L23 |
 
 ## 9. Non-functional
@@ -343,6 +343,7 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | N-03 | Hạn phiên SSO | Thời gian sống của cookie | tối đa 300 giây | SRC-1#L306 |
 | N-04 | Hạn ID token | exp trừ iat | tối đa 300 giây | SRC-1#L299 |
 | N-05 | Hạn access token | Thời gian từ lúc cấp | tối đa 300 giây | SRC-121#L18, SRC-121#L22 |
+| N-06 | Hạn thu hồi quyền của danh tính khi alias mất quyền làm thẳng trong Google | Thời gian từ lúc thay đổi trong Google tới lúc quyền của danh tính bị thu hồi, kể cả thời gian chạy | tối đa 15 phút, là trần cam kết | SRC-125#L21, SRC-126#L21 |
 
 ## 10. Assumptions
 

@@ -30,4 +30,4 @@ Reviewer: subagent độc lập (Claude, ngữ cảnh mới, chỉ đọc), ngà
 
 ## Cách giải quyết
 
-Chưa sửa artifact; các điểm #2 đến #10 chờ owner (Q-K1..Q-K3). Chưa `review-stamp`.
+Q-K1 đã được owner trả lời (SRC-126): 15 phút là trần cam kết, đối soát mỗi 5 phút. Đã sửa: AC-96 đo ở T+15, thêm N-06 (trần 15 phút), DSN-4/CMP-14, RZ-24, DEC-08 đổi chu kỳ 5 phút (#2, #7). Các điểm #3 (ghi nới SSO-016 vào Change log), #4, #5, #6, #8, #9, #10 chờ Q-K2, Q-K3. Chưa `review-stamp`.
