@@ -1,10 +1,11 @@
 ---
 review_of: DSN-4
-reviewer: claude-subagent (không lịch sử hội thoại)
-date: 2026-11-29
+version: 0.1.0
 ---
 
 # Review DSN-4 0.1.0
+
+Reviewer: subagent độc lập (Claude, ngữ cảnh mới, không có lịch sử hội thoại, chỉ đọc), ngày 2026-11-29.
 
 ## Reviewer ChatGPT (Codex)
 

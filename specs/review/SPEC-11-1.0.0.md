@@ -1,10 +1,11 @@
 ---
 review_of: SPEC-11
-reviewer: claude-subagent (không lịch sử hội thoại)
-date: 2026-11-29
+version: 1.0.0
 ---
 
 # Review SPEC-11 revision 1.0.0
+
+Reviewer: subagent độc lập (Claude, ngữ cảnh mới, không có lịch sử hội thoại, chỉ đọc), hai lượt, ngày 2026-11-29.
 
 Phạm vi: ba mục đổi (R-05, AC-22, AC-23) do owner giữ access token mờ (SRC-119#L21). Codex không chạy lượt này (lượt trước timeout, xem báo cáo DSN-4).
 
