@@ -1,6 +1,7 @@
 ---
 review_of: SPEC-11
 version: 2.0.0
+reviewed_hash: sha256:d8a9d2ffd2cf74bc7a8ea923
 ---
 
 # Review SPEC-11 revision 2.0.0
