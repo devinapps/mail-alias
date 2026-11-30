@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.8.0
+version: 0.9.0
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-2-0.8.0.md
-parent: [SPEC-8@2.3.0]
+review:
+parent: [SPEC-8@2.4.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-20
-approved_hash: sha256:95b804e8c3989e9156f64cc6
+approved_at: 2026-11-30
+approved_hash: sha256:8fb1df8c50357c2dfc43f10e
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -128,6 +128,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | IC-04 | Nội dung sự kiện ở Google; app chỉ giữ liên kết lịch, bản ghi đồng bộ và danh sách khách theo DEC-01 | BRIEF-1/K-31, BRIEF-1/K-12 |
 | IC-05 | Thêm scope Calendar ghi phải nhập lại toàn bộ danh sách scope ở trang ủy quyền domain-wide; runbook giữ danh sách đầy đủ | SRC-1#L421 |
 | IC-07 | Scope `calendar.readonly` giữ cho health check (SPEC-4/R-12 qua DSN-1/RZ-88); scope `https://www.googleapis.com/auth/calendar` chỉ CMP-06 dùng | SRC-52#L28 |
+| IC-08 | Mở thư có lời mời: các lời gọi Google độc lập chạy song song; không gọi lại `events.get` cho sự kiện `events.list` đã trả; đường đọc không gọi `ensure()` của lịch alias; mỗi phần .ics chỉ tải một lần mỗi request | SPEC-8/N-04 |
 | IC-06 | Test tự động tạo rất ít cuộc họp Meet; việc vào được cuộc họp kiểm bằng người mở link ở trình duyệt chưa đăng nhập | SRC-1#L418, SRC-1#L419 |
 
 ## 8. Risks
@@ -170,3 +171,4 @@ flowchart LR
 | 0.6.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.5.0 (minor): realize SPEC-8/R-29 (SRC-102, SRC-103) |
 | 0.7.0 | 2026-11-19 | HoaNguyen | Approved revision of 0.6.0 (minor): API-02 trả fileId của tệp để form sửa giữ tệp cũ (SPEC-8/R-29, SRC-102#L19) |
 | 0.8.0 | 2026-11-20 | HoaNguyen | Approved revision of 0.7.0 (minor): realize SPEC-8/R-29 link tệp trong mô tả thư mời (SRC-107) |
+| 0.9.0 | 2026-11-30 | HoaNguyen | Approved revision of 0.8.0 (minor): realize SPEC-8/N-04 mở thư lời mời ≤ 2 giây (SRC-135); review skipped: chỉ thêm IC-08 realize SPEC-8/N-04 |

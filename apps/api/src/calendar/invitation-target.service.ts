@@ -25,8 +25,15 @@ const header = (message: GmailMessage, name: string): string =>
   message.payload?.headers?.find((item) => item.name.toLowerCase() === name.toLowerCase())?.value ?? '';
 
 // Đọc lời mời của một thư Gmail; dữ liệu lịch không đọc được → null.
-export async function readMessageInvitation(gmail: GmailMailClient, ref: GmailMailboxRef, message: GmailMessage, timeZone: string): Promise<InvitationEvent | null> {
-  const load = async (attachmentId: string) => (await gmail.getAttachment(ref, message.id, attachmentId)).toString('base64url');
+// `getAttachment` cho phép người gọi dùng chung byte đã tải trong cùng request (SPEC-8/N-04).
+export async function readMessageInvitation(
+  gmail: GmailMailClient,
+  ref: GmailMailboxRef,
+  message: GmailMessage,
+  timeZone: string,
+  getAttachment: (attachmentId: string) => Promise<Buffer> = (attachmentId) => gmail.getAttachment(ref, message.id, attachmentId),
+): Promise<InvitationEvent | null> {
+  const load = async (attachmentId: string) => (await getAttachment(attachmentId)).toString('base64url');
   const events = await readInvitations(message.payload ?? {}, load, timeZone).catch(() => null);
   return events?.[0] ?? null;
 }

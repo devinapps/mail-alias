@@ -174,15 +174,7 @@ export class CalendarReadService {
   async detail(accountId: string, eventId: string): Promise<EventDetail> {
     const { event, calendarId, ref, address } = await this.loadOwnEvent(accountId, eventId);
     const summary = this.summary(event, address);
-    const iCalUID = event.iCalUID ?? '';
-    const guestRows = await this.pool.query<{ address: string }>('SELECT address FROM event_guest WHERE account_id = $1 AND ical_uid = $2 ORDER BY address', [accountId, iCalUID]);
-    // DSN-2/DM-14: câu trả lời của alias nằm ở dòng attendee mang địa chỉ lịch.
-    const responseOf = (guest: string): string => {
-      const email = guest === address.toLowerCase() ? calendarId.toLowerCase() : guest;
-      return event.attendees?.find((attendee) => attendee.email.toLowerCase() === email)?.responseStatus ?? 'needsAction';
-    };
-    const guests = guestRows.rows.map((row) => ({ address: row.address, response: responseOf(row.address) }));
-    const isGuest = !summary.isOrganizer && guests.some((guest) => guest.address === address.toLowerCase());
+    const { guests, isGuest, myResponse } = await this.guestsOf(accountId, calendarId, address, event, summary.isOrganizer);
     let recurrence = event.recurrence;
     if (recurrence === undefined && event.recurringEventId !== undefined) recurrence = (await this.google().getEvent(ref, calendarId, event.recurringEventId)).recurrence;
     return {
@@ -193,11 +185,30 @@ export class CalendarReadService {
       guests,
       recurrence: recurrence?.find((line) => line.startsWith('RRULE:')) ?? null,
       isGuest,
-      myResponse: isGuest ? responseOf(address.toLowerCase()) : null,
+      myResponse,
       meet: meetOf(event),
       // DSN-2/API-02 0.7.0: fileId để form sửa giữ tệp cũ (SPEC-8/R-29).
       attachments: eventAttachments(event).map((file) => ({ ...file, fileId: summary.isOrganizer ? (event.attachments?.find((raw) => raw.fileUrl === file.url)?.fileId ?? null) : null })),
     };
+  }
+
+  // SPEC-8/N-04 (DSN-2/IC-08): cờ của thẻ lời mời tính từ sự kiện mà events.list đã trả, không events.get, không ensure() lịch alias.
+  async invitationFlags(accountId: string, calendarId: string, address: string, event: CalendarEvent): Promise<Pick<EventDetail, 'isOrganizer' | 'isGuest' | 'myResponse' | 'meet'>> {
+    const { isOrganizer } = this.summary(event, address);
+    const { isGuest, myResponse } = await this.guestsOf(accountId, calendarId, address, event, isOrganizer);
+    return { isOrganizer, isGuest, myResponse, meet: meetOf(event) };
+  }
+
+  private async guestsOf(accountId: string, calendarId: string, address: string, event: CalendarEvent, isOrganizer: boolean) {
+    const guestRows = await this.pool.query<{ address: string }>('SELECT address FROM event_guest WHERE account_id = $1 AND ical_uid = $2 ORDER BY address', [accountId, event.iCalUID ?? '']);
+    // DSN-2/DM-14: câu trả lời của alias nằm ở dòng attendee mang địa chỉ lịch.
+    const responseOf = (guest: string): string => {
+      const email = guest === address.toLowerCase() ? calendarId.toLowerCase() : guest;
+      return event.attendees?.find((attendee) => attendee.email.toLowerCase() === email)?.responseStatus ?? 'needsAction';
+    };
+    const guests = guestRows.rows.map((row) => ({ address: row.address, response: responseOf(row.address) }));
+    const isGuest = !isOrganizer && guests.some((guest) => guest.address === address.toLowerCase());
+    return { guests, isGuest, myResponse: isGuest ? responseOf(address.toLowerCase()) : null };
   }
 
   // SPEC-8/R-02, R-22: đọc sự kiện trên lịch của alias đăng nhập; id sai định dạng, không có trên lịch đó hay đã hủy đều nhận cùng một 404.

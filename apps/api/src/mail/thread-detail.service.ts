@@ -250,8 +250,14 @@ export class ThreadDetailService {
     const { open, full, summary, orphans } = loaded;
     // Một dòng tổng, chỉ mang số lượng và id thư (không địa chỉ).
     if (orphans.size > 0) logger.warn({ orphanCount: orphans.size, messageIds: [...orphans].slice(0, MAX_LOGGED_ORPHAN_IDS) }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
-    const invitation = await this.invitation(ref, session.accountId, alias, full);
-    const openAttachments = await attachmentsOf(full.payload, (attachmentId) => this.client!.getAttachment(ref, open, attachmentId));
+    // SPEC-8/N-04 (DSN-2/IC-08): mỗi tệp đính kèm tải một lần cho cả đọc lời mời lẫn bỏ trùng; hai việc chạy song song.
+    const attachmentBytes = new Map<string, Promise<Buffer>>();
+    const loadAttachment = (attachmentId: string): Promise<Buffer> => {
+      let bytes = attachmentBytes.get(attachmentId);
+      if (bytes === undefined) attachmentBytes.set(attachmentId, (bytes = this.client!.getAttachment(ref, open, attachmentId)));
+      return bytes;
+    };
+    const [invitation, openAttachments] = await Promise.all([this.invitation(ref, session.accountId, alias, full, loadAttachment), attachmentsOf(full.payload, loadAttachment)]);
     return {
       threadId,
       ...(invitation === null ? {} : { invitation }),
@@ -281,10 +287,10 @@ export class ThreadDetailService {
   }
 
   // SPEC-8/R-25, DSN-2/API-11, CMP-10: thư mở rộng gửi tới alias (To, Cc) có phần text/calendar → thẻ lời mời.
-  private async invitation(ref: GmailMailboxRef, accountId: string, alias: string, full: GmailMessage): Promise<InvitationCard | null> {
+  private async invitation(ref: GmailMailboxRef, accountId: string, alias: string, full: GmailMessage, loadAttachment?: (attachmentId: string) => Promise<Buffer>): Promise<InvitationCard | null> {
     const recipients = [...addressesOf(full, 'To'), ...addressesOf(full, 'Cc')];
     if (!hasCalendarPart(full.payload) || !recipients.some((address) => sameAddress(address, alias))) return null;
-    const event = await readMessageInvitation(this.client!, ref, full, this.config.company.timezone);
+    const event = await readMessageInvitation(this.client!, ref, full, this.config.company.timezone, loadAttachment);
     const empty = { end: null, allDay: false, location: null, organizer: null, organizerIsAlias: false, cancelled: false, event: null, attachments: [] };
     if (event === null) return { title: null, start: null, messageId: full.id, ...empty };
     const zone = this.config.company.timezone;
@@ -303,7 +309,7 @@ export class ThreadDetailService {
       messageId: full.id,
     };
     if (card.cancelled) return card;
-    const onCalendar = await this.onCalendar(ref, accountId, event.uid);
+    const onCalendar = await this.onCalendar(ref, accountId, alias, event.uid);
     if (onCalendar.cancelled) return { ...card, ...onCalendar, attachments: [] };
     // SPEC-5/R-20 (3.0.0, SRC-98): chip lấy từ ATTACH của tệp lịch trong chính thư, lọc host như SPEC-8/R-27, bỏ trùng tên và link.
     const files = eventAttachments({ attachments: event.attachments.map(({ title, mimeType, fileUrl }) => ({ fileUrl, title, ...(mimeType === null ? {} : { mimeType }) })) }).filter(
@@ -314,7 +320,7 @@ export class ThreadDetailService {
 
   // SPEC-8/R-25, SPEC-5/R-20: chỉ đọc sự kiện đã có trên lịch alias theo iCalUID; không tạo lịch, không đồng bộ. Đã hủy thì cancelled, không tệp.
   // Lỗi Calendar không làm hỏng việc mở thư: thẻ dùng dữ liệu của lời mời (SPEC-8/AC-120).
-  private async onCalendar(ref: GmailMailboxRef, accountId: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event'>> {
+  private async onCalendar(ref: GmailMailboxRef, accountId: string, alias: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event'>> {
     const none = { cancelled: false, event: null };
     if (!this.calendarClient || !this.calendars || !this.calendarRead) return none;
     const calendarId = await this.calendars.calendarId(accountId);
@@ -324,7 +330,7 @@ export class ThreadDetailService {
       const found = items.find((item) => item.recurringEventId === undefined) ?? items[0];
       if (found === undefined) return none;
       if (found.status === 'cancelled') return { cancelled: true, event: null };
-      const detail = await this.calendarRead.detail(accountId, found.id);
+      const detail = await this.calendarRead.invitationFlags(accountId, calendarId, alias, found);
       return {
         cancelled: false,
         event: { id: found.id, isOrganizer: detail.isOrganizer, isGuest: detail.isGuest, myResponse: detail.myResponse, meet: detail.meet === null ? null : { code: detail.meet.code, joinUrl: detail.meet.joinUrl } },

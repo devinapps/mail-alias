@@ -72,6 +72,39 @@ describe('chuyển tài khoản từ app cũ (SPEC-1/R-20, DSN-1/RZ-20)', () => 
     expect(((await session.json()) as { role: string }).role).toBe('admin');
   });
 
+  it('SPEC-1/AC-44 --skip-existing: alias đã do migrate chuyển trước thì bỏ qua, admin vẫn được chuyển và đăng nhập được; mặc định vẫn dừng vì already_exists', async () => {
+    await pool.query(
+      `INSERT INTO account (address, display_name, role, state, password_hash, password_version, must_change_password, hub_id)
+       VALUES ('alias.da.co@company-domain', 'Ten Cu', 'alias', 'setup_incomplete', $1, 1, false, $2)`,
+      [bcryptHash, hubId],
+    );
+    const accounts = [legacy({ address: 'alias.da.co@company-domain' }), legacy({ address: 'boss2@company-domain', role: 'admin', hubAddress: null })];
+
+    const refused = await run(accounts, ['--apply']);
+    expect(refused.code).toBe(1);
+    expect(refused.out.join('\n')).toContain('already_exists');
+    expect(await row('boss2@company-domain')).toBeUndefined();
+
+    const prepared = await run(accounts, ['--prepare', '--skip-existing']);
+    expect(prepared.code).toBe(0);
+    expect(prepared.out.join('\n')).toContain('1 tài khoản sẵn sàng');
+
+    const applied = await run(accounts, ['--apply', '--skip-existing']);
+    expect(applied.code).toBe(0);
+    expect(applied.out.join('\n')).toContain('đã chuyển 1 tài khoản');
+    expect((await row('alias.da.co@company-domain'))!.state).toBe('setup_incomplete');
+    expect((await pool.query('SELECT count(*)::int AS n FROM account')).rows[0].n).toBe(2);
+    expect((await row('boss2@company-domain'))!.role).toBe('admin');
+    expect((await login('boss2@company-domain')).status).toBe(200);
+
+    // Chạy lại: không còn gì để chuyển, không lỗi, không thêm dòng.
+    const again = await run(accounts, ['--apply', '--skip-existing']);
+    expect(again.code).toBe(0);
+    expect((await pool.query('SELECT count(*)::int AS n FROM account')).rows[0].n).toBe(2);
+    // Cờ đứng một mình, không có --prepare hay --apply: dùng sai.
+    expect((await run(accounts, ['--skip-existing'])).code).toBe(2);
+  });
+
   it('SPEC-1/AC-89 alias tắt vẫn tắt, cờ phải đổi mật khẩu giữ, phiên cũ 401, băm bcrypt của E thành Argon2id sau lần đăng nhập đúng', async () => {
     await run([legacy({ address: 'other@company-domain' })], ['--apply']);
     expect((await login('other@company-domain')).status).toBe(200);

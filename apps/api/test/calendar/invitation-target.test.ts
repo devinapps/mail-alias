@@ -313,6 +313,19 @@ describe('lời mời trong chi tiết thư và GET /api/calendar/invitation-tar
     expect(card.event).toMatchObject({ isGuest: true, isOrganizer: false, myResponse: 'needsAction', meet: { joinUrl: 'https://meet.google.com/iik-cozj-jmf' } });
   });
 
+  it('SPEC-8/N-04 sự kiện đã có trên lịch: mở thư chỉ gọi Calendar một lần events.list, không events.get, không calendars.get; .ics tải tối đa một lần', async () => {
+    const a = await login();
+    await mail(a, cardIcs(a.address));
+    await target(a.cookie);
+    const ops = ['events.list', 'events.get', 'calendars.get'] as const;
+    const before = Object.fromEntries(ops.map((op) => [op, calendarFake.callCount(op)]));
+    const attachmentsBefore = gmailFake.callCount('messages.attachments.get');
+    const card = await cardOf(a.cookie);
+    expect(card.event).toMatchObject({ isGuest: true, isOrganizer: false, myResponse: 'needsAction', meet: { joinUrl: 'https://meet.google.com/iik-cozj-jmf' } });
+    expect(Object.fromEntries(ops.map((op) => [op, calendarFake.callCount(op) - before[op]!]))).toEqual({ 'events.list': 1, 'events.get': 0, 'calendars.get': 0 });
+    expect(gmailFake.callCount('messages.attachments.get') - attachmentsBefore).toBeLessThanOrEqual(1);
+  });
+
   it('SPEC-8/AC-111 người tổ chức trong lời mời là A, chưa đồng bộ: organizerIsAlias true, event null', async () => {
     const a = await login();
     await mail(a, cardIcs(a.address, [], 'REQUEST', a.address));
