@@ -2,7 +2,10 @@
 /* SPEC-5/AC-67: nền trang theo token --page ở cả hai chế độ. */
 .admin-shell {
   background: var(--page);
-  max-width: 1200px;
+  /* PLAN-7/TK-35, SPEC-6/R-28: chiếm hết cột nội dung tới 1440px, canh giữa khi cột rộng hơn. */
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
   padding: var(--space-4) var(--gutter) var(--space-5);
 }
 
@@ -63,5 +66,35 @@
 }
 .app-shell-nav[data-drawer='open'] .app-nav-note {
   padding: 0 var(--space-2);
+  text-align: center;
+}
+
+/* PLAN-7/TK-35, SPEC-6/R-28 (SRC-78#L55, SRC-138): hàng tiêu đề (h1 trái, nút chính phải) và thẻ surface trên nền page cho bộ lọc, form, bảng, câu rỗng. */
+.admin-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.admin-page-head h1 {
+  margin: 0;
+  margin-right: auto;
+}
+.admin-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.admin-card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.admin-card .ui-empty {
+  margin: var(--space-4) 0;
   text-align: center;
 }

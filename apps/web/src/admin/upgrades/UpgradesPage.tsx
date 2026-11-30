@@ -164,7 +164,7 @@ export function UpgradesPage() {
   return (
     <main className="upgrades-page">
       <h1>{strings.admin.upgradesLink}</h1>
-      <div className="upgrades-form">
+      <div className="admin-card upgrades-form">
         <label>
           {text.addresses}
           <textarea rows={6} value={input} onChange={(event) => edit(event.target.value)} />
@@ -185,7 +185,7 @@ export function UpgradesPage() {
       {previewFailed && <ErrorBanner message={text.previewFailed} retryLabel={common.retry} onRetry={() => void preview()} />}
 
       {plan !== null && (
-        <div className="upgrades-card">
+        <div className="admin-card upgrades-card">
           <table className="upgrades-table">
             {columns}
             <tbody>
@@ -208,7 +208,7 @@ export function UpgradesPage() {
           {polling.failure === 'not_found' && <ErrorBanner message={common.runNotFound} />}
           {stoppedAt >= 0 && <ErrorBanner message={text.stopped(addressOf(stoppedAt, job!.items[stoppedAt]!))} />}
           {job !== null && job.items.length > 0 && (
-            <div className="upgrades-card">
+            <div className="admin-card upgrades-card">
               <table className="upgrades-table">
                 {columns}
                 <tbody>

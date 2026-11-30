@@ -140,7 +140,7 @@ export function AnnouncementsPage() {
           <>
             <p role="status">{text.result(status.sent_count, status.recipient_count)}</p>
             {status.failures.length > 0 && (
-              <div className="announcements-card">
+              <div className="admin-card announcements-card">
                 <table className="announcements-table">
                   <thead>
                     <tr>
@@ -180,7 +180,7 @@ export function AnnouncementsPage() {
   return (
     <main className="announcements-page">
       <h1>{strings.admin.announcementsLink}</h1>
-      <div className="announcements-form">
+      <div className="admin-card announcements-form">
         <label>
           {text.subject}
           {/* SPEC-6/R-22: ô một dòng; tab và chuỗi dán có xuống dòng vẫn gửi nguyên để server báo mã. */}

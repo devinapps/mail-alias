@@ -102,17 +102,29 @@ export function ReconciliationPage() {
       )}
       <p className="reconciliation-note">{text.note}</p>
       <div className="reconciliation-list">
-        {status === 'loading' && <Skeleton label={strings.loadingSession} />}
+        {status === 'loading' && (
+          <div className="admin-card">
+            <Skeleton label={strings.loadingSession} />
+          </div>
+        )}
         {status === 'failed' && <ErrorBanner message={text.failed} retryLabel={strings.admin.common.retry} onRetry={() => void load()} />}
-        {status === 'ready' && report?.run_id === null && <EmptyState message={text.neverRun} />}
+        {status === 'ready' && report?.run_id === null && (
+          <div className="admin-card">
+            <EmptyState message={text.neverRun} />
+          </div>
+        )}
         {status === 'ready' && report !== undefined && report.run_id !== null && (
           <>
             {report.started_at !== null && (
               <p className="reconciliation-ran">{text.ranAt(formatMailTime(report.started_at, new Date(), timeZone))}</p>
             )}
-            {hubs.length === 0 && <EmptyState message={text.empty} />}
+            {hubs.length === 0 && (
+              <div className="admin-card">
+                <EmptyState message={text.empty} />
+              </div>
+            )}
             {hubs.map((hub) => (
-              <section key={hub.hub_id} className="reconciliation-hub" aria-labelledby={`hub-${hub.hub_id}`}>
+              <section key={hub.hub_id} className="admin-card reconciliation-hub" aria-labelledby={`hub-${hub.hub_id}`}>
                 <h2 id={`hub-${hub.hub_id}`}>{hub.address}</h2>
                 <table className="reconciliation-table">
                   <thead>
