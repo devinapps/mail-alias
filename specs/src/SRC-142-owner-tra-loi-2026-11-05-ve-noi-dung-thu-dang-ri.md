@@ -2,15 +2,15 @@
 id: SRC-142
 title: Owner trả lời 2026-11-05 về nội dung thư dạng rich (chép từ SRC-44 nhánh change/rich-content)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-30
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-30
+approved_hash: sha256:1c96603cb8e42e4f88c8e84e
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-44#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Yêu cầu của owner, 2026-11-05 (HoaNguyen), nguyên văn, khi xem một thư forward đang hiện dạng văn bản thuần trong màn hội thoại:

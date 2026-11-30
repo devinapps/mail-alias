@@ -2,15 +2,15 @@
 id: SRC-146
 title: Mockup SPEC-3: chữ ký theo alias (chép từ SRC-139 nhánh change/alias-signature)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: mockup
 received: 2026-11-30
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-30
+approved_hash: sha256:ab574236a2d8bf7de3ee24a1
 ---
 Mockup chữ ký theo alias (SPEC-3 1.1.0, R-33 tới R-37): màn hình "Cài đặt → Chữ ký" và khối chữ ký trong bản soạn.
 

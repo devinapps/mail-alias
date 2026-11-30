@@ -2,15 +2,15 @@
 id: SRC-144
 title: Owner trả lời 2026-11-30 chữ ký HTML có logo theo alias (chép từ SRC-136 nhánh change/alias-signature)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-30
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-30
+approved_hash: sha256:a57d1035a2c9d5352fd2315e
 ---
 Owner (HoaNguyen), chat ngày 2026-11-30, về chữ ký cá nhân của thư.
 

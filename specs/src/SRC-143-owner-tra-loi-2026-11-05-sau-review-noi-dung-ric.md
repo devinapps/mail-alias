@@ -2,15 +2,15 @@
 id: SRC-143
 title: Owner trả lời 2026-11-05 sau review nội dung rich (chép từ SRC-45 nhánh change/rich-content)
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-30
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-30
+approved_hash: sha256:68c477a8b2f1df1c1d57f1f9
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-45#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Câu hỏi Claude gửi owner sau review SPEC-3 1.0.0, kèm lựa chọn (nguyên văn):
