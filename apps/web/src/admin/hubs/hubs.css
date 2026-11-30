@@ -1,9 +1,48 @@
 /* PLAN-7/TK-06, SPEC-6/R-09, R-06, DF-02: danh sách hub. Từ 768px là bảng; dưới 768px mỗi hub là một thẻ. */
+/* PLAN-7/TK-35, SPEC-6/R-28: lưới hai cột để nút "Kiểm delegation" (con đầu của DelegationCheck) lên hàng tiêu đề, canh phải. */
 .hubs-page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-3);
   min-width: 0;
+}
+.hubs-page > * {
+  grid-column: 1 / -1;
+}
+.hubs-page > h1 {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+}
+.hubs-delegation,
+.hubs-delegation > section {
+  display: contents;
+}
+.hubs-delegation > section > * {
+  grid-column: 1 / -1;
+}
+.hubs-delegation > section > .ui-button:first-child {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+.hubs-delegation > section > table {
+  border: 1px solid var(--border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.hubs-delegation .ui-empty {
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
 }
 .hubs-page h1 {
   font-size: var(--font-size-heading);
@@ -90,6 +129,7 @@
 .hubs-add label {
   display: flex;
   flex: 1 1 240px;
+  max-width: 480px; /* SPEC-6/R-28 */
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;

@@ -99,24 +99,20 @@ export function AccountsPage() {
 
   return (
     <main className="accounts-page">
-      <h1>{text.title}</h1>
-      <div className="accounts-toolbar">
-        <form onSubmit={onFilter} className="accounts-filter">
-          <label>
-            {text.filter}
-            <input type="text" name="filter" value={filterInput} onChange={(event) => setFilterInput(event.target.value)} />
-          </label>
-          <Button type="submit">{text.apply}</Button>
-        </form>
-        {!creating && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            {text.actions.createAlias}
+      {/* SPEC-6/R-28: tiêu đề và hai nút chính cùng hàng, nút canh phải. */}
+      <div className="admin-page-head">
+        <h1>{text.title}</h1>
+        <div className="admin-page-actions">
+          {!creating && (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              {text.actions.createAlias}
+            </Button>
+          )}
+          {/* SPEC-6/R-13: nút "Tạo admin" cạnh nút "Tạo alias". */}
+          <Button variant="primary" onClick={() => setCreatingAdmin(true)}>
+            {text.createAdmin.open}
           </Button>
-        )}
-        {/* SPEC-6/R-13: nút "Tạo admin" cạnh nút "Tạo alias". */}
-        <Button variant="primary" onClick={() => setCreatingAdmin(true)}>
-          {text.createAdmin.open}
-        </Button>
+        </div>
       </div>
       {/* SPEC-6/R-04 (1.1.0): tạo xong thì popup đóng và danh sách tải lại ở trang và bộ lọc đang xem. */}
       {creating && (
@@ -139,60 +135,69 @@ export function AccountsPage() {
         />
       )}
       {rowError !== undefined && <ErrorBanner message={rowError} />}
-      <div className="accounts-list">
-        {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
-        {failed && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(true)} />}
-        {loaded && items.length === 0 && <EmptyState message={text.empty} />}
-        {items.length > 0 && (
-          <table aria-label={text.title} className="accounts-table">
-            <thead>
-              <tr>
-                <th>{text.columns.address}</th>
-                <th>{text.columns.displayName}</th>
-                <th>{text.columns.hub}</th>
-                <th>{text.columns.role}</th>
-                <th>{text.columns.state}</th>
-                <th>{text.columns.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((account) => (
-                <tr key={account.id}>
-                  <td data-label={text.columns.address} className="account-address">
-                    {/* SPEC-6/R-03 (2.0.0): địa chỉ là nút mở chi tiết, thay cho nút "Chi tiết". */}
-                    <button type="button" className="account-address-link" onClick={() => setViewing(account)}>
-                      {account.address}
-                    </button>
-                  </td>
-                  <td data-label={text.columns.displayName}>{account.display_name}</td>
-                  <td data-label={text.columns.hub}>{account.hub?.address ?? text.noHub}</td>
-                  <td data-label={text.columns.role}>{text.roles[account.role] ?? account.role}</td>
-                  <td data-label={text.columns.state}>
-                    <span className="account-state" data-state={account.state}>
-                      {text.states[account.state] ?? text.otherState}
-                    </span>
-                  </td>
-                  <td data-label={text.columns.actions} className="account-actions">
-                    {account.address !== myAddress && <Button onClick={() => setResetting(account)}>{text.actions.resetPassword}</Button>}
-                    {/* Báo cáo kiểm thử 2026-11-09 (A2): admin không tự khóa hoặc tự xóa mình; máy chủ cũng chặn (CANNOT_DISABLE_SELF, CANNOT_DELETE_SELF). */}
-                    {account.address !== myAddress && (account.state === 'enabled' || account.state === 'disabled') && (
-                      <Button disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
-                        {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
-                      </Button>
-                    )}
-                    {/* SPEC-6/R-14: alias thì "Cấp vai trò admin", admin thì "Thu hồi vai trò admin"; dòng của chính mình không có nút vai trò. */}
-                    {account.address !== myAddress && (
-                      <Button onClick={() => setRoleTarget(account)}>{account.role === 'admin' ? strings.admin.adminRole.revoke : strings.admin.adminRole.grant}</Button>
-                    )}
-                    {/* SPEC-6/R-15: chỉ dòng setup incomplete có "Xem bước". */}
-                    {account.state === 'setup_incomplete' && <Button onClick={() => setStepsTarget(account)}>{text.steps.open}</Button>}
-                    {account.address !== myAddress && <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>}
-                  </td>
+      <div className="admin-card accounts-card">
+        <form onSubmit={onFilter} className="accounts-filter">
+          <label>
+            {text.filter}
+            <input type="text" name="filter" value={filterInput} onChange={(event) => setFilterInput(event.target.value)} />
+          </label>
+          <Button type="submit">{text.apply}</Button>
+        </form>
+        <div className="accounts-list">
+          {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
+          {failed && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(true)} />}
+          {loaded && items.length === 0 && <EmptyState message={text.empty} />}
+          {items.length > 0 && (
+            <table aria-label={text.title} className="accounts-table">
+              <thead>
+                <tr>
+                  <th>{text.columns.address}</th>
+                  <th>{text.columns.displayName}</th>
+                  <th>{text.columns.hub}</th>
+                  <th>{text.columns.role}</th>
+                  <th>{text.columns.state}</th>
+                  <th>{text.columns.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {items.map((account) => (
+                  <tr key={account.id}>
+                    <td data-label={text.columns.address} className="account-address">
+                      {/* SPEC-6/R-03 (2.0.0): địa chỉ là nút mở chi tiết, thay cho nút "Chi tiết". */}
+                      <button type="button" className="account-address-link" onClick={() => setViewing(account)}>
+                        {account.address}
+                      </button>
+                    </td>
+                    <td data-label={text.columns.displayName}>{account.display_name}</td>
+                    <td data-label={text.columns.hub}>{account.hub?.address ?? text.noHub}</td>
+                    <td data-label={text.columns.role}>{text.roles[account.role] ?? account.role}</td>
+                    <td data-label={text.columns.state}>
+                      <span className="account-state" data-state={account.state}>
+                        {text.states[account.state] ?? text.otherState}
+                      </span>
+                    </td>
+                    <td data-label={text.columns.actions} className="account-actions">
+                      {account.address !== myAddress && <Button onClick={() => setResetting(account)}>{text.actions.resetPassword}</Button>}
+                      {/* Báo cáo kiểm thử 2026-11-09 (A2): admin không tự khóa hoặc tự xóa mình; máy chủ cũng chặn (CANNOT_DISABLE_SELF, CANNOT_DELETE_SELF). */}
+                      {account.address !== myAddress && (account.state === 'enabled' || account.state === 'disabled') && (
+                        <Button disabled={busyId === account.id} onClick={() => void toggleLogin(account)}>
+                          {account.state === 'enabled' ? text.actions.disable : text.actions.enable}
+                        </Button>
+                      )}
+                      {/* SPEC-6/R-14: alias thì "Cấp vai trò admin", admin thì "Thu hồi vai trò admin"; dòng của chính mình không có nút vai trò. */}
+                      {account.address !== myAddress && (
+                        <Button onClick={() => setRoleTarget(account)}>{account.role === 'admin' ? strings.admin.adminRole.revoke : strings.admin.adminRole.grant}</Button>
+                      )}
+                      {/* SPEC-6/R-15: chỉ dòng setup incomplete có "Xem bước". */}
+                      {account.state === 'setup_incomplete' && <Button onClick={() => setStepsTarget(account)}>{text.steps.open}</Button>}
+                      {account.address !== myAddress && <Button onClick={() => setDeleting(account)}>{text.actions.delete}</Button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
       {loaded && total > 0 && (
         <nav aria-label={text.page(page, total)} className="accounts-paging">

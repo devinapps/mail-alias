@@ -7,14 +7,14 @@ owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-6-3.2.0.md
 parent: []
 supersedes:
 approved_by:
 approved_at:
 approved_hash:
 revises: 3.1.0
-revision_reason: SRC-85: thêm thao tác Xóa hẳn hub rỗng (hub đã tắt, không còn alias)
+revision_reason: SRC-85: thêm thao tác Xóa hẳn hub rỗng (hub đã tắt, không còn alias); SRC-137, SRC-138: bề rộng và thẻ của trang quản trị
 ---
 
 # SPEC-6: Giao diện quản trị
@@ -210,6 +210,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | R-25 | Chung cho các màn hình mới: job (T-07) và đợt gửi thông báo được hỏi lại trạng thái mỗi 2 giây cho tới khi xong hoặc lỗi, khi rời trang thì ngừng hỏi (chu kỳ 2 giây chờ owner theo ASM-14); một lần hỏi lỗi mạng hay lỗi máy chủ không đổi trạng thái và lần sau hỏi tiếp; 5 lần hỏi lỗi liên tiếp thì ngừng hỏi và hiện banner UI-62 có "Thử lại" (bấm thì hỏi lại ngay); server trả không tìm thấy job hay đợt gửi (404) thì ngừng hỏi và hiện UI-63 (ASM-14); mã của job hay đợt gửi đang xem được giữ trong địa chỉ trang (?job=<mã>, ?announcement=<mã>); rời trang rồi quay lại hay tải lại trang thì trang hỏi lại job hay đợt gửi đó và khôi phục tiến độ, kết quả, nút "Chạy lại", "Xóa tài khoản cũ" và "Gửi lại cho các alias lỗi" (ASM-15); "Chuyển hộp thư khác", "Soạn thông báo mới" hay sửa danh sách nâng cấp thì bỏ mã khỏi địa chỉ; trong lúc chờ một API, nút gửi của màn hình đó khóa, bấm hai lần chỉ có một lời gọi; lỗi 401 kết thúc phiên theo SPEC-1 và về trang đăng nhập; lỗi máy chủ (500 trở lên) hay lỗi mạng của một thao tác hiện "Không thực hiện được. Hãy thử lại." trừ khi rule của màn hình nêu chữ khác | SRC-80#L23, SRC-80#L27, SRC-78#L61 |
 | R-26 | Phiên alias mở bất kỳ đường /admin/* thì bị từ chối: trang chuyển về /inbox, không có menu quản trị và không có lời gọi API quản trị (SPEC-1/R-16: chức năng admin chỉ cho admin); chưa đăng nhập hay phiên đã hết hạn mở /admin/* thì về trang đăng nhập, và đăng nhập bằng tài khoản admin xong thì quay lại đúng đường đã mở (ASM-21) | SRC-1#L258, SRC-30#L16, SRC-80#L23 |
 | R-27 | Hàng hub ở trạng thái disabled có thêm nút "Xóa hẳn hub" (UI-24), cạnh "Bật hub"; hàng hub enabled không có nút này; bấm nút mở hộp thoại xác nhận nêu địa chỉ hub với câu UI-65, nút "Xóa hẳn hub" và "Hủy" ("Hủy" thì không gọi API); xác nhận thì gọi API xóa hẳn hub (quy tắc xóa hẳn hub rỗng của SPEC-2) kèm xác nhận; thành công thì danh sách tải lại, hub không còn trong danh sách; bị từ chối thì dòng lỗi dưới hàng theo mã (R-16): HUB_HAS_ACCOUNTS dùng câu UI-66, hub chưa tắt (HUB_NOT_DISABLED) và hub còn job đang chạy (HUB_BUSY) dùng câu UI-67, lỗi khác dùng câu chung UI-55; trong lúc chờ nút khóa; 401 do R-25 xử lý | SRC-85#L15 |
+| R-28 | Ở bề rộng từ 1280 trở lên, nội dung mỗi trang quản trị chiếm hết bề rộng cột nội dung tới tối đa 1440px và canh giữa khi cột rộng hơn; tiêu đề trang và các nút chính cùng một hàng, nút canh phải; nút chính chỉ là "Tạo alias", "Tạo admin" ở Tài khoản và "Kiểm delegation" ở Hub, các trang khác không đổi chỗ nút; bảng, danh sách, bộ lọc, form, trạng thái đang tải, banner lỗi và câu báo rỗng nằm trong thẻ surface trên nền page, ở mọi trang quản trị kể cả Nâng cấp alias, Chuyển nhân viên thành alias, Thông báo, Đối soát, Nhật ký audit; câu báo rỗng (ở trang có trạng thái rỗng) canh giữa trong thẻ; ô "Địa chỉ hub" rộng tối đa 480px; ở bề rộng 375 các nút chính xuống dòng dưới tiêu đề và không trang nào cuộn ngang (R-06); popup giữ bề rộng hiện có và dùng cùng token thẻ | SRC-137#L28, SRC-137#L29, SRC-137#L30, SRC-137#L34, SRC-138#L25, SRC-138#L34, SRC-138#L43, SRC-138#L48, SRC-78#L55 |
 
 <!-- decision: R-02 -->
 | C: Lần tải đầu đã xong | C: Lần tải đầu lỗi | C: Số tài khoản đã tải > 0 | A: Danh sách hiện |
@@ -486,6 +487,9 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-128 | Admin ở /admin/accounts, rộng 375 | Bấm ☰ | Ngăn kéo có Hộp thư, Lịch, Drive mờ, dòng chữ "Tài khoản admin không có hộp thư, lịch hay Drive." dưới ba mục đó, mục Quản trị và bảy mục menu; bấm Hộp thư không đổi trang | R-01 |
 | AC-129 | hub-2@example.test đang tắt, hub-1@example.test đang bật; API xóa hẳn trả thành công | Mở /admin/hubs | hàng hub-2 có nút "Xóa hẳn hub" cạnh "Bật hub"; hàng hub-1 không có nút "Xóa hẳn hub" | R-27 |
 | AC-130 | hub-2 đang tắt; API xóa hẳn trả thành công | Bấm "Xóa hẳn hub" ở hub-2, rồi "Hủy"; rồi bấm lần nữa và bấm "Xóa hẳn hub" trong hộp thoại | hộp thoại nêu địa chỉ với câu UI-65; "Hủy" thì 0 lời gọi API; xác nhận thì đúng một lời gọi kèm xác nhận, danh sách tải lại và hub-2 không còn | R-27 |
+| AC-132 | Admin ở trang Tài khoản | Mở trang ở bề rộng 1280, rồi 1920 | Ở 1280 nội dung chiếm hết cột nội dung; ở 1920 khối nội dung rộng 1440px và khoảng trống hai bên bằng nhau; "Tạo alias" và "Tạo admin" cùng hàng tiêu đề "Tài khoản", sát mép phải khối nội dung; ô lọc và bảng nằm trong một thẻ surface | R-28 |
+| AC-133 | Chưa có hub nào | Admin mở trang Hub ở 1920 | "Kiểm delegation" cùng hàng tiêu đề "Hub", canh phải; ô "Địa chỉ hub" rộng 480px trong thẻ "Thêm hub"; "Chưa có hub nào." canh giữa trong thẻ danh sách | R-28 |
+| AC-134 | Không có bản ghi audit, chưa có lượt đối soát | Admin mở Nhật ký audit, Nâng cấp alias, Chuyển nhân viên thành alias, Thông báo, Đối soát ở 1920; rồi mở Tài khoản ở 375 | Ở 1920 mỗi trang có khối nội dung rộng tối đa 1440px canh giữa, form hay bộ lọc và nội dung nằm trong thẻ surface; "Không có bản ghi nào." ở Nhật ký audit và câu "Chưa có lượt đối soát nào" ở Đối soát canh giữa trong thẻ; ở 375 "Tạo alias" và "Tạo admin" nằm dưới tiêu đề, trang không cuộn ngang | R-28 |
 | AC-131 | hub-2 đang tắt; API xóa hẳn lần lượt trả HUB_HAS_ACCOUNTS, HUB_NOT_DISABLED, HUB_BUSY, rồi lỗi máy chủ | Bấm "Xóa hẳn hub" và xác nhận bốn lần | dưới hàng hub-2 lần lượt hiện UI-66, "Hãy tắt hub trước khi xóa.", "Hub đang có thao tác chạy. Hãy thử lại sau.", và UI-55; hub-2 vẫn trong danh sách | R-27 |
 
 ## 9. Non-functional
