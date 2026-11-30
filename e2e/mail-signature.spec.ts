@@ -32,7 +32,7 @@ test.describe('chữ ký', () => {
   test('SPEC-3/AC-164 menu tài khoản có mục "Chữ ký" mở trang Cài đặt chữ ký; lưu lỗi hiện banner và giữ nội dung', async ({ page }) => {
     await mockSignature(page, { html: '<p>Lan</p>', autoInsert: true });
     await page.goto('/inbox');
-    await page.getByRole('button', { name: 'Tài khoản' }).click();
+    await page.locator('[data-session-part="menu"]').click();
     await page.getByRole('menuitem', { name: 'Chữ ký' }).click();
     await expect(page.getByRole('heading', { name: 'Chữ ký' })).toBeVisible();
     const toolbar = page.getByRole('toolbar');

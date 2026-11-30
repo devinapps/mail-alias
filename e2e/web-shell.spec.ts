@@ -194,7 +194,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(184, 56, 15)');
   });
 
-  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b91c1c kẻ #e5e5e5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b91c1c kẻ #e5e5e5', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
@@ -202,6 +202,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     const menu = page.getByRole('menu');
     expect(await menu.evaluate((el) => Array.from(el.children).map((child) => child.getAttribute('aria-label') ?? child.textContent))).toEqual([
       'Đổi mật khẩu',
+      'Chữ ký',
       'Lịch sử bảo mật',
       'Ngôn ngữ',
       'Giao diện',
@@ -269,7 +270,7 @@ test.describe('giao diện tiếng Anh', () => {
     await expect(page.getByRole('link', { name: 'Compose' })).toBeVisible();
     await expect(page.getByPlaceholder('Search mail')).toBeVisible();
     await openMenu(page);
-    await expect(page.getByRole('menuitem')).toHaveText(['Change password', 'Security history', 'Sign out']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Change password', 'Signature', 'Security history', 'Sign out']);
     await page.keyboard.press('Escape');
     await expect(subject).toHaveValue('Báo cáo');
     expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
