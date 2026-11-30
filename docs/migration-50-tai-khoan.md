@@ -35,6 +35,7 @@ Phạm vi theo quyết định của owner (SRC-132#L21): chuyển dữ liệu t
    2. `ops-cli migrate-accounts --prepare --skip-existing` (chỉ đọc) rồi `ops-cli migrate-accounts --apply --skip-existing`: chép các tài khoản còn thiếu, tức 4 admin; alias đã có thì bỏ qua thay vì báo `already_exists`. Cờ `--skip-existing` là bản thêm ở `fix(SPEC-1/AC-44)`; hành vi mặc định không đổi.
    Cả hai lệnh chạy lại an toàn (idempotent theo địa chỉ). Cần image đã chứa cờ này (build lại và deploy, xem bước chuẩn bị).
 5. **Trạng thái thư**: `ops-cli migrate-mail-state` trước khi bật đồng bộ mail (SPEC-3/R-31).
+   **Bài học lần chạy 2026-11-30:** `migrate --apply` chuyển alias sang `enabled`, và worker lập tức đồng bộ thư của chúng, tạo dòng trạng thái sai (chưa đọc, spam không vào `imported`); `migrate-mail-state` giữ nguyên dòng đã có nên không sửa được. Lần sau **dừng `mail-alias-worker-1` trước `migrate --apply`** và chỉ bật lại sau `migrate-mail-state`. Lệnh lấy metadata Gmail nay theo lô 25 thư, nghỉ 600ms, thử lại theo `Retry-After` (commit `07fb121`); với hộp thư lớn (hub có 6.000 thư) vẫn có thể gặp 429 sau nhiều phút, chạy lại là an toàn (idempotent).
 6. **Kiểm tra**: đăng nhập thử vài alias, xem hộp thư, hai thư thử probe; đối chiếu số tài khoản trong PostgreSQL với 50.
 
 ## Quay lại
