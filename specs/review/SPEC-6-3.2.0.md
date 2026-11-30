@@ -1,3 +1,9 @@
+---
+review_of: SPEC-6
+version: 3.2.0
+reviewed_hash: sha256:f7be20dd0afb55dee537dcb2
+---
+
 # Review SPEC-6 3.2.0
 
 - Reviewer: Claude (subagent mới, không lịch sử hội thoại)
