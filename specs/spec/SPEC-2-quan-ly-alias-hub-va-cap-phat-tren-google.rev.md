@@ -8,7 +8,7 @@ flow: project
 depth: full
 risk: high
 review:
-parent: [BRIEF-1@1.0.0]
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by:
 approved_at:
