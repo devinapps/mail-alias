@@ -14,9 +14,15 @@ const DEFAULT_MAX_ATTEMPTS = 6;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_RETRY_AFTER_MS = 60_000;
 
+// SPEC-3/R-31: lấy metadata theo lô nhỏ và nghỉ giữa các lô để không vượt hạn mức tốc độ của Gmail (mỗi thư lấy tốn đơn vị hạn mức).
+const DEFAULT_BATCH_SIZE = 25;
+const DEFAULT_PAUSE_MS = 600;
+
 export interface LegacyStateInitOptions {
   sleep?: (ms: number) => Promise<void>;
   maxAttempts?: number;
+  batchSize?: number;
+  pauseMs?: number;
 }
 // SPEC-3/R-31: hai label chung của app cũ không bao giờ thành Spam hay Trash ở app mới.
 const LEGACY_LABELS = ['SPAM', 'TRASH'];
@@ -34,6 +40,8 @@ export class LegacyStateInit {
 
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly maxAttempts: number;
+  private readonly batchSize: number;
+  private readonly pauseMs: number;
 
   constructor(
     private readonly pool: Pool,
@@ -42,6 +50,8 @@ export class LegacyStateInit {
   ) {
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+    this.batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
+    this.pauseMs = options.pauseMs ?? DEFAULT_PAUSE_MS;
   }
 
   // SPEC-3/R-31: thử lại khi Gmail trả 429; hết số lần thì ném lỗi 429 gốc. Lỗi khác ném ngay.
@@ -72,13 +82,20 @@ export class LegacyStateInit {
     do {
       const page = await this.retrying(() => this.gmail.listMessages(ref, { includeSpamTrash: true, maxResults: LIST_PAGE_SIZE, ...(pageToken === undefined ? {} : { pageToken }) }));
       const messages: IndexedMessage[] = [];
-      const items = await this.retrying(async () => {
-        const result = await this.gmail.batchGetMetadata(ref, page.messages.map((message) => message.id), HEADERS);
-        // Một phần của lô bị 429: thử lại cả lô (idempotent), không dừng lệnh.
-        const limited = result.find((item) => !('message' in item) && item.error instanceof GmailApiError && item.error.status === 429);
-        if (limited !== undefined && !('message' in limited)) throw limited.error;
-        return result;
-      });
+      const ids = page.messages.map((message) => message.id);
+      const items: Awaited<ReturnType<GmailMailClient['batchGetMetadata']>> = [];
+      for (let start = 0; start < ids.length; start += this.batchSize) {
+        if (start > 0) await this.sleep(this.pauseMs);
+        items.push(
+          ...(await this.retrying(async () => {
+            const result = await this.gmail.batchGetMetadata(ref, ids.slice(start, start + this.batchSize), HEADERS);
+            // Một phần của lô bị 429: thử lại cả lô nhỏ (idempotent), không dừng lệnh.
+            const limited = result.find((item) => !('message' in item) && item.error instanceof GmailApiError && item.error.status === 429);
+            if (limited !== undefined && !('message' in limited)) throw limited.error;
+            return result;
+          })),
+        );
+      }
       for (const item of items) {
         if ('message' in item) messages.push(toIndexed(item.message));
         // Thư đã bị xóa khỏi Gmail giữa list và get.

@@ -141,6 +141,26 @@ describe('Khởi tạo trạng thái mail từ app cũ (PLAN-4/TK-57)', () => {
     expect(hardWaits).toHaveLength(2);
   });
 
+  it('SPEC-3/AC-84 lấy metadata theo lô nhỏ và nghỉ giữa các lô để không vượt hạn mức Gmail: 5 thư, lô 2 thư, nghỉ 700ms giữa 3 lô', async () => {
+    const to = [a.address, b.address];
+    for (let i = 0; i < 5; i += 1) deliverMail(hub.mailbox, { from: OUTSIDE, to, labelIds: ['INBOX'] });
+    const waits: number[] = [];
+    const paced = new LegacyStateInit(pool, new GmailMailClient({ getAccessToken: async () => 'token-test' }, { baseUrl: fake.baseUrl }), {
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+      batchSize: 2,
+      pauseMs: 700,
+    });
+
+    await paced.run(new Date('2026-11-15T00:00:00Z'));
+
+    expect(fake.callCount('batch')).toBe(3);
+    expect(waits).toEqual([700, 700]);
+    expect([...(await statesOf(a.id)).values()]).toHaveLength(5);
+    expect([...(await statesOf(b.id)).values()]).toHaveLength(5);
+  });
+
   it('SPEC-3/AC-121: Restore với m1 và Not spam với m3 bị từ chối; lúc t0 + 31 ngày m1 và m3 vẫn ở Imported của A', async () => {
     const t0 = new Date('2026-11-15T00:00:00Z');
     const m1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], labelIds: ['TRASH'] });
