@@ -2,15 +2,15 @@
 id: SRC-147
 title: Owner yêu cầu 2026-11-30 gom ba nhánh lên main, gồm rich-content
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-30
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-11-30
+approved_hash: sha256:67c8a8407ae0cd8e113dab92
 ---
 Owner (HoaNguyen), chat ngày 2026-11-30, về việc đưa ba nhánh lên main để deploy.
 
