@@ -30,7 +30,10 @@ Phạm vi theo quyết định của owner (SRC-132#L21): chuyển dữ liệu t
 1. **Báo cáo định dạng băm** (chỉ đọc): `ops-cli hash-format-report`. Kỳ vọng ra số lượng theo từng định dạng; nếu có định dạng lạ thì dừng.
 2. **Danh sách cần xử lý** (chỉ đọc): `ops-cli migrate-accounts --prepare`. Xử lý hết mục trùng, tên hiển thị rỗng hay dài, alias không hub, hub thiếu trước khi đi tiếp.
 3. **Xem trước** (chỉ đọc): `ops-cli migrate --preview`. Đối chiếu số hub và alias với 50.
-4. **Áp dụng** (ghi dữ liệu thật, Google thật): theo thứ tự đã xác minh ở mục 4 phần trên, chạy `migrate-accounts --apply` và/hoặc `migrate --apply`. Lệnh chạy lại an toàn (idempotent theo địa chỉ).
+4. **Áp dụng** (ghi dữ liệu thật, Google thật), theo SRC-133:
+   1. `ops-cli migrate --apply`: tạo hub, 46 alias (trạng thái chờ thiết lập, kèm băm) và chạy kiểm ready.
+   2. `ops-cli migrate-accounts --prepare --skip-existing` (chỉ đọc) rồi `ops-cli migrate-accounts --apply --skip-existing`: chép các tài khoản còn thiếu, tức 4 admin; alias đã có thì bỏ qua thay vì báo `already_exists`. Cờ `--skip-existing` là bản thêm ở `fix(SPEC-1/AC-44)`; hành vi mặc định không đổi.
+   Cả hai lệnh chạy lại an toàn (idempotent theo địa chỉ). Cần image đã chứa cờ này (build lại và deploy, xem bước chuẩn bị).
 5. **Trạng thái thư**: `ops-cli migrate-mail-state` trước khi bật đồng bộ mail (SPEC-3/R-31).
 6. **Kiểm tra**: đăng nhập thử vài alias, xem hộp thư, hai thư thử probe; đối chiếu số tài khoản trong PostgreSQL với 50.
 
