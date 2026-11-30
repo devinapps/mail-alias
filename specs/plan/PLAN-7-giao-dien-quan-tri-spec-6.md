@@ -94,6 +94,7 @@ Bản 3.0.0 (SRC-80): toàn bộ trang quản trị chuyển vào AppShell chung
 | RZ-29 | SPEC-6/R-25 | CMP-08 | `usePolling(fetcher, 2000)`: setTimeout chuỗi, dừng khi xong, lỗi hoặc unmount; lỗi mạng/5xx đếm liên tiếp, đủ 5 thì dừng và báo UI-62 kèm `retry()`; 404 thì UI-63; mã job hay đợt gửi đồng bộ với `useSearchParams` (`?job=`, `?announcement=`); nút gửi khóa bằng cờ đang gửi để bấm hai lần chỉ một lời gọi; 401 đi qua `sessionStore` như các trang khác |
 | RZ-30 | SPEC-6/R-26 | CMP-07 | Mọi route /admin/* nằm dưới `RequireSession role="admin"`: phiên alias thì `<Navigate to="/inbox">` trước khi trang con mount (0 lời gọi API); chưa có phiên thì về /login với `state.from`, đăng nhập xong quay lại `from` |
 | RZ-31 | SPEC-6/R-27 | CMP-06 | Hàng hub disabled hiện nút "Xóa hẳn hub" cạnh "Bật hub", hàng enabled không có; nút mở hộp thoại UI-65 ("Hủy" không gọi API); xác nhận gọi `DELETE /api/admin/hubs/:id` kèm `{confirm: true}`, thành công thì tải lại danh sách; lỗi HUB_HAS_ACCOUNTS, HUB_NOT_DISABLED, HUB_BUSY và lỗi khác thành dòng lỗi dưới hàng (UI-66, UI-67, UI-55) theo cách của HubToggle; nút khóa khi chờ |
+| RZ-32 | SPEC-6/R-28 | CMP-07 | `.admin-shell` rộng 100% tới max-width 1440px, margin-inline auto; mỗi trang dùng hàng tiêu đề chung (h1 trái, nút chính phải) và lớp thẻ surface của SRC-78 cho bộ lọc, form, bảng, câu rỗng; ô "Địa chỉ hub" max-width 480px |
 
 ## 6. Decisions
 
