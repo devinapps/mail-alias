@@ -4,7 +4,7 @@ title: Lịch (SPEC-8)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-2@0.8.0]
+parent: [DSN-2@0.9.0]
 ---
 
 # PLAN-9: Lịch (SPEC-8)
@@ -88,6 +88,7 @@ Xây module Lịch của SPEC-8 theo DSN-2: backend `/api/calendar/*`, đồng b
 | [x] | TK-41 | Web gắn tệp trong form sự kiện (SPEC-8/R-29): nút Thêm tệp, hộp chọn tệp Drive và tải lên, chip có nút gỡ, khóa khi đủ 5, kết quả một phần với Thử lại chia sẻ; test đỏ: các AC ở cột Covers | SPEC-8/AC-130, SPEC-8/AC-131, SPEC-8/AC-133, SPEC-8/AC-136, SPEC-8/AC-140, SPEC-8/AC-141, SPEC-8/AC-142, SPEC-8/AC-143, SPEC-8/AC-144, SPEC-8/AC-145 | apps/web/src/calendar/EventForm.tsx, apps/web/src/calendar/EventForm.test.tsx, apps/web/src/calendar/AttachFileDialog.tsx, apps/web/src/calendar/api.ts, apps/web/src/calendar/calendar.css, apps/web/src/i18n/vi.ts, apps/web/src/i18n/en.ts, apps/web/src/i18n/i18n.test.ts, e2e/calendar-ui.spec.ts | TK-40 |
 | [x] | TK-42 | Form sửa giữ tệp cũ (SPEC-8/R-29, DSN-2/API-02 0.7.0): DSN-2/API-02 trả `fileId` của từng tệp; form sửa "Mọi lần" hiện sẵn chip của tệp đã gắn và gửi cả danh sách; test đỏ: AC ở cột Covers | SPEC-8/AC-137, SPEC-8/AC-138 | apps/api/src/calendar/calendar-read.service.ts, apps/api/test/calendar/calendar-read.test.ts, apps/api/src/calendar/calendar-write.service.ts, apps/api/src/calendar/dto/event.dto.ts, apps/api/test/calendar/event-files.test.ts, fixtures/calendar-event-detail.response.json, apps/web/src/calendar/EventForm.tsx, apps/web/src/calendar/EventDetail.tsx, apps/web/src/calendar/EventForm.test.tsx, apps/web/src/calendar/api.ts | TK-41 |
 | [x] | TK-43 | Khối "Tệp đính kèm:" trong mô tả thư mời và thư cập nhật (SPEC-8/R-29, DSN-2/RZ-29 0.8.0): ghép tên và link Drive từng tệp vào mô tả của thư, không ghi vào sự kiện Google; test đỏ: AC ở cột Covers | SPEC-8/AC-146, SPEC-8/AC-147, SPEC-8/AC-148, SPEC-8/AC-149, SPEC-8/AC-150, SPEC-8/AC-151 | apps/api/src/calendar/calendar-write.service.ts, apps/api/test/calendar/event-files.test.ts | TK-42 |
+| [x] | TK-44 | Mở thư lời mời nhanh (SPEC-8/N-04, DSN-2/IC-08): thẻ lời mời tính isOrganizer, isGuest, myResponse, meet từ sự kiện `events.list` đã trả, không `events.get`, không `ensure()`; tải .ics một lần mỗi request dùng chung cho đọc lời mời và bỏ trùng đính kèm; đọc lời mời và đính kèm chạy song song; test đỏ: sự kiện đã có trên lịch, mở thư chỉ gọi Calendar một lần `events.list`, không `events.get`, không `calendars.get`, mỗi tệp .ics tải tối đa một lần | SPEC-8/N-04, DSN-2/IC-08 | apps/api/src/mail/thread-detail.service.ts, apps/api/src/calendar/calendar-read.service.ts, apps/api/src/calendar/invitation-target.service.ts, apps/api/test/calendar/invitation-target.test.ts | TK-37 |
 
 ## 8. Notes
 
