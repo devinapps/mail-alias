@@ -1,18 +1,18 @@
 ---
 id: SPEC-9
 title: Drive của alias
-version: 0.2.2
+version: 0.2.3
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
 review:
-parent: [BRIEF-1@1.0.0]
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-07
-approved_hash: sha256:995fafd5590a58cc3c70df8e
+approved_at: 2026-11-30
+approved_hash: sha256:06b5400c8c3e8ec7bfed8735
 ---
 
 # SPEC-9: Drive của alias
@@ -312,3 +312,4 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | 0.2.0 | 2026-11-06 | HoaNguyen | Approved revision of 0.1.0 (minor): detail: acceptance criteria and decision tables; detailed: depth full |
 | 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
 | 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
+| 0.2.3 | 2026-11-30 | HoaNguyen | Approved revision of 0.2.2 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |

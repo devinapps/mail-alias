@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 2.4.0
+version: 2.4.1
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
 review:
-parent: [BRIEF-1@1.0.0]
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-11-30
-approved_hash: sha256:aca01545ce3a57a66eb2f21e
+approved_hash: sha256:969e57723bdc56821f100b70
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -401,3 +401,4 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 2.2.0 | 2026-11-19 | HoaNguyen | Approved revision of 2.1.0 (minor): Gắn tệp Drive khi tạo, sửa sự kiện, tự chia sẻ cho khách (SRC-102, SRC-103) |
 | 2.3.0 | 2026-11-20 | HoaNguyen | Approved revision of 2.2.0 (minor): link tệp Drive trong mô tả thư mời (SRC-107) |
 | 2.4.0 | 2026-11-30 | HoaNguyen | Approved revision of 2.3.0 (minor): thêm N-04: p95 mở thư lời mời lịch ≤ 2 giây (SRC-135); review skipped: chỉ thêm NFR N-04, không đổi rule hay quyền |
+| 2.4.1 | 2026-11-30 | HoaNguyen | Approved revision of 2.4.0 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |
