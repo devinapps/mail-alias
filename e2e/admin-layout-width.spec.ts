@@ -146,6 +146,25 @@ test.describe('bề rộng và thẻ trang quản trị', () => {
     const reconCard = await expectSurfaceCard(page, never);
     await centeredIn(never, reconCard);
     await page.screenshot({ path: shot('SPEC-6-AC-134-reconciliation', 1920) });
+
+    await page.goto('/admin/conversions');
+    await expect(page.getByRole('heading', { name: 'Chuyển nhân viên thành alias', level: 1 })).toBeVisible();
+    await expectShellWidth(page, 1920);
+    await expectSurfaceCard(page, page.locator('input[name="employee_address"]'));
+    await page.screenshot({ path: shot('SPEC-6-AC-134-conversions', 1920) });
     await checkAxe(page, 'SPEC-6-AC-134');
+  });
+
+  test('SPEC-6/AC-134 Tài khoản ở 375: "Tạo alias" và "Tạo admin" nằm dưới tiêu đề, trang không cuộn ngang', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await mockAdmin(page, {});
+    await page.goto('/admin/accounts');
+    const heading = page.getByRole('heading', { name: 'Tài khoản', level: 1 });
+    await expect(heading).toBeVisible();
+    const t = await box(heading);
+    for (const name of ['Tạo alias', 'Tạo admin']) expect((await box(page.getByRole('button', { name }))).y).toBeGreaterThanOrEqual(t.y + t.height);
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    await page.screenshot({ path: shot('SPEC-6-AC-134-accounts', 375) });
   });
 });
