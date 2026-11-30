@@ -36,7 +36,9 @@ const NOT_ID_TARGETED = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST 
   // PLAN-10/TK-19: danh sách và tìm Drive không nhận id; cô lập của chúng chứng minh ở SPEC-9/AC-07 (test/drive/drive-list.test.ts).
   'GET /api/drive/items', 'GET /api/drive/search',
   // PLAN-10/TK-09: dung lượng chỉ của alias đăng nhập, không nhận id (SPEC-9/R-08, DSN-3/API-03).
-  'GET /api/drive/usage'];
+  'GET /api/drive/usage',
+  // PLAN-4/TK-70: chữ ký và logo của alias lấy từ phiên (không nhận id); :sha256 chỉ khớp logo của chính alias (DSN-1/API-104).
+  'GET /api/mail/signature', 'PUT /api/mail/signature', 'PUT /api/mail/signature/logo', 'GET /api/mail/signature/logo/:sha256', 'DELETE /api/mail/signature/logo'];
 const SCANNED_PREFIXES = ['/api/mail', '/api/files', '/api/drive'];
 
 interface Reply {

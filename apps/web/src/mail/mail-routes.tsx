@@ -5,6 +5,7 @@ import { ComposeScreen } from './ComposeScreen';
 import { ConversationScreen } from './ConversationScreen';
 import { MailLayout } from './MailLayout';
 import { SearchScreen } from './SearchScreen';
+import { SignatureSettings } from './signature/SignatureSettings';
 import { ThreadListScreen } from './ThreadListScreen';
 import { mailStrings, parseView, viewPath } from './view-route';
 
@@ -56,6 +57,8 @@ export const mailRoutes: RouteObject[] = [
           { path: '/mail/thread/:threadId', element: <ConversationRoute /> },
           // Đứng trước `/mail/:view?` để `search` không bị coi là tên view (parseView sẽ đưa về Inbox).
           { path: '/mail/search', element: <SearchScreen /> },
+          // SPEC-3/R-33: Cài đặt → Chữ ký, mở từ menu tài khoản; đứng trước `/mail/:view?`.
+          { path: '/mail/signature', element: <SignatureSettings /> },
           { path: '/mail/compose/:messageId?', element: <ComposeRoute /> },
           { path: '/mail/:view?', element: <ViewScreen /> },
         ],

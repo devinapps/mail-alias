@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GOOGLE_FLOW } from '../../src/google/google-flow';
 import { GmailMailClient } from '../../src/google/gmail-mail.client';
-import { buildMimeMessage } from '../../src/mail/mime-builder';
+import { buildMimeMessage, composeSignedBody } from '../../src/mail/mime-builder';
 import { testAddress } from '../support/accounts';
 import { FakeGmail } from '../support/fake-gmail';
 
@@ -199,5 +199,54 @@ describe('bộ dựng MIME (PLAN-4/TK-30)', () => {
     expect(header(headers, 'content-type')).toMatch(/^multipart\/alternative/);
     expect(decodeText(alternative[0]!)).toBe('plain');
     expect(decodeText(alternative[1]!)).toBe('<p>rich ✓</p>');
+  });
+});
+
+// PLAN-4/TK-71, DSN-1/RZ-103, RZ-104: chữ ký trong thư gửi đi.
+describe('MIME có chữ ký (PLAN-4/TK-71)', () => {
+  const SHA = 'a'.repeat(64);
+  const LOGO_SRC = `/api/mail/signature/logo/${SHA}`;
+  const base = { from: { displayName: 'A', address: ALIAS }, to: [OUTSIDE], subject: 's' };
+
+  it('SPEC-3/AC-161 chữ ký dạng chữ: link thành "chữ (URL)", logo thành alt, thân rồi chữ ký rồi phần trích', () => {
+    const html = `<p><a href="https://inapps.net" target="_blank" rel="noopener noreferrer">InApps</a></p><p><img src="${LOGO_SRC}" alt="InApps logo"></p>`;
+    const { text } = composeSignedBody('Chao', 'Thu goc', html, SHA);
+    expect(text).toContain('InApps (https://inapps.net)');
+    expect(text).toContain('InApps logo');
+    expect(text).not.toContain('<');
+    expect(text.indexOf('Chao')).toBeLessThan(text.indexOf('InApps (https://inapps.net)'));
+    expect(text.indexOf('InApps logo')).toBeLessThan(text.indexOf('Thu goc'));
+  });
+
+  it('SPEC-3/AC-156 phần HTML: thân và phần trích escape nguyên văn, mỗi dòng một <br>, chữ ký ở giữa; src logo thành cid:', () => {
+    const { html } = composeSignedBody('<b>Giá</b>\nhai', 'Thư gốc <b>x</b>', `<p>Ký <img src="${LOGO_SRC}" alt="l"></p>`, SHA);
+    expect(html).toContain('&lt;b&gt;Giá&lt;/b&gt;<br>hai');
+    expect(html).toContain('Thư gốc &lt;b&gt;x&lt;/b&gt;');
+    expect(html.indexOf('hai')).toBeLessThan(html.indexOf('Ký'));
+    expect(html.indexOf('Ký')).toBeLessThan(html.indexOf('Thư gốc'));
+    expect(html).toContain(`src="cid:logo-${SHA}@mail-alias"`);
+    expect(html).not.toContain('/api/mail/signature/logo');
+  });
+
+  it('SPEC-3/AC-155 có logo: multipart/alternative{text/plain, multipart/related{text/html, ảnh inline Content-ID}}; không logo thì không lớp related', () => {
+    const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const raw = buildMimeMessage({ ...base, text: 't', html: `<img src="cid:logo-${SHA}@mail-alias">`, inline: { contentId: `logo-${SHA}@mail-alias`, contentType: 'image/png', content: logo } });
+    const { head, body } = splitMessage(raw);
+    const top = header(parseHeaders(head), 'content-type')!;
+    expect(top).toMatch(/^multipart\/alternative/);
+    const [plain, related] = parts(body, boundaryOf(top)) as [string, string];
+    expect(splitMessage(plain).head).toMatch(/text\/plain/);
+    const relatedHeaders = parseHeaders(splitMessage(related).head);
+    expect(header(relatedHeaders, 'content-type')).toMatch(/^multipart\/related/);
+    const [htmlPart, image] = parts(splitMessage(related).body, boundaryOf(header(relatedHeaders, 'content-type')!)) as [string, string];
+    expect(splitMessage(htmlPart).head).toMatch(/text\/html/);
+    const imageHeaders = parseHeaders(splitMessage(image).head);
+    expect(header(imageHeaders, 'content-type')).toBe('image/png');
+    expect(header(imageHeaders, 'content-id')).toBe(`<logo-${SHA}@mail-alias>`);
+    expect(header(imageHeaders, 'content-disposition')).toBe('inline');
+    expect(Buffer.from(splitMessage(image).body.replace(/\s/g, ''), 'base64')).toEqual(logo);
+
+    const noLogo = buildMimeMessage({ ...base, text: 't', html: '<p>x</p>' });
+    expect(noLogo).not.toContain('multipart/related');
   });
 });

@@ -53,6 +53,10 @@ export interface SendInput extends ComposeFields {
   idempotencyKey: string;
   subject: string;
   bodyText: string;
+  // Phần trích thư gốc (Reply, Reply all, Forward); rỗng hay thiếu thì bỏ trường.
+  quotedText?: string;
+  // Bản soạn đang có khối chữ ký (SPEC-3/R-36); false thì bỏ trường.
+  signature?: boolean;
   reply?: { messageId: string; mode: ComposeMode };
   // Chỉ có ở Forward: partId các đính kèm gốc còn giữ (mảng rỗng là bỏ hết).
   forwardAttachmentIds?: string[];
@@ -70,6 +74,8 @@ export function buildSendBody(input: SendInput): SendRequest {
     subject: input.subject,
     bodyText: input.bodyText,
   };
+  if (input.quotedText !== undefined && input.quotedText !== '') body.quotedText = input.quotedText;
+  if (input.signature === true) body.signature = true;
   if (input.uploadIds !== undefined && input.uploadIds.length > 0) body.uploadIds = input.uploadIds;
   if (input.reply !== undefined) {
     body.reply = { messageId: input.reply.messageId, mode: input.reply.mode };

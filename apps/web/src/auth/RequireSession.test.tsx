@@ -231,7 +231,7 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
 
-  it('SPEC-5/AC-21 tên hiển thị 80 ký tự nằm trong phần tử cắt một dòng, có title là tên đầy đủ; menu mở có ba mục', async () => {
+  it('SPEC-5/AC-21 tên hiển thị 80 ký tự nằm trong phần tử cắt một dòng, có title là tên đầy đủ; menu mở có bốn mục', async () => {
     const longName = 'N'.repeat(80);
     sessionStore.set({ ...alias, displayName: longName });
     const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
@@ -241,7 +241,7 @@ describe('route guard theo phiên và vai trò', () => {
     expect(name.getAttribute('title')).toBe(longName);
     expect(name.className).toContain('session-bar-name');
     openAccountMenu();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });
 
   it('SPEC-5/AC-22 phiên admin ở /admin có cùng thanh phiên với tên hiển thị của admin', async () => {
@@ -276,14 +276,14 @@ describe('route guard theo phiên và vai trò', () => {
   });
 
   // PLAN-6/TK-16, SPEC-5/R-09 (1.0.0): menu tài khoản.
-  it('SPEC-5/AC-45 menu có Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất (đỏ, đường kẻ trên); Đổi mật khẩu tới /change-password, Lịch sử bảo mật tới /security-history, menu đóng', async () => {
+  it('SPEC-5/AC-45 menu có Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, Đăng xuất (đỏ, đường kẻ trên); Đổi mật khẩu tới /change-password, Lịch sử bảo mật tới /security-history, menu đóng', async () => {
     sessionStore.set(alias);
     const router = open('/inbox');
     await screen.findByText(alias.displayName);
     openAccountMenu();
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual([strings.changePassword.title, strings.securityHistory.link, strings.logout.button]);
-    expect(items[2]!.className).toContain('account-menu-danger');
+    expect(items.map((item) => item.textContent)).toEqual([strings.changePassword.title, strings.signature.title, strings.securityHistory.link, strings.logout.button]);
+    expect(items[3]!.className).toContain('account-menu-danger');
     fireEvent.click(screen.getByRole('menuitem', { name: strings.changePassword.title }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/change-password'));
     expect(screen.queryByRole('menu')).toBeNull();

@@ -119,3 +119,30 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* SPEC-3/R-33: menu tài khoản (mục "Chữ ký"). */
+.session-bar-menu {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.session-bar-name-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.session-bar-menu-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  min-width: 140px;
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}

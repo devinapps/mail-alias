@@ -14,7 +14,7 @@ approved_by:
 approved_at:
 approved_hash:
 revises: 0.4.0
-revision_reason: R-21 ưu tiên HTML đã làm sạch (SRC-142, SRC-143, chép từ SPEC-3 1.0.0 nhánh rich-content); chữ ký theo alias R-33..R-37 (SRC-144, SRC-146); SRC-147
+revision_reason: R-21 ưu tiên HTML đã làm sạch (SRC-142, SRC-143, chép từ SPEC-3 1.0.0 nhánh rich-content); chữ ký theo alias R-33..R-37 (SRC-144, SRC-146); đưa lên main theo SRC-147#L26, SRC-147#L30
 ---
 
 # SPEC-3: Mail

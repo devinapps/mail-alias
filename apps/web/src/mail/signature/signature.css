@@ -1,0 +1,100 @@
+/* PLAN-4/TK-73, SRC-139: trang Cài đặt chữ ký và khối chữ ký trong bản soạn; chỉ dùng token của styles/tokens.css. */
+.signature-settings {
+  max-width: 720px;
+}
+
+.signature-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.signature-toolbar,
+.signature-actions,
+.signature-block-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.signature-editor {
+  min-height: 140px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.signature-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+}
+.signature-editor img,
+.signature-preview img {
+  max-width: 100%;
+  height: auto;
+}
+
+.signature-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+
+.signature-auto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.signature-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.signature-block {
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.signature-preview {
+  overflow-wrap: anywhere;
+}
+.signature-action {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.signature-quote {
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Lớp phủ: Cài đặt chữ ký mở trên bản soạn, bản soạn vẫn nằm nguyên phía dưới. */
+.signature-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  padding: var(--space-4) var(--gutter);
+  background: var(--surface);
+}
