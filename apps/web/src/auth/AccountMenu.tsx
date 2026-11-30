@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 import { useStrings } from '../i18n';
 import { preferencesStore, usePreferences, type Prefs } from '../ui/preferences';
+import { sessionStore } from './session-store';
 
 // PLAN-6/TK-24, TK-25, SPEC-5/R-18: hai nhóm chọn; chữ ở vi.ts và en.ts.
 const choiceGroups = [
@@ -23,6 +24,9 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
   const navigate = useNavigate();
   const prefs = usePreferences();
   const strings = useStrings();
+  const session = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+  // SPEC-5/R-09 (3.1.0): phiên đang phải đổi mật khẩu (SPEC-1/R-14) không có mục "Chữ ký".
+  const isAlias = session.kind === 'active' && session.session.role === 'alias' && !session.session.mustChangePassword;
   const labels = { lang: { label: strings.preferences.language, options: strings.preferences.langs }, theme: { label: strings.preferences.theme, options: strings.preferences.themes } };
 
   // SPEC-5/AC-23: yêu cầu đăng xuất kết thúc (lỗi) thì menu đóng, kể cả khi người dùng mở lại menu trong lúc chờ.
@@ -73,6 +77,12 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
           <button type="button" role="menuitem" onClick={() => go('/change-password')}>
             {strings.changePassword.title}
           </button>
+          {/* SPEC-5/R-09 (3.1.0), SPEC-3/R-33: phiên alias có mục "Chữ ký" ngay sau "Đổi mật khẩu". */}
+          {isAlias && (
+            <button type="button" role="menuitem" onClick={() => go('/mail/signature')}>
+              {strings.signature.title}
+            </button>
+          )}
           <button type="button" role="menuitem" data-session-part="history" onClick={() => go('/security-history')}>
             {strings.securityHistory.link}
           </button>

@@ -1,13 +1,13 @@
 ---
 id: BRIEF-1
 title: Alias Mail App
-version: 1.0.0
+version: 1.1.0
 status: approved
 owner: HoaNguyen
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-10-27
-approved_hash: sha256:04187f4a7838230f6e8fbd59
+approved_at: 2026-11-30
+approved_hash: sha256:10f25ad5b5e9ba8456cdf0b0
 risk: high
 ---
 
@@ -185,7 +185,7 @@ App hiện tại tải nội dung email khá lâu, và nội dung từng email c
 | K-28 | Phiên app sang endpoint SSO qua một ticket dùng một lần, đặt cookie SameSite=Lax với path hẹp; đăng xuất app không kết thúc phiên Google; file mở trong tab mới qua trang chọn tài khoản có điền sẵn địa chỉ danh tính | SRC-1#L472, SRC-1#L473, SRC-1#L474, SRC-1#L475 |
 | K-29 | Mọi Google API app gọi đều được bật trong project của service account, và một bước kiểm sẵn sàng tự động tách nguyên nhân (API chưa bật, thiếu quyền, scope chưa ủy quyền, hộp thư thiếu hoặc bị khóa) | SRC-1#L481 |
 | K-30 | Có production và một môi trường staging tách hẳn, phát hành tự động có kiểm sau phát hành và rollback một bước; cài đặt khai báo theo môi trường, bí mật nằm trong kho bí mật được quản lý | SRC-1#L94, SRC-1#L95 |
-| K-31 | Nội dung mail, lịch và file nằm ở Google, app chỉ giữ ngắn hạn trong bộ nhớ tạm riêng tự dọn; app chỉ lưu đăng nhập, phiên và chỉ mục | SRC-1#L15, SRC-1#L97 |
+| K-31 | Nội dung mail, lịch và file nằm ở Google, app chỉ giữ ngắn hạn trong bộ nhớ tạm riêng tự dọn; app chỉ lưu đăng nhập, phiên và chỉ mục, cộng chữ ký và logo chữ ký của từng alias | SRC-1#L15, SRC-1#L97, SRC-144#L52 |
 | K-32 | Đăng nhập bằng địa chỉ alias và mật khẩu, app là nhà cung cấp danh tính, không dùng Google OAuth; stack không bắt buộc Next.js, frontend, backend và hosting được chọn qua so sánh trong DSN | SRC-2#L27, SRC-3#L22 |
 | K-33 | Đây là bản refactoring của app hiện tại; mã nguồn ở /Users/honda/InApps/projects/inapps-alias-mail/ là nguồn tham khảo | SRC-2#L21, SRC-2#L22, SRC-3#L22 |
 | K-34 | Tài liệu dự án (BRIEF, SPEC, DSN, PLAN) viết bằng tiếng Việt; SRC giữ nguyên ngôn ngữ gốc | SRC-3#L19 |
@@ -223,3 +223,4 @@ App hiện tại tải nội dung email khá lâu, và nội dung từng email c
 | 0.1.0 | 2026-10-27 | Claude | Bản nháp đầu từ SRC-1, SRC-2 và SRC-3, viết bằng tiếng Việt |
 | 0.1.0 | 2026-10-27 | HoaNguyen | Approved |
 | 1.0.0 | 2026-10-27 | HoaNguyen | Approved revision of 0.1.0 (major): G-06 và C-87: admin truy cập hộp thư alias luôn để lại dấu vết alias thấy được (SRC-8#L80) |
+| 1.1.0 | 2026-11-30 | HoaNguyen | Approved revision of 1.0.0 (minor): K-31: cho app lưu chữ ký và logo theo alias (SRC-144#L52, SRC-147); review skipped: SPEC-1, SPEC-4 chỉ repin BRIEF-1; SPEC-2 0.8.0 phần SRC-85 chấp nhận chưa review |

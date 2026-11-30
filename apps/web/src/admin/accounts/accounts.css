@@ -9,11 +9,10 @@
   font-size: var(--font-size-heading);
 }
 
-.accounts-toolbar {
+/* PLAN-7/TK-35, SPEC-6/R-28: ô lọc và danh sách cùng một thẻ. */
+.accounts-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-3);
 }
 .accounts-filter {

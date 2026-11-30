@@ -131,7 +131,7 @@ export function ConversionsPage() {
   return (
     <main className="conversions-page">
       <h1>{strings.admin.conversionsLink}</h1>
-      <form className="conversions-form" onSubmit={(event) => event.preventDefault()}>
+      <form className="admin-card conversions-form" onSubmit={(event) => event.preventDefault()}>
         <label>
           {text.employeeAddress}
           <input type="text" name="employee_address" value={address} onChange={(event) => editTarget(setAddress)(event.target.value)} />
@@ -174,7 +174,7 @@ export function ConversionsPage() {
 
       {preview === 'failed' && <ErrorBanner message={text.previewFailed} retryLabel={strings.admin.common.retry} onRetry={() => void onPreview()} />}
       {preview !== null && preview !== 'failed' && (
-        <section className="conversions-panel">
+        <section className="admin-card conversions-panel">
           <ol aria-label={text.preview}>
             {preview.steps.map((entry, index) => (
               <li key={index}>{describeStep(entry)}</li>
@@ -186,7 +186,7 @@ export function ConversionsPage() {
       {runFailed && <ErrorBanner message={strings.admin.common.unexpected} />}
 
       {jobId !== null && (
-        <section className="conversions-panel" aria-live="polite">
+        <section className="admin-card conversions-panel" aria-live="polite">
           {polling.failure === 'stopped' && <ErrorBanner message={strings.admin.common.progressFailed} retryLabel={strings.admin.common.retry} onRetry={polling.retry} />}
           {polling.failure === 'not_found' && <ErrorBanner message={strings.admin.common.runNotFound} />}
           {job !== null && !isJobDone(job) && <p>{strings.admin.upgrades.running}</p>}

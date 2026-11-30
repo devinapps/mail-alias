@@ -108,6 +108,9 @@ export interface SendRequest {
   bcc: string[];
   subject: string;
   bodyText: string;
+  // DSN-1/API-76 (1.2.0): phần trích thư gốc của Reply, Reply all, Forward, tách khỏi bodyText để chữ ký nằm giữa; signature true khi bản soạn có khối chữ ký (RZ-104).
+  quotedText?: string;
+  signature?: boolean;
   uploadIds?: string[];
   reply?: { messageId: string; mode: ComposeMode };
   forwardAttachmentIds?: string[];

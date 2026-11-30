@@ -20,6 +20,7 @@ import { SearchController } from './search.controller';
 import { SearchService } from './search.service';
 import { SendController } from './send.controller';
 import { SendService } from './send.service';
+import { SignatureModule } from './signature/signature.module';
 import { ThreadActionsController } from './thread-actions.controller';
 import { ThreadActionsService, UNDO_SIGNING_KEY } from './thread-actions.service';
 import { ThreadDetailController } from './thread-detail.controller';
@@ -95,7 +96,7 @@ export class MailModule {
       module: MailModule,
       // Global để AliasIsolationGuard (APP_GUARD của GuardsModule) nhận được cổng tra sở hữu mail mà không phải sửa AppModule (DSN-1/RZ-48).
       global: true,
-      imports: [AccountsModule, ...imports],
+      imports: [AccountsModule, SignatureModule, ...imports],
       controllers: [ThreadListController, ThreadDetailController, ReadStateController, ThreadActionsController, ComposeController, SendController, AttachmentsController, FilesController, SearchController],
       providers: [ThreadListService, ThreadDetailService, ReadStateService, ThreadActionsService, SearchService, SendService, AttachmentLinkService,
         // Mặc định là khóa ngẫu nhiên của tiến trình (an toàn, Undo chỉ sống 10 giây); AppModule tiêm khóa SSM thật qua `providers` (ghi đè, đứng sau).

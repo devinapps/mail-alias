@@ -302,10 +302,10 @@ describe('GET /api/mail/threads/{threadId} và /messages/{messageId}/body (PLAN-
       { id: '1', name: 'bao-cao.pdf', size: 10, mimeType: 'application/pdf' },
       { id: '2.0', name: 'anh.png', size: 6, mimeType: 'image/png' },
     ]);
-    expect(messages[0]!.content).toBe('Phan van ban');
+    expect(messages[0]!.content).toBe('<p>Phan html</p>'); // SPEC-3/R-21 1.0.0: có HTML thì hiện HTML đã làm sạch
 
     const body = (await (await get(a.cookie, '/messages/m1/body')).json()) as Body;
-    expect(body).toMatchObject({ id: 'm1', content: 'Phan van ban' });
+    expect(body).toMatchObject({ id: 'm1', content: '<p>Phan html</p>' });
     expect(body.attachments.map((attachment) => attachment.name)).toEqual(['bao-cao.pdf', 'anh.png']);
   });
 

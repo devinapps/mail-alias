@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, ValidateNested } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsBoolean, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, ValidateNested } from 'class-validator';
 import { COMPOSE_MODES, type ComposeMode } from './compose-prefill';
 import { ID_FORMAT } from './mail-ownership.lookup';
 
@@ -48,6 +48,16 @@ export class SendMailDto {
   @IsArray()
   @IsUUID(undefined, { each: true })
   uploadIds?: string[];
+
+  // DSN-1/RZ-104, SPEC-3/R-36: có chèn chữ ký của alias không; thiếu thì false.
+  @IsOptional()
+  @IsBoolean()
+  signature?: boolean;
+
+  // DSN-1/RZ-104: phần trích thư gốc của trả lời, chuyển tiếp để chữ ký nằm giữa thân và phần trích; thiếu thì chữ ký nằm sau toàn bộ bodyText.
+  @IsOptional()
+  @IsString()
+  quotedText?: string;
 
   @IsOptional()
   @ValidateNested()

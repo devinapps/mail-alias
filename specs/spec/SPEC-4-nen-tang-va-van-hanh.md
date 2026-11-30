@@ -1,18 +1,18 @@
 ---
 id: SPEC-4
 title: Nền tảng và vận hành
-version: 0.1.1
+version: 0.1.2
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-4-0.1.1.md
-parent: [BRIEF-1@1.0.0]
+review:
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-10-28
-approved_hash: sha256:8e32e4b73f6db9c5070565bd
+approved_at: 2026-11-30
+approved_hash: sha256:7d03917016cdd421250a93c0
 ---
 
 # SPEC-4: Nền tảng và vận hành
@@ -403,3 +403,4 @@ Lưới trạng thái × event (ô "từ chối" không đổi trạng thái):
 | 0.1.1 | 2026-10-27 | Claude | Áp dụng SRC-21 Q2, Q4 (SRC-21#L20, SRC-21#L22, trả lời SRC-21#L24 "theo đề xuất"): Q2 R-07 và F-03 nêu khôi phục xóa toàn bộ phiên đăng nhập, mọi người đăng nhập lại, vì mật khẩu, vai trò và trạng thái quay về bản sao lưu; khôi phục không chạm nhật ký audit, lịch sử bảo mật và trạng thái phát hành (SRC-1#L350); thêm AC-151; Q4 R-10, AC-29, AC-30 đã yêu cầu độ sẵn sàng từng chức năng đo bằng monitor bên ngoài (SRC-1#L352), cách đo là việc của DSN-1, không sửa |
 | 0.1.0 | 2026-10-27 | HoaNguyen | Approved; review skipped: Các phát hiện còn lại là đường lỗi, đồng thời và biên; chuyển sang DSN hoặc revision sau, xem docs/phat-hien-chuyen-sang-dsn.md |
 | 0.1.1 | 2026-10-28 | HoaNguyen | Approved revision of 0.1.0 (patch): R-09: một EC2 mỗi môi trường thay cho tự co giãn (SRC-17 Q5); R-24: cảnh báo CPU và bộ nhớ, đo mỗi 1 phút, 5 lần đo liên tiếp (SRC-19 Q1 tới Q5); R-07: khôi phục xóa toàn bộ phiên đăng nhập (SRC-21 Q2); review skipped: Các thay đổi cuối theo câu trả lời owner (SRC-18..SRC-21), đã qua review độc lập ở các vòng trước; phát hiện còn lại ghi ở docs/phat-hien-chuyen-sang-dsn.md |
+| 0.1.2 | 2026-11-30 | HoaNguyen | Approved revision of 0.1.1 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: SPEC-1, SPEC-4 chỉ repin BRIEF-1; SPEC-2 0.8.0 phần SRC-85 chấp nhận chưa review |

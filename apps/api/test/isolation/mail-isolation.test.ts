@@ -59,7 +59,9 @@ const SERVICE_SCOPED_ROUTES = [
   'GET /api/files/:token',
 ];
 // Route không nhắm id: alias lấy từ phiên server; ca riêng ở dưới (tìm, gửi trả lời, tệp tạm, danh sách).
-const SESSION_SCOPED_ROUTES = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST /api/mail/send', 'POST /api/mail/uploads', 'POST /api/mail/drafts'];
+const SESSION_SCOPED_ROUTES = ['GET /api/mail/threads', 'GET /api/mail/search', 'POST /api/mail/send', 'POST /api/mail/uploads', 'POST /api/mail/drafts',
+  // PLAN-4/TK-70: chữ ký và logo lấy alias từ phiên; ca cô lập ở test/mail/signature.test.ts (SPEC-3/AC-151, AC-152).
+  'GET /api/mail/signature', 'PUT /api/mail/signature', 'PUT /api/mail/signature/logo', 'GET /api/mail/signature/logo/:sha256', 'DELETE /api/mail/signature/logo'];
 
 interface Person {
   id: string;

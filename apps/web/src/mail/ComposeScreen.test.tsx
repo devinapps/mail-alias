@@ -150,9 +150,12 @@ describe('màn hình soạn thư', () => {
     open('/mail/compose/m1?mode=reply');
     await waitFor(() => expect((screen.getByLabelText(composeStrings.to) as HTMLInputElement).value).toBe('x@example.test'));
     expect((screen.getByLabelText(composeStrings.subject) as HTMLInputElement).value).toBe('Re: Plan');
-    expect((screen.getByLabelText(composeStrings.body) as HTMLTextAreaElement).value).toContain('> Gốc');
+    // DSN-1/API-76 1.2.0: phần trích hiện riêng dưới thân và đi ở quotedText, không nằm trong thân.
+    expect((screen.getByLabelText(composeStrings.body) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByTestId('compose-quote').textContent).toContain('> Gốc');
     send();
     expect(await screen.findByText('Message sent')).toBeTruthy();
+    expect(String(sends[0]?.quotedText)).toContain('> Gốc');
     expect(sends[0]?.reply).toEqual({ messageId: 'm1', mode: 'reply' });
     expect(sends[0]).not.toHaveProperty('forwardAttachmentIds');
   });

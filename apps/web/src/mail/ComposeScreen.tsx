@@ -20,8 +20,12 @@ import { Button } from '../ui/Button';
 import { RecipientField } from './RecipientField';
 import './compose.css';
 import { createDraft, createUpload, deleteUpload, fetchUploadOffset, sendChunks } from './upload-client';
+import { fetchSignature } from './signature/api';
+import { SignatureBlock } from './signature/SignatureBlock';
+import { SignatureSettings } from './signature/SignatureSettings';
 import { UploadList } from './UploadList';
 import { viewPath } from './view-route';
+import { strings } from '../i18n/vi';
 
 const t = composeStrings;
 
@@ -45,6 +49,13 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
   const [bcc, setBcc] = useState('');
   const [subject, setSubject] = useState('');
   const [bodyText, setBodyText] = useState('');
+  // Phần trích thư gốc: không sửa trong bản soạn, gửi riêng ở quotedText (DSN-1/API-76).
+  const [quotedText, setQuotedText] = useState('');
+  // Chữ ký của alias (HTML đã lọc ở server; '' là rỗng), có đang chèn vào bản soạn này không, và đã bị gỡ khỏi riêng bản này chưa (SPEC-3/R-36).
+  const [signatureHtml, setSignatureHtml] = useState('');
+  const [signatureOn, setSignatureOn] = useState(false);
+  const [signatureRemoved, setSignatureRemoved] = useState(false);
+  const [editingSignature, setEditingSignature] = useState(false);
   // Đính kèm gốc (Forward) và những cái còn giữ, mặc định giữ hết (SPEC-3/R-15).
   const [attachments, setAttachments] = useState<ComposePrefill['attachments']>([]);
   const [kept, setKept] = useState<string[]>([]);
@@ -121,6 +132,31 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
     if (item?.uploadId !== undefined) void deleteUpload(item.uploadId).catch(() => undefined);
   };
 
+  // SPEC-3/R-36: cờ tự chèn bật và chữ ký không rỗng thì chèn; lỗi tải chữ ký thì bản soạn không có chữ ký (thư vẫn gửi được).
+  useEffect(() => {
+    let current = true;
+    fetchSignature().then(
+      (data) => {
+        if (!current) return;
+        setSignatureHtml(data.html);
+        setSignatureOn(data.autoInsert && data.html !== '');
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  // Quay lại từ "Sửa": khối xem trước hiện chữ ký mới, giữ nguyên chọn gỡ hay chèn của bản soạn này.
+  const closeSignatureSettings = () => {
+    setEditingSignature(false);
+    fetchSignature().then(
+      (data) => setSignatureHtml(data.html),
+      () => undefined,
+    );
+  };
+
   useEffect(() => {
     if (messageId === undefined) return;
     let current = true;
@@ -133,7 +169,7 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
           setTo(prefill.to.join(', '));
           setCc(prefill.cc.join(', '));
           setSubject(prefill.subject);
-          setBodyText(quoteBody(mode, prefill.quote));
+          setQuotedText(quoteBody(mode, prefill.quote).replace(/^\n+/, ''));
           setAttachments(prefill.attachments);
           setKept(prefill.attachments.map((attachment) => attachment.id));
           setLoad({ status: 'ready' });
@@ -168,6 +204,8 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
       bcc,
       subject,
       bodyText,
+      quotedText,
+      signature: signatureOn && signatureHtml !== '',
       uploadIds: itemsRef.current.flatMap((item) => (item.uploadId === undefined ? [] : [item.uploadId])),
       ...(messageId === undefined ? {} : { reply: { messageId, mode } }),
       ...(messageId !== undefined && mode === 'forward' ? { forwardAttachmentIds: kept } : {}),
@@ -232,6 +270,32 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
           <label htmlFor="compose-body">{t.body}</label>
           <textarea id="compose-body" rows={12} value={bodyText} onChange={(event) => setBodyText(event.target.value)} />
         </div>
+        {signatureOn && signatureHtml !== '' && (
+          <SignatureBlock
+            html={signatureHtml}
+            onEdit={() => setEditingSignature(true)}
+            onRemove={() => {
+              setSignatureOn(false);
+              setSignatureRemoved(true);
+            }}
+          />
+        )}
+        {signatureRemoved && !signatureOn && signatureHtml !== '' && (
+          <button
+            type="button"
+            onClick={() => {
+              setSignatureOn(true);
+              setSignatureRemoved(false);
+            }}
+          >
+            {strings.signature.insert}
+          </button>
+        )}
+        {quotedText !== '' && (
+          <pre className="signature-quote" data-testid="compose-quote" aria-label={strings.signature.quoteLabel}>
+            {quotedText}
+          </pre>
+        )}
         {attachments.length > 0 && (
           <fieldset>
             <legend>{t.forwardAttachments}</legend>
@@ -261,6 +325,11 @@ export function ComposeScreen({ messageId, mode = 'reply' }: ComposeScreenProps)
           {phase === 'failed' ? t.retry : t.send}
         </Button>
       </form>
+      {editingSignature && (
+        <div role="dialog" aria-modal="true" aria-label={strings.signature.title} className="signature-overlay">
+          <SignatureSettings onClose={closeSignatureSettings} />
+        </div>
+      )}
     </section>
   );
 }

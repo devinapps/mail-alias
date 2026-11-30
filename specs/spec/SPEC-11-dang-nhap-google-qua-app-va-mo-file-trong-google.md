@@ -1,18 +1,18 @@
 ---
 id: SPEC-11
 title: Đăng nhập Google qua app và mở file trong Google
-version: 3.0.0
+version: 3.0.1
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-11-3.0.0.md
-parent: [BRIEF-1@1.0.0]
+review:
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-29
-approved_hash: sha256:f7e0421d0bd330dcf6fe8bd8
+approved_at: 2026-11-30
+approved_hash: sha256:3d05e4546281984e5a198e61
 ---
 
 # SPEC-11: Đăng nhập Google qua app và mở file trong Google
@@ -374,3 +374,4 @@ Ví dụ dùng alias an@inapps.net, danh tính an.doc@inapps.net (dạng địa 
 | 1.0.0 | 2026-11-29 | HoaNguyen | Approved revision of 0.1.0 (major): access token mờ thay JWT RS256 theo quyết định owner (SRC-119, SRC-118#L25) |
 | 2.0.0 | 2026-11-29 | HoaNguyen | Approved revision of 1.0.0 (major): thu hồi quyền làm thẳng trong Google chậm tối đa 15 phút theo quyết định owner (SRC-125) |
 | 3.0.0 | 2026-11-29 | HoaNguyen | Approved revision of 2.0.0 (major): thư mục không mở trong Google theo quyết định owner (SRC-131) |
+| 3.0.1 | 2026-11-30 | HoaNguyen | Approved revision of 3.0.0 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |

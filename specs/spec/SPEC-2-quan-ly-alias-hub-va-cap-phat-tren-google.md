@@ -1,18 +1,18 @@
 ---
 id: SPEC-2
 title: Quản lý alias, hub và cấp phát trên Google
-version: 0.7.0
+version: 0.8.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-2-0.7.0.md
-parent: [BRIEF-1@1.0.0]
+review:
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-08
-approved_hash: sha256:eea0e06e823c226fe5558f13
+approved_at: 2026-11-30
+approved_hash: sha256:ccab60fd7f8d6206f6332f77
 ---
 
 # SPEC-2: Quản lý alias, hub và cấp phát trên Google
@@ -64,6 +64,7 @@ Hiện thực BRIEF-1/C-04, BRIEF-1/C-05, BRIEF-1/C-06, BRIEF-1/C-07, BRIEF-1/C-
 | S-05 | Tài khoản | deleted | terminal |
 | S-06 | Hub | enabled | initial |
 | S-07 | Hub | disabled | normal |
+| S-08 | Hub | deleted | terminal |
 
 | Code | From | Event | Guard | To | Rules |
 | --- | --- | --- | --- | --- | --- |
@@ -88,6 +89,7 @@ Hiện thực BRIEF-1/C-04, BRIEF-1/C-05, BRIEF-1/C-06, BRIEF-1/C-07, BRIEF-1/C-
 | X-09 | S-06 | admin retire hub | no_pending_alias and enough_capacity and no_alias_left_after_moves | S-07 | R-21 |
 | X-16 | S-06 | admin tắt hub | no_alias | S-07 | R-13 |
 | X-15 | S-07 | admin bật lại hub | impersonation_ok | S-06 | R-13 |
+| X-22 | S-07 | admin xóa hẳn hub | no_account_and_no_active_job | S-08 | R-24 |
 
 Lưới trạng thái × event (ô không có chuyển trạng thái là bị từ chối, không đổi gì):
 
@@ -99,10 +101,10 @@ Lưới trạng thái × event (ô không có chuyển trạng thái là bị t�
 | clean-up pending | từ chối | từ chối | từ chối (login đã bị chặn) | từ chối; chỉ xóa lại (SRC-7#L25) | X-07 / X-14 | từ chối | từ chối | từ chối |
 | deleted | not found | not found | not found | not found | not found | not found | not found | not found |
 
-| Trạng thái hub \ Event | tắt | retire | bật lại |
-| --- | --- | --- | --- |
-| enabled | X-16 khi hub không còn alias; còn alias thì từ chối (R-13) | X-09 khi không còn alias setup incomplete hay clean-up pending, đủ chỗ trống, và sau các lần chuyển không còn alias nào trên hub; thiếu một trong hai điều kiện đầu thì từ chối trước khi ghi; còn alias chuyển lỗi thì hub ở enabled với cờ retiring (R-21) | từ chối |
-| disabled | từ chối | từ chối | X-15 khi còn mạo danh được; ngược lại từ chối (SRC-7#L26) |
+| Trạng thái hub \ Event | tắt | retire | bật lại | xóa hẳn |
+| --- | --- | --- | --- | --- |
+| enabled | X-16 khi hub không còn alias; còn alias thì từ chối (R-13) | X-09 khi không còn alias setup incomplete hay clean-up pending, đủ chỗ trống, và sau các lần chuyển không còn alias nào trên hub; thiếu một trong hai điều kiện đầu thì từ chối trước khi ghi; còn alias chuyển lỗi thì hub ở enabled với cờ retiring (R-21) | từ chối | từ chối; phải tắt trước (R-24) |
+| disabled | từ chối | từ chối | X-15 khi còn mạo danh được; ngược lại từ chối (SRC-7#L26) | X-22 khi không còn alias nào và không còn job đang chạy; ngược lại từ chối (R-24) |
 
 ## 5. Rules
 
@@ -130,7 +132,8 @@ Lưới trạng thái × event (ô không có chuyển trạng thái là bị t�
 | R-20 | Nâng cấp plain alias có sẵn lên dạng group cùng địa chỉ: chạy thử trước; làm từng địa chỉ một; giữ send-as; danh sách thư của địa chỉ giống hệt trước và sau, và một thư thử từ người ngoài group tới nơi, trước khi sang địa chỉ kế; probe giao thư chịu giới hạn 10 phút của R-06; lệnh hàng loạt dừng ở địa chỉ đầu tiên không đạt, chạy lại thì bỏ qua địa chỉ đã nâng cấp; rollback khôi phục plain alias; báo thời gian địa chỉ không nhận thư; bỏ qua login admin | SRC-1#L358, SRC-1#L360, SRC-7#L27, SRC-7#L45 |
 | R-21 | Trong MVP retire hub chưa bật và trả 501 cho tới khi có bộ chép lịch và file (SRC-71#L17, SRC-71#L19); thay đổi hàng loạt (chuyển nhiều alias, retire hub, chuyển dữ liệu) hiện preview mọi thay đổi trước khi áp dụng, preview không đổi gì, chạy lại an toàn và báo kết quả từng mục; retire hub chuyển mọi alias của nó, kết thúc phiên liên quan và giữ bản ghi hub ở trạng thái disabled; khi retire hub, preview đề xuất hub ít tải nhất cho từng alias và admin xác nhận; tổng chỗ trống không đủ thì từ chối toàn bộ trước khi ghi; hub còn alias ở setup incomplete hoặc clean-up pending thì retire bị từ chối cho tới khi các alias đó được xóa hoặc hoàn tất; khi retire bắt đầu chuyển, hub mang cờ retiring (DF-12): vẫn enabled nhưng không nhận alias mới; một alias chuyển lỗi giữa chừng thì các alias đã chuyển giữ nguyên ở hub mới, hub ở enabled với cờ retiring, admin thấy danh sách alias lỗi và chạy lại retire; hub chỉ sang disabled (retired, X-09) khi không còn alias nào | SRC-1#L354, SRC-1#L357, SRC-8#L43, SRC-8#L80, SRC-13#L33, SRC-13#L46, SRC-71#L17, SRC-71#L19 |
 | R-22 | Hub, alias và cấu hình hub của app đang chạy được chuyển sang app mới; alias chuyển sang ở setup incomplete và chỉ thành enabled sau khi chạy lại hai kiểm ready của R-07; mật khẩu và login admin chuyển theo SPEC-1/R-20; vận hành chạy chuyển dữ liệu bằng công cụ có preview theo R-21; alias disabled ở app cũ được đánh dấu migrated_disabled (DF-10) và sang disabled sau khi qua kiểm ready (X-17); cờ này giữ qua mọi lần gửi lại theo R-04; do đó alias đó chỉ thành enabled khi admin bật tay (X-04); alias clean-up pending ở app cũ vào clean-up pending với phần còn sót qua chuyển trạng thái "nhập từ app cũ" (X-18) | BRIEF-1/C-88, SRC-4#L24, SRC-7#L31, SRC-7#L45, SRC-8#L44, SRC-8#L80, SRC-10#L28, SRC-10#L53 |
-| R-23 | Mọi thao tác quản trị của SPEC này, gồm cả lần bị từ chối, tạo đúng một bản ghi audit chỉ thêm (actor, target, thời điểm, nguồn, kết quả): tạo, gửi lại, tắt, bật lại, xóa tài khoản; thêm, tắt, bật lại, retire, sửa sức chứa hub; chuyển alias; chuyển đổi hộp thư; nâng cấp plain alias; gửi thông báo; xác nhận đối soát. Ngoại lệ duy nhất: lời xóa tài khoản cũ sau chuyển đổi của admin cho một job chuyển đổi có tồn tại (ở bất kỳ trạng thái nào) mà chưa xác nhận (trường xác nhận thiếu hay khác true; lời lấy chữ hộp thoại, không xóa gì) không tạo bản ghi audit; lời của người không phải admin, lời cho job không tồn tại, và lời có xác nhận (xóa được hay bị từ chối) vẫn tạo đúng một bản ghi | SRC-1#L102, SRC-1#L327, SRC-81#L15, SRC-81#L19 |
+| R-23 | Mọi thao tác quản trị của SPEC này, gồm cả lần bị từ chối, tạo đúng một bản ghi audit chỉ thêm (actor, target, thời điểm, nguồn, kết quả): tạo, gửi lại, tắt, bật lại, xóa tài khoản; thêm, tắt, bật lại, retire, xóa hẳn, sửa sức chứa hub; chuyển alias; chuyển đổi hộp thư; nâng cấp plain alias; gửi thông báo; xác nhận đối soát. Ngoại lệ duy nhất: lời xóa tài khoản cũ sau chuyển đổi của admin cho một job chuyển đổi có tồn tại (ở bất kỳ trạng thái nào) mà chưa xác nhận (trường xác nhận thiếu hay khác true; lời lấy chữ hộp thoại, không xóa gì) không tạo bản ghi audit; lời của người không phải admin, lời cho job không tồn tại, và lời có xác nhận (xóa được hay bị từ chối) vẫn tạo đúng một bản ghi | SRC-1#L102, SRC-1#L327, SRC-81#L15, SRC-81#L19 |
+| R-24 | Admin xóa hẳn một hub rỗng: chỉ hub ở disabled (S-07), không còn tài khoản nào trỏ tới (kể cả alias disabled, setup incomplete, clean-up pending) và không có job quản trị đang chạy trên hub; hub enabled bị từ chối với yêu cầu tắt trước, hub còn tài khoản bị từ chối kèm số tài khoản còn lại; lời xóa cần xác nhận ở server, thiếu xác nhận thì từ chối và không ghi gì; xóa thành công thì mọi dữ liệu do app giữ riêng cho hub (chỉ mục thư, con trỏ đồng bộ, chỗ giữ, dấu không truy cập được, mục đối soát) được xóa cùng hub trong một giao dịch, hub biến khỏi danh sách và ô chọn hub, và địa chỉ hub được thêm lại được như hub mới (R-13); thao tác chỉ xóa bản ghi trong app: hộp thư Google của hub, mail trong đó và quyền delegation giữ nguyên, app không xóa gì trên Google; lịch sử audit của hub được giữ (R-23); xóa hẳn kết thúc mọi phiên liên quan (không có, vì hub không còn tài khoản) | SRC-85#L15 |
 
 <!-- decision: R-02 -->
 | C: là login admin | C: địa chỉ đúng định dạng và thuộc domain cấu hình | C: tên hiển thị dài từ 1 tới 100 ký tự | C: hub enabled và còn chỗ | C: mật khẩu đạt SPEC-1/R-04 | A: kết quả |
@@ -201,6 +204,7 @@ Lưới trạng thái × event (ô không có chuyển trạng thái là bị t�
 | P-11 | Nâng cấp plain alias lên dạng group | N | R-20 |
 | P-12 | Sửa sức chứa hub | N | R-13 |
 | P-13 | Retire hub | N | R-21 |
+| P-15 | Xóa hẳn hub rỗng | N | R-24 |
 | P-14 | Xác nhận một chênh lệch đối soát | N | R-14 |
 
 ## 7. Flows
@@ -429,6 +433,13 @@ Lưới trạng thái × event (ô không có chuyển trạng thái là bị t�
 | AC-173 | job chuyển đổi "nv@inapps.net" tồn tại | admin gửi lời xóa tài khoản cũ với trường xác nhận là false, và lần khác với thân rỗng, khi tài khoản cũ chưa an toàn để xóa | cả hai lần trả chữ hộp thoại, không xóa; số bản ghi audit không đổi | R-23 |
 | AC-174 | job chuyển đổi "nv@inapps.net" tồn tại; người gửi là alias, không phải admin | gửi lời xóa tài khoản cũ không kèm xác nhận | bị từ chối vì không có quyền; đúng một bản ghi audit mới, kết quả từ chối | R-23 |
 | AC-155 | đang chuyển alias "hoa@inapps.net" sang hub-2, rồi riêng một lần tạo alias mới "hoa2@inapps.net" trên hub-1 mà Google trả xung đột và tra bên giữ thấy hub-3 | hai bước thêm địa chỉ chạy | không áp dụng thử lại cho lần tạo mới: bước tạo "hoa2@inapps.net" thất bại ngay, nêu hub-3; chỉ bước thêm vào hub-2 của lần chuyển được thử lại khi xung đột vì hub cũ chưa nhả | R-06 |
+| AC-175 | hub-3 ở disabled, 0 tài khoản, không có job đang chạy | admin xóa hẳn hub-3 kèm xác nhận | thành công; hub-3 không còn trong danh sách và ô chọn; chỉ mục thư, con trỏ đồng bộ và chỗ giữ của hub-3 bị xóa; đúng một bản ghi audit thành công; hộp thư Google của hub-3 không bị gọi xóa | R-24, X-22, P-15 |
+| AC-176 | hub-1 đang enabled, 0 tài khoản | admin xóa hẳn hub-1 kèm xác nhận | bị từ chối với yêu cầu tắt trước; hub-1 còn nguyên; đúng một bản ghi audit bị từ chối | R-24 |
+| AC-177 | hub-2 ở disabled còn 2 tài khoản (một alias disabled, một setup incomplete) | admin xóa hẳn hub-2 kèm xác nhận | bị từ chối kèm số tài khoản còn lại là 2; hub-2 và dữ liệu của nó còn nguyên | R-24 |
+| AC-178 | hub-3 ở disabled, 0 tài khoản | admin gửi lời xóa hẳn không kèm xác nhận | bị từ chối vì thiếu xác nhận; hub-3 còn nguyên | R-24 |
+| AC-179 | hub-3 ở disabled, 0 tài khoản, có job quản trị đang chạy trên hub-3 | admin xóa hẳn hub-3 kèm xác nhận | bị từ chối vì còn job đang chạy; hub-3 còn nguyên | R-24 |
+| AC-180 | hub-3 đã bị xóa hẳn (AC-175) | admin thêm lại địa chỉ hub-3 (R-13) khi app mạo danh được | thêm thành công như hub mới, không có tải hay alias cũ | R-24, R-13 |
+| AC-181 | người gọi là alias, không phải admin | gọi xóa hẳn một hub đã tắt | 403; không đổi gì | R-24, P-15 |
 
 ## 9. Non-functional
 
@@ -465,3 +476,5 @@ Lưới trạng thái × event (ô không có chuyển trạng thái là bị t�
 | 0.5.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.4.0 (minor): SRC-71: MVP convert chỉ chép mail |
 | 0.6.0 | 2026-11-08 | HoaNguyen | Approved revision of 0.5.0 (minor): R-23: lời xóa tài khoản cũ chưa xác nhận (lấy chữ cảnh báo) không ghi audit (SRC-81) |
 | 0.7.0 | 2026-11-08 | HoaNguyen | Approved revision of 0.6.0 (minor): R-23/AC-172 theo thứ tự kiểm của API xóa tài khoản cũ: ngoại lệ là lời chưa xác nhận của admin cho job tồn tại (SRC-81) |
+| 0.8.0 | 2026-11-10 | HoaNguyen | Revision of 0.7.0 (minor): SRC-85: thêm R-24 xóa hẳn hub rỗng (chỉ hub disabled, 0 tài khoản, không job đang chạy; chỉ xóa dữ liệu trong app), S-08, X-22, P-15, AC-175 tới AC-181; R-23 thêm xóa hẳn hub |
+| 0.8.0 | 2026-11-30 | HoaNguyen | Approved revision of 0.7.0 (minor): SRC-85: thêm thao tác Xóa hẳn hub rỗng (hub đã tắt, không còn alias); review skipped: SPEC-1, SPEC-4 chỉ repin BRIEF-1; SPEC-2 0.8.0 phần SRC-85 chấp nhận chưa review |

@@ -68,8 +68,13 @@ export function HubsPage() {
   return (
     <main className="hubs-page">
       <h1>{text.title}</h1>
-      {status !== 'loading' && <AddHubForm onAdded={() => void load()} />}
-      <div className="hubs-list">
+      {/* SPEC-6/R-28: form thêm hub và danh sách mỗi cái một thẻ surface. */}
+      {status !== 'loading' && (
+        <div className="admin-card">
+          <AddHubForm onAdded={() => void load()} />
+        </div>
+      )}
+      <div className="admin-card hubs-list">
         {status === 'loading' && <Skeleton label={strings.loadingSession} />}
         {status === 'failed' && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load()} />}
         {status === 'ready' && hubs.length === 0 && <EmptyState message={text.empty} />}
@@ -125,7 +130,12 @@ export function HubsPage() {
         )}
       </div>
       {/* SPEC-6/R-18, AC-119: ở mọi nhánh trừ đang tải, kể cả khi danh sách lỗi; kết quả nằm dưới banner lỗi tải. */}
-      {status !== 'loading' && <DelegationCheck />}
+      {/* SPEC-6/R-28: nút "Kiểm delegation" nằm ở hàng tiêu đề, canh phải (bố cục ở hubs.css); kết quả nằm dưới danh sách. */}
+      {status !== 'loading' && (
+        <div className="hubs-delegation">
+          <DelegationCheck />
+        </div>
+      )}
       {editing !== undefined && (
         <CapacityDialog
           hub={editing}

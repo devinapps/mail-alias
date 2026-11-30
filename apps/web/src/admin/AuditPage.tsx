@@ -91,54 +91,57 @@ export function AuditPage() {
   return (
     <main className="audit-page">
       <h1>{text.title}</h1>
-      <form onSubmit={onSubmit} className="audit-filter">
-        <label>
-          {text.account}
-          <input type="text" name="account" value={form.account} onChange={(event) => setForm({ ...form, account: event.target.value })} />
-        </label>
-        <label>
-          {text.from}
-          <input type="date" name="from" value={form.from} onChange={(event) => setForm({ ...form, from: event.target.value })} />
-        </label>
-        <label>
-          {text.to}
-          <input type="date" name="to" value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} />
-        </label>
-        <Button type="submit" disabled={pending}>
-          {text.apply}
-        </Button>
-      </form>
-      {invalidRange && <ErrorBanner message={text.invalidRange} />}
-      <div className="audit-list">
-        {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
-        {failed && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(applied, 0)} />}
-        {loaded && entries.length === 0 && <EmptyState message={text.empty} />}
-        {entries.length > 0 && (
-          <table aria-label={text.title} className="audit-table">
-            <thead>
-              <tr>
-                <th>{text.columns.at}</th>
-                <th>{text.columns.actor}</th>
-                <th>{text.columns.target}</th>
-                <th>{text.columns.action}</th>
-                <th>{text.columns.result}</th>
-                <th>{text.columns.sourceIp}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry, index) => (
-                <tr key={`${entry.at}-${index}`}>
-                  <td data-label={text.columns.at}>{formatCompanyTime(entry.at)}</td>
-                  <td data-label={text.columns.actor}>{entry.actor}</td>
-                  <td data-label={text.columns.target}>{entry.target}</td>
-                  <td data-label={text.columns.action}>{label(text.actions, entry.action, text.otherAction)}</td>
-                  <td data-label={text.columns.result}>{label(text.results, entry.result, text.otherResult)}</td>
-                  <td data-label={text.columns.sourceIp}>{entry.sourceIp ?? ''}</td>
+      {/* SPEC-6/R-28: bộ lọc và danh sách cùng một thẻ surface. */}
+      <div className="admin-card audit-card">
+        <form onSubmit={onSubmit} className="audit-filter">
+          <label>
+            {text.account}
+            <input type="text" name="account" value={form.account} onChange={(event) => setForm({ ...form, account: event.target.value })} />
+          </label>
+          <label>
+            {text.from}
+            <input type="date" name="from" value={form.from} onChange={(event) => setForm({ ...form, from: event.target.value })} />
+          </label>
+          <label>
+            {text.to}
+            <input type="date" name="to" value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} />
+          </label>
+          <Button type="submit" disabled={pending}>
+            {text.apply}
+          </Button>
+        </form>
+        {invalidRange && <ErrorBanner message={text.invalidRange} />}
+        <div className="audit-list">
+          {!loaded && !failed && <Skeleton label={strings.loadingSession} />}
+          {failed && <ErrorBanner message={text.failed} retryLabel={text.retry} onRetry={() => void load(applied, 0)} />}
+          {loaded && entries.length === 0 && <EmptyState message={text.empty} />}
+          {entries.length > 0 && (
+            <table aria-label={text.title} className="audit-table">
+              <thead>
+                <tr>
+                  <th>{text.columns.at}</th>
+                  <th>{text.columns.actor}</th>
+                  <th>{text.columns.target}</th>
+                  <th>{text.columns.action}</th>
+                  <th>{text.columns.result}</th>
+                  <th>{text.columns.sourceIp}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {entries.map((entry, index) => (
+                  <tr key={`${entry.at}-${index}`}>
+                    <td data-label={text.columns.at}>{formatCompanyTime(entry.at)}</td>
+                    <td data-label={text.columns.actor}>{entry.actor}</td>
+                    <td data-label={text.columns.target}>{entry.target}</td>
+                    <td data-label={text.columns.action}>{label(text.actions, entry.action, text.otherAction)}</td>
+                    <td data-label={text.columns.result}>{label(text.results, entry.result, text.otherResult)}</td>
+                    <td data-label={text.columns.sourceIp}>{entry.sourceIp ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
       {more && (
         <Button className="audit-more" disabled={pending} onClick={() => void load(applied, entries.length)}>

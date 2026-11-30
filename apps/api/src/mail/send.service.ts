@@ -12,7 +12,8 @@ import { GOOGLE_FLOW } from '../google/google-flow';
 import { normalizeAddress, sameAddress } from '../mail-index/address';
 import { validateOutgoingHeaders } from './header-validator';
 import { requireAliasAddress } from './mail-alias';
-import { buildMimeMessage } from './mime-builder';
+import { buildMimeMessage, composeSignedBody, logoContentId } from './mime-builder';
+import { sanitizeSignature } from './signature/signature-sanitizer';
 import { MessageOwnershipRepository } from './message-ownership.repository';
 import { SendLedgerRepository } from './send-ledger.repository';
 import type { SendMailDto } from './send.dto';
@@ -77,6 +78,13 @@ export class SendService {
         const staged = await this.stagedFiles(db, session.accountId, input.uploadIds ?? []);
         // SPEC-3/R-15, R-19, R-04: đính kèm gốc theo partId; id lạ 404, tổng gốc cộng mới (theo size của Gmail) quá 25 MB thì 413 trước khi tải.
         const originals = await this.originalAttachments(client, ref, input, staged);
+        // SPEC-3/R-36, DSN-1/RZ-104: đọc chữ ký lúc gửi, lọc lại theo allowlist hiện hành; rỗng thì như không chữ ký.
+        const signature = input.signature === true ? await this.currentSignature(db, session.accountId) : undefined;
+        // SPEC-3/R-35, AC-162, DSN-1/RZ-103: logo inline cộng vào tổng 25 MB của thư.
+        if (signature?.logo) {
+          const total = originals.reduce((sum, file) => sum + file.size, 0) + staged.reduce((sum, file) => sum + Number(file.size), 0) + signature.logo.content.length;
+          if (total > MAX_UPLOAD_BYTES) throw new AppError(ErrorCode.PAYLOAD_TOO_LARGE, 413, { reason: QuotaReason.MESSAGE_TOTAL });
+        }
         // SPEC-3/R-11, DSN-1/RZ-55: alias chưa là send-as của hub thì 422 và không gọi send.
         const sendAs = await client.listSendAs(ref);
         if (!sendAs.some((entry) => sameAddress(normalizeAddress(entry.sendAsEmail), alias))) throw new AppError(ErrorCode.UNPROCESSABLE_ENTITY, 422);
@@ -95,7 +103,12 @@ export class SendService {
             ...(input.cc === undefined ? {} : { cc: input.cc }),
             ...(input.bcc === undefined ? {} : { bcc: input.bcc }),
             subject: input.subject,
-            text: input.bodyText,
+            ...(signature === undefined
+              ? { text: input.bodyText }
+              : {
+                  ...composeSignedBody(input.bodyText, input.quotedText, signature.html, signature.logo?.sha256 ?? null),
+                  ...(signature.logo === undefined ? {} : { inline: { contentId: logoContentId(signature.logo.sha256), contentType: signature.logo.type, content: signature.logo.content } }),
+                }),
             ...(attachments.length === 0 ? {} : { attachments }),
             ...(threading === undefined ? {} : { inReplyTo: threading.inReplyTo, references: threading.references }),
           });
@@ -156,6 +169,16 @@ export class SendService {
   private async originalBytes(client: GmailMailClient, ref: { flow: typeof GOOGLE_FLOW.hub; mailbox: string }, messageId: string, part: NonNullable<ReturnType<typeof findAttachment>>): Promise<Buffer> {
     const attachmentId = part.body?.attachmentId;
     return attachmentId !== undefined && attachmentId !== '' ? client.getAttachment(ref, messageId, attachmentId) : Buffer.from(part.body?.data ?? '', 'base64url');
+  }
+
+  // Chữ ký hiện tại của alias (cùng giao dịch gửi); chưa có hay rỗng sau lọc là undefined.
+  private async currentSignature(db: PoolClient, aliasId: string): Promise<{ html: string; logo?: { sha256: string; type: string; content: Buffer } } | undefined> {
+    const { rows } = await db.query<{ html: string; logo: Buffer | null; logo_type: string | null; logo_sha256: string | null }>('SELECT html, logo, logo_type, logo_sha256 FROM alias_signature WHERE account_id = $1', [aliasId]);
+    const row = rows[0];
+    if (!row) return undefined;
+    const html = sanitizeSignature(row.html, row.logo_sha256).html;
+    if (html === '') return undefined;
+    return { html, ...(row.logo && row.logo_sha256 && row.logo_type ? { logo: { sha256: row.logo_sha256, type: row.logo_type, content: row.logo } } : {}) };
   }
 
   private async ownsMessage(aliasId: string, messageId: string): Promise<boolean> {

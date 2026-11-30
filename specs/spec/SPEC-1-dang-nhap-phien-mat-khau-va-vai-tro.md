@@ -1,18 +1,18 @@
 ---
 id: SPEC-1
 title: Đăng nhập, phiên, mật khẩu và vai trò
-version: 1.0.0
+version: 1.0.1
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-1-1.0.0.md
-parent: [BRIEF-1@1.0.0]
+review:
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-06
-approved_hash: sha256:8a65de00e1e631edb63f010c
+approved_at: 2026-11-30
+approved_hash: sha256:35db89473da6d42ce5ff819c
 ---
 
 # SPEC-1: Đăng nhập, phiên, mật khẩu và vai trò
@@ -340,3 +340,4 @@ Hiện thực BRIEF-1/C-01, BRIEF-1/C-02, BRIEF-1/C-03 và BRIEF-1/C-87, cùng p
 | 0.2.1 | 2026-10-27 | HoaNguyen | Approved revision of 0.2.0 (patch): Phát hiện chặn của review 0.2.0 và 0.2.1: tình huống mất hub và dấu health check của R-08, dấu vết đặt lại mật khẩu R-14/R-15 (SRC-10, SRC-11); review skipped: Các phát hiện còn lại là đường lỗi, đồng thời và biên; chuyển sang DSN hoặc revision sau, xem docs/phat-hien-chuyen-sang-dsn.md |
 | 0.2.2 | 2026-10-28 | HoaNguyen | Approved revision of 0.2.1 (patch): R-06: thêm endpoint sức khỏe và endpoint Gmail push vào danh sách công khai được review (SRC-18 Q1); R-19: một nghĩa duy nhất của một năm theo SPEC-4/T-10, cùng ngày và cùng giờ (SRC-21 Q3); review skipped: Các thay đổi cuối theo câu trả lời owner (SRC-18..SRC-21), đã qua review độc lập ở các vòng trước; phát hiện còn lại ghi ở docs/phat-hien-chuyen-sang-dsn.md |
 | 1.0.0 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.2 (major): R-15: thông báo đặt lại chỉ hiện 1 lần mỗi lần đặt lại (SRC-59) |
+| 1.0.1 | 2026-11-30 | HoaNguyen | Approved revision of 1.0.0 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: SPEC-1, SPEC-4 chỉ repin BRIEF-1; SPEC-2 0.8.0 phần SRC-85 chấp nhận chưa review |

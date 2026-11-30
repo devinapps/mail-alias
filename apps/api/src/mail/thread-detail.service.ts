@@ -18,6 +18,7 @@ import { GOOGLE_FLOW } from '../google/google-flow';
 import { parseAddressList, sameAddress } from '../mail-index/address';
 import { requireAliasAddress } from './mail-alias';
 import type { MailView } from './mail-view';
+import { withInlineImages } from './html-sanitizer';
 import { isAttachment, selectContent, type MessageContent } from './message-content';
 import { VIEW_FILTER } from './thread-list.repository';
 import { displayName } from './thread-row';
@@ -199,6 +200,61 @@ function zoned(timeZone: string, iso: string): string {
   return `${local}${offset < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
 }
 
+// SPEC-3/R-37, DSN-1/RZ-105: ảnh inline của chính thư. Phần có Content-ID, được `img src="cid:…"` trong HTML của thư trỏ tới, có magic bytes PNG, JPEG hay
+// GIF và tối đa 1 MB thì thành data URL (kiểu theo magic bytes, không theo kiểu khai báo) và bị loại khỏi danh sách đính kèm; phần khác ở lại như R-20.
+export const INLINE_IMAGE_MAX_BYTES = 1_048_576;
+
+function imageMime(bytes: Buffer): string | undefined {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  const head = bytes.subarray(0, 6).toString('latin1');
+  return head === 'GIF87a' || head === 'GIF89a' ? 'image/gif' : undefined;
+}
+
+const contentIdOf = (part: GmailPayload): string | undefined => {
+  const value = part.headers?.find((header) => header.name.toLowerCase() === 'content-id')?.value.trim().replace(/^<|>$/g, '');
+  return value === undefined || value === '' ? undefined : value;
+};
+
+// Mọi cid mà thẻ img trong phần HTML của thư trỏ tới.
+function referencedCids(payload: GmailPayload | undefined, found = new Set<string>()): Set<string> {
+  if (!payload) return found;
+  if ((payload.mimeType ?? '').toLowerCase() === 'text/html' && payload.body?.data !== undefined) {
+    const html = Buffer.from(payload.body.data, 'base64url').toString('utf8');
+    for (const tag of html.match(/<img\b[^>]*>/gi) ?? []) {
+      const src = /\ssrc\s*=\s*(?:"\s*cid:([^"]*)"|'\s*cid:([^']*)'|cid:([^\s>]+))/i.exec(tag);
+      const raw = src?.[1] ?? src?.[2] ?? src?.[3];
+      if (raw === undefined) continue;
+      try {
+        found.add(decodeURIComponent(raw.trim().replace(/^<|>$/g, '')));
+      } catch {
+        found.add(raw.trim().replace(/^<|>$/g, ''));
+      }
+    }
+  }
+  for (const part of payload.parts ?? []) referencedCids(part, found);
+  return found;
+}
+
+interface InlineCandidate {
+  cid: string;
+  id: string;
+  part: GmailPayload;
+}
+function inlineCandidates(payload: GmailPayload | undefined, wanted: Set<string>, path = ''): InlineCandidate[] {
+  if (!payload) return [];
+  const cid = contentIdOf(payload);
+  const own = cid !== undefined && wanted.has(cid) && (payload.parts ?? []).length === 0 ? [{ cid, id: payload.partId ?? path, part: payload }] : [];
+  return [...own, ...(payload.parts ?? []).flatMap((part, index) => inlineCandidates(part, wanted, path === '' ? `${index}` : `${path}.${index}`))];
+}
+
+interface InlineImages {
+  // Content-ID -> data URL.
+  images: Map<string, string>;
+  // partId các phần đã thành ảnh tại chỗ, bị loại khỏi `attachments`.
+  consumed: Set<string>;
+}
+
 // DSN-1/CMP-06, API-61, API-62. Quyền sở hữu của id đã được AliasIsolationGuard tra trước handler (DSN-1/RZ-48); dịch vụ vẫn chỉ đọc thư có
 // dòng trạng thái của chính alias nên không đường nào lộ thư của alias khác.
 @Injectable()
@@ -250,8 +306,14 @@ export class ThreadDetailService {
     const { open, full, summary, orphans } = loaded;
     // Một dòng tổng, chỉ mang số lượng và id thư (không địa chỉ).
     if (orphans.size > 0) logger.warn({ orphanCount: orphans.size, messageIds: [...orphans].slice(0, MAX_LOGGED_ORPHAN_IDS) }, 'Thư có trong chỉ mục nhưng Gmail không còn, bỏ qua');
-    const invitation = await this.invitation(ref, session.accountId, alias, full);
-    const openAttachments = await attachmentsOf(full.payload, (attachmentId) => this.client!.getAttachment(ref, open, attachmentId));
+    // SPEC-8/N-04 (DSN-2/IC-08): mỗi tệp đính kèm tải một lần cho đọc lời mời, ảnh inline và bỏ trùng; các việc chạy song song.
+    const attachmentBytes = new Map<string, Promise<Buffer>>();
+    const loadAttachment = (attachmentId: string): Promise<Buffer> => {
+      let bytes = attachmentBytes.get(attachmentId);
+      if (bytes === undefined) attachmentBytes.set(attachmentId, (bytes = this.client!.getAttachment(ref, open, attachmentId)));
+      return bytes;
+    };
+    const [invitation, opened] = await Promise.all([this.invitation(ref, session.accountId, alias, full, loadAttachment), this.display(full, loadAttachment)]);
     return {
       threadId,
       ...(invitation === null ? {} : { invitation }),
@@ -269,8 +331,7 @@ export class ThreadDetailService {
               cc: addressesOf(full, 'Cc'),
               date: headerValue(full, 'Date'),
               subject: headerValue(full, 'Subject'),
-              ...selectContent(full),
-              attachments: openAttachments,
+              ...opened,
             };
           }
           const message = summary.get(row.id);
@@ -281,10 +342,10 @@ export class ThreadDetailService {
   }
 
   // SPEC-8/R-25, DSN-2/API-11, CMP-10: thư mở rộng gửi tới alias (To, Cc) có phần text/calendar → thẻ lời mời.
-  private async invitation(ref: GmailMailboxRef, accountId: string, alias: string, full: GmailMessage): Promise<InvitationCard | null> {
+  private async invitation(ref: GmailMailboxRef, accountId: string, alias: string, full: GmailMessage, loadAttachment?: (attachmentId: string) => Promise<Buffer>): Promise<InvitationCard | null> {
     const recipients = [...addressesOf(full, 'To'), ...addressesOf(full, 'Cc')];
     if (!hasCalendarPart(full.payload) || !recipients.some((address) => sameAddress(address, alias))) return null;
-    const event = await readMessageInvitation(this.client!, ref, full, this.config.company.timezone);
+    const event = await readMessageInvitation(this.client!, ref, full, this.config.company.timezone, loadAttachment);
     const empty = { end: null, allDay: false, location: null, organizer: null, organizerIsAlias: false, cancelled: false, event: null, attachments: [] };
     if (event === null) return { title: null, start: null, messageId: full.id, ...empty };
     const zone = this.config.company.timezone;
@@ -303,7 +364,7 @@ export class ThreadDetailService {
       messageId: full.id,
     };
     if (card.cancelled) return card;
-    const onCalendar = await this.onCalendar(ref, accountId, event.uid);
+    const onCalendar = await this.onCalendar(ref, accountId, alias, event.uid);
     if (onCalendar.cancelled) return { ...card, ...onCalendar, attachments: [] };
     // SPEC-5/R-20 (3.0.0, SRC-98): chip lấy từ ATTACH của tệp lịch trong chính thư, lọc host như SPEC-8/R-27, bỏ trùng tên và link.
     const files = eventAttachments({ attachments: event.attachments.map(({ title, mimeType, fileUrl }) => ({ fileUrl, title, ...(mimeType === null ? {} : { mimeType }) })) }).filter(
@@ -314,7 +375,7 @@ export class ThreadDetailService {
 
   // SPEC-8/R-25, SPEC-5/R-20: chỉ đọc sự kiện đã có trên lịch alias theo iCalUID; không tạo lịch, không đồng bộ. Đã hủy thì cancelled, không tệp.
   // Lỗi Calendar không làm hỏng việc mở thư: thẻ dùng dữ liệu của lời mời (SPEC-8/AC-120).
-  private async onCalendar(ref: GmailMailboxRef, accountId: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event'>> {
+  private async onCalendar(ref: GmailMailboxRef, accountId: string, alias: string, uid: string): Promise<Pick<InvitationCard, 'cancelled' | 'event'>> {
     const none = { cancelled: false, event: null };
     if (!this.calendarClient || !this.calendars || !this.calendarRead) return none;
     const calendarId = await this.calendars.calendarId(accountId);
@@ -324,7 +385,7 @@ export class ThreadDetailService {
       const found = items.find((item) => item.recurringEventId === undefined) ?? items[0];
       if (found === undefined) return none;
       if (found.status === 'cancelled') return { cancelled: true, event: null };
-      const detail = await this.calendarRead.detail(accountId, found.id);
+      const detail = await this.calendarRead.invitationFlags(accountId, calendarId, alias, found);
       return {
         cancelled: false,
         event: { id: found.id, isOrganizer: detail.isOrganizer, isGuest: detail.isGuest, myResponse: detail.myResponse, meet: detail.meet === null ? null : { code: detail.meet.code, joinUrl: detail.meet.joinUrl } },
@@ -333,6 +394,33 @@ export class ThreadDetailService {
       logger.warn({ err: error }, 'Đọc sự kiện của lời mời thất bại');
       return none;
     }
+  }
+
+  // Nội dung và đính kèm của thư mở rộng, đã áp ảnh inline (SPEC-3/R-37, DSN-1/RZ-106). Ảnh không tải được thì coi như không hợp lệ: nó ở lại danh sách đính kèm.
+  // Đính kèm vẫn qua attachmentsOf (bỏ trùng phần lịch, SPEC-5/R-21) và dùng chung bộ tải của request (SPEC-8/N-04).
+  private async display(message: GmailMessage, load: (attachmentId: string) => Promise<Buffer>): Promise<MessageContent & { attachments: AttachmentInfo[] }> {
+    const inline: InlineImages = { images: new Map(), consumed: new Set() };
+    for (const { cid, id, part } of inlineCandidates(message.payload, referencedCids(message.payload))) {
+      if (inline.images.has(cid) || (part.body?.size ?? 0) > INLINE_IMAGE_MAX_BYTES) continue;
+      let bytes: Buffer | undefined;
+      if (part.body?.data !== undefined) bytes = Buffer.from(part.body.data, 'base64url');
+      else if (part.body?.attachmentId) {
+        try {
+          bytes = await load(part.body.attachmentId);
+        } catch (error) {
+          logger.warn({ err: error }, 'Tải ảnh inline từ Google thất bại');
+        }
+      }
+      const mime = bytes && bytes.length <= INLINE_IMAGE_MAX_BYTES ? imageMime(bytes) : undefined;
+      if (!bytes || !mime) continue;
+      inline.images.set(cid, `data:${mime};base64,${bytes.toString('base64')}`);
+      inline.consumed.add(id);
+    }
+    const attachments = await attachmentsOf(message.payload, load);
+    return {
+      ...withInlineImages(inline.images, () => selectContent(message)),
+      attachments: attachments.filter((attachment) => !inline.consumed.has(attachment.id)),
+    };
   }
 
   // DSN-1/RZ-74: một messages.get format=full cho thư mở rộng và một lệnh batch metadata cho các thư thu gọn, chạy song song. Thư mồ côi (chỉ mục còn,
@@ -387,9 +475,9 @@ export class ThreadDetailService {
       const ref: GmailMailboxRef = { flow: GOOGLE_FLOW.hub, mailbox: rows[0].hub };
       const full = await this.client.getMessageFull(ref, messageId);
       // DSN-2/API-11: thư thu gọn mở sau cũng có thẻ lời mời.
-      const invitation = await this.invitation(ref, session.accountId, alias, full);
-      const attachments = await attachmentsOf(full.payload, (attachmentId) => this.client!.getAttachment(ref, messageId, attachmentId));
-      return { id: messageId, ...selectContent(full), attachments, ...(invitation === null ? {} : { invitation }) };
+      const load = (attachmentId: string) => this.client!.getAttachment(ref, messageId, attachmentId);
+      const [invitation, opened] = await Promise.all([this.invitation(ref, session.accountId, alias, full, load), this.display(full, load)]);
+      return { id: messageId, ...opened, ...(invitation === null ? {} : { invitation }) };
     } catch (error) {
       logger.warn({ err: error }, 'Tải nội dung thư từ Google thất bại');
       throw unavailable();

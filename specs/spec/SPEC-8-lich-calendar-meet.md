@@ -1,18 +1,18 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 2.3.0
+version: 2.4.1
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-8-2.3.0.md
-parent: [BRIEF-1@1.0.0]
+review:
+parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-20
-approved_hash: sha256:5db23866b739e43f9962a611
+approved_at: 2026-11-30
+approved_hash: sha256:969e57723bdc56821f100b70
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -368,6 +368,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | N-01 | Hiệu năng | p95 thời gian phản hồi xem lịch tuần, tới gấp ba số người dùng ra mắt | ≤ 2 giây | SRC-1#L333 |
 | N-02 | Sẵn sàng | phần trăm thời gian lịch dùng được mỗi tháng | ≥ 99,5% | SRC-1#L352 |
 | N-03 | Kiểm tra định kỳ | thời gian giữa hai lần health check liệt kê lịch của mỗi hub | ≤ 15 phút | SRC-1#L370 |
+| N-04 | Hiệu năng | p95 thời gian phản hồi mở thư có thẻ lời mời lịch (tới khi thư và thẻ hiện) | ≤ 2 giây | SRC-135#L26, SRC-135#L32 |
 
 ## 10. Assumptions
 
@@ -399,3 +400,5 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 2.1.0 | 2026-11-18 | HoaNguyen | Approved revision of 2.0.0 (minor): Bố cục popup chi tiết sự kiện như Google Calendar, popup nổi rõ ở chế độ tối (SRC-100) |
 | 2.2.0 | 2026-11-19 | HoaNguyen | Approved revision of 2.1.0 (minor): Gắn tệp Drive khi tạo, sửa sự kiện, tự chia sẻ cho khách (SRC-102, SRC-103) |
 | 2.3.0 | 2026-11-20 | HoaNguyen | Approved revision of 2.2.0 (minor): link tệp Drive trong mô tả thư mời (SRC-107) |
+| 2.4.0 | 2026-11-30 | HoaNguyen | Approved revision of 2.3.0 (minor): thêm N-04: p95 mở thư lời mời lịch ≤ 2 giây (SRC-135); review skipped: chỉ thêm NFR N-04, không đổi rule hay quyền |
+| 2.4.1 | 2026-11-30 | HoaNguyen | Approved revision of 2.4.0 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |

@@ -11,7 +11,7 @@ const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
 const EXIT_USAGE = 2;
 
-const USAGE = 'Usage: ops-cli migrate-accounts <--prepare|--apply>';
+const USAGE = 'Usage: ops-cli migrate-accounts <--prepare|--apply> [--skip-existing]';
 // SPEC-1/R-20: tên hiển thị rỗng hay dài hơn 100 ký tự (cùng phép đo với ràng buộc account_display_name_length_check).
 const MAX_DISPLAY_NAME = 100;
 
@@ -52,7 +52,10 @@ export function createMigrateAccountsCommand(deps: MigrateAccountsDeps): OpsComm
     name: 'migrate-accounts',
     usage: USAGE.replace('Usage: ops-cli ', ''),
     async run(args, io: CliIo): Promise<number> {
-      const mode = args.length === 1 ? args[0] : undefined;
+      // SPEC-1/AC-44, SRC-133: `--skip-existing` bỏ qua tài khoản đã có (ví dụ alias do `migrate` chuyển trước) thay vì báo already_exists.
+      const rest = args.filter((arg) => arg !== '--skip-existing');
+      const skipExisting = rest.length < args.length;
+      const mode = rest.length === 1 && args.length - rest.length <= 1 ? rest[0] : undefined;
       if (mode !== '--prepare' && mode !== '--apply') {
         io.err(USAGE);
         return EXIT_USAGE;
@@ -64,18 +67,19 @@ export function createMigrateAccountsCommand(deps: MigrateAccountsDeps): OpsComm
         const pool = handle.pool;
         const hubs = new Map((await pool.query<{ id: string; address: string }>('SELECT id, address FROM hub')).rows.map((hub) => [normalizeAddress(hub.address), hub.id]));
         const existing = new Set((await pool.query<{ address: string }>('SELECT address FROM account')).rows.map((account) => account.address));
-        const problems = prepareMigration(accounts, new Set(hubs.keys()), existing);
+        const pending = skipExisting ? accounts.filter((account) => !existing.has(normalizeAddress(account.address))) : accounts;
+        const problems = prepareMigration(pending, new Set(hubs.keys()), existing);
         if (problems.length > 0) {
           io.out(`migrate-accounts: ${problems.length} mục cần admin xử lý trước khi chuyển`);
           for (const problem of problems) io.out(`${problem.reason}\t${problem.address}`);
           return EXIT_FAILURE;
         }
         if (mode === '--prepare') {
-          io.out(`migrate-accounts: ${accounts.length} tài khoản sẵn sàng để chuyển`);
+          io.out(`migrate-accounts: ${pending.length} tài khoản sẵn sàng để chuyển`);
           return EXIT_OK;
         }
         await withTransaction(pool, async (tx) => {
-          for (const account of accounts) {
+          for (const account of pending) {
             await tx.query(
               `INSERT INTO account (address, display_name, role, state, password_hash, password_version, must_change_password, hub_id)
                VALUES ($1, $2, $3, $4, $5, 1, $6, $7)`,
@@ -91,7 +95,7 @@ export function createMigrateAccountsCommand(deps: MigrateAccountsDeps): OpsComm
             );
           }
         });
-        io.out(`migrate-accounts: đã chuyển ${accounts.length} tài khoản`);
+        io.out(`migrate-accounts: đã chuyển ${pending.length} tài khoản`);
         return EXIT_OK;
       } catch (error) {
         // Không chép lỗi ra màn hình: có thể mang giá trị từ kho (địa chỉ, băm); chi tiết ở log.
