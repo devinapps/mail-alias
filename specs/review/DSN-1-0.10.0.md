@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.10.0
+reviewed_hash: sha256:3e65fca1e6256711261a40c6
+---
+
 # Review DSN-1 0.10.0 (xóa hẳn hub, rich-content, chữ ký)
 
 - Reviewer: subagent Claude mới, chỉ đọc

@@ -1,3 +1,9 @@
+---
+review_of: SPEC-3
+version: 1.0.0
+reviewed_hash: sha256:7c0898b09bfc26aac0fa03ea
+---
+
 # Review SPEC-3 1.0.0 (main: rich-content và chữ ký)
 
 - Ngày: 2026-11-30

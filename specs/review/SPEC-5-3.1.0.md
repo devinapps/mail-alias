@@ -1,3 +1,9 @@
+---
+review_of: SPEC-5
+version: 3.1.0
+reviewed_hash: sha256:a4e630c1dadbb314f6f85e6c
+---
+
 # Review SPEC-5 3.1.0 (mục "Chữ ký" trong menu tài khoản)
 
 - Reviewer: subagent Claude mới, chỉ đọc
