@@ -9,6 +9,15 @@ import { type IndexedMessage, initialStates } from './state-writer';
 // Bcc không bao giờ được hỏi (DSN-1/RZ-45).
 const HEADERS = ['From', 'To', 'Cc', 'Delivered-To'];
 const LIST_PAGE_SIZE = 500;
+// SPEC-3/R-31: Gmail giới hạn tốc độ (429) thì chờ rồi thử lại thay vì dừng cả lệnh; chờ theo Retry-After, không có thì lũy tiến 1s, 2s, 4s... tối đa 30s.
+const DEFAULT_MAX_ATTEMPTS = 6;
+const MAX_BACKOFF_MS = 30_000;
+const MAX_RETRY_AFTER_MS = 60_000;
+
+export interface LegacyStateInitOptions {
+  sleep?: (ms: number) => Promise<void>;
+  maxAttempts?: number;
+}
 // SPEC-3/R-31: hai label chung của app cũ không bao giờ thành Spam hay Trash ở app mới.
 const LEGACY_LABELS = ['SPAM', 'TRASH'];
 
@@ -23,10 +32,30 @@ interface HubRef {
 export class LegacyStateInit {
   private readonly repository = new MailIndexRepository();
 
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly maxAttempts: number;
+
   constructor(
     private readonly pool: Pool,
     private readonly gmail: GmailMailClient,
-  ) {}
+    options: LegacyStateInitOptions = {},
+  ) {
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  }
+
+  // SPEC-3/R-31: thử lại khi Gmail trả 429; hết số lần thì ném lỗi 429 gốc. Lỗi khác ném ngay.
+  private async retrying<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await call();
+      } catch (error) {
+        if (!(error instanceof GmailApiError && error.status === 429) || attempt >= this.maxAttempts) throw error;
+        const wait = error.retryAfterSeconds !== undefined ? Math.min(error.retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS) : Math.min(1000 * 2 ** (attempt - 1), MAX_BACKOFF_MS);
+        await this.sleep(wait);
+      }
+    }
+  }
 
   // Trả số dòng trạng thái đã tạo. `now` là thời điểm chuyển t0, dùng làm entered_view_at của thư vào imported.
   async run(now: Date): Promise<number> {
@@ -41,9 +70,16 @@ export class LegacyStateInit {
     let created = 0;
     let pageToken: string | undefined;
     do {
-      const page = await this.gmail.listMessages(ref, { includeSpamTrash: true, maxResults: LIST_PAGE_SIZE, ...(pageToken === undefined ? {} : { pageToken }) });
+      const page = await this.retrying(() => this.gmail.listMessages(ref, { includeSpamTrash: true, maxResults: LIST_PAGE_SIZE, ...(pageToken === undefined ? {} : { pageToken }) }));
       const messages: IndexedMessage[] = [];
-      for (const item of await this.gmail.batchGetMetadata(ref, page.messages.map((message) => message.id), HEADERS)) {
+      const items = await this.retrying(async () => {
+        const result = await this.gmail.batchGetMetadata(ref, page.messages.map((message) => message.id), HEADERS);
+        // Một phần của lô bị 429: thử lại cả lô (idempotent), không dừng lệnh.
+        const limited = result.find((item) => !('message' in item) && item.error instanceof GmailApiError && item.error.status === 429);
+        if (limited !== undefined && !('message' in limited)) throw limited.error;
+        return result;
+      });
+      for (const item of items) {
         if ('message' in item) messages.push(toIndexed(item.message));
         // Thư đã bị xóa khỏi Gmail giữa list và get.
         else if (!(item.error instanceof GmailApiError && item.error.status === 404)) throw item.error;
@@ -72,7 +108,7 @@ export class LegacyStateInit {
       // SPEC-3/R-31: gỡ SPAM và TRASH khỏi thư có alias sở hữu; thư không thuộc alias nào giữ nguyên label.
       for (const message of owned) {
         try {
-          await this.gmail.modifyMessage(ref, message.id, { removeLabelIds: LEGACY_LABELS });
+          await this.retrying(() => this.gmail.modifyMessage(ref, message.id, { removeLabelIds: LEGACY_LABELS }));
         } catch (error) {
           if (!(error instanceof GmailApiError && error.status === 404)) throw error;
           continue;
