@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -199,6 +201,15 @@ describe('màn hình đổi mật khẩu', () => {
     expect(submitButton.className).toContain('auth-submit');
     expect(card.querySelector('form')!.className).toContain('auth-form');
     expect(document.querySelector('header.session-bar')).not.toBeNull();
+    // SPEC-7/R-01 (design system 1.4): thẻ bo 8px, ô và nút bo 6px; jsdom không nạp CSS nên kiểm luật CSS.
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
+    const ui = readFileSync(join(__dirname, '..', 'ui', 'ui.css'), 'utf8');
+    expect(tokens).toMatch(/--radius-card:\s*8px/);
+    expect(tokens).toMatch(/--radius-control:\s*6px/);
+    expect(form).toMatch(/\.auth-card\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
+    expect(form).toMatch(/\.auth-form input\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
+    expect(ui).toMatch(/\.ui-button\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
   });
 
   it('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu chưa đạt có dấu ✗, năm yêu cầu còn lại có dấu ✓', () => {

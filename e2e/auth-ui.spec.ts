@@ -27,6 +27,12 @@ test.describe('trang đăng nhập', () => {
     expect(await button.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
     const buttonBox = (await button.boundingBox())!;
     expect(Math.abs(buttonBox.width - (cardBox.width - 2 * 24 - 2))).toBeLessThanOrEqual(2);
+    // SPEC-7/R-01 (design system 1.4): thẻ bo 8px, ô và nút bo 6px.
+    const radius = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
+    expect(await radius(card)).toBe('8px');
+    expect(await radius(card.getByLabel('Địa chỉ email'))).toBe('6px');
+    expect(await radius(card.getByLabel('Mật khẩu'))).toBe('6px');
+    expect(await radius(button)).toBe('6px');
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-01') });
   });
 
@@ -257,12 +263,14 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-after'), fullPage: true });
   });
 
-  test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }) => {
+  test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }, testInfo) => {
     await mockAuth(page, { history: (url) => (url.searchParams.get('offset') === '50' ? entries(2) : entries(50)) });
     await page.goto('/security-history');
     await expect(page.locator('tbody tr')).toHaveCount(50);
     const more = page.getByRole('button', { name: 'Xem thêm' });
     await expect(more).toBeVisible();
+    // SPEC-7/R-04 (design system 1.4): ở 1280 mỗi hàng bảng cao đúng 44px.
+    if (testInfo.project.name === 'w1280') for (const row of await page.locator('tbody tr').all()) expect((await row.boundingBox())!.height).toBe(44);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-15'), fullPage: true });
     await more.click();
     await expect(page.locator('tbody tr')).toHaveCount(52);

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -160,6 +162,15 @@ describe('trang đăng nhập', () => {
     expect(submitButton.className).toContain('auth-submit');
     expect(card.textContent).toContain(strings.login.forgot.text);
     expect(document.querySelector('header.session-bar')).toBeNull();
+    // SPEC-7/R-01 (design system 1.4): thẻ bo 8px, ô và nút bo 6px; jsdom không nạp CSS nên kiểm luật CSS.
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
+    const ui = readFileSync(join(__dirname, '..', 'ui', 'ui.css'), 'utf8');
+    expect(tokens).toMatch(/--radius-card:\s*8px/);
+    expect(tokens).toMatch(/--radius-control:\s*6px/);
+    expect(form).toMatch(/\.auth-card\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
+    expect(form).toMatch(/\.auth-form input\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
+    expect(ui).toMatch(/\.ui-button\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
   });
 
   it('SPEC-7/AC-03 INVALID_CREDENTIALS: banner lỗi dưới các ô, ô mật khẩu trống, ô địa chỉ giữ nguyên', async () => {
