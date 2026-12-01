@@ -69,13 +69,20 @@ describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () =>
     expect(primary).toContain('box-shadow: 0 1px 2px rgb(15 23 42 / 20%)');
     const base = rule('.ui-button');
     expect(base).toMatch(/border-radius:\s*var\(--radius-control\)/);
-    expect(base).toMatch(/transition:[^;]*150ms/);
+    expect(base).toContain('transition: background-color 150ms, box-shadow 150ms');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\.ui-button[^}]*transition:\s*none/);
+  });
+
+  it('SPEC-5/AC-13 mục điều hướng có transition 150ms và cũng tắt khi bật giảm chuyển động (SRC-149#L56)', () => {
+    const start = css.indexOf('\n.app-nav-item {') + 1;
+    expect(start, 'thiếu luật .app-nav-item ở đầu dòng').toBeGreaterThan(0);
+    expect(css.slice(start, css.indexOf('}', start))).toContain('transition: background-color 150ms');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.app-nav-item[^}]*\{[^}]*transition:\s*none/);
   });
 
   it('SPEC-5/AC-13 nút phụ và mọi nền trong ui.css không dùng --accent làm nền; thẻ và banner dùng --radius-card', () => {
     expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface\)/);
-    expect(css).not.toMatch(/background(-color)?:\s*var\(--accent\)/);
+    expect(css).not.toMatch(/background(-color)?:[^;]*var\(--accent\)/);
     expect(rule('.ui-error-banner')).toMatch(/border-radius:\s*var\(--radius-card\)/);
     expect(rule('.app-card,\n.thread-list-rows')).toMatch(/border-radius:\s*var\(--radius-card\)/);
   });

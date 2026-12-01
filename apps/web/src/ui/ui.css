@@ -12,7 +12,8 @@
   transition: background-color 150ms, box-shadow 150ms; /* SPEC-5/R-04 */
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-button {
+  .ui-button,
+  .app-nav-item {
     transition: none;
   }
 }
