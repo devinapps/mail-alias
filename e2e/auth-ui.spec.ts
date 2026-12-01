@@ -298,7 +298,7 @@ test.describe('trang lịch sử bảo mật', () => {
 });
 
 // PLAN-8/TK-04: khối thông báo đặt lại mật khẩu (SPEC-7/R-05).
-test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }) => {
+test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   await mockAuth(page, {
     resetNotices: [
       { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
@@ -312,8 +312,16 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, n
   await expect(region.getByRole('button')).toHaveCount(0);
   expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
   expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  // SPEC-7/R-05 0.7.0 (SRC-153#L18): 1280 ngay dưới thanh trên; 375 ngay dưới hàng chọn view (thanh trên vẫn ở trên cùng).
   const [bar, box] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!];
-  expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  if (testInfo.project.name === 'w375') {
+    const row = (await page.locator('nav.view-row').boundingBox())!;
+    expect(bar.y).toBe(0);
+    expect(row.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    expect(Math.abs(box.y - (row.y + row.height))).toBeLessThanOrEqual(1);
+  } else {
+    expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  }
   await noHorizontalScroll(page);
   await page.screenshot({ path: shot(page, 'SPEC-7-AC-17') });
 });
