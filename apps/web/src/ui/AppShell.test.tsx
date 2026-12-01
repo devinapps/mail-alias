@@ -198,6 +198,31 @@ describe('AppShell', () => {
     expect(screen.queryByRole('navigation', { name: 'Lịch' })).toBeNull();
   });
 
+  it('TK-38 (R-17, SPEC-5/AC-146): ẩn sidebar ở 1280, xuống 700 rồi về 1280 thì sidebar hiện và ☰ báo mở (trạng thái ẩn không giữ qua đổi bề rộng)', () => {
+    const listeners = new Set<() => void>();
+    let wide = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return wide;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const resize = (value: boolean) => {
+      wide = value;
+      act(() => listeners.forEach((listener) => listener()));
+    };
+    open('/inbox');
+    fireEvent.click(menuButton());
+    expect(screen.queryByRole('navigation', { name: 'Các danh sách thư' })).toBeNull();
+    resize(false);
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    resize(true);
+    expect(menuButton().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('navigation', { name: 'Các danh sách thư' })).toBeTruthy();
+  });
+
   it('SPEC-5/AC-53 Lịch: thanh trên không có ô tìm ở 1280 và 375 (ở 375 cũng không có icon tìm); ☰ chỉ có ở 1280', () => {
     for (const width of [1280, 375]) {
       setWidth(width);
@@ -269,7 +294,7 @@ describe('AppShell', () => {
     expect(within(screen.getByRole('navigation', { name: 'Chọn danh sách' })).getByRole('link', { name: 'Sent' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('SPEC-5/AC-02 (phần shell, TK-38) ở 375: thanh dưới cố định 56px nhãn 11px, nút Soạn thư tròn nổi trên thanh dưới cách 16px; vùng nội dung có đệm đáy 56+16+nút nổi+16; ở 1280 không có thanh dưới, hàng chọn view hay nút nổi', () => {
+  it('TK-38 (phần shell của SPEC-5/AC-02): ở 375: thanh dưới cố định 56px nhãn 11px, nút Soạn thư tròn nổi trên thanh dưới cách 16px; vùng nội dung có đệm đáy 56+16+nút nổi+16; ở 1280 không có thanh dưới, hàng chọn view hay nút nổi', () => {
     setWidth(375);
     open('/inbox');
     expect(rule(uiCss, '.app-bottom-nav')).toMatch(/position:\s*fixed/);
@@ -296,7 +321,7 @@ describe('AppShell', () => {
     expect(document.querySelector('.app-shell-content')!.hasAttribute('data-bottom')).toBe(false);
   });
 
-  it('SPEC-5/AC-130 (phần shell, TK-38) hideBottom ẩn cả thanh dưới lẫn nút nổi và bỏ đệm đáy; không có hideBottom thì thanh dưới và nút nổi hiện', () => {
+  it('TK-38 (phần shell của SPEC-5/AC-130): hideBottom ẩn cả thanh dưới lẫn nút nổi và bỏ đệm đáy; không có hideBottom thì thanh dưới và nút nổi hiện', () => {
     setWidth(375);
     open('/mail/full');
     expect(document.querySelector('.app-bottom-nav')).toBeNull();
@@ -308,7 +333,7 @@ describe('AppShell', () => {
     expect(document.querySelector('.floating-action')).not.toBeNull();
   });
 
-  it('SPEC-5/AC-124 (phần shell, TK-38) admin ở 375: thanh dưới có Hộp thư, Lịch, Drive mờ và "Quản trị" đang mở; không nút nổi; đệm đáy chỉ 56+16', () => {
+  it('TK-38 (phần shell của SPEC-5/AC-124): admin ở 375: thanh dưới có Hộp thư, Lịch, Drive mờ và "Quản trị" đang mở; không nút nổi; đệm đáy chỉ 56+16', () => {
     setWidth(375);
     sessionStore.set({ ...alias, address: 'qt@example.test', displayName: 'Cường', role: 'admin' });
     const router = createMemoryRouter([{ path: '/admin/*', element: <AppShell menuLabel="Quản trị" menu={<span>menu</span>}>nội dung</AppShell> }], { initialEntries: ['/admin/accounts'] });

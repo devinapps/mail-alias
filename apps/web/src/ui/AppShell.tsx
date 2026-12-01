@@ -24,6 +24,7 @@ export const appShellStore = {
   },
   reset() {
     menuHidden = false;
+    for (const listener of listeners) listener();
   },
 };
 
@@ -36,7 +37,11 @@ function useWide() {
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia(WIDE);
-    const onChange = () => setWide(query.matches);
+    const onChange = () => {
+      setWide(query.matches);
+      // SPEC-5/R-17: xuống dưới 768px thì bỏ trạng thái ẩn, giãn lại thì sidebar hiện (không giữ qua đổi bề rộng).
+      if (!query.matches) appShellStore.reset();
+    };
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
