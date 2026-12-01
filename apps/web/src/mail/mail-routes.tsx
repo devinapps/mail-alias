@@ -3,35 +3,29 @@ import { RequireSession } from '../auth/RequireSession';
 import { parseMode } from './compose-state';
 import { ComposeScreen } from './ComposeScreen';
 import { ConversationScreen } from './ConversationScreen';
-import { MailLayout } from './MailLayout';
+import { MailLayout, threadView } from './MailLayout';
 import { SearchScreen } from './SearchScreen';
 import { SignatureSettings } from './signature/SignatureSettings';
-import { ThreadListScreen } from './ThreadListScreen';
-import { mailStrings, parseView, viewPath } from './view-route';
+import { parseView, viewPath } from './view-route';
 
-// Vùng nội dung của view đang mở: tên view và danh sách hội thoại (TK-18).
+// Cột danh sách của view đang mở do MailLayout dựng (giữ danh sách khi mở thư); route chỉ chuẩn hóa địa chỉ view.
 function ViewScreen() {
   const { view } = useParams();
-  const parsed = parseView(view);
+  const { pathname } = useLocation();
+  // SPEC-5/R-01: /mail không phải địa chỉ view; về /inbox để Inbox được chọn ở sidebar và hàng chọn view (SPEC-5/AC-01, AC-02, DSN-1/RZ-47).
+  if (/^\/mail\/?$/.test(pathname)) return <Navigate to={viewPath('inbox')} replace />;
   // SPEC-3/R-03, DSN-1/RZ-47: tên view lạ trở về Inbox; `/mail/inbox` cũng về `/inbox` để mỗi view có đúng một địa chỉ.
-  if (view !== undefined && parsed === 'inbox') return <Navigate to={viewPath('inbox')} replace />;
-  return (
-    <>
-      <h2 className="ui-visually-hidden">{mailStrings.viewLabels[parsed]}</h2>
-      {/* key: mỗi view có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ. */}
-      <ThreadListScreen key={parsed} view={parsed} />
-    </>
-  );
+  if (view !== undefined && parseView(view) === 'inbox') return <Navigate to={viewPath('inbox')} replace />;
+  return null;
 }
 
 // Hội thoại ở /mail/thread/:threadId, ?focus=<id thư> mở rộng chính thư đó (SPEC-3/R-09, DSN-1/RZ-53). Đường này dài hơn `/mail/:view?` nên không trùng tên view nào.
 function ConversationRoute() {
   const { threadId = '' } = useParams();
-  const [search] = useSearchParams();
-  const { state } = useLocation() as { state: { view?: unknown } | null };
-  const focus = search.get('focus') ?? undefined;
-  // View của danh sách đã mở hội thoại: state của link, không có thì ?view= trong URL (tải lại trang chỉ còn URL), không có nữa hay view lạ thì Inbox.
-  const view = parseView(typeof state?.view === 'string' ? state.view : (search.get('view') ?? undefined));
+  const [params] = useSearchParams();
+  const { state, search } = useLocation();
+  const focus = params.get('focus') ?? undefined;
+  const view = threadView(state, search);
   // key: mỗi hội thoại hay link thư mới có trạng thái riêng.
   return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} />;
 }

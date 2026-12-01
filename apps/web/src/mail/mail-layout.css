@@ -1,9 +1,40 @@
 /* PLAN-6/TK-21, SPEC-5/R-17: nội dung của Hộp thư là cột nội dung của AppShell; cột menu có nút Soạn thư rồi năm view; ô "Tìm thư" ở thanh trên. */
 .mail-shell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* PLAN-6/TK-33, SPEC-5/R-01, R-17 (SRC-149#L62, SRC-151#L18, SRC-152#L21): từ 768px danh sách rộng clamp(340px, 33vw, 420px) (theo cửa sổ, không kéo được,
+   ẩn sidebar không đổi) rồi khung đọc (phần còn lại; 220px ở 768); dưới 768px một cột: danh sách, hoặc khung đọc phủ toàn màn hình khi mở thư. */
+.mail-list-pane,
+.mail-content {
+  box-sizing: border-box;
+  min-width: 0;
   padding: var(--space-4) var(--gutter) var(--space-5);
+}
+.mail-reader-pane {
+  min-width: 0;
+  overflow-x: hidden;
+}
+/* Thông báo admin không có hộp thư (không có khung ba cột). */
+.mail-shell > .mail-title {
+  padding: var(--space-4) var(--gutter) 0;
+}
+@media (max-width: 767.98px) {
+  /* Khung nền có hàng chọn view: hàng chọn view giữ chiều cao của nó, vùng nội dung giãn hết phần còn lại (ui.css chưa đặt hàng lưới nên hai hàng chia đều chiều cao tối thiểu). */
+  .app-shell:has(> .view-row) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .mail-split[data-reading='true'] > .mail-list-pane,
+  .mail-split[data-reading='false'] > .mail-reader-pane {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .mail-split {
+    display: grid;
+    grid-template-columns: clamp(340px, 33vw, 420px) minmax(0, 1fr);
+    align-items: start;
+  }
 }
 
 /* SPEC-5/R-12: ô "Tìm thư" là ô nhập thật. */
@@ -21,10 +52,6 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   background: var(--surface);
-}
-
-.mail-content {
-  min-width: 0;
 }
 
 /* Cột menu: nút Soạn thư (nền primary, SRC-62#L39) rồi năm view có icon; mục đang chọn nền accent-soft chữ accent-soft-text (SRC-72#L43). */
