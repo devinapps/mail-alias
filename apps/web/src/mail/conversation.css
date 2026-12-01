@@ -306,3 +306,32 @@
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
+/* PLAN-6/TK-39, SPEC-5/R-24, AC-160, ASM-11: toast Undo cố định theo khung nhìn (không phụ thuộc cuộn trang hay cột danh sách). Dưới 768px nằm trên nút Soạn thư nổi
+   (thanh dưới 56px, 16px, nút nổi 56px, 16px) để không che nút nào; từ 768px (không thanh dưới, không nút nổi) nằm sát đáy bên trái. */
+.undo-bar {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(var(--bottom-nav-height) + var(--space-4) + var(--fab-size, 56px) + var(--space-4));
+  left: var(--gutter);
+  z-index: 25;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-popup);
+}
+@media (min-width: 768px) {
+  .undo-bar {
+    right: auto;
+    bottom: var(--space-4);
+    min-width: 280px;
+  }
+}

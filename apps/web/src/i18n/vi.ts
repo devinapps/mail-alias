@@ -421,7 +421,7 @@ export const strings = {
       results: { success: 'Thành công', failure: 'Thất bại', locked_out: 'Bị chặn do đang khóa', locked: 'Đã khóa', granted: 'Đã cấp', revoked: 'Đã thu hồi' },
     },
   },
-  // SPEC-3/R-17, R-18, R-26: thao tác trên hội thoại. Undo, Restore, Not spam, Move to Inbox là nhãn tiếng Anh nguyên văn.
+  // SPEC-3/R-17, R-18, R-26: thao tác trên hội thoại. Undo, Restore, Not spam là nhãn tiếng Anh nguyên văn; Move to Inbox là "Chuyển về Inbox" theo SPEC-5/R-15, AC-164 (SRC-77#L26 vẫn liệt kê "Move to Inbox" là chữ giữ nguyên, xung đột với SPEC-5, chờ owner quyết).
   // Nút xóa ghi "Chuyển vào Trash" (xóa chỉ chuyển vào Trash, không xóa vĩnh viễn); "Xóa" làm nhãn này bắt đầu bằng "X" và vỡ test AC-92 của ThreadListScreen.
   mailActions: {
     delete: 'Chuyển vào Trash',

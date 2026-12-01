@@ -1259,7 +1259,7 @@ test.describe('Hộp thư ba cột và một cột', () => {
 });
 
 // PLAN-6/TK-39, SPEC-5/R-01, R-15, R-23 (ASM-11, ASM-15): khung đọc bốn trạng thái, view trong URL, thao tác từ khung đọc. API giả có trạng thái (mockMailbox) đúng hành vi thật:
-// API-61 dựng hội thoại theo ?view= của request. AC-152, AC-157, AC-162, AC-163 chờ change SPEC-3 (xem báo cáo), nên chưa có test e2e.
+// API-61 dựng hội thoại theo ?view= của request. AC-152 (nửa không ?view), AC-157, AC-162, AC-163 chờ change SPEC-3 (xem báo cáo), nên chưa có test e2e.
 test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
   const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
   const row = mailboxRow;
@@ -1578,6 +1578,71 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await expect(undo).toBeVisible();
     await expect(undo).toHaveCount(0, { timeout: 12_000 });
     expect(box.lists.trash.map((r) => r.threadId)).toEqual(['T2']);
+  });
+
+  test('SPEC-5/AC-160 cuộn xuống rồi Trash từ khung đọc: toast Undo nằm trọn trong khung nhìn, không che nút Soạn thư nổi (375 và 1280)', async ({ page }) => {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: 500 });
+    const box = await mockMailbox(page, { inbox: Array.from({ length: 20 }, (_, index) => row(`T${index + 1}`, `Thư số ${index + 1}`)) });
+    box.longBody = true;
+    await page.goto('/inbox');
+    // Cuộn danh sách (trang và cột danh sách) tới cuối rồi mở thư cuối; cuộn tiếp trong thư đọc tới cuối rồi mới bấm Trash trên thanh thao tác.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const pane = document.querySelector('.mail-list-pane');
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    });
+    await rowOf(page, 'Thư số 20').click();
+    await expect(page.getByRole('article')).toContainText('Đoạn 60 của Thư số 20');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const scrollBefore = await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0));
+    expect(scrollBefore).toBeGreaterThan(0);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click({ noWaitAfter: true });
+    console.log(`AC-160 scrollY trước khi Trash ${scrollBefore}`);
+    const toast = page.getByRole('status').filter({ hasText: 'Undo' });
+    await expect(toast).toBeVisible();
+    // Toast phải trong khung nhìn ngay lúc hiện (kể cả khi cuộn trước đó còn giữ) và còn trong khung nhìn khi người dùng cuộn danh sách xuống trong 10 giây Undo.
+    const fab = page.locator('.floating-action');
+    const inView = async (when: string) => {
+      const b = await rect(toast);
+      console.log(`AC-160 toast boundingBox ${when} ${JSON.stringify(b)} viewport ${size.width}x500`);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(500);
+      if (await fab.isVisible()) {
+        const f = await rect(fab);
+        expect(b.y + b.height <= f.y || f.y + f.height <= b.y || b.x + b.width <= f.x || f.x + f.width <= b.x).toBe(true);
+      }
+    };
+    await inView('ngay khi hiện');
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const pane = document.querySelector('.mail-list-pane');
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    });
+    expect(await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0))).toBeGreaterThan(0);
+    await inView('sau khi cuộn danh sách xuống');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-160-cuon') });
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+  });
+
+  test('SPEC-5/AC-152 (có ?view=trash) link tới thư T3 của Trash: khung đọc hiện T3 với đúng hai nút Mark unread và Restore; ở 1280 cột danh sách ở Trash và dòng T3 được chọn', async ({ page }, testInfo) => {
+    await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true)], trash: [row('T3', 'Thư T3 ở Trash')] });
+    await page.goto('/mail/thread/T3?view=trash');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('article')).toContainText('Nội dung Thư T3 ở Trash');
+    await expect(bar(page).locator('button[aria-label="Mark unread"], button[aria-label="Restore"]')).toHaveCount(2);
+    await expect(bar(page).getByRole('button', { name: 'Mark unread' })).toBeVisible();
+    await expect(bar(page).getByRole('button', { name: 'Restore' })).toBeVisible();
+    await expect(bar(page).getByRole('button', { name: 'Chuyển vào Trash' })).toHaveCount(0);
+    if (testInfo.project.name === 'w1280') {
+      await expect(page.getByRole('link', { name: 'Trash', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+      await expect(selected(page)).toHaveCount(1);
+      await expect(rowOf(page, 'Thư T3 ở Trash')).toHaveAttribute('data-selected', 'true');
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-152') });
   });
 
   test('SPEC-5/AC-161 ở 1280: link tới T1 với ?view=abc, ?view=search, ?view= rỗng, ?view=SENT: cột danh sách ở Inbox, khung đọc hiện T1, không lỗi', async ({ page }, testInfo) => {

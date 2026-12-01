@@ -1020,8 +1020,26 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
       expect(server.lists.sent.map((row) => row.threadId)).toEqual(['S1']);
       cleanup();
     }
+    // Biên 10 giây: ở giây thứ 9 Undo còn và hoàn tác được; sau giây thứ 10 mất.
     server = defaults();
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    const early = open('/mail/sent');
+    await screen.findByText('Thư đã gửi S1');
+    fireEvent.click(rowOf('Thư đã gửi S1'));
+    await screen.findByText('Nội dung Thư đã gửi S1');
+    fireEvent.click(within(readerBar()).getByRole('button', { name: 'Chuyển vào Trash' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await screen.findByText('Nội dung Thư đã gửi S1');
+    expect(early.state.location.pathname).toBe('/mail/thread/S1');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(server.lists.sent.map((row) => row.threadId)).toEqual(['S1']);
+    expect(server.lists.trash).toEqual([]);
+    cleanup();
+    server = defaults();
     open('/mail/sent');
     await screen.findByText('Thư đã gửi S1');
     fireEvent.click(rowOf('Thư đã gửi S1'));
@@ -1099,13 +1117,21 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
   // PHẦN PHỤ THUỘC SPEC-3 (chờ change của owner, xem báo cáo TK-39): API-61 chỉ dựng hội thoại từ thư của `view` trong query (hành vi thật của apps/api, đã mô phỏng ở `api`):
   // hội thoại không có thư ở view đó thì 404. Link không ?view (mặc định Inbox) tới thư chỉ có ở Trash hay Sent do đó hiện "This message is not available."
   // chứ không hiện hội thoại, và web không biết view chứa thư để chọn bộ nút. Ba test dưới đây đúng AC và ĐỎ với API thật nên để it.skip (không giả xanh bằng mock API trả thư ở view khác).
-  it.skip('SPEC-5/AC-152 link tới thư T3 của Trash: có ?view=trash thì cột danh sách ở Trash, dòng T3 được chọn, khung đọc hiện T3; không có ?view thì cột danh sách ở Inbox, khung đọc hiện T3 và không dòng nào được chọn', async () => {
+  // Nửa "có ?view=trash" của AC-152 đạt được với API thật (API-61 dựng hội thoại theo view trong query; mock `findRow(id, view)` đúng hành vi đó, không trả thư ở view khác).
+  it('SPEC-5/AC-152 (có ?view=trash) link tới thư T3 của Trash: cột danh sách ở Trash, dòng T3 được chọn, khung đọc hiện T3 với đúng hai nút Mark unread và Restore', async () => {
     server.lists.trash = [{ threadId: 'T3', subject: 'Thư T3 ở Trash', unread: false }];
     open('/mail/thread/T3?view=trash');
     await within(readerPane()).findByText('Nội dung Thư T3 ở Trash');
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.trash, current: 'page' })).toBeTruthy();
     expect(selectedRows().map((row) => row.getAttribute('data-thread-id'))).toEqual(['T3']);
-    cleanup();
+    expect(Array.from(readerBar().querySelectorAll('button:not(.conversation-back)')).map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Restore']);
+    expect(threadCalls()).toEqual(['GET /api/mail/threads/T3?view=trash']);
+  });
+
+  // Chờ change SPEC-3: link KHÔNG có ?view tới thư chỉ ở Trash. API-61 thật chỉ dựng hội thoại từ thư của view trong query (mặc định Inbox) nên trả 404 và web không biết
+  // view nào chứa thư; test đúng AC nhưng ĐỎ với API thật, nên it.skip thay vì mock API trả thư ở view khác.
+  it.skip('SPEC-5/AC-152 (không ?view) link tới thư T3 chỉ có ở Trash: cột danh sách ở Inbox, khung đọc hiện T3 và không dòng nào được chọn', async () => {
+    server.lists.trash = [{ threadId: 'T3', subject: 'Thư T3 ở Trash', unread: false }];
     open('/mail/thread/T3');
     await screen.findByText('Thư T1');
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
