@@ -1975,10 +1975,13 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
 
   test('SPEC-5/AC-131 ở 1280: dòng cao 40px, từ trái sang phải chấm, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon; snippet bị cắt trước rồi tiêu đề; người gửi và thời gian không bị cắt; không xuống hàng', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
+    // SPEC-5 4.1.0: tiêu đề 20 ký tự (60 ký tự không vừa vùng tiêu đề khoảng 210px ở cột 420px; SRC-154#L18).
+    const TITLE_20 = 'Báo giá tháng 10 xyz';
+    expect(TITLE_20).toHaveLength(20);
     await mockApi(page, {
       threads: () => ({
         threads: [
-          thread(1, { subject: 'Báo giá', snippet: 'S'.repeat(300), senders: [person('An')], messageCount: 3, unread: true, internalDate: FIVE_MIN_AGO() }),
+          thread(1, { subject: TITLE_20, snippet: 'S'.repeat(300), senders: [person('An')], messageCount: 3, unread: true, internalDate: FIVE_MIN_AGO() }),
           thread(2, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300), senders: [person('An')], messageCount: 1, internalDate: FIVE_MIN_AGO() }),
         ],
         nextCursor: null,
@@ -1996,7 +1999,8 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     expect(notNull(first.count).right).toBeLessThanOrEqual(notNull(first.senders).right + 1);
     expect(notNull(first.action).x).toBeGreaterThanOrEqual(notNull(first.time).right);
     expect(await inbox(page).nth(0).getByTestId('time').textContent()).toBe('5 phút trước');
-    // Tiêu đề ngắn hiện đủ và chỉ snippet bị cắt; thời gian không bị cắt.
+    // Tiêu đề 20 ký tự hiện đủ (nằm trọn trong vùng tiêu đề kèm snippet) và chỉ snippet bị cắt; thời gian không bị cắt.
+    expect(await inbox(page).nth(0).getByTestId('subject').textContent()).toBe(TITLE_20);
     expect(notNull(first.subject).right).toBeLessThanOrEqual(notNull(first.line).right);
     expect(notNull(first.line).clipped).toBe(true);
     expect(notNull(first.time).clipped).toBe(false);
