@@ -678,6 +678,8 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     lists: Record<string, Row[]>;
     // Trả chậm hay lỗi hội thoại: (threadId, view) => Response | Promise<Response> | undefined (undefined: trả bình thường).
     detail?: (threadId: string, view: string) => Response | Promise<Response> | undefined;
+    // Kết quả của API-80 (tìm thư).
+    search?: { id: string; threadId: string; internalDate: number; subject: string; snippet: string; from: string }[];
     calls: string[];
   }
   let server: Server;
@@ -705,6 +707,7 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
       const rows = (server.lists[view] ?? []).slice(start, start + PAGE);
       return respond(200, { threads: rows.map((row) => rowJson(row, view)), nextCursor: start + PAGE < (server.lists[view] ?? []).length ? String(start + PAGE) : null });
     }
+    if (url.pathname === '/api/mail/search') return respond(200, { results: server.search ?? [], nextCursor: null });
     const action = /^\/api\/mail\/threads\/([^/]+)\/(read|unread|trash)$/.exec(url.pathname);
     if (action !== null) {
       const found = findRow(action[1] as string);
@@ -1090,5 +1093,51 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await waitFor(() => expect(calls('GET /api/mail/threads?').length).toBeGreaterThanOrEqual(4));
     expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
     expect(document.querySelectorAll('li.thread-row')).toHaveLength(25);
+  });
+  // PHẦN PHỤ THUỘC SPEC-3 (chờ change của owner, xem báo cáo TK-39): API-61 chỉ dựng hội thoại từ thư của `view` trong query (hành vi thật của apps/api, đã mô phỏng ở `api`):
+  // hội thoại không có thư ở view đó thì 404. Link không ?view (mặc định Inbox) tới thư chỉ có ở Trash hay Sent do đó hiện "This message is not available."
+  // chứ không hiện hội thoại, và web không biết view chứa thư để chọn bộ nút. Ba test dưới đây đúng AC và ĐỎ với API thật nên để it.skip (không giả xanh bằng mock API trả thư ở view khác).
+  it.skip('SPEC-5/AC-152 link tới thư T3 của Trash: có ?view=trash thì cột danh sách ở Trash, dòng T3 được chọn, khung đọc hiện T3; không có ?view thì cột danh sách ở Inbox, khung đọc hiện T3 và không dòng nào được chọn', async () => {
+    server.lists.trash = [{ threadId: 'T3', subject: 'Thư T3 ở Trash', unread: false }];
+    open('/mail/thread/T3?view=trash');
+    await within(readerPane()).findByText('Nội dung Thư T3 ở Trash');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.trash, current: 'page' })).toBeTruthy();
+    expect(selectedRows().map((row) => row.getAttribute('data-thread-id'))).toEqual(['T3']);
+    cleanup();
+    open('/mail/thread/T3');
+    await screen.findByText('Thư T1');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+    expect(await within(readerPane()).findByText('Nội dung Thư T3 ở Trash')).toBeTruthy();
+    expect(selectedRows()).toHaveLength(0);
+  });
+
+  it.skip('SPEC-5/AC-163 link không ?view tới T3 chỉ có ở Trash: khung đọc hiện T3 với đúng hai nút Mark unread và Restore; Restore đưa T3 về Inbox (URL /inbox, khung đọc trống); Mark unread về /inbox, khung đọc trống và ở Trash T3 có chấm chưa đọc', async () => {
+    server.lists.trash = [{ threadId: 'T3', subject: 'Thư T3 ở Trash', unread: false }];
+    const router = open('/mail/thread/T3');
+    await within(readerPane()).findByText('Nội dung Thư T3 ở Trash');
+    expect(Array.from(readerBar().querySelectorAll('button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Restore']);
+    clickIcon('Restore');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    expect(router.state.location.pathname).toBe('/inbox');
+    expect(server.lists.inbox.map((row) => row.threadId)).toContain('T3');
+  });
+
+  it.skip('SPEC-5/AC-162 bấm kết quả tìm m5 (thư đã gửi, hội thoại T5 chỉ ở Sent): URL /mail/thread/T5?focus=m5 không ?view, cột danh sách Inbox đang chọn, khung đọc hiện T5, không dòng nào được chọn; ở 375 nút quay lại về Inbox', async () => {
+    server.lists.sent = [{ threadId: 'T5', subject: 'Thư T5 đã gửi', unread: false }];
+    server.search = [{ id: 'm5', threadId: 'T5', internalDate: Date.now(), subject: 'Thư T5 đã gửi', snippet: 'kiem tra', from: 'tôi' }];
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      const router = open('/mail/search?q=kiem+tra');
+      fireEvent.click(await screen.findByRole('link', { name: 'Thư T5 đã gửi' }));
+      expect(pathOf(router)).toBe('/mail/thread/T5?focus=m5');
+      await screen.findByText('Nội dung Thư T5 đã gửi');
+      expect(selectedRows()).toHaveLength(0);
+      if (width === 1280) expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+      else {
+        fireEvent.click(screen.getByRole('button', { name: strings.nav.back }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+      }
+      cleanup();
+    }
   });
 });
