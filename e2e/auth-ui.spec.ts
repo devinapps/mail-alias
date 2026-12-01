@@ -327,6 +327,23 @@ test('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi mở /change-pas
   await page.screenshot({ path: shot(page, 'SPEC-5-AC-57') });
 });
 
+// PLAN-6/TK-38, SPEC-5/R-17 (SRC-151#L42): phiên mật khẩu tạm không có nút sáng/tối riêng ở cả hai bề rộng; vẫn áp lựa chọn giao diện đã lưu.
+test('SPEC-5/AC-136 phiên mật khẩu tạm ở /change-password, 1280 và 375: không có nút sáng/tối riêng; chọn "Tối" ở menu tài khoản thì giao diện Tối áp ngay', async ({ page }) => {
+  await mockAuth(page);
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: true, resetNotices: [] }) }),
+  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/change-password');
+  await expect(page.locator('header.session-bar [data-session-part="menu"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+  await page.locator('header.session-bar [data-session-part="menu"]').click();
+  await page.getByRole('group', { name: 'Giao diện' }).getByRole('menuitemradio', { name: /Tối/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+  await page.screenshot({ path: shot(page, 'SPEC-5-AC-136-forced') });
+});
+
 test('SPEC-5/AC-58 ở 1280, 2 thông báo đặt lại, /security-history: khung ba cột với cột menu Hộp thư; khối thông báo đầu cột nội dung ngay dưới thanh trên; không có ô tìm', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'w1280');
   await mockAuth(page, {

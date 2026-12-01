@@ -1,16 +1,16 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { ResetNotices } from '../auth/ResetNotices';
 import { SessionBar, ShellClaimContext } from '../auth/RequireSession';
 import { sessionStore } from '../auth/session-store';
 import { useStrings } from '../i18n';
 import { AppNav } from './AppNav';
+import { SearchOverlay } from './SearchOverlay';
 import { ThemeToggle } from './ThemeToggle';
 import './ui.css';
 
 // SPEC-5/R-17 (SRC-72#L33, SRC-72#L35): cột menu ẩn hay hiện ở bề rộng lớn giữ khi đổi view hay đổi ứng dụng (mỗi ứng dụng dựng khung riêng),
-// không giữ qua lần tải lại trang: trạng thái nằm trong bộ nhớ của trang. `focusMenuButton`: ngăn kéo vừa đóng thì nút ☰ (của khung mới nếu đã đổi ứng dụng) nhận tiêu điểm.
+// không giữ qua lần tải lại trang: trạng thái nằm trong bộ nhớ của trang.
 let menuHidden = false;
-let focusMenuButton = false;
 const listeners = new Set<() => void>();
 export const appShellStore = {
   subscribe(listener: () => void) {
@@ -24,12 +24,11 @@ export const appShellStore = {
   },
   reset() {
     menuHidden = false;
-    focusMenuButton = false;
   },
 };
 
 // Từ 768px: thanh trên có bộ chuyển ứng dụng và nút sáng/tối, sidebar 208px, vùng nội dung (RZ-19, SRC-149#L61, SRC-149#L62).
-// Nhỏ hơn 768px (PLAN-6/TK-38 làm bố cục 375): tạm giữ ngăn kéo, trong đó có bộ chuyển ứng dụng và menu.
+// Nhỏ hơn 768px (bố cục 375, TK-38): không sidebar, ngăn kéo hay ☰; thanh trên chỉ logo, icon tìm, nút tài khoản; thanh dưới bốn mục (RZ-19, SRC-149#L63).
 const WIDE = '(min-width: 768px)';
 const isWide = () => typeof window.matchMedia !== 'function' || window.matchMedia(WIDE).matches;
 function useWide() {
@@ -48,11 +47,17 @@ interface AppShellProps {
   menuLabel: string;
   menu: ReactNode;
   search?: ReactNode;
+  // SPEC-5/R-22 (RZ-25): dưới 768px, nút tạo nổi (FloatingAction) và hàng chọn view (ViewRow) do từng ứng dụng truyền.
+  bottomActions?: ReactNode;
+  viewRow?: ReactNode;
+  // SPEC-5/R-01, R-22: ẩn cả thanh dưới lẫn nút nổi khi nội dung phủ toàn màn hình hay ở màn soạn thư.
+  hideBottom?: boolean;
   children: ReactNode;
 }
 
-// SPEC-5/R-17, T-02 (4.0.0): khung ứng dụng dưới thanh trên 52px (☰ chỉ khi có sidebar, logo, bộ chuyển ứng dụng, ô tìm của ứng dụng, nút sáng/tối, nút tài khoản): sidebar rồi vùng nội dung.
-export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
+// SPEC-5/R-17, T-02 (4.0.0): khung ứng dụng dưới thanh trên 52px. Từ 768px: ☰ (chỉ khi có sidebar), logo, bộ chuyển ứng dụng, ô tìm, nút sáng/tối, nút tài khoản, rồi sidebar và vùng nội dung.
+// Dưới 768px: logo, icon tìm (khi ứng dụng có ô tìm), nút tài khoản; hàng chọn view, vùng nội dung, thanh dưới và nút nổi.
+export function AppShell({ menuLabel, menu, search, bottomActions, viewRow, hideBottom, children }: AppShellProps) {
   const claim = useContext(ShellClaimContext);
   // SPEC-5/R-18, SRC-79: nhãn cột ứng dụng theo ngôn ngữ.
   const apps = useStrings().drive.apps;
@@ -64,47 +69,16 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
   const session = state.kind === 'active' ? state.session : undefined;
   const hidden = useSyncExternalStore(appShellStore.subscribe, appShellStore.get);
   const wide = useWide();
-  const [drawer, setDrawer] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const drawerOpen = drawer && !wide;
 
-  useEffect(() => {
-    if (drawerOpen) panel.current?.focus();
-    else if (focusMenuButton) {
-      focusMenuButton = false;
-      button.current?.focus();
-    }
-  }, [drawerOpen]);
-
-  const close = () => {
-    focusMenuButton = true;
-    setDrawer(false);
-  };
-  // SPEC-5/R-17: ngăn kéo đóng khi chọn bất kỳ mục nào (ứng dụng, view, nút tạo); nút mở menu con (New của Drive) chưa phải lựa chọn.
-  const onPanelClick = (event: MouseEvent) => {
-    if (!drawerOpen) return;
-    const item = (event.target as Element).closest('a, button');
-    if (item !== null && !item.hasAttribute('aria-haspopup')) close();
-  };
-  const onPanelKeyDown = (event: KeyboardEvent) => {
-    if (drawerOpen && event.key === 'Escape') close();
-  };
-
-  const hasSidebar = Boolean(menu);
-  const showMenu = hasSidebar && (wide ? !hidden : drawerOpen);
-  const menuButton = hasSidebar && (
-    <button
-      ref={button}
-      type="button"
-      className="app-shell-toggle"
-      aria-label="☰"
-      aria-expanded={showMenu}
-      onClick={() => (wide ? appShellStore.toggle() : setDrawer((open) => !open))}
-    >
+  const showMenu = Boolean(menu) && wide && !hidden;
+  // SPEC-5/R-17: ☰ chỉ ở từ 768px trong khung có sidebar.
+  const menuButton = wide && Boolean(menu) && (
+    <button type="button" className="app-shell-toggle" aria-label="☰" aria-expanded={showMenu} onClick={() => appShellStore.toggle()}>
       <span aria-hidden="true">☰</span>
     </button>
   );
+  // SPEC-5/R-22 (RZ-19): đệm đáy cho vùng nội dung để thanh dưới và nút nổi không che dòng cuối.
+  const bottom = wide || hideBottom ? undefined : bottomActions ? 'fab' : 'nav';
 
   return (
     <>
@@ -121,39 +95,31 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
             </nav>
           )
         }
-        search={search}
-        // SPEC-5/R-17 (RZ-24): nút sáng/tối chỉ ở từ 768px.
+        // SPEC-5/R-17: dưới 768px ô tìm là icon mở thanh tìm phủ thanh trên (RZ-09).
+        search={wide ? search : search && <SearchOverlay>{search}</SearchOverlay>}
+        // SPEC-5/R-17 (RZ-24): nút sáng/tối chỉ ở từ 768px; dưới 768px đổi ở nhóm "Giao diện" của menu tài khoản.
         themeToggle={wide && <ThemeToggle />}
       />
       <div className="app-shell" data-menu={showMenu ? 'shown' : 'hidden'}>
-        {drawerOpen && <div className="app-shell-overlay" data-testid="app-shell-overlay" onClick={close} />}
-        <div
-          ref={panel}
-          className="app-shell-nav"
-          data-drawer={drawerOpen ? 'open' : undefined}
-          role={drawerOpen ? 'dialog' : undefined}
-          aria-modal={drawerOpen ? true : undefined}
-          aria-label={drawerOpen ? menuLabel : undefined}
-          tabIndex={drawerOpen ? -1 : undefined}
-          onClick={onPanelClick}
-          onKeyDown={onPanelKeyDown}
-        >
-          {!wide && (
-            <nav aria-label={apps} className="app-shell-rail">
-              <AppNav />
-            </nav>
-          )}
-          {showMenu && (
-            <nav aria-label={menuLabel} className="app-shell-menu">
-              {menu}
-            </nav>
-          )}
-        </div>
-        <div className="app-shell-content">
+        {!wide && viewRow}
+        {showMenu && (
+          <nav aria-label={menuLabel} className="app-shell-menu">
+            {menu}
+          </nav>
+        )}
+        <div className="app-shell-content" data-bottom={bottom}>
           {/* SPEC-5/R-17: khối thông báo đặt lại mật khẩu (SPEC-7/R-05) nằm đầu cột nội dung. */}
           <ResetNotices notices={session?.resetNotices ?? []} />
           {children}
         </div>
+        {!wide && !hideBottom && (
+          <>
+            {bottomActions}
+            <nav aria-label={apps} className="app-bottom-nav">
+              <AppNav />
+            </nav>
+          </>
+        )}
       </div>
     </>
   );

@@ -161,7 +161,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await openInbox(page);
     await choose(page, 'Ngôn ngữ', /English/);
     await choose(page, 'Theme', /Dark/);
-    if (page.viewportSize()!.width < 1280) await page.getByRole('button', { name: '☰' }).click();
+    // 4.0.0: ở 375 không còn ngăn kéo ☰; "Compose" là nút nổi do MailLayout truyền qua `bottomActions` (PLAN-6/TK-33).
     const create = page.getByRole('link', { name: 'Compose' }).first();
     await expect.poll(() => bg(create)).toBe('rgb(207, 68, 22)');
     expect(await fg(create)).toBe('rgb(255, 255, 255)');
@@ -488,5 +488,149 @@ test.describe('shell chung 1.4 ở 1280', () => {
     expect((await barRect(page))!.height).toBe(52);
     await page.getByRole('button', { name: '☰' }).click();
     await expect(sidebar).toBeVisible();
+  });
+});
+
+// PLAN-6/TK-38, SPEC-5/R-17, R-12, R-22 (SRC-149#L63, SRC-151#L39, SRC-151#L42): shell chung dưới 768px (bố cục 375).
+test.describe('shell chung 1.4 ở 375', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+  });
+  const searchResults = (page: Page) =>
+    page.route('**/api/mail/search?**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'm1', threadId: 'T1', internalDate: Date.now(), subject: 'Kiem tra thu den', snippet: 'Thu thu', from: 'Hoa' }], nextCursor: null }) }),
+    );
+  const bar = (page: Page) => page.locator('header.session-bar');
+  const icon = (page: Page) => bar(page).getByRole('button', { name: 'Tìm kiếm' });
+  // Mọi nút, liên kết, ô nhập của thanh trên nằm trong 52px đầu trang: không có hàng thứ hai.
+  const oneRow = async (page: Page) => {
+    const box = (await bar(page).boundingBox())!;
+    expect(box.height).toBe(52);
+    for (const el of await bar(page).locator('a, button, input').all()) {
+      const rect = (await el.boundingBox())!;
+      expect(rect.y).toBeGreaterThanOrEqual(box.y);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+    }
+  };
+
+  test('SPEC-5/AC-135 thanh trên một hàng 52px (logo, icon tìm, nút tài khoản), dải gradient 2px nằm ngay dưới thanh (không chiếm bố cục, không che nút); icon tìm mở thanh tìm phủ 52px rộng hết khung nhìn, ô nhập có tiêu điểm; Enter tìm rồi thanh tìm đóng', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await searchResults(page);
+    await openInbox(page);
+    await oneRow(page);
+    await expect(bar(page).getByRole('button', { name: '☰' })).toHaveCount(0);
+    await expect(bar(page).getByRole('navigation')).toHaveCount(0);
+    await expect(bar(page).getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+    await expect(bar(page).getByRole('searchbox')).toHaveCount(0);
+    await expect(bar(page).getByRole('link', { name: 'InApps' })).toBeVisible();
+    await expect(icon(page)).toBeVisible();
+    await expect(bar(page).locator('[data-session-part="menu"]')).toBeVisible();
+    // Đo vị trí của dải gradient: top bằng chiều cao thanh trên, cao 2px, không đẩy bố cục (vùng nội dung bắt đầu ngay dưới thanh) và không che nút nào.
+    const geometry = await bar(page).evaluate((el) => {
+      const strip = getComputedStyle(el, '::after');
+      const header = el.getBoundingClientRect();
+      return { top: parseFloat(strip.top), height: strip.height, image: strip.backgroundImage, shellTop: document.querySelector('.app-shell')!.getBoundingClientRect().top - header.top, headerHeight: header.height };
+    });
+    expect(geometry.top).toBe(geometry.headerHeight);
+    expect(geometry.height).toBe('2px');
+    expect(geometry.image).toContain('linear-gradient(90deg, rgb(243, 151, 72), rgb(236, 80, 62))');
+    expect(geometry.shellTop).toBe(geometry.headerHeight);
+    for (const el of await bar(page).locator('a, button').all()) {
+      const rect = (await el.boundingBox())!;
+      expect(rect.y + rect.height).toBeLessThanOrEqual(geometry.headerHeight);
+    }
+
+    await icon(page).click();
+    const overlay = bar(page).locator('.search-overlay');
+    const [barBox, overlayBox] = [(await bar(page).boundingBox())!, (await overlay.boundingBox())!];
+    expect(overlayBox.height).toBe(52);
+    expect(overlayBox.x).toBe(0);
+    expect(overlayBox.width).toBe(page.viewportSize()!.width);
+    expect(overlayBox.y).toBe(barBox.y);
+    await expect(overlay.getByRole('searchbox', { name: 'Tìm thư' })).toBeFocused();
+    await expect(overlay.getByRole('button', { name: 'Đóng' })).toBeVisible();
+    await oneRow(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-135-search') });
+    await page.keyboard.type('kiem tra');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Kết quả cho "kiem tra"' })).toBeVisible();
+    await expect(overlay).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await oneRow(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-135') });
+  });
+
+  test('SPEC-5/AC-144 nút đóng và Esc (ô rỗng) đóng thanh tìm; gõ "kiem" rồi Enter thì đóng, vùng nội dung hiện "Kết quả cho "kiem"", ô trên cùng không hiện từ khóa; thanh trên luôn một hàng', async ({ page }) => {
+    await searchResults(page);
+    await openInbox(page);
+    const overlay = bar(page).locator('.search-overlay');
+    await icon(page).click();
+    await expect(overlay).toBeVisible();
+    await overlay.getByRole('button', { name: 'Đóng' }).click();
+    await expect(overlay).toHaveCount(0);
+    await oneRow(page);
+    await icon(page).click();
+    await expect(overlay.getByRole('searchbox')).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(overlay).toHaveCount(0);
+    await expect(icon(page)).toBeFocused();
+    await oneRow(page);
+    await icon(page).click();
+    await page.keyboard.type('kiem');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Kết quả cho "kiem"' })).toBeVisible();
+    await expect(overlay).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await oneRow(page);
+  });
+
+  test('SPEC-5/AC-136 máy sáng, Theo hệ thống: thanh trên không có nút sáng/tối; chọn "Tối" ở nhóm "Giao diện" của menu tài khoản thì nền trang #141515 và menu đánh dấu "Tối"', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openInbox(page);
+    await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+    expect(await pageBg(page)).toBe(PAGE_LIGHT);
+    await choose(page, 'Giao diện', /Tối/);
+    expect(await pageBg(page)).toBe(PAGE_DARK);
+    await openMenu(page);
+    await expect(page.getByRole('menuitemradio', { name: /Tối/ })).toHaveAttribute('aria-checked', 'true');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-136') });
+  });
+
+  test('SPEC-5/AC-02 (phần shell, TK-38) /inbox: không sidebar, ngăn kéo hay ☰; thanh dưới cố định cao 56px ở đáy khung nhìn có Hộp thư (đang mở), Lịch, Drive với icon và nhãn 11px; vùng nội dung chừa đệm đáy', async ({ page }) => {
+    await openInbox(page);
+    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
+    const nav = page.locator('.app-bottom-nav');
+    const box = (await nav.boundingBox())!;
+    expect(box.height).toBe(56);
+    expect(box.y + box.height).toBe(page.viewportSize()!.height);
+    expect(box.width).toBe(page.viewportSize()!.width);
+    const links = nav.getByRole('link');
+    await expect(links).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
+    await expect(links.nth(0)).toHaveAttribute('aria-current', 'page');
+    expect(await links.nth(0).locator('.app-nav-label').evaluate((el) => getComputedStyle(el).fontSize)).toBe('11px');
+    await expect(links.nth(0).locator('svg')).toBeVisible();
+    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16);
+    await page.keyboard.press('Tab');
+    await links.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-02') });
+  });
+
+  test('SPEC-5/AC-140 (phần shell, TK-38) 767 là bố cục 375 (thanh dưới, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, bộ chuyển ứng dụng, nút sáng/tối, không thanh dưới)', async ({ page }) => {
+    await openInbox(page);
+    await page.setViewportSize({ width: 767, height: 700 });
+    await expect(page.locator('.app-bottom-nav')).toBeVisible();
+    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
+    await oneRow(page);
+    await page.setViewportSize({ width: 768, height: 700 });
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '☰' })).toBeVisible();
+    expect((await page.getByRole('navigation', { name: 'Các danh sách thư' }).boundingBox())!.width).toBe(208);
+    await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toBeVisible();
+    await oneRow(page);
   });
 });

@@ -560,7 +560,7 @@ export const strings = {
   },
   // SPEC-5/R-17: cột ứng dụng.
   // SPEC-6/UI-01: icon "Quản trị"; UI-64: chú thích ba icon mờ của phiên admin.
-  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', admin: 'Quản trị', adminNoApps: 'Tài khoản admin không có hộp thư, lịch hay Drive.', back: 'Quay lại' },
+  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', admin: 'Quản trị', adminNoApps: 'Tài khoản admin không có hộp thư, lịch hay Drive.', back: 'Quay lại', openSearch: 'Tìm kiếm', closeSearch: 'Đóng' },
   // SPEC-3/R-07: nhãn thời gian của danh sách thư.
   time: {
     justNow: 'vừa xong',

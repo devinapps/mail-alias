@@ -548,7 +548,7 @@ export const strings: Strings = {
     themeToggle: 'Light/dark mode',
   },
   // SPEC-6/UI-01, UI-64.
-  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back' },
+  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back', openSearch: 'Search', closeSearch: 'Close' },
   time: {
     justNow: 'just now',
     minutesAgo: (n: number) => `${n} min ago`,
