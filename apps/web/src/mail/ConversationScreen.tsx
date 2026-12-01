@@ -144,7 +144,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', actions: s
       <div className="conversation-body">{content}</div>
     </section>
   );
-  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return placeholder(<Skeleton label={conversationStrings.loading} />);
+  // SPEC-5/R-23: skeleton ba khối trong khung đọc.
+  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return placeholder(<Skeleton label={conversationStrings.loading} rows={3} />);
   if (state.status === 'notFound') return placeholder(<ErrorBanner message={conversationStrings.notAvailable} />);
   if (state.status === 'error') {
     // SPEC-5/R-07: cùng banner lỗi với danh sách.

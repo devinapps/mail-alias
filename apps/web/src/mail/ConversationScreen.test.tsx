@@ -607,7 +607,7 @@ describe('màn hình hội thoại', () => {
       return fakeApi(input, init);
     });
     open(conversationPath(THREAD));
-    await waitFor(() => expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(5));
+    await waitFor(() => expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(3));
     release(json(200, detailFor(null)));
     const found = await cards();
     expect(found).toHaveLength(3);

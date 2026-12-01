@@ -793,6 +793,8 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     fireEvent.click(rowOf('Thư T1'));
     const pane = readerPane();
     expect(await within(pane).findByText('Đang tải thư')).toBeTruthy();
+    // SPEC-5/R-23: skeleton ba khối trong khung đọc.
+    expect(pane.querySelectorAll('[data-skeleton-row]')).toHaveLength(3);
     expect(screen.getByText('Thư T2')).toBeTruthy();
     await act(async () => release(respond(503)));
     const banner = await within(pane).findByRole('alert');
