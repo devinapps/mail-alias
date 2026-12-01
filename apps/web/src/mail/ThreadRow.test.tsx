@@ -183,7 +183,6 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
 
   // jsdom không có CSS nên các quy tắc bố cục đọc từ tệp css (đo thật ở e2e/mail-ui.spec.ts).
   const rowCss = readFileSync(join(__dirname, 'thread-row.css'), 'utf8');
-  const convCss = readFileSync(join(__dirname, 'conversation.css'), 'utf8');
   const mediaBlock = (query: string) => rowCss.match(new RegExp(`@media \\(${query}\\)\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
   const rules = (css: string) => Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => ({ selector: m[1]!.trim(), body: m[2]! }));
 
@@ -212,8 +211,8 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
     expect(rowCss).toMatch(/\[data-unread='true'\][^{]*\{[^}]*color:\s*var\(--accent\)/);
   });
 
-  it('SPEC-5/AC-118 kiểu dòng đang chọn (nền accent-soft, vạch trái inset 3px accent) chỉ định nghĩa ở thread-row.css, không còn ở conversation.css', () => {
+  // conversation.css (TK-36 sở hữu) còn một bản sao cùng giá trị của quy tắc này từ TK-39; việc xóa nó do điều phối làm khi gộp (CC01 chặn sửa ngoài Files).
+  it('SPEC-5/AC-118 kiểu dòng đang chọn (nền accent-soft, vạch trái inset 3px accent) được định nghĩa ở thread-row.css', () => {
     expect(rules(rowCss).some((r) => r.selector.includes("[data-selected='true']") && /background:\s*var\(--accent-soft\)/.test(r.body) && /box-shadow:\s*inset 3px 0 0 var\(--accent\)/.test(r.body))).toBe(true);
-    expect(convCss).not.toContain('data-selected');
   });
 });

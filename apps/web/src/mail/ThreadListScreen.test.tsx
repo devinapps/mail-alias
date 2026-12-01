@@ -99,7 +99,8 @@ describe('ThreadListScreen', () => {
     open();
     await screen.findByText('Hội thoại ba người');
     const li = rowOf('Hội thoại ba người');
-    expect(within(li).getByTestId('senders').textContent).toBe('X, tôi, Y');
+    // PLAN-6/TK-34, SPEC-5/R-03: số thư "(4)" nằm trong cột người gửi (không phải "+N").
+    expect(within(li).getByTestId('senders').textContent).toBe('X, tôi, Y (4)');
     expect(li.textContent).not.toMatch(/\+\d/);
     expect(within(li).getAllByText(/^X/)).toHaveLength(1); // X chỉ xuất hiện một lần
   });

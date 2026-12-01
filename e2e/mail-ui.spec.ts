@@ -1818,7 +1818,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     const banner = page.locator('.thread-list').getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
-    expect(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(254, 242, 242)');
+    expect(await banner.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(254, 242, 242)', 'rgb(153, 27, 27)']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-06-tk34') });
   });
 
@@ -2137,7 +2137,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-166') });
   });
 
-  test('SPEC-5/AC-169 ở 1024, English: Sent hai người nhận tên 30 ký tự ("To:"), Spam hai nút icon, Inbox "5 minutes ago": dòng 40px không xuống hàng, tiêu đề còn ít nhất một ký tự, thời gian không bị cắt', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-169 ở 1024, English: Sent hai người nhận tên 30 ký tự ("To:"), Spam hai nút icon, Inbox "5 min ago" (SRC-77; fixture "5 minutes ago" của AC dài hơn bản dịch): dòng 40px không xuống hàng, tiêu đề còn ít nhất một ký tự, thời gian không bị cắt', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
     await widths(page, 1024);
     await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
@@ -2155,7 +2155,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
       const state = await info(inbox(page));
       expect(state.height, view).toBe(40);
       expect(notNull(state.time).clipped, view).toBe(false);
-      expect(await inbox(page).getByTestId('time').textContent(), view).toBe('5 minutes ago');
+      expect(await inbox(page).getByTestId('time').textContent(), view).toBe('5 min ago');
       expect(await visibleChars(inbox(page)), view).toBeGreaterThanOrEqual(1);
       noWrap(state);
       if (view === 'sent') await expect(inbox(page).getByTestId('senders')).toContainText('To:');

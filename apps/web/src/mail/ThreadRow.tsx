@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, type KeyboardEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { IconButton } from '../ui/IconButton';
 import { MailIcon } from './MailIcon';
@@ -22,12 +22,10 @@ interface ThreadRowProps {
 
 // SPEC-3/R-07, R-08: Sent hiện "To:" và người nhận (ba người đầu rồi "+N"), các view còn lại hiện tối đa ba tên người gửi rồi "+N".
 // Server đã đếm mỗi người một lần và đổi chính alias thành "tôi" (SPEC-3/R-07), web chỉ ghép chữ.
-function participants(row: ThreadRowData, view: MailView): string {
-  if (view === 'sent') {
-    const more = row.moreRecipients ?? 0;
-    return `${threadListStrings.to} ${(row.recipients ?? []).join(', ')}${more > 0 ? ` +${more}` : ''}`;
-  }
-  return `${row.senders.map((sender) => sender.name).join(', ')}${row.moreSenders > 0 ? ` +${row.moreSenders}` : ''}`;
+// SPEC-5/R-03 (ASM-08): mỗi tên là một phần tử riêng để bị cắt riêng bằng dấu ba chấm; "To:", "+N" và số thư "(N)" không bao giờ bị cắt (thread-row.css).
+function participants(row: ThreadRowData, view: MailView): { names: string[]; more: number } {
+  if (view === 'sent') return { names: row.recipients ?? [], more: row.moreRecipients ?? 0 };
+  return { names: row.senders.map((sender) => sender.name), more: row.moreSenders };
 }
 
 export function ThreadRow({ row, view, now, timeZone, busy, selected = false, onAction }: ThreadRowProps) {
@@ -37,21 +35,30 @@ export function ThreadRow({ row, view, now, timeZone, busy, selected = false, on
   // SPEC-3/R-09, SPEC-5/R-01, R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong ?view= của URL
   // (F5 và link giữ đúng view). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
   const open = () => navigate(conversationPath(row.threadId, undefined, view));
+  const { names, more } = participants(row, view);
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
     if (event.key === 'Enter' && event.target === event.currentTarget) open();
   };
   return (
     <li className={showUnread ? 'thread-row thread-row-unread' : 'thread-row'} data-thread-id={row.threadId} data-unread={showUnread} data-selected={selected || undefined} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
-      {showUnread ? (
-        <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot">
-          ●
-        </span>
-      ) : (
-        <span aria-hidden="true" className="thread-row-dot" />
-      )}
-      {/* SPEC-5/R-03: người gửi một dòng, tối đa ba tên rồi "+N". */}
-      <span data-testid="senders" className="thread-row-senders">
-        {participants(row, view)}
+      {/* SPEC-5/R-03 (SRC-152#L27): chấm chưa đọc 6px đứng đầu dòng, trước người gửi; thư đã đọc không có chấm (chỗ trống giữ thẳng hàng). */}
+      {showUnread ? <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot" /> : <span aria-hidden="true" className="thread-row-dot-spacer" />}
+      {/* SPEC-5/R-03: người gửi và số thư chung một cột, tối đa ba tên rồi "+N", số thư "(N)" ngay sau (chỉ hội thoại từ 2 thư, SRC-152#L27). */}
+      <span data-testid="senders" className="thread-row-senders thread-row-senders-parts">
+        {view === 'sent' && <span className="thread-row-to">{threadListStrings.to} </span>}
+        {names.map((name, index) => (
+          // Khóa là vị trí vì tên có thể trùng nhau trong một hội thoại.
+          <Fragment key={index}>
+            <span className="thread-row-name">{name}</span>
+            {index < names.length - 1 && <span className="thread-row-sep">, </span>}
+          </Fragment>
+        ))}
+        {more > 0 && <span className="thread-row-more"> +{more}</span>}
+        {row.messageCount >= 2 && (
+          <span data-testid="message-count" className="thread-row-count">
+            {' '}({row.messageCount})
+          </span>
+        )}
       </span>
       {/* SPEC-5/R-03, SRC-60#L23: tiêu đề đậm + " – " + snippet nhạt chung một dòng, cắt bằng ellipsis (thread-row.css).
           SPEC-5/R-11: tiêu đề không có kiểu link, cùng màu chữ với dòng. */}
@@ -63,9 +70,6 @@ export function ThreadRow({ row, view, now, timeZone, busy, selected = false, on
         <span data-testid="snippet" className="thread-row-snippet">
           {row.snippet}
         </span>
-      </span>
-      <span data-testid="message-count" className="thread-row-count">
-        {row.messageCount}
       </span>
       {/* SPEC-3/R-07, DSN-1/RZ-51: thời gian đã qua và ngày theo múi giờ công ty (TK-17), tính từ thời điểm hub nhận. */}
       <time data-testid="time" dateTime={new Date(row.internalDate).toISOString()} className="thread-row-time">
