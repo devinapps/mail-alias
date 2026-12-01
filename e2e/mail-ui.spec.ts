@@ -76,6 +76,14 @@ test.describe('khung ứng dụng mail', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-01') });
   });
 
+  test('SPEC-5/AC-01 và SPEC-5/AC-02 mở /mail: chuyển về /inbox, Inbox đang chọn (sidebar ở 1280, hàng chọn view ở 375)', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail');
+    await expect(page).toHaveURL(/\/inbox$/);
+    const menu = page.viewportSize()!.width < 768 ? viewRow(page) : mailMenu(page);
+    await expect(menu.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
+  });
+
   // AC-02, AC-51, AC-52, AC-55 viết lại theo AC 4.0.0: bản cũ khẳng định ngăn kéo ☰ ở 375; AC 4.0.0 bỏ ngăn kéo, thêm thanh dưới, nút Soạn thư nổi và hàng chọn view.
   test('SPEC-5/AC-02 ở 375: không sidebar, ngăn kéo hay ☰; thanh dưới 56px ba mục Thư (đang mở), Lịch, Drive nhãn 11px; Soạn thư tròn nổi mở màn soạn thư; năm view ở hàng chọn view với Inbox đang chọn', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
@@ -117,6 +125,12 @@ test.describe('khung ứng dụng mail', () => {
     // SPEC-6/R-01: khung quản trị có nút ☰ của menu quản trị từ 768px; bấm nó không mở ngăn kéo thư. Ở 375 không có ☰ và hàng chọn view của Hộp thư không có (thanh dưới của admin do PLAN-7/TK-36).
     if (page.viewportSize()!.width < 768) {
       await expect(toggle(page)).toHaveCount(0);
+      // SPEC-5/AC-19 Then ở 375: /admin có thanh dưới 56px của admin với mục Quản trị, không có nút Soạn thư nổi.
+      const bar = page.locator('.app-bottom-nav');
+      await expect(bar).toBeVisible();
+      expect((await bar.boundingBox())!.height).toBe(56);
+      await expect(bar.getByRole('link', { name: 'Quản trị' })).toBeVisible();
+      await expect(page.locator('.floating-action')).toHaveCount(0);
       return;
     }
     await page.getByRole('button', { name: '☰' }).click();

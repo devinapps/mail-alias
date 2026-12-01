@@ -11,6 +11,9 @@ import { parseView, viewPath } from './view-route';
 // Cột danh sách của view đang mở do MailLayout dựng (giữ danh sách khi mở thư); route chỉ chuẩn hóa địa chỉ view.
 function ViewScreen() {
   const { view } = useParams();
+  const { pathname } = useLocation();
+  // SPEC-5/R-01: /mail không phải địa chỉ view; về /inbox để Inbox được chọn ở sidebar và hàng chọn view (SPEC-5/AC-01, AC-02, DSN-1/RZ-47).
+  if (/^\/mail\/?$/.test(pathname)) return <Navigate to={viewPath('inbox')} replace />;
   // SPEC-3/R-03, DSN-1/RZ-47: tên view lạ trở về Inbox; `/mail/inbox` cũng về `/inbox` để mỗi view có đúng một địa chỉ.
   if (view !== undefined && parseView(view) === 'inbox') return <Navigate to={viewPath('inbox')} replace />;
   return null;

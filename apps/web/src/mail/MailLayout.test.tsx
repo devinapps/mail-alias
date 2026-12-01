@@ -360,6 +360,26 @@ describe('khung màn hình mail', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/mail/compose'));
   });
 
+  // SPEC-5/R-01, DSN-1/RZ-47: /mail về /inbox để Inbox được chọn (NavLink end chỉ khớp /inbox); các địa chỉ /mail/... khác không bị chuyển.
+  it('SPEC-5/AC-01 mở /mail ở 1280: chuyển về /inbox, Inbox đang chọn ở sidebar; /mail/search, /mail/compose, /mail/signature không bị chuyển', async () => {
+    const router = open('/mail');
+    const nav = await screen.findByRole('navigation', { name: mailStrings.navLabel });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+    expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Inbox');
+    for (const path of ['/mail/search', '/mail/compose', '/mail/signature']) {
+      await act(() => router.navigate(path));
+      expect(router.state.location.pathname).toBe(path);
+    }
+  });
+
+  it('SPEC-5/AC-02 mở /mail ở 375: chuyển về /inbox, Inbox đang chọn ở hàng chọn view', async () => {
+    setWidth(375);
+    const router = open('/mail');
+    await screen.findByText('Thư của inbox');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+    expect(within(viewRow()).getByRole('link', { name: 'Inbox' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('SPEC-5/AC-51 ở 375 thanh trên có logo, icon tìm và nút tài khoản (không ☰, không ô tìm trải sẵn); thanh dưới và nút Soạn thư nổi hiện; danh sách là cột duy nhất', async () => {
     setWidth(375);
     open('/inbox');
@@ -461,6 +481,14 @@ describe('khung màn hình mail', () => {
       expect(screen.queryByRole('navigation', { name: strings.inbox.title })).toBeNull();
       expect(screen.queryByRole('link', { name: strings.compose.link })).toBeNull();
       expect(document.querySelector('.floating-action')).toBeNull();
+      // SPEC-5/AC-19 Then ở 375: /admin vẫn có thanh dưới của admin (SPEC-6/R-01) với mục Quản trị đang mở; chiều cao 56px do --bottom-nav-height, đo thật ở e2e.
+      if (width < 768) {
+        const bar = bottomNav() as HTMLElement;
+        expect(bar).not.toBeNull();
+        expect(within(bar).getByRole('link', { name: strings.nav.admin }).getAttribute('aria-current')).toBe('page');
+      } else {
+        expect(bottomNav()).toBeNull();
+      }
       cleanup();
     }
   });
