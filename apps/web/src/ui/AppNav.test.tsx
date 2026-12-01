@@ -45,6 +45,20 @@ describe('AppNav', () => {
     }
   });
 
+  it('SPEC-5/AC-130 (phần AppNav) phiên alias ở /change-password và /security-history: mục Thư là mục đang mở duy nhất', () => {
+    sessionStore.set({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] });
+    for (const path of ['/change-password', '/security-history']) {
+      openAt(path);
+      expect(
+        screen
+          .getAllByRole('link')
+          .filter((a) => a.getAttribute('aria-current') === 'page')
+          .map((a) => a.textContent),
+      ).toEqual(['Hộp thư']);
+      cleanup();
+    }
+  });
+
   it('SPEC-6/AC-173 (phần bộ chuyển ứng dụng) phiên admin ở /change-password và /security-history: "Quản trị" là mục đang mở, ba mục kia mờ và không phải mục đang mở', () => {
     sessionStore.set({ address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] });
     for (const path of ['/change-password', '/security-history']) {

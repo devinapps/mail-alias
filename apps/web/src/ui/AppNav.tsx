@@ -8,7 +8,8 @@ import './ui.css';
 // SPEC-5/R-17 (SRC-149#L61): bộ chuyển ứng dụng ở thanh trên, icon lucide 18px với nhãn bên phải, tên khi di chuột; mục đang mở nền accent-soft.
 // Không có landmark riêng: AppShell đặt nó trong <nav> của mình.
 const apps: ReadonlyArray<{ to: string; key: 'mail' | 'calendar' | 'drive'; Icon: LucideIcon; prefixes: readonly string[] }> = [
-  { to: '/inbox', key: 'mail', Icon: Mail, prefixes: ['/inbox', '/mail'] },
+  // SPEC-5/AC-130: Đổi mật khẩu và Lịch sử bảo mật của alias nằm trong khung Thư nên mục Thư là mục đang mở ở hai trang này (nhánh admin ở dưới tách riêng, ASM-37).
+  { to: '/inbox', key: 'mail', Icon: Mail, prefixes: ['/inbox', '/mail', '/change-password', '/security-history'] },
   { to: '/calendar', key: 'calendar', Icon: Calendar, prefixes: ['/calendar'] },
   { to: '/drive', key: 'drive', Icon: HardDrive, prefixes: ['/drive'] },
 ];

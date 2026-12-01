@@ -554,8 +554,7 @@ describe('khung màn hình mail', () => {
     for (const path of ['/change-password', '/security-history']) {
       open(path);
       await waitFor(() => expect(bottomNav()).not.toBeNull());
-      // Mục Thư "đang mở" ở hai trang này cần AppNav.tsx (PLAN-6/TK-38) nhận /change-password và /security-history: ngoài Files của TK-33, báo cáo.
-      expect(within(bottomNav() as HTMLElement).getByRole('link', { name: 'Hộp thư' })).toBeTruthy();
+      expect(within(bottomNav() as HTMLElement).getByRole('link', { name: 'Hộp thư' }).getAttribute('aria-current')).toBe('page');
       expect(fab()?.getAttribute('href')).toBe('/mail/compose');
       cleanup();
     }

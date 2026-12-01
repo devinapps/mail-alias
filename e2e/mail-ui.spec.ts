@@ -1131,6 +1131,9 @@ test.describe('Hộp thư ba cột và một cột', () => {
     for (const path of ['/change-password', '/security-history']) {
       await page.goto(path);
       await expect(nav).toBeVisible();
+      expect((await nav.boundingBox())!.height).toBe(56);
+      await expect(nav.getByRole('link', { name: 'Hộp thư' })).toHaveAttribute('aria-current', 'page');
+      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(compose).toBeVisible();
     }
     await page.route('**/api/auth/session', (route) =>
