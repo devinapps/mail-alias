@@ -223,6 +223,76 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
 
+  it('SPEC-5/AC-58 alias có 2 thông báo đặt lại mở /security-history ở 1280: khung có thanh trên và sidebar của Hộp thư; khối thông báo đầu vùng nội dung ngay dưới thanh trên; thanh trên không có ô tìm', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const notices = [
+      { at: '2026-11-01T02:00:00Z', adminAddress: 'a@inapps.net', text: 'a@inapps.net đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+      { at: '2026-11-02T02:00:00Z', adminAddress: 'b@inapps.net', text: 'b@inapps.net đặt lại mật khẩu lúc 09:00 ngày 02/11/2026' },
+    ];
+    sessionStore.set({ ...alias, resetNotices: notices as never });
+    fetchMock.mockImplementation(async () => respond(200, { items: [] }));
+    open('/security-history');
+    const menu = await screen.findByRole('navigation', { name: mailStrings.navLabel });
+    expect(within(menu).getByRole('link', { name: strings.compose.link })).toBeTruthy();
+    expect(document.querySelectorAll('header.session-bar')).toHaveLength(1);
+    const region = screen.getByRole('region', { name: strings.resetNotices.label });
+    expect(region.parentElement!.className).toContain('app-shell-content');
+    expect(region.parentElement!.firstElementChild).toBe(region);
+    expect(within(region).getAllByRole('listitem')).toHaveLength(2);
+    expect(menu.closest('header')).toBeNull();
+    const bar = document.querySelector('header.session-bar')!;
+    expect(bar.querySelector('input, [role="searchbox"]')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  // PLAN-6/TK-15, SPEC-5/R-09 (0.8.0): logo InApps bấm được.
+  it('SPEC-5/AC-44 bấm logo: alias ở /mail/sent về /inbox, admin ở /admin/hubs về /admin (tới /admin/accounts); ảnh logo có nguồn https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg', async () => {
+    fetchMock.mockImplementation(async () => respond(200, { threads: [], nextCursor: null, items: [] }));
+    // SPEC-6/R-12: /admin của admin chuyển tiếp tới /admin/accounts.
+    for (const [session, from, home, landed] of [[alias, '/mail/sent', '/inbox', '/inbox'], [admin, '/admin/hubs', '/admin', '/admin/accounts']] as const) {
+      sessionStore.set(session);
+      const router = createMemoryRouter([...mailRoutes, ...routes], { initialEntries: [from] });
+      render(<RouterProvider router={router} />);
+      const logo = await screen.findByRole('link', { name: 'InApps' });
+      expect(router.state.location.pathname).toBe(from);
+      expect(logo.querySelector('img')?.getAttribute('src')).toBe('https://inapps.net/wp-content/uploads/2026/08/inapps-logo.svg');
+      expect(logo.getAttribute('href')).toBe(home);
+      fireEvent.click(logo);
+      await waitFor(() => expect(router.state.location.pathname).toBe(landed));
+      cleanup();
+    }
+  });
+
+  it('SPEC-5/AC-21 ở 375 và 1280: tên hiển thị 80 ký tự nằm trong phần tử cắt một dòng (title là tên đầy đủ), "▾" vẫn trong nút; menu mở có bốn mục ("Đổi mật khẩu", "Chữ ký", "Lịch sử bảo mật", "Đăng xuất")', async () => {
+    const longName = 'N'.repeat(80);
+    const nameCss = Array.from(sessionBarCss.matchAll(/^\.session-bar-name\s*\{([^}]*)\}/gm)).map((match) => match[1]).join('\n');
+    expect(nameCss).toMatch(/overflow:\s*hidden/);
+    expect(nameCss).toMatch(/text-overflow:\s*ellipsis/);
+    expect(nameCss).toMatch(/white-space:\s*nowrap/);
+    expect(nameCss).toMatch(/max-width:\s*min\(40vw,\s*280px\)/);
+    expect(rule(sessionBarCss, '.account-menu-list')).toMatch(/max-width:\s*calc\(100vw - 2 \* var\(--gutter\)\)/);
+    for (const width of [375, 1280]) {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      sessionStore.set({ ...alias, displayName: longName });
+      const { container } = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />);
+      await screen.findByRole('heading', { name: strings.inbox.title });
+      const trigger = container.querySelector('[data-session-part="menu"]')!;
+      const name = trigger.querySelector('[data-session-part="name"]')!;
+      expect(name.textContent).toBe(longName);
+      expect(name.getAttribute('title')).toBe(longName);
+      expect(name.className).toContain('session-bar-name');
+      expect(Array.from(trigger.children).map((child) => child.textContent)).toEqual(['N', longName, '▾']);
+      openAccountMenu();
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        strings.changePassword.title,
+        strings.signature.title,
+        strings.securityHistory.link,
+        strings.logout.button,
+      ]);
+      cleanup();
+    }
+  });
+
   it('SPEC-5/AC-22 phiên admin ở /admin: nút tài khoản có avatar là chữ cái đầu tên hiển thị của chính admin ("C" cho "Cường", "Q" cho "Quản trị"), tên và "▾"; menu đúng ba mục', async () => {
     for (const [displayName, letter] of [['Cường', 'C'], ['Quản trị', 'Q']] as const) {
       sessionStore.set({ ...admin, displayName });

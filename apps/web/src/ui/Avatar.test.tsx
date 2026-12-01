@@ -34,7 +34,14 @@ describe('Avatar', () => {
     expect(tokensCss).toMatch(/--on-primary:\s*#ffffff/);
   });
 
-  it('SPEC-5/AC-145 chế độ Tối: nền avatar #cf4416 (token primary của chế độ tối), chữ trắng; "nguyen an" là N, "###" với email 1a@ là A (bỏ số), "123" với email 123@ là ?', () => {
+  it('SPEC-5/AC-134 dấu kết hợp đi cùng chữ cái tính một ký tự (R-09): tên NFD "A\\u0301nh" và NFC "\\u00c1nh" đều ra đúng "Á" (một ký tự), không phải "A"', () => {
+    const nfd = letterOf('Ánh', 'anh@example.test');
+    expect(nfd).toBe('Á');
+    expect(nfd).toHaveLength(1);
+    expect(letterOf('Ánh', 'anh@example.test')).toBe('Á');
+  });
+
+  it('SPEC-5/AC-145chế độ Tối: nền avatar #cf4416 (token primary của chế độ tối), chữ trắng; "nguyen an" là N, "###" với email 1a@ là A (bỏ số), "123" với email 123@ là ?', () => {
     expect(letterOf('nguyen an', 'an@example.test')).toBe('N');
     expect(letterOf('###', '1a@example.test')).toBe('A');
     expect(letterOf('123', '123@example.test')).toBe('?');
