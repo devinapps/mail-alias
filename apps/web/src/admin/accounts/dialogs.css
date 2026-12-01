@@ -70,7 +70,7 @@
   padding: var(--space-5);
   overflow-y: auto;
   border-radius: var(--radius-card); /* SPEC-6/R-28, AC-160 */
-  /* SPEC-8/R-28: hộp thoại tách khỏi nền ở chế độ tối. */
+  /* SPEC-8/R-28: hộp thoại tách khỏi nền ở chế độ tối (Lịch). Trang quản trị dùng --surface bên dưới (SPEC-6/R-04, ASM-34). */
   background: var(--surface-raised);
   border: 1px solid var(--dialog-border);
   box-shadow: var(--shadow-popup);
@@ -94,10 +94,13 @@
 .admin-shell .dialog-overlay {
   z-index: 40;
 }
-.dialog-box :is(.admin-form-actions, .announcements-actions, .upgrades-actions, .conversions-actions) {
+.admin-shell .dialog-box {
+  background: var(--surface); /* SPEC-6/AC-160: giá trị của token --surface theo chế độ; không đổi hộp thoại Lịch (SPEC-8/R-28) */
+}
+.admin-shell .dialog-box :is(.admin-form-actions, .announcements-actions, .upgrades-actions, .conversions-actions) {
   position: sticky;
   bottom: 0;
   z-index: 1;
   padding-block: var(--space-3);
-  background: var(--surface-raised);
+  background: var(--surface);
 }

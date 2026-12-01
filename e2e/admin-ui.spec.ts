@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAxe } from './support/axe';
 import { account, ANNOUNCEMENT_ID, auditEntry, hubItem, mockAdmin, type AdminMockOptions } from './support/admin-mock';
@@ -120,7 +122,7 @@ test.describe('danh sách tài khoản', () => {
 
   test('SPEC-6/AC-09 ở 375: mỗi tài khoản là một thẻ, địa chỉ 80 ký tự không làm trang cuộn ngang, địa chỉ và ba nút trong khung nhìn, không có nút Chi tiết', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
-    const longAddress = `${'d'.repeat(66)}@example.test`;
+    const longAddress = `${'d'.repeat(67)}@example.test`;
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress }), account(2)], total: 2 }) });
     await page.goto('/admin/accounts');
     await expect(page.getByText(longAddress)).toBeVisible();
@@ -327,7 +329,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
   });
 
   test('SPEC-6/AC-15 hộp thoại xóa không vượt khung nhìn; bấm "Hủy" thì đóng và 0 lời gọi API xóa', async ({ page }) => {
-    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: `${'d'.repeat(66)}@example.test` })], total: 1 }) });
+    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: `${'d'.repeat(67)}@example.test` })], total: 1 }) });
     let deletes = 0;
     await page.route('**/api/admin/accounts/*', (route) => {
       if (route.request().method() === 'DELETE') deletes += 1;
@@ -816,7 +818,7 @@ test.describe('trang Hub, thêm hub', () => {
 // PLAN-7/TK-09: đặt lại mật khẩu dạng popup và địa chỉ là nút (SPEC-6/R-03, R-11, 2.0.0).
 test.describe('đặt lại mật khẩu và địa chỉ', () => {
   test('SPEC-6/AC-49 popup đặt lại mật khẩu: giữa màn hình trên lớp phủ, nêu địa chỉ, nút chính #3f4040 khóa khi ô trống; ở 375 với địa chỉ 80 ký tự không vượt khung nhìn', async ({ page }) => {
-    const longAddress = `${'d'.repeat(66)}@example.test`;
+    const longAddress = `${'d'.repeat(67)}@example.test`;
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress })], total: 1 }) });
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Đặt lại mật khẩu' }).click();
@@ -934,7 +936,7 @@ const delegationResults = [
   { subject: 'hub-1@example.test', scope: 'calendar', ok: false, explanation: 'Thiếu scope calendar.' },
 ];
 const hubsData = [hubItem(1), hubItem(2, { state: 'disabled' })];
-const LONG_ADDRESS = `${'d'.repeat(66)}@example.test`;
+const LONG_ADDRESS = `${'d'.repeat(67)}@example.test`;
 
 // Bảy trang quản trị, mỗi trang có dữ liệu để thấy bảng hay thẻ (kể cả bảng xem trước nâng cấp, kiểm delegation và đối soát).
 const adminPages: Record<string, { path: string; options: AdminMockOptions; show: (page: Page) => Promise<void> }> = {
@@ -1080,11 +1082,15 @@ test.describe('giao diện quản trị 4.0.0', () => {
       const primary = await shadowsOf(page.locator('.admin-shell'), '.ui-button[data-variant="primary"]:enabled');
       expect(primary.length).toBeGreaterThan(0);
       for (const [text, shadow] of primary) expect(shadow, `nút chính "${text}"`).toBe(shadows.primary);
+      let checkedPrimary = 0;
       for (const name of Object.keys(popups)) {
         const dialog = await openPopup(page, name);
         for (const [text, shadow] of await shadowsOf(page, '[role="dialog"]')) expect(shadow, `popup ${name} "${text}"`).toBe(shadows.popup);
         for (const [text, shadow] of await shadowsOf(dialog, '.ui-button[data-variant="primary"]:enabled')) expect(shadow, `nút chính "${text}" trong popup ${name}`).toBe(shadows.primary);
+        // Một số popup khóa nút chính theo thiết kế (vd đặt lại mật khẩu chờ nhập): chỉ yêu cầu tổng số nút đã kiểm > 0 để vòng lặp không rỗng mà vẫn xanh.
+        checkedPrimary += await dialog.locator('.ui-button[data-variant="primary"]:enabled').count();
       }
+      expect(checkedPrimary, 'không kiểm được nút chính nào trong các popup').toBeGreaterThan(0);
       await page.screenshot({ path: shot(page, `SPEC-6-AC-157-${mode}`) });
     });
   }
@@ -1187,13 +1193,22 @@ test.describe('giao diện quản trị 4.0.0', () => {
     await checkAxe(page, 'SPEC-6-AC-159');
   });
 
-  test('SPEC-6/AC-160 mỗi popup: giữa màn hình trên lớp phủ, nền surface, bo 8px; nút và ô bo 6px; lớp phủ kín khung nhìn (1280 phủ thanh trên và sidebar, 375 phủ thanh trên và thanh dưới); không vượt khung nhìn', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'light' });
+  test('SPEC-6/AC-160 mỗi popup: giữa màn hình trên lớp phủ, nền surface (sáng #fff, tối #1f2020), bo 8px; nút và ô bo 6px; lớp phủ kín khung nhìn (1280 phủ thanh trên và sidebar, 375 phủ thanh trên và thanh dưới); không vượt khung nhìn', async ({ page }) => {
     const { width, height } = page.viewportSize()!;
+    // SPEC-6/R-04, ASM-34: nền popup là giá trị của token --surface theo chế độ (SPEC-5/AC-69); #2a2b2b của SPEC-8/R-28 chỉ áp cho hộp thoại Lịch.
+    for (const [mode, background] of [['dark', 'rgb(31, 32, 32)'], ['light', 'rgb(255, 255, 255)']] as const) {
+      await page.emulateMedia({ colorScheme: mode });
+      await prefs(page, { theme: mode });
+      for (const name of Object.keys(popups)) {
+        const dialog = await openPopup(page, name);
+        const style = await dialog.evaluate((element) => { const css = getComputedStyle(element); return [css.backgroundColor, css.borderTopLeftRadius]; });
+        expect.soft(style, `popup ${name} chế độ ${mode}`).toEqual([background, '8px']);
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await prefs(page, { theme: 'light' });
     for (const name of Object.keys(popups)) {
       const dialog = await openPopup(page, name);
-      const style = await dialog.evaluate((element) => { const css = getComputedStyle(element); return [css.backgroundColor, css.borderTopLeftRadius]; });
-      expect(style, `popup ${name}`).toEqual(['rgb(255, 255, 255)', '8px']);
       expectRadius(await radii(dialog, CONTROLS), '6px', `nút hay ô nhập trong popup ${name}`);
       const box = (await dialog.boundingBox())!;
       expect(Math.abs(box.x + box.width / 2 - width / 2), `popup ${name} giữa theo chiều ngang`).toBeLessThanOrEqual(2);
@@ -1205,5 +1220,30 @@ test.describe('giao diện quản trị 4.0.0', () => {
       await page.screenshot({ path: shot(page, `SPEC-6-AC-160-${name.replaceAll(' ', '-')}`) });
     }
     await checkAxe(page, 'SPEC-6-AC-160');
+  });
+
+  // Luật lớp phủ của trang quản trị (hàng nút dính, nền surface) gắn với .admin-shell nên không đổi hộp thoại Lịch dùng chung .dialog-box (SPEC-8/R-28).
+  test('SPEC-6/AC-160 hộp thoại Lịch dùng chung .dialog-box không nhận hàng nút dính và nền surface của trang quản trị', async ({ page }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'chỉ ở 1280');
+    const fixture = (name: string) => JSON.parse(readFileSync(resolve(__dirname, '..', 'fixtures', `${name}.json`), 'utf8')) as { body: { title: string } };
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.clock.setFixedTime(new Date('2026-11-12T09:30:00+07:00'));
+    await mockApi(page);
+    await page.route(/\/api\/calendar\//, (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/calendar/, '');
+      const body = path === '/events' ? fixture('calendar-events.response').body : fixture('calendar-event-detail.response').body;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.goto('/calendar?view=week&date=2026-11-12');
+    const title = fixture('calendar-event-detail.response').body.title;
+    await page.locator('.fc-event', { hasText: title }).first().click();
+    await page.getByRole('complementary', { name: title }).getByRole('button', { name: 'Hủy sự kiện' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Hủy sự kiện?' });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => getComputedStyle(element).backgroundColor), 'nền hộp thoại Lịch vẫn là surface-raised').toBe('rgb(42, 43, 43)');
+    const actions = dialog.locator('.admin-form-actions');
+    expect(await actions.count(), 'hộp thoại hủy sự kiện có hàng nút').toBeGreaterThan(0);
+    const style = await actions.first().evaluate((element) => { const css = getComputedStyle(element); return [css.position, css.paddingTop, css.paddingBottom, css.backgroundColor]; });
+    expect(style).toEqual(['static', '0px', '0px', 'rgba(0, 0, 0, 0)']);
   });
 });
