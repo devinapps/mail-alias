@@ -15,11 +15,11 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   color: var(--text);
   text-decoration: none;
   overflow-wrap: anywhere;
-  transition: background-color 150ms;
+  transition: background-color 150ms, box-shadow 150ms; /* SPEC-6/R-28 (SRC-149#L56) */
 }
 .admin-menu-item svg {
   flex: none;
@@ -106,11 +106,43 @@
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-6/R-28 (SRC-149#L53) */
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 .admin-card .ui-empty {
   margin: var(--space-4) 0;
   text-align: center;
+}
+
+/* PLAN-7/TK-37, SPEC-6/R-28 (SRC-149#L55..L60): nút phụ dạng ghost, nút chính tối không bóng, bảng (tiêu đề cột ở từng trang; hàng cao tối thiểu 44px từ 768px, nền đổi khi hover),
+   transition 150ms cho nền và bóng của nút, ô nhập, dòng bảng, mục điều hướng, tắt khi giảm chuyển động. Nút nguy hiểm (Xác nhận xóa, Tắt hub, Xóa tài khoản cũ) giữ nền danger. */
+.admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old) {
+  background: transparent;
+}
+.admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old):hover {
+  background: var(--surface-muted);
+}
+/* Chỉ khi đã chọn Tối: khối "Theo hệ thống" trên máy tối chỉ được khai ở tokens.css (SPEC-5/AC-65), nên ở đó cần token riêng cho bóng nút chính (ngoài Files của TK-37). */
+:root[data-theme='dark'] .admin-shell .ui-button[data-variant='primary'] {
+  box-shadow: none;
+}
+.admin-shell :where(input, select, textarea),
+.admin-shell tbody tr {
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.admin-shell tbody tr:hover {
+  background: var(--surface-muted);
+}
+@media (min-width: 768px) {
+  .admin-shell tbody tr {
+    height: var(--row-height-table);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-menu-item,
+  .admin-shell :where(input, select, textarea),
+  .admin-shell tbody tr {
+    transition: none;
+  }
 }

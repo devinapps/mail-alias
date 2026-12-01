@@ -1,4 +1,4 @@
-/* PLAN-7/TK-26, SPEC-6/R-22: trang Thông báo. Token của SRC-78: ô nhập radius 8, thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
+/* PLAN-7/TK-26, SPEC-6/R-22: trang Thông báo. Token của SRC-78: ô nhập radius 6, thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
 .announcements-page {
   display: flex;
   flex-direction: column;
@@ -24,7 +24,7 @@
 .announcements-form textarea {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   background: var(--surface);
   color: var(--text);
   font: inherit;

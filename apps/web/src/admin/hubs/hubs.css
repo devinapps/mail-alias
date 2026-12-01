@@ -31,7 +31,7 @@
   border: 1px solid var(--border);
   border-collapse: separate;
   border-spacing: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-6/R-28 */
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -39,7 +39,7 @@
   margin: 0;
   padding: var(--space-5) var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-6/R-28 */
   background: var(--surface);
   box-shadow: var(--shadow-card);
   text-align: center;
@@ -58,9 +58,13 @@
 .hubs-table th {
   padding: var(--space-3);
   border-bottom: 1px solid var(--border);
+  /* SPEC-6/R-28 (SRC-149#L59): tiêu đề cột nền surface-muted, chữ 12 in hoa. */
+  background: var(--surface-muted);
   color: var(--muted);
+  font-size: var(--font-size-small);
   font-weight: 600;
   text-align: left;
+  text-transform: uppercase;
 }
 .hubs-table td {
   padding: var(--space-3);
@@ -73,7 +77,7 @@
   display: inline-block;
   padding: var(--space-1) var(--space-2);
   border: 1px solid currentColor;
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill); /* SPEC-6/R-28 */
   color: var(--muted);
   font-size: var(--font-size-body);
   font-weight: 600;
@@ -100,7 +104,7 @@
   .hubs-table tr {
     margin-bottom: var(--space-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-card); /* SPEC-6/R-28 */
   }
   .hubs-table td {
     display: flex;
@@ -139,7 +143,7 @@
   min-height: 40px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   color: var(--text);
   font: inherit;
 }
@@ -160,7 +164,7 @@
 .hub-dialog-overlay {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 40; /* SPEC-6/R-28, AC-160: phủ cả thanh trên, sidebar và thanh dưới */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -173,8 +177,10 @@
   gap: var(--space-3);
   width: 100%;
   max-width: min(480px, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100vh - 2 * var(--gutter));
   padding: var(--space-5);
-  border-radius: var(--radius);
+  overflow-y: auto;
+  border-radius: var(--radius-card); /* SPEC-6/R-28, AC-160 */
   background: var(--surface);
   box-shadow: var(--shadow-popup);
   overflow-wrap: anywhere;
@@ -187,9 +193,13 @@
   font-size: var(--font-size-title);
 }
 .hub-dialog-actions {
+  position: sticky; /* SPEC-6/AC-47: hàng nút dính đáy popup, thân cuộn bên trong */
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-block: var(--space-3);
+  background: var(--surface);
 }
 .hub-dialog-confirm.ui-button {
   border-color: var(--danger);

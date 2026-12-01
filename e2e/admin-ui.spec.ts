@@ -1,59 +1,39 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAxe } from './support/axe';
-import { account, auditEntry, hubItem, mockAdmin } from './support/admin-mock';
+import { account, ANNOUNCEMENT_ID, auditEntry, hubItem, mockAdmin, type AdminMockOptions } from './support/admin-mock';
 import { mockApi } from './support/mock-api';
 
 // PLAN-7: giao diện quản trị theo hai bề rộng (SPEC-6). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
 const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
-const rail = (page: Page) => page.locator('.app-shell-rail');
 const noHorizontalScroll = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 };
 
+// SPEC-6/AC-47, AC-160: lớp phủ kín khung nhìn, phủ cả thanh trên, sidebar (từ 768px) và thanh dưới (dưới 768px): phép thử hit-test trúng lớp phủ hay hộp thoại.
+const expectOverlayCoversBars = async (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  const points = width >= 768 ? [[width / 2, 26], [100, 300], [width - 4, height - 4]] : [[width / 2, 26], [width / 2, height - 28], [4, height - 4]];
+  for (const [x, y] of points) {
+    const inOverlay = await page.evaluate(([px, py]) => Boolean(document.elementFromPoint(px!, py!)?.closest('.dialog-overlay, .hub-dialog-overlay')), [x, y]);
+    expect(inOverlay, `điểm ${x},${y} nằm ngoài lớp phủ`).toBe(true);
+  }
+  const overlay = (await page.locator('.dialog-overlay, .hub-dialog-overlay').first().boundingBox())!;
+  expect([overlay.x, overlay.y, overlay.width, overlay.height]).toEqual([0, 0, width, height]);
+};
+
 // PLAN-7/TK-01: khung quản trị và điều hướng (SPEC-6/R-01).
 test.describe('khung quản trị', () => {
-  test('SPEC-6/AC-01 ở 1280: /admin chuyển tới /admin/accounts; thanh phiên, icon "Quản trị" đang mở, cột menu bảy mục theo thứ tự, không có ba thẻ lớn', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'w1280');
-    await mockAdmin(page);
-    await page.goto('/admin');
-    await expect(page).toHaveURL(/\/admin\/accounts$/);
-    await expect(page.locator('header.session-bar')).toBeVisible();
-    await expect(rail(page).getByRole('link', { name: 'Quản trị' })).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('.app-shell-menu a')).toHaveText(MENU);
-    await expect(page.locator('a.admin-card')).toHaveCount(0);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-01') });
-    await checkAxe(page, 'SPEC-6-AC-01');
-  });
-
-  test('SPEC-6/AC-02 ở 375: trước khi bấm ☰ không thấy cột icon và cột menu; ngăn kéo có "Quản trị" và bảy mục; không cuộn ngang; bấm "Hub" thì /admin/hubs mở và ngăn kéo đóng', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'w375');
-    await mockAdmin(page);
-    await page.goto('/admin/accounts');
-    await expect(page.getByRole('heading', { name: 'Tài khoản' })).toBeVisible();
-    await expect(rail(page)).toBeHidden();
-    await expect(page.locator('.app-shell-menu')).toBeHidden();
-    await page.getByRole('button', { name: '☰' }).click();
-    const drawer = page.getByRole('dialog');
-    await expect(drawer.getByRole('link', { name: 'Quản trị' })).toBeVisible();
-    await expect(drawer.locator('.app-shell-menu a')).toHaveText(MENU);
-    await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-02') });
-    await checkAxe(page, 'SPEC-6-AC-02');
-    await drawer.locator('.app-shell-menu a', { hasText: /^Hub$/ }).click();
-    await expect(page).toHaveURL(/\/admin\/hubs$/);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-02-after') });
-    await checkAxe(page, 'SPEC-6-AC-02-after');
-  });
-
+  // SPEC-6/AC-03 (4.0.0): ở 1280 mục là liên kết trong sidebar, ở 375 là liên kết trong hàng chọn view; AC-01, AC-02 và AC-40 của khung 4.0.0 nằm ở e2e/admin-shell.spec.ts.
   test('SPEC-6/AC-03 ở /admin/accounts mục "Tài khoản" là trang hiện tại (nền accent-soft, chữ accent-soft-text), sáu mục còn lại không; tiêu đề "Tài khoản"', async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await mockAdmin(page);
     await page.goto('/admin/accounts');
-    await expect(page.getByRole('heading', { name: 'Tài khoản' })).toBeVisible();
-    if (testInfo.project.name === 'w375') await page.getByRole('button', { name: '☰' }).click();
-    const items = page.locator('.app-shell-menu a');
+    await expect(page.getByRole('heading', { name: 'Tài khoản', level: 1 })).toBeVisible();
+    const items = page.locator(testInfo.project.name === 'w375' ? '.view-row a' : '.app-shell-menu a');
     await expect(items).toHaveText(MENU);
     await expect(items.nth(0)).toHaveAttribute('aria-current', 'page');
     await expect(items.nth(0)).toHaveCSS('background-color', 'rgb(255, 244, 237)');
@@ -142,7 +122,7 @@ test.describe('danh sách tài khoản', () => {
 
   test('SPEC-6/AC-09 ở 375: mỗi tài khoản là một thẻ, địa chỉ 80 ký tự không làm trang cuộn ngang, địa chỉ và ba nút trong khung nhìn, không có nút Chi tiết', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
-    const longAddress = `${'d'.repeat(66)}@example.test`;
+    const longAddress = `${'d'.repeat(67)}@example.test`;
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress }), account(2)], total: 2 }) });
     await page.goto('/admin/accounts');
     await expect(page.getByText(longAddress)).toBeVisible();
@@ -248,9 +228,10 @@ test.describe('form, hộp thoại và chi tiết', () => {
     const form = page.getByRole('form', { name: 'Tạo alias' });
     for (const label of ['Địa chỉ alias', 'Tên hiển thị', 'Mật khẩu', 'Hub']) await expect(form.getByLabel(label)).toBeVisible();
     const submit = form.getByRole('button', { name: 'Tạo alias' });
-    // Nút bị khóa tới khi danh sách hub tải xong; chỉ đọc màu khi đã bật.
+    // Nút bị khóa tới khi danh sách hub tải xong; khi bật, nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #3f4040.
     await expect(submit).toBeEnabled();
-    expect(await submit.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    await expect(submit).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(form.getByRole('button', { name: 'Hủy' })).toBeVisible();
     // SPEC-6 1.1.0: form nằm trong popup giữa màn hình trên lớp phủ.
     const popup = page.getByRole('dialog', { name: 'Tạo alias' });
@@ -261,24 +242,52 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await checkAxe(page, 'SPEC-6-AC-12');
   });
 
-  test('SPEC-6/AC-47 popup tạo alias ở 375x640: không vượt khung nhìn, trang không cuộn ngang, nút "Tạo alias" và "Hủy" thấy và bấm được', async ({ page }) => {
+  test('SPEC-6/AC-47 popup tạo alias ở 375x640 rồi 375x320 với ba dòng lỗi: cao tối đa 608px rồi 288px, lớp phủ phủ cả hai thanh, thân cuộn trong popup, hàng nút dính đáy thấy và bấm được', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 640 });
     await mockAdmin(page, { accounts: () => ({ items: accounts(2), total: 2 }) });
+    await page.route('**/api/admin/aliases', (route) =>
+      route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'INVALID_ACCOUNT_INPUT', details: { errors: { password: ['too_short', 'no_digit', 'no_symbol'] } } }) }),
+    );
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Tạo alias' }).click();
     const popup = page.getByRole('dialog', { name: 'Tạo alias' });
+    await expect(popup.getByRole('button', { name: 'Tạo alias' })).toBeEnabled();
+    // Khung cao 640: popup không vượt khung nhìn, cao tối đa 608px (640 trừ 16px mỗi phía), lớp phủ phủ cả thanh trên và thanh dưới.
     const box = (await popup.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
+    expect(box.height).toBeLessThanOrEqual(608);
+    await expectOverlayCoversBars(page);
     await noHorizontalScroll(page);
     for (const name of ['Tạo alias', 'Hủy']) {
       const button = popup.getByRole('button', { name });
       await button.scrollIntoViewIfNeeded();
       await expect(button).toBeInViewport();
     }
-    await expect(popup.getByRole('button', { name: 'Tạo alias' })).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-47') });
     await checkAxe(page, 'SPEC-6-AC-47');
+    // Bàn phím ảo mở: khung cao 320, form bị từ chối vì mật khẩu vi phạm ba luật nên có ba dòng lỗi.
+    await popup.getByLabel('Địa chỉ alias').fill('trung@example.test');
+    await popup.getByLabel('Mật khẩu').fill('a');
+    await popup.getByRole('button', { name: 'Tạo alias' }).click();
+    await expect(popup.getByRole('alert')).toHaveCount(3);
+    await page.setViewportSize({ width: 375, height: 320 });
+    const small = (await popup.boundingBox())!;
+    expect(small.y).toBeGreaterThanOrEqual(0);
+    expect(small.y + small.height).toBeLessThanOrEqual(320);
+    expect(small.height).toBeLessThanOrEqual(288);
+    await expectOverlayCoversBars(page);
+    await noHorizontalScroll(page);
+    // Thân cuộn được bên trong popup; hàng nút dính ở đáy popup, thấy và bấm được mà không cuộn thân popup.
+    expect(await popup.evaluate((element) => [element.scrollHeight > element.clientHeight, element.scrollTop])).toEqual([true, 0]);
+    for (const name of ['Tạo alias', 'Hủy']) {
+      const button = popup.getByRole('button', { name });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const rect = (await button.boundingBox())!;
+      expect(rect.y + rect.height).toBeLessThanOrEqual(small.y + small.height);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-47-short') });
+    await checkAxe(page, 'SPEC-6-AC-47-short');
     await popup.getByRole('button', { name: 'Hủy' }).click();
     await expect(popup).toHaveCount(0);
   });
@@ -320,7 +329,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
   });
 
   test('SPEC-6/AC-15 hộp thoại xóa không vượt khung nhìn; bấm "Hủy" thì đóng và 0 lời gọi API xóa', async ({ page }) => {
-    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: `${'d'.repeat(66)}@example.test` })], total: 1 }) });
+    await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: `${'d'.repeat(67)}@example.test` })], total: 1 }) });
     let deletes = 0;
     await page.route('**/api/admin/accounts/*', (route) => {
       if (route.request().method() === 'DELETE') deletes += 1;
@@ -580,27 +589,6 @@ test.describe('trang Hub', () => {
     await checkAxe(page, 'SPEC-6-AC-30');
   });
 
-  test('SPEC-6/AC-40 ở 1280 bảy mục menu trong khung nhìn, "Hub" là trang hiện tại; ở 375 trong ngăn kéo ☰ "Hub" là trang hiện tại; không cuộn ngang', async ({ page }, testInfo) => {
-    await mockAdmin(page);
-    await page.goto('/admin/hubs');
-    await expect(page.getByRole('heading', { name: 'Hub', exact: true })).toBeVisible();
-    if (testInfo.project.name === 'w375') await page.getByRole('button', { name: '☰' }).click();
-    const items = page.locator('.app-shell-menu a');
-    await expect(items).toHaveText(MENU);
-    await expect(items.nth(1)).toHaveAttribute('aria-current', 'page');
-    await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
-    const viewport = page.viewportSize()!;
-    for (const link of await items.all()) {
-      const box = (await link.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-      if (testInfo.project.name === 'w1280') expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-    }
-    await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-6-AC-40') });
-    await checkAxe(page, 'SPEC-6-AC-40');
-  });
-
   test('SPEC-6/AC-41 phiên alias mở /admin/hubs bị từ chối: chuyển về /inbox, không có điều hướng quản trị', async ({ page }) => {
     await mockApi(page);
     await page.goto('/admin/hubs');
@@ -649,9 +637,9 @@ test.describe('trang Hub, thêm hub', () => {
     await expect(page.locator('tbody tr')).toHaveCount(3);
     const button = page.getByRole('button', { name: 'Thêm hub' });
     await page.getByLabel('Địa chỉ hub').fill(' hub6@example.test ');
-    // Nút chính chỉ có màu nền #3f4040 khi bật (khi ô trống nút khóa và dùng màu khóa).
-    expect(await color(button, 'backgroundColor')).toBe('rgb(63, 64, 64)');
-    expect(await color(button, 'color')).toBe('rgb(255, 255, 255)');
+    // Nút chính chỉ có màu nền #3f4040 khi bật (khi ô trống nút khóa và dùng màu khóa); nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #3f4040.
+    await expect(button).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-31-filled'), fullPage: true });
     await checkAxe(page, 'SPEC-6-AC-31-filled');
     await button.click();
@@ -830,7 +818,7 @@ test.describe('trang Hub, thêm hub', () => {
 // PLAN-7/TK-09: đặt lại mật khẩu dạng popup và địa chỉ là nút (SPEC-6/R-03, R-11, 2.0.0).
 test.describe('đặt lại mật khẩu và địa chỉ', () => {
   test('SPEC-6/AC-49 popup đặt lại mật khẩu: giữa màn hình trên lớp phủ, nêu địa chỉ, nút chính #3f4040 khóa khi ô trống; ở 375 với địa chỉ 80 ký tự không vượt khung nhìn', async ({ page }) => {
-    const longAddress = `${'d'.repeat(66)}@example.test`;
+    const longAddress = `${'d'.repeat(67)}@example.test`;
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: longAddress })], total: 1 }) });
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Đặt lại mật khẩu' }).click();
@@ -841,7 +829,9 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     await expect(submit).toBeDisabled();
     await popup.getByLabel('Mật khẩu tạm').fill('Temp1234!');
     await expect(submit).toBeEnabled();
-    expect(await submit.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    // Nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #3f4040.
+    await expect(submit).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)');
     const viewport = page.viewportSize()!;
     const box = (await popup.boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
@@ -927,5 +917,333 @@ test.describe('quản trị tiếng Anh', () => {
     await page.keyboard.press('Escape');
     await page.screenshot({ path: shot(page, 'SPEC-5-R-18-en-admin') });
     await checkAxe(page, 'SPEC-5-R-18-en-admin');
+  });
+});
+
+// PLAN-7/TK-37: bán kính, bóng, nút ghost, tiêu đề cột, hàng bảng 44px, thanh trên và popup của bảy trang quản trị (SPEC-6/R-03, R-28, 4.0.0; SRC-149#L53..L60). Mỗi test chạy ở w1280 và w375.
+const narrow = (page: Page) => page.viewportSize()!.width < 768;
+const prefs = (page: Page, value: { theme: 'light' | 'dark' }) => page.addInitScript((saved) => localStorage.setItem('mailalias.prefs', JSON.stringify(saved)), value);
+const upgradesBox = (page: Page) => page.getByRole('textbox', { name: 'Địa chỉ cần nâng cấp (mỗi dòng một địa chỉ)' });
+const reconciliationReport = {
+  run_id: 'r1',
+  started_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+  trigger: 'daily',
+  hubs: [{ hub_id: 'h1', address: 'hub-1@example.test', items: [{ id: 'i1', kind: 'google_only', address: 'x1@example.test', app_value: null, google_value: 'hub-1@example.test', acknowledged_at: null }] }],
+};
+const announcementStatus = { recipient_count: 12, sent_count: 11, failures: [{ account_id: 'f0', address: 'lan3@example.test', error_text: 'mailbox full' }] };
+const delegationResults = [
+  { subject: 'admin@example.test', scope: 'directory', ok: true, explanation: null },
+  { subject: 'hub-1@example.test', scope: 'calendar', ok: false, explanation: 'Thiếu scope calendar.' },
+];
+const hubsData = [hubItem(1), hubItem(2, { state: 'disabled' })];
+const LONG_ADDRESS = `${'d'.repeat(67)}@example.test`;
+
+// Bảy trang quản trị, mỗi trang có dữ liệu để thấy bảng hay thẻ (kể cả bảng xem trước nâng cấp, kiểm delegation và đối soát).
+const adminPages: Record<string, { path: string; options: AdminMockOptions; show: (page: Page) => Promise<void> }> = {
+  accounts: {
+    path: '/admin/accounts',
+    options: { accounts: () => ({ items: [account(1, { address: LONG_ADDRESS }), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' })], total: 3 }) },
+    show: async (page) => void (await expect(page.locator('.accounts-table tbody tr')).toHaveCount(3)),
+  },
+  hubs: {
+    path: '/admin/hubs',
+    options: { hubs: () => ({ items: hubsData }), v3: { delegation: () => ({ status: 200, body: { results: delegationResults } }) } },
+    show: async (page) => {
+      await expect(page.locator('.hubs-table tbody tr')).toHaveCount(2);
+      await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+      await expect(page.getByRole('region', { name: 'Kiểm delegation' }).locator('tbody tr')).toHaveCount(2);
+    },
+  },
+  upgrades: {
+    path: '/admin/upgrades',
+    options: { v3: { upgradePreview: () => ({ status: 200, body: { items: [{ address: 'a1@example.test', action: 'upgrade' }, { address: 'b1@example.test', action: 'already_group' }] } }) } },
+    show: async (page) => {
+      await upgradesBox(page).fill('a1@example.test\nb1@example.test');
+      await page.getByRole('button', { name: 'Xem trước' }).click();
+      await expect(page.locator('main table tbody tr')).toHaveCount(2);
+    },
+  },
+  conversions: {
+    path: '/admin/conversions',
+    options: {},
+    show: async (page) => void (await expect(page.getByRole('heading', { name: 'Chuyển nhân viên thành alias', level: 1 })).toBeVisible()),
+  },
+  announcements: {
+    path: `/admin/announcements?announcement=${ANNOUNCEMENT_ID}`,
+    options: { v3: { announcement: () => ({ status: 200, body: announcementStatus }) } },
+    show: async (page) => void (await expect(page.locator('main table tbody tr')).toHaveCount(1)),
+  },
+  reconciliation: {
+    path: '/admin/reconciliation',
+    options: { v3: { reconciliation: () => ({ status: 200, body: reconciliationReport }) } },
+    show: async (page) => void (await expect(page.locator('main table tbody tr')).toHaveCount(1)),
+  },
+  audit: {
+    path: '/admin/audit',
+    options: { audit: () => [auditEntry(1), auditEntry(2)] },
+    show: async (page) => void (await expect(page.locator('.audit-table tbody tr')).toHaveCount(2)),
+  },
+};
+async function openPage(page: Page, name: keyof typeof adminPages) {
+  const target = adminPages[name]!;
+  await mockAdmin(page, target.options);
+  await page.goto(target.path);
+  await target.show(page);
+}
+
+// Popup của mỗi trang có popup: tạo alias, tạo admin, đặt lại mật khẩu, xóa, sức chứa, hộp thoại xác nhận (tắt hub, gửi thông báo, hoàn tác nâng cấp).
+const popups: Record<string, { page: keyof typeof adminPages; open: (page: Page) => Promise<void> }> = {
+  'tạo alias': { page: 'accounts', open: (page) => page.getByRole('button', { name: 'Tạo alias' }).click() },
+  'tạo admin': { page: 'accounts', open: (page) => page.getByRole('button', { name: 'Tạo admin', exact: true }).click() },
+  'đặt lại mật khẩu': { page: 'accounts', open: (page) => page.getByRole('button', { name: 'Đặt lại mật khẩu' }).first().click() },
+  xóa: { page: 'accounts', open: (page) => page.getByRole('button', { name: 'Xóa' }).first().click() },
+  'sức chứa': { page: 'hubs', open: (page) => page.getByRole('button', { name: 'Sửa sức chứa' }).first().click() },
+  'xác nhận tắt hub': { page: 'hubs', open: (page) => page.getByRole('button', { name: 'Tắt hub' }).first().click() },
+  'xác nhận gửi thông báo': {
+    page: 'announcements',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Soạn thông báo mới' }).click();
+      await page.getByRole('textbox', { name: 'Tiêu đề' }).fill('Nghỉ lễ');
+      await page.getByRole('textbox', { name: 'Nội dung' }).fill('Văn phòng nghỉ ngày 2/9.');
+      await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    },
+  },
+  'xác nhận hoàn tác nâng cấp': {
+    page: 'upgrades',
+    open: (page) => page.getByRole('button', { name: 'Hoàn tác' }).first().click(),
+  },
+};
+async function openPopup(page: Page, name: keyof typeof popups) {
+  await openPage(page, popups[name]!.page);
+  await popups[name]!.open(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+const CONTROLS = 'button:not(.account-address-link), input:not([type="checkbox"]):not([type="radio"]), select, textarea';
+// Bán kính bốn góc của mọi phần tử khớp (thứ tự: trên trái, trên phải, dưới phải, dưới trái).
+const radii = (scope: Locator | Page, selector: string) =>
+  scope.locator(selector).evaluateAll((elements) =>
+    elements.map((element) => {
+      const style = getComputedStyle(element);
+      return { text: (element.textContent ?? element.getAttribute('name') ?? '').trim().slice(0, 30) || element.tagName, radius: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius] };
+    }),
+  );
+const expectRadius = (found: { text: string; radius: string[] }[], expected: string, what: string) => {
+  expect(found.length, `không thấy ${what}`).toBeGreaterThan(0);
+  for (const item of found) expect(item.radius, `${what} "${item.text}"`).toEqual([expected, expected, expected, expected]);
+  return found.length;
+};
+// Thẻ surface: mọi khung nền surface của trang (thẻ chung, nhóm hub của đối soát, bảng kiểm delegation); dưới 768px thêm thẻ mỗi bản ghi của bảng.
+const CARDS = '.admin-card, .reconciliation-hub, .hubs-delegation table, .hubs-delegation .ui-empty';
+const BADGES = '.account-state, .hub-badge';
+
+test.describe('giao diện quản trị 4.0.0', () => {
+  test('SPEC-6/AC-135 mỗi trang trong bảy trang và mỗi popup: nút và ô nhập bo 6px, thẻ surface bo 8px, huy hiệu bo 999px', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    let checked = 0;
+    for (const name of Object.keys(adminPages)) {
+      await openPage(page, name);
+      const content = page.locator('.admin-shell');
+      checked += expectRadius(await radii(content, CONTROLS), '6px', `nút hay ô nhập ở ${name}`);
+      checked += expectRadius(await radii(content, CARDS), '8px', `thẻ ở ${name}`);
+      if (narrow(page) && ['accounts', 'hubs', 'audit'].includes(name)) checked += expectRadius(await radii(content, 'tbody tr'), '8px', `thẻ bản ghi ở ${name}`);
+      if (name === 'accounts' || name === 'hubs') checked += expectRadius(await radii(content, BADGES), '999px', `huy hiệu ở ${name}`);
+      await page.screenshot({ path: shot(page, `SPEC-6-AC-135-${name}`), fullPage: true });
+    }
+    for (const name of Object.keys(popups)) {
+      const dialog = await openPopup(page, name);
+      checked += expectRadius(await radii(dialog, CONTROLS), '6px', `nút hay ô nhập trong popup ${name}`);
+      checked += expectRadius(await radii(page, '[role="dialog"]'), '8px', `popup ${name}`);
+      await page.screenshot({ path: shot(page, `SPEC-6-AC-135-popup-${name.replaceAll(' ', '-')}`) });
+    }
+    expect(checked).toBeGreaterThan(50);
+    await checkAxe(page, 'SPEC-6-AC-135');
+  });
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`SPEC-6/AC-157 chế độ ${mode === 'light' ? 'sáng' : 'tối'}: bóng thẻ, popup và nút chính của bảy trang và mỗi popup`, async ({ page }) => {
+      const shadows = {
+        light: { card: 'rgba(15, 23, 42, 0.06) 0px 1px 2px 0px', popup: 'rgba(15, 23, 42, 0.15) 0px 10px 30px 0px', primary: 'rgba(15, 23, 42, 0.2) 0px 1px 2px 0px' },
+        dark: { card: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', popup: 'rgba(0, 0, 0, 0.5) 0px 10px 30px 0px', primary: 'none' },
+      }[mode];
+      const shadowsOf = (scope: Locator | Page, selector: string) =>
+        scope.locator(selector).evaluateAll((elements) => elements.map((element) => [element.textContent?.trim().slice(0, 30) || element.tagName, getComputedStyle(element).boxShadow]));
+      await page.emulateMedia({ colorScheme: mode });
+      await prefs(page, { theme: mode });
+      for (const name of Object.keys(adminPages)) {
+        await openPage(page, name);
+        const cards = await shadowsOf(page.locator('.admin-shell'), CARDS);
+        expect(cards.length, `không thấy thẻ ở ${name}`).toBeGreaterThan(0);
+        for (const [text, shadow] of cards) expect(shadow, `thẻ "${text}" ở ${name}`).toBe(shadows.card);
+      }
+      await openPage(page, 'accounts');
+      const primary = await shadowsOf(page.locator('.admin-shell'), '.ui-button[data-variant="primary"]:enabled');
+      expect(primary.length).toBeGreaterThan(0);
+      for (const [text, shadow] of primary) expect(shadow, `nút chính "${text}"`).toBe(shadows.primary);
+      let checkedPrimary = 0;
+      for (const name of Object.keys(popups)) {
+        const dialog = await openPopup(page, name);
+        for (const [text, shadow] of await shadowsOf(page, '[role="dialog"]')) expect(shadow, `popup ${name} "${text}"`).toBe(shadows.popup);
+        for (const [text, shadow] of await shadowsOf(dialog, '.ui-button[data-variant="primary"]:enabled')) expect(shadow, `nút chính "${text}" trong popup ${name}`).toBe(shadows.primary);
+        // Một số popup khóa nút chính theo thiết kế (vd đặt lại mật khẩu chờ nhập): chỉ yêu cầu tổng số nút đã kiểm > 0 để vòng lặp không rỗng mà vẫn xanh.
+        checkedPrimary += await dialog.locator('.ui-button[data-variant="primary"]:enabled').count();
+      }
+      expect(checkedPrimary, 'không kiểm được nút chính nào trong các popup').toBeGreaterThan(0);
+      await page.screenshot({ path: shot(page, `SPEC-6-AC-157-${mode}`) });
+    });
+  }
+
+  test('SPEC-6/AC-157 transition 150ms ở nút, ô nhập, dòng bảng và mục điều hướng; bật giảm chuyển động thì tắt', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+    await mockAdmin(page, adminPages.accounts!.options);
+    await page.goto('/admin/accounts');
+    await adminPages.accounts!.show(page);
+    const targets = [
+      ['nút', page.locator('.admin-shell .ui-button').first()],
+      ['ô nhập', page.getByLabel('Lọc theo địa chỉ hoặc tên hiển thị')],
+      ['dòng bảng', page.locator('.accounts-table tbody tr').first()],
+      ...(narrow(page) ? [] : [['mục điều hướng', page.locator('.app-shell-menu a').first()] as const]),
+    ] as const;
+    const transitions = (locator: Locator) =>
+      locator.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { property: style.transitionProperty.split(', '), duration: style.transitionDuration.split(', ') };
+      });
+    for (const [label, locator] of targets) {
+      const { property, duration } = await transitions(locator);
+      expect(property.includes('all') || (property.includes('background-color') && property.includes('box-shadow')), `${label}: transition nền và bóng`).toBe(true);
+      expect(duration.every((value) => value === '0.15s'), `${label}: ${duration.join(' ')}`).toBe(true);
+    }
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    for (const [label, locator] of targets) {
+      const { duration } = await transitions(locator);
+      expect(duration.every((value) => value === '0s'), `${label} khi giảm chuyển động: ${duration.join(' ')}`).toBe(true);
+    }
+  });
+
+  test('SPEC-6/AC-158 mỗi trang trong bảy trang: thanh trên cao 52px và dải brand-gradient #f39748 tới #ec503e cao 2px bên dưới; ở 375 thanh trên một hàng', async ({ page }) => {
+    for (const name of Object.keys(adminPages)) {
+      await openPage(page, name);
+      const bar = page.locator('header.session-bar');
+      expect((await bar.boundingBox())!.height, name).toBe(52);
+      const strip = await bar.evaluate((element) => {
+        const style = getComputedStyle(element, '::after');
+        const rect = element.getBoundingClientRect();
+        return { height: style.height, image: style.backgroundImage, top: rect.bottom };
+      });
+      expect(strip.height).toBe('2px');
+      expect(strip.image).toBe('linear-gradient(90deg, rgb(243, 151, 72), rgb(236, 80, 62))');
+      if (narrow(page)) {
+        const tops = await bar.locator('> *').evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2)));
+        expect(Math.max(...tops) - Math.min(...tops), `thanh trên ở ${name} một hàng`).toBeLessThanOrEqual(26);
+      }
+      await page.screenshot({ path: shot(page, `SPEC-6-AC-158-${name}`) });
+    }
+  });
+
+  test('SPEC-6/AC-159 mỗi trang có bảng: nút phụ ghost, tiêu đề cột nền surface-muted chữ 12 in hoa; ở 1280 hàng bảng tối thiểu 44px, địa chỉ 80 ký tự xuống dòng không bị cắt, sidebar 208px không cột icon 72px; ở 375 mỗi bản ghi là một thẻ', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    for (const name of ['accounts', 'hubs', 'upgrades', 'reconciliation', 'audit', 'announcements']) {
+      await openPage(page, name);
+      // Tiêu đề cột: nền surface-muted (#f0f0f0), chữ 12px in hoa.
+      const headers = await page.locator('.admin-shell th').evaluateAll((elements) => elements.map((element) => { const style = getComputedStyle(element); return [style.backgroundColor, style.fontSize, style.textTransform]; }));
+      expect(headers.length, `không thấy tiêu đề cột ở ${name}`).toBeGreaterThan(0);
+      for (const header of headers) expect(header, `tiêu đề cột ở ${name}`).toEqual(['rgb(240, 240, 240)', '12px', 'uppercase']);
+      // Nút phụ ghost: nền trong (bỏ nút chính, nút nguy hiểm và nút khóa).
+      // Bỏ con trỏ khỏi nút vừa bấm (hover đổi nền trong 150ms) rồi chờ nền về trong.
+      await page.mouse.move(1, 1);
+      await expect
+        .poll(
+          () =>
+            page
+              .locator('.admin-shell .ui-button[data-variant="secondary"]:enabled:not(.dialog-confirm):not(.hub-dialog-confirm):not(.conversions-delete-old)')
+              .evaluateAll((elements) => elements.map((element) => [element.textContent?.trim(), getComputedStyle(element).backgroundColor]).filter(([, background]) => background !== 'rgba(0, 0, 0, 0)')),
+          { message: `nút phụ không ghost ở ${name}` },
+        )
+        .toEqual([]);
+      if (!narrow(page)) {
+        const rows = await page.locator('.admin-shell tbody tr').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
+        for (const height of rows) expect(height, `hàng bảng ở ${name}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await openPage(page, 'accounts');
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-159-accounts'), fullPage: true });
+    if (!narrow(page)) {
+      const long = page.locator('.accounts-table tbody tr', { hasText: LONG_ADDRESS });
+      const cell = long.locator('td').first();
+      const metrics = await cell.evaluate((element) => ({ rowHeight: element.parentElement!.getBoundingClientRect().height, clipped: element.scrollWidth > element.clientWidth, overflowY: element.scrollHeight > element.clientHeight }));
+      expect(metrics.rowHeight).toBeGreaterThan(44);
+      expect(metrics.clipped).toBe(false);
+      expect(metrics.overflowY).toBe(false);
+      await expect(page.locator('.app-shell-rail')).toHaveCount(0);
+      expect((await page.locator('.app-shell-menu').boundingBox())!.width).toBe(208);
+      expect(await page.locator('.app-shell').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ')[0])).toBe('208px');
+      for (const element of await page.locator('.app-shell > *').all()) expect([72, 256]).not.toContain(Math.round((await element.boundingBox())?.width ?? 0));
+    } else {
+      // Ở 375 không sidebar, ngăn kéo, ☰, nút tròn nổi hay nút menu trang; mỗi tài khoản là một thẻ.
+      await expect(page.locator('.app-shell-menu')).toBeHidden();
+      await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.locator('.floating-action')).toHaveCount(0);
+      const cards = await page.locator('.accounts-table tbody tr').evaluateAll((elements) => elements.map((element) => [getComputedStyle(element).display, getComputedStyle(element).borderTopWidth]));
+      expect(cards).toEqual([['block', '1px'], ['block', '1px'], ['block', '1px']]);
+    }
+    await checkAxe(page, 'SPEC-6-AC-159');
+  });
+
+  test('SPEC-6/AC-160 mỗi popup: giữa màn hình trên lớp phủ, nền surface (sáng #fff, tối #1f2020), bo 8px; nút và ô bo 6px; lớp phủ kín khung nhìn (1280 phủ thanh trên và sidebar, 375 phủ thanh trên và thanh dưới); không vượt khung nhìn', async ({ page }) => {
+    const { width, height } = page.viewportSize()!;
+    // SPEC-6/R-04, ASM-34: nền popup là giá trị của token --surface theo chế độ (SPEC-5/AC-69); #2a2b2b của SPEC-8/R-28 chỉ áp cho hộp thoại Lịch.
+    for (const [mode, background] of [['dark', 'rgb(31, 32, 32)'], ['light', 'rgb(255, 255, 255)']] as const) {
+      await page.emulateMedia({ colorScheme: mode });
+      await prefs(page, { theme: mode });
+      for (const name of Object.keys(popups)) {
+        const dialog = await openPopup(page, name);
+        const style = await dialog.evaluate((element) => { const css = getComputedStyle(element); return [css.backgroundColor, css.borderTopLeftRadius]; });
+        expect.soft(style, `popup ${name} chế độ ${mode}`).toEqual([background, '8px']);
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await prefs(page, { theme: 'light' });
+    for (const name of Object.keys(popups)) {
+      const dialog = await openPopup(page, name);
+      expectRadius(await radii(dialog, CONTROLS), '6px', `nút hay ô nhập trong popup ${name}`);
+      const box = (await dialog.boundingBox())!;
+      expect(Math.abs(box.x + box.width / 2 - width / 2), `popup ${name} giữa theo chiều ngang`).toBeLessThanOrEqual(2);
+      expect(Math.abs(box.y + box.height / 2 - height / 2), `popup ${name} giữa theo chiều dọc`).toBeLessThanOrEqual(2);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await expectOverlayCoversBars(page);
+      await noHorizontalScroll(page);
+      await page.screenshot({ path: shot(page, `SPEC-6-AC-160-${name.replaceAll(' ', '-')}`) });
+    }
+    await checkAxe(page, 'SPEC-6-AC-160');
+  });
+
+  // Luật lớp phủ của trang quản trị (hàng nút dính, nền surface) gắn với .admin-shell nên không đổi hộp thoại Lịch dùng chung .dialog-box (SPEC-8/R-28).
+  test('SPEC-6/AC-160 hộp thoại Lịch dùng chung .dialog-box không nhận hàng nút dính và nền surface của trang quản trị', async ({ page }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'chỉ ở 1280');
+    const fixture = (name: string) => JSON.parse(readFileSync(resolve(__dirname, '..', 'fixtures', `${name}.json`), 'utf8')) as { body: { title: string } };
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.clock.setFixedTime(new Date('2026-11-12T09:30:00+07:00'));
+    await mockApi(page);
+    await page.route(/\/api\/calendar\//, (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/calendar/, '');
+      const body = path === '/events' ? fixture('calendar-events.response').body : fixture('calendar-event-detail.response').body;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.goto('/calendar?view=week&date=2026-11-12');
+    const title = fixture('calendar-event-detail.response').body.title;
+    await page.locator('.fc-event', { hasText: title }).first().click();
+    await page.getByRole('complementary', { name: title }).getByRole('button', { name: 'Hủy sự kiện' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Hủy sự kiện?' });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => getComputedStyle(element).backgroundColor), 'nền hộp thoại Lịch vẫn là surface-raised').toBe('rgb(42, 43, 43)');
+    const actions = dialog.locator('.admin-form-actions');
+    expect(await actions.count(), 'hộp thoại hủy sự kiện có hàng nút').toBeGreaterThan(0);
+    const style = await actions.first().evaluate((element) => { const css = getComputedStyle(element); return [css.position, css.paddingTop, css.paddingBottom, css.backgroundColor]; });
+    expect(style).toEqual(['static', '0px', '0px', 'rgba(0, 0, 0, 0)']);
   });
 });

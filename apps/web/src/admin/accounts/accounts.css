@@ -31,7 +31,7 @@
   min-height: 40px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   font: inherit;
 }
 
@@ -46,9 +46,13 @@
 .accounts-table th {
   padding: var(--space-3);
   border-bottom: 1px solid var(--border);
+  /* SPEC-6/R-28 (SRC-149#L59): tiêu đề cột nền surface-muted, chữ 12 in hoa. */
+  background: var(--surface-muted);
   color: var(--muted);
+  font-size: var(--font-size-small);
   font-weight: 600;
   text-align: left;
+  text-transform: uppercase;
 }
 .accounts-table td {
   padding: var(--space-3);
@@ -62,7 +66,7 @@
   display: inline-block;
   padding: var(--space-1) var(--space-2);
   border: 1px solid currentColor;
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill); /* SPEC-6/R-28 */
   color: var(--muted);
   font-size: var(--font-size-body);
   font-weight: 600;
@@ -109,7 +113,7 @@
   .accounts-table tr {
     margin-bottom: var(--space-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-card); /* SPEC-6/R-28 */
   }
   .accounts-table td {
     display: flex;
