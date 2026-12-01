@@ -12,8 +12,7 @@
   transition: background-color 150ms, box-shadow 150ms; /* SPEC-5/R-04 */
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-button,
-  .app-nav-item {
+  .ui-button {
     transition: none;
   }
 }
@@ -22,7 +21,7 @@
   border-color: var(--primary);
   background: var(--primary);
   color: var(--on-primary);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 20%); /* SPEC-5/R-04 (SRC-149#L54) */
+  box-shadow: var(--shadow-primary); /* SPEC-5/R-04 (SRC-149#L54); token tắt bóng ở chế độ Tối */
 }
 .ui-button:disabled {
   cursor: not-allowed;
@@ -259,7 +258,7 @@
   font-size: var(--font-size-body);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 150ms;
+  transition: background-color 150ms, box-shadow 150ms; /* SPEC-6/R-28 (SRC-149#L56) */
 }
 .app-nav-item:hover {
   background: var(--surface-muted);
@@ -320,6 +319,10 @@
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+  transition: background-color 150ms, box-shadow 150ms; /* SPEC-6/R-28 (SRC-149#L56, SRC-149#L57) */
+}
+.view-row a:hover {
+  background: var(--surface-muted);
 }
 .view-row a[aria-current='page'] {
   background: var(--accent-soft);
@@ -328,6 +331,13 @@
 .view-row a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* SPEC-6/R-28 (SRC-149#L56): đặt SAU luật gốc của hai selector (cùng độ ưu tiên, luật sau thắng) nên tắt transition thật sự khi giảm chuyển động. */
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-item,
+  .view-row a {
+    transition: none;
+  }
 }
 
 /* SPEC-5/R-22 (RZ-25): nút tạo tròn nổi ở góc phải dưới, trên thanh dưới cách 16px. */

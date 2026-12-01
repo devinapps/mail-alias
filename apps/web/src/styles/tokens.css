@@ -25,6 +25,7 @@
   --border: #e5e5e5;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
   --shadow-popup: 0 10px 30px rgb(15 23 42 / 15%);
+  --shadow-primary: 0 1px 2px rgb(15 23 42 / 20%); /* SPEC-5/R-04 (SRC-149#L54): nút chính có bóng ở Sáng, none ở Tối */
   --overlay: rgb(43 44 44 / 40%);
 
   --font: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -78,6 +79,7 @@
   --border: #3a3b3b;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+  --shadow-primary: none;
 }
 
 /* SPEC-5/R-18: Theo hệ thống (không có data-theme) thì máy tối dùng cùng bộ màu tối, đổi ngay khi máy đổi. */
@@ -111,5 +113,6 @@
     --border: #3a3b3b;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+    --shadow-primary: none;
   }
 }
