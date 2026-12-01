@@ -1,4 +1,5 @@
-import { Navigate, type RouteObject } from 'react-router';
+import { useSyncExternalStore } from 'react';
+import { Navigate, Outlet, type RouteObject } from 'react-router';
 import { AccountsPage } from './admin/accounts/AccountsPage';
 import { AdminLayout } from './admin/AdminLayout';
 import { AnnouncementsPage } from './admin/announcements/AnnouncementsPage';
@@ -10,11 +11,19 @@ import { AuditPage } from './admin/AuditPage';
 import { ChangePasswordPage } from './auth/ChangePasswordPage';
 import { LoginPage } from './auth/LoginPage';
 import { HomeRedirect, RedirectIfSignedIn, RequireSession } from './auth/RequireSession';
+import { sessionStore } from './auth/session-store';
 import { SecurityHistoryPage } from './auth/SecurityHistoryPage';
 import { useStrings } from './i18n';
 
 // Chỗ giữ chỗ: Inbox thật do PLAN của mail.
 const InboxPage = () => <h1>{useStrings().inbox.title}</h1>;
+
+// SPEC-6/R-01 (ASM-37, T-09): Đổi mật khẩu và Lịch sử bảo mật của admin không bị buộc đổi mật khẩu nằm dưới khung quản trị (không mục menu nào là trang hiện tại).
+// Alias giữ khung Hộp thư (MailFrame trong trang), phiên bị buộc đổi mật khẩu chỉ có thanh trên của guard.
+function AccountPagesFrame() {
+  const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+  return state.kind === 'active' && state.session.role === 'admin' && !state.session.mustChangePassword ? <AdminLayout /> : <Outlet />;
+}
 
 export const routes: RouteObject[] = [
   {
@@ -28,8 +37,13 @@ export const routes: RouteObject[] = [
   {
     element: <RequireSession />,
     children: [
-      { path: '/change-password', element: <ChangePasswordPage /> },
-      { path: '/security-history', element: <SecurityHistoryPage /> },
+      {
+        element: <AccountPagesFrame />,
+        children: [
+          { path: '/change-password', element: <ChangePasswordPage /> },
+          { path: '/security-history', element: <SecurityHistoryPage /> },
+        ],
+      },
     ],
   },
   { element: <RequireSession role="alias" />, children: [{ path: '/inbox', element: <InboxPage /> }] },
