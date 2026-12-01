@@ -2,15 +2,15 @@
 id: SRC-154
 title: Owner answers 2026-12-01 sửa AC-131 và AC-169 của SPEC-5
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-01
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-01
+approved_hash: sha256:13c9698c199b3b9c0124c7f9
 ---
 Owner answers, change SPEC-5 (AC-131, AC-169), 2026-12-01 (owner: HoaNguyen)
 
