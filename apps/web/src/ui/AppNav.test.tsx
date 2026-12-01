@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
+import { sessionStore } from '../auth/session-store';
 import { AppNav } from './AppNav';
 
 function openAt(path: string) {
@@ -10,7 +11,10 @@ function openAt(path: string) {
 }
 
 describe('AppNav', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    sessionStore.reset();
+  });
 
   it('SPEC-5/AC-01 AppNav có ba mục Hộp thư, Lịch, Drive có icon; Hộp thư đang mở ở /inbox', () => {
     openAt('/inbox');
@@ -37,6 +41,21 @@ describe('AppNav', () => {
           .filter((a) => a.getAttribute('aria-current') === 'page')
           .map((a) => a.textContent),
       ).toEqual([current]);
+      cleanup();
+    }
+  });
+
+  it('SPEC-6/AC-173 (phần bộ chuyển ứng dụng) phiên admin ở /change-password và /security-history: "Quản trị" là mục đang mở, ba mục kia mờ và không phải mục đang mở', () => {
+    sessionStore.set({ address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] });
+    for (const path of ['/change-password', '/security-history']) {
+      openAt(path);
+      const items = Array.from(document.querySelectorAll('.app-nav-item'));
+      expect(items.map((item) => [item.textContent, item.getAttribute('aria-current')])).toEqual([
+        ['Hộp thư', null],
+        ['Lịch', null],
+        ['Drive', null],
+        ['Quản trị', 'page'],
+      ]);
       cleanup();
     }
   });

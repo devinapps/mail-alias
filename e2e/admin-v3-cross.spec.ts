@@ -25,14 +25,14 @@ const stackedCells = async (row: Locator) => {
 };
 
 test.describe('kiểm chung xuyên màn hình', () => {
-  test('SPEC-6/AC-105 tiếng Anh ở 1280: menu quản trị bảy mục English, icon rail "Admin", nút "Create admin"', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-105 tiếng Anh ở 1280: sidebar bảy mục English, mục "Admin" của bộ chuyển ứng dụng, nút "Create admin"', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await prefs(page, { lang: 'en' });
     await mockAdmin(page, { accounts: () => ({ items: [account(1)], total: 1 }) });
     await page.goto('/admin/accounts');
     // SPEC-6/R-24
     await expect(page.locator('.app-shell-menu a')).toHaveText(['Accounts', 'Hubs', 'Alias upgrades', 'Employee to alias', 'Announcements', 'Reconciliation', 'Audit log']);
-    await expect(page.locator('.app-shell-rail').getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+    await expect(page.locator('.app-shell-switcher').getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Create admin' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-105') });
     await checkAxe(page, 'SPEC-6-AC-105');
