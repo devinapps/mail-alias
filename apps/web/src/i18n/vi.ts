@@ -428,7 +428,8 @@ export const strings = {
     undo: 'Undo',
     restore: 'Restore',
     notSpam: 'Not spam',
-    moveToInbox: 'Move to Inbox',
+    // SPEC-5/R-15, AC-164: Imported có nút "Chuyển về Inbox".
+    moveToInbox: 'Chuyển về Inbox',
     movedToTrash: 'Đã chuyển hội thoại vào Trash.',
     errors: {
       notFound: 'Không tìm thấy hội thoại này.',
@@ -599,9 +600,11 @@ export const strings = {
   },
   // SPEC-3/R-04, R-09, R-16, SPEC-5/R-14; "This message is not available.", "Try again", "Sent", "Mark unread" là nguyên văn SPEC-3.
   conversation: {
-    loading: 'Đang tải…',
+    // SPEC-5/R-23 (ASM-11): bốn trạng thái của khung đọc; "Chọn một thư để đọc" khi chưa chọn thư, skeleton "Đang tải thư", banner "Không tải được thư.".
+    selectPrompt: 'Chọn một thư để đọc',
+    loading: 'Đang tải thư',
     notAvailable: 'This message is not available.',
-    loadError: 'Chưa tải được hội thoại. Google đang tạm thời gặp lỗi.',
+    loadError: 'Không tải được thư.',
     bodyError: 'Chưa tải được nội dung thư này.',
     tryAgain: 'Try again',
     sent: 'Sent',

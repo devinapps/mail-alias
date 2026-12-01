@@ -43,6 +43,30 @@
   gap: var(--space-2);
 }
 
+/* PLAN-6/TK-39, SPEC-5/R-15 (ASM-08), AC-153, AC-164: dưới 768px thanh trên 52px, dải 2px rồi thanh thao tác 52px dính ngay dưới (tổng 106px) khi cuộn nội dung thư.
+   Thanh trên của shell (auth/session-bar.css, ngoài phạm vi task này) mặc định không dính nên chỉ được dính khi đang đọc thư; khung đọc không được tạo vùng cuộn riêng (overflow-x: clip)
+   để thanh dính theo khung nhìn. Mỗi nút của thanh có vùng chạm không nhỏ hơn 44x44px. */
+@media (max-width: 767.98px) {
+  body:has(.mail-split[data-reading='true']) .session-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .mail-split .mail-reader-pane {
+    overflow-x: clip;
+  }
+  .conversation-bar {
+    position: sticky;
+    top: calc(var(--shell-bar-height) + 2px);
+    z-index: 10;
+    margin-top: 2px;
+  }
+  .conversation-bar .ui-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Từ 768px (khung đọc cạnh danh sách): các nút icon ở đầu khung đọc, tiêu đề xuống dòng bên dưới và hiện đủ, không có nút quay lại. */
 @media (min-width: 768px) {
   .conversation-bar {
@@ -256,3 +280,29 @@
 /* SPEC-8/R-25 2.0.0: nút hiện/ẩn nội dung gốc của thư lời mời. */
 .original-toggle { font: inherit; background: none; border: 0; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
 .original-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* PLAN-6/TK-39, SPEC-5/R-23: khung đọc chưa chọn thư ("Chọn một thư để đọc"); banner lỗi tải thư nền danger-soft (AC-120). */
+.reader-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--space-5) var(--gutter);
+  color: var(--muted);
+  text-align: center;
+}
+.reader-empty h2 {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: 600;
+}
+.conversation .ui-error-banner {
+  background: var(--danger-soft);
+}
+
+/* PLAN-6/TK-39, SPEC-5/R-01, AC-150, AC-165: dòng của hội thoại đang mở ở khung đọc: nền accent-soft và vạch trái 3px accent (thread-row.css của TK-34 có thể chỉnh tiếp). */
+.thread-list-rows .thread-row[data-selected='true'],
+.thread-list-rows .thread-row[data-selected='true']:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}

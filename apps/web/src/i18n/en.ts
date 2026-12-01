@@ -580,9 +580,10 @@ export const strings: Strings = {
     to: 'To:',
   },
   conversation: {
-    loading: 'Loading…',
+    selectPrompt: 'Select a message to read',
+    loading: 'Loading message',
     notAvailable: 'This message is not available.',
-    loadError: "Couldn't load the conversation. Google is having a temporary problem.",
+    loadError: "Couldn't load this message.",
     bodyError: "Couldn't load this message's content.",
     tryAgain: 'Try again',
     sent: 'Sent',

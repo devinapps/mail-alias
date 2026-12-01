@@ -573,9 +573,9 @@ describe('khung màn hình mail', () => {
     fireEvent.click(row);
     fireEvent.click(await screen.findByRole('button', { name: strings.nav.back }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
-    // Danh sách dựng lại khi về từ thư (dòng vừa đọc mất dấu chưa đọc): tiêu điểm trả về dòng cùng vị trí khi danh sách tải xong.
-    await waitFor(() => expect(document.activeElement).toBe(rowOf('Thư của inbox')));
-    expect(document.activeElement).not.toBe(row);
+    // PLAN-6/TK-39: danh sách không còn dựng lại khi về từ thư (giữ trang đã tải, làm mới tại chỗ): tiêu điểm trả về chính dòng hội thoại vừa đọc.
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    expect(rowOf('Thư của inbox')).toBe(row);
   });
 
   it('SPEC-5/AC-125 ở 375: danh sách có đệm đáy cho thanh dưới và nút nổi (data-bottom="fab"), nút Soạn thư nổi nằm ngoài danh sách', async () => {
@@ -666,5 +666,429 @@ describe('khung màn hình mail', () => {
     expect(document.querySelector('header.session-bar')).not.toBeNull();
     expect(document.querySelector('.mail-list-pane, .mail-reader-pane')).toBeNull();
     expect((document.querySelector('.app-shell-content') as HTMLElement).contains(to)).toBe(true);
+  });
+});
+
+// PLAN-6/TK-39, SPEC-5/R-01, R-23 (ASM-11, ASM-15): khung đọc bốn trạng thái, view trong URL, thao tác từ khung đọc.
+// API giả có trạng thái và đúng hành vi thật: API-61 dựng hội thoại theo view trong query, hội thoại không có thư ở view đó thì 404.
+describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
+  type Row = { threadId: string; subject: string; unread: boolean };
+  const views = ['inbox', 'sent', 'spam', 'trash', 'imported'] as const;
+  interface Server {
+    lists: Record<string, Row[]>;
+    // Trả chậm hay lỗi hội thoại: (threadId, view) => Response | Promise<Response> | undefined (undefined: trả bình thường).
+    detail?: (threadId: string, view: string) => Response | Promise<Response> | undefined;
+    calls: string[];
+  }
+  let server: Server;
+  const fetchMock = vi.fn<typeof fetch>();
+  const PAGE = 20;
+  const rowJson = (row: Row, view: string) => ({
+    threadId: row.threadId, internalDate: Date.now(), subject: row.subject, snippet: `Đoạn ${row.threadId}`, senders: [{ name: `Gửi ${row.threadId}`, isSelf: false }],
+    moreSenders: 0, messageCount: 1, unread: row.unread && view !== 'sent',
+  });
+  const messageJson = (id: string, subject: string) => ({
+    id, sent: false, internalDate: Date.now(), sender: { name: 'X', address: 'x@example.test' }, snippet: 'Đoạn trích', expanded: true, to: ['an@example.test'],
+    date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject, content: `Nội dung ${subject}`, attachments: [],
+  });
+  const findRow = (threadId: string, view?: string) =>
+    Object.entries(server.lists).flatMap(([name, rows]) => (view === undefined || view === name ? rows.map((row) => ({ name, row })) : [])).find((item) => item.row.threadId === threadId);
+
+  const api = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    const url = new URL(String(input), 'http://web.test');
+    const method = init?.method ?? 'GET';
+    if (url.pathname === '/config.json') return respond(200, { companyTimezone: 'Asia/Ho_Chi_Minh' });
+    server.calls.push(`${method} ${url.pathname}${url.search}`);
+    if (url.pathname === '/api/mail/threads') {
+      const view = url.searchParams.get('view') ?? 'inbox';
+      const start = Number(url.searchParams.get('cursor') ?? 0);
+      const rows = (server.lists[view] ?? []).slice(start, start + PAGE);
+      return respond(200, { threads: rows.map((row) => rowJson(row, view)), nextCursor: start + PAGE < (server.lists[view] ?? []).length ? String(start + PAGE) : null });
+    }
+    const action = /^\/api\/mail\/threads\/([^/]+)\/(read|unread|trash)$/.exec(url.pathname);
+    if (action !== null) {
+      const found = findRow(action[1] as string);
+      if (found === undefined) return respond(404);
+      if (action[2] === 'read') found.row.unread = false;
+      if (action[2] === 'unread') found.row.unread = true;
+      if (action[2] === 'trash') {
+        server.lists[found.name] = (server.lists[found.name] ?? []).filter((row) => row !== found.row);
+        server.lists.trash = [found.row, ...(server.lists.trash ?? [])];
+        return respond(200, { undoToken: `undo:${found.name}:${found.row.threadId}` });
+      }
+      return new Response(null, { status: 204 });
+    }
+    const undo = /^\/api\/mail\/undo\/undo:([^:]+):(.+)$/.exec(decodeURIComponent(url.pathname));
+    if (undo !== null) {
+      const found = findRow(undo[2] as string, 'trash');
+      if (found === undefined) return respond(410);
+      server.lists.trash = (server.lists.trash ?? []).filter((row) => row !== found.row);
+      server.lists[undo[1] as string] = [found.row, ...(server.lists[undo[1] as string] ?? [])];
+      return new Response(null, { status: 204 });
+    }
+    const detail = /^\/api\/mail\/threads\/([^/]+)$/.exec(url.pathname);
+    if (detail !== null) {
+      const id = decodeURIComponent(detail[1] as string);
+      const view = url.searchParams.get('view') ?? '';
+      const custom = server.detail?.(id, view);
+      if (custom !== undefined) return custom;
+      const found = (views as readonly string[]).includes(view) ? findRow(id, view) : undefined;
+      return found === undefined ? respond(404) : respond(200, { threadId: id, messages: [messageJson('m1', found.row.subject)] });
+    }
+    return respond(404);
+  };
+
+  const rowOf = (text: string) => screen.getByText(text).closest('li') as HTMLElement;
+  const selectedRows = () => Array.from(document.querySelectorAll('li.thread-row[data-selected="true"]'));
+  const readerPane = () => document.querySelector('.mail-reader-pane') as HTMLElement;
+  const threadCalls = () => server.calls.filter((call) => /^GET \/api\/mail\/threads\/[^?]+/.test(call));
+  const pathOf = (router: ReturnType<typeof open>) => `${router.state.location.pathname}${router.state.location.search}`;
+  const defaults = (): Server => ({
+    lists: {
+      inbox: [{ threadId: 'T1', subject: 'Thư T1', unread: true }, { threadId: 'T2', subject: 'Thư T2', unread: true }, { threadId: 'T3', subject: 'Thư T3', unread: true }],
+      sent: [{ threadId: 'S1', subject: 'Thư đã gửi S1', unread: false }],
+      spam: [], trash: [], imported: [],
+    },
+    calls: [],
+  });
+
+  beforeEach(() => {
+    server = defaults();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (input, init) => api(input, init));
+    vi.stubGlobal('fetch', fetchMock);
+    sessionStore.reset();
+    sessionStore.set(alias);
+    appShellStore.reset();
+    setWidth(1280);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('SPEC-5/AC-119 mở /mail ở 1280: khung đọc "Chọn một thư để đọc", không dòng nào được chọn, không gọi API hội thoại, cả 3 thư vẫn chưa đọc, URL là /inbox', async () => {
+    const router = open('/mail');
+    await screen.findByText('Thư T1');
+    expect(within(readerPane()).getByText('Chọn một thư để đọc')).toBeTruthy();
+    expect(selectedRows()).toHaveLength(0);
+    expect(threadCalls()).toHaveLength(0);
+    expect(screen.getAllByRole('img', { name: threadListStrings.unread })).toHaveLength(3);
+    expect(pathOf(router)).toBe('/inbox');
+  });
+
+  it('SPEC-5/AC-120 bấm một dòng: skeleton "Đang tải thư" khi chờ, lỗi thì banner "Không tải được thư." có Try again (danh sách vẫn hiện), bấm Try again thì hiện hội thoại', async () => {
+    let release: (response: Response) => void = () => undefined;
+    let calls = 0;
+    server.detail = () => {
+      calls++;
+      return calls === 1 ? new Promise<Response>((resolve) => (release = resolve)) : undefined;
+    };
+    open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    const pane = readerPane();
+    expect(await within(pane).findByText('Đang tải thư')).toBeTruthy();
+    expect(screen.getByText('Thư T2')).toBeTruthy();
+    await act(async () => release(respond(503)));
+    const banner = await within(pane).findByRole('alert');
+    expect(banner.textContent).toContain('Không tải được thư.');
+    expect(screen.getByText('Thư T2')).toBeTruthy();
+    fireEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
+    await within(pane).findByText('Nội dung Thư T1');
+  });
+
+  it('SPEC-5/AC-138 link tới thư của alias khác, id không tồn tại hay sai định dạng: "This message is not available." không có Try again, danh sách vẫn Inbox', async () => {
+    for (const id of ['OTHER', 'KHONGCO', '%40%40']) {
+      open(`/mail/thread/${id}?view=inbox`);
+      await screen.findByText('Thư T1');
+      const pane = readerPane();
+      await within(pane).findByText('This message is not available.');
+      expect(within(pane).queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(within(pane).queryByText('Không tải được thư.')).toBeNull();
+      expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('SPEC-5/AC-139 bấm dòng A rồi dòng B: kết quả của A đến muộn bị bỏ, khung đọc hiện B, dòng B được chọn còn dòng A thì không', async () => {
+    let releaseA: (response: Response) => void = () => undefined;
+    server.detail = (id) => (id === 'T1' ? new Promise<Response>((resolve) => (releaseA = resolve)) : undefined);
+    open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    fireEvent.click(rowOf('Thư T2'));
+    await within(readerPane()).findByText('Nội dung Thư T2');
+    await act(async () => releaseA(respond(200, { threadId: 'T1', messages: [messageJson('m9', 'Thư T1')] })));
+    expect(within(readerPane()).queryByText('Nội dung Thư T1')).toBeNull();
+    expect(within(readerPane()).getByText('Nội dung Thư T2')).toBeTruthy();
+    expect(selectedRows().map((row) => row.textContent)).toEqual([expect.stringContaining('Thư T2')]);
+    expect(rowOf('Thư T1').getAttribute('data-selected')).not.toBe('true');
+  });
+
+  it('SPEC-5/AC-28 bấm chữ người gửi, snippet hay thời gian của dòng đều mở hội thoại: ở 1280 trong khung đọc, ở 375 phủ toàn màn hình', async () => {
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      for (const part of ['senders', 'snippet', 'time']) {
+        const router = open('/inbox');
+        await screen.findByText('Thư T1');
+        fireEvent.click(within(rowOf('Thư T1')).getByTestId(part));
+        await screen.findByText('Nội dung Thư T1');
+        expect(router.state.location.pathname).toBe('/mail/thread/T1');
+        const reading = document.querySelector('.mail-split')?.getAttribute('data-reading');
+        expect(reading).toBe('true');
+        if (width === 1280) expect(readerPane().contains(screen.getByText('Nội dung Thư T1'))).toBe(true);
+        else expect(bottomNav()).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
+  it('SPEC-5/AC-129 bấm dòng T1 ở Inbox rồi T2 ở Sent: URL là /mail/thread/<id> kèm ?view=<view đang xem>, cột danh sách giữ view; link không có view hiện Inbox; bề rộng cột 340-420 ở mọi lần', async () => {
+    server.lists.sent = [{ threadId: 'T2', subject: 'Thư T2 đã gửi', unread: false }];
+    const inbox = open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    await screen.findByText('Nội dung Thư T1');
+    expect(inbox.state.location.pathname).toBe('/mail/thread/T1');
+    expect(new URLSearchParams(inbox.state.location.search).get('view')).toBe('inbox');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+    expect(screen.getByText('Thư T2')).toBeTruthy();
+    cleanup();
+    const sent = open('/mail/sent');
+    await screen.findByText('Thư T2 đã gửi');
+    fireEvent.click(rowOf('Thư T2 đã gửi'));
+    await screen.findByText('Nội dung Thư T2 đã gửi');
+    expect(sent.state.location.pathname).toBe('/mail/thread/T2');
+    expect(new URLSearchParams(sent.state.location.search).get('view')).toBe('sent');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.sent, current: 'page' })).toBeTruthy();
+    expect(within(document.querySelector('.mail-list-pane') as HTMLElement).getByText('Thư T2 đã gửi')).toBeTruthy();
+    cleanup();
+    const direct = open('/mail/thread/T1');
+    await screen.findByText('Nội dung Thư T1');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+    expect(direct.state.location.pathname).toBe('/mail/thread/T1');
+    expect(layoutCss).toMatch(/clamp\(340px, 33vw, 420px\)/);
+  });
+  const readerBar = () => document.querySelector('.conversation-bar') as HTMLElement;
+  const unreadDots = () => screen.queryAllByRole('img', { name: threadListStrings.unread });
+  const clickIcon = (name: string) => fireEvent.click(within(readerPane()).getByRole('button', { name }));
+  const calls = (prefix: string) => server.calls.filter((call) => call.startsWith(prefix));
+
+  it('SPEC-5/AC-121 bấm "Chuyển vào Trash" ở khung đọc: khung đọc về "Chọn một thư để đọc", không thư nào khác tự được chọn hay tự thành đã đọc, URL là route danh sách của view', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    await within(readerPane()).findByText('Nội dung Thư T1');
+    clickIcon('Chuyển vào Trash');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    expect(pathOf(router)).toBe('/inbox');
+    expect(selectedRows()).toHaveLength(0);
+    expect(screen.queryByText('Thư T1')).toBeNull();
+    expect(unreadDots()).toHaveLength(2);
+    expect(calls('POST /api/mail/threads/T2')).toHaveLength(0);
+    expect(calls('POST /api/mail/threads/T3')).toHaveLength(0);
+  });
+
+  it('SPEC-5/AC-150 bấm dòng ở Sent rồi F5: URL mang ?view=sent, cột danh sách vẫn ở Sent (không về Inbox), dòng của hội thoại được chọn và khung đọc hiện hội thoại', async () => {
+    server.lists.sent = [{ threadId: 'S0', subject: 'Thư gửi S0', unread: false }, { threadId: 'T2', subject: 'Thư T2 đã gửi', unread: false }];
+    const router = open('/mail/sent');
+    await screen.findByText('Thư T2 đã gửi');
+    fireEvent.click(rowOf('Thư T2 đã gửi'));
+    await within(readerPane()).findByText('Nội dung Thư T2 đã gửi');
+    expect(router.state.location.pathname).toBe('/mail/thread/T2');
+    expect(new URLSearchParams(router.state.location.search).get('view')).toBe('sent');
+    cleanup();
+    // F5: chỉ còn URL.
+    open(pathOf(router));
+    await within(readerPane()).findByText('Nội dung Thư T2 đã gửi');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.sent, current: 'page' })).toBeTruthy();
+    expect(selectedRows().map((row) => row.getAttribute('data-thread-id'))).toEqual(['T2']);
+  });
+
+  it('SPEC-5/AC-151 Mark unread ở khung đọc: URL về route danh sách, khung đọc trống, T1 có chấm chưa đọc; F5 vẫn chưa đọc, khung đọc vẫn trống, không gọi đánh dấu đã đọc lại', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    await within(readerPane()).findByText('Nội dung Thư T1');
+    clickIcon('Mark unread');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    expect(pathOf(router)).toBe('/inbox');
+    await waitFor(() => expect(unreadDots()).toHaveLength(3));
+    expect(rowOf('Thư T1').getAttribute('data-unread')).toBe('true');
+    expect(selectedRows()).toHaveLength(0);
+    cleanup();
+    open('/inbox');
+    await screen.findByText('Thư T1');
+    expect(rowOf('Thư T1').getAttribute('data-unread')).toBe('true');
+    expect(within(readerPane()).getByText('Chọn một thư để đọc')).toBeTruthy();
+    expect(calls('POST /api/mail/threads/T1/read')).toHaveLength(1);
+  });
+
+  it('SPEC-5/AC-156 Chuyển vào Trash ở khung đọc của Sent: URL là route danh sách của Sent, không còn route của hội thoại, khung đọc trống, không dòng nào được chọn', async () => {
+    const router = open('/mail/sent');
+    await screen.findByText('Thư đã gửi S1');
+    fireEvent.click(rowOf('Thư đã gửi S1'));
+    await within(readerPane()).findByText('Nội dung Thư đã gửi S1');
+    clickIcon('Chuyển vào Trash');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    expect(pathOf(router)).toBe('/mail/sent');
+    expect(selectedRows()).toHaveLength(0);
+  });
+
+  it('SPEC-5/AC-158 Mark unread rồi Back, và Trash rồi Back: URL không phải route thư, khung đọc trống, thư vẫn chưa đọc và không có lời gọi đánh dấu đã đọc sau Mark unread', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    await within(readerPane()).findByText('Nội dung Thư T1');
+    clickIcon('Mark unread');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    expect(router.state.location.pathname).toBe('/inbox');
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/inbox');
+    expect(router.state.location.pathname).not.toContain('/mail/thread/');
+    expect(within(readerPane()).getByText('Chọn một thư để đọc')).toBeTruthy();
+    await waitFor(() => expect(rowOf('Thư T1').getAttribute('data-unread')).toBe('true'));
+    expect(calls('POST /api/mail/threads/T1/read')).toHaveLength(1);
+    cleanup();
+
+    const sent = open('/mail/sent');
+    await screen.findByText('Thư đã gửi S1');
+    fireEvent.click(rowOf('Thư đã gửi S1'));
+    await within(readerPane()).findByText('Nội dung Thư đã gửi S1');
+    clickIcon('Chuyển vào Trash');
+    await within(readerPane()).findByText('Chọn một thư để đọc');
+    await act(async () => {
+      await sent.navigate(-1);
+    });
+    expect(sent.state.location.pathname).not.toContain('/mail/thread/');
+    expect(within(readerPane()).getByText('Chọn một thư để đọc')).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-159 ở 375, Sent: Mark unread và Chuyển vào Trash đóng màn đọc về danh sách Sent (Sent đang chọn, thanh dưới, nút nổi và hàng chọn view hiện lại); Back không mở lại màn đọc', async () => {
+    setWidth(375);
+    server.lists.sent = [{ threadId: 'S1', subject: 'Thư đã gửi S1', unread: false }, { threadId: 'S2', subject: 'Thư đã gửi S2', unread: false }];
+    for (const action of ['Mark unread', 'Chuyển vào Trash']) {
+      const router = open('/mail/sent');
+      await screen.findByText('Thư đã gửi S1');
+      fireEvent.click(rowOf('Thư đã gửi S1'));
+      await screen.findByText('Nội dung Thư đã gửi S1');
+      expect(bottomNav()).toBeNull();
+      fireEvent.click(within(readerBar()).getByRole('button', { name: action }));
+      await waitFor(() => expect(document.querySelector('.mail-split')?.getAttribute('data-reading')).toBe('false'));
+      expect(router.state.location.pathname).toBe('/mail/sent');
+      expect(within(viewRow()).getByRole('link', { name: mailStrings.viewLabels.sent }).getAttribute('aria-current')).toBe('page');
+      expect(bottomNav()).not.toBeNull();
+      expect(fab()).not.toBeNull();
+      if (action === 'Chuyển vào Trash') await waitFor(() => expect(screen.queryByText('Thư đã gửi S1')).toBeNull());
+      await act(async () => {
+        await router.navigate(-1);
+      });
+      expect(router.state.location.pathname).not.toContain('/mail/thread/');
+      expect(screen.queryByText('Nội dung Thư đã gửi S1')).toBeNull();
+      cleanup();
+      server.lists.sent = [{ threadId: 'S1', subject: 'Thư đã gửi S1', unread: false }, { threadId: 'S2', subject: 'Thư đã gửi S2', unread: false }];
+      server.lists.trash = [];
+    }
+  });
+
+  it('SPEC-5/AC-160 Trash từ khung đọc ở Sent: toast Undo hiện ngay ở danh sách Sent, bấm Undo mở lại hội thoại (?view=sent) và toast mất; sau giây thứ 10 toast mất, hội thoại vẫn ở Trash', async () => {
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      server = defaults();
+      const router = open('/mail/sent');
+      await screen.findByText('Thư đã gửi S1');
+      fireEvent.click(rowOf('Thư đã gửi S1'));
+      await screen.findByText('Nội dung Thư đã gửi S1');
+      fireEvent.click(within(readerBar()).getByRole('button', { name: 'Chuyển vào Trash' }));
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      expect(router.state.location.pathname).toBe('/mail/sent');
+      expect(undo.closest('.mail-list-pane')).not.toBeNull();
+      fireEvent.click(undo);
+      await screen.findByText('Nội dung Thư đã gửi S1');
+      expect(router.state.location.pathname).toBe('/mail/thread/S1');
+      expect(new URLSearchParams(router.state.location.search).get('view')).toBe('sent');
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(server.lists.sent.map((row) => row.threadId)).toEqual(['S1']);
+      cleanup();
+    }
+    server = defaults();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open('/mail/sent');
+    await screen.findByText('Thư đã gửi S1');
+    fireEvent.click(rowOf('Thư đã gửi S1'));
+    await screen.findByText('Nội dung Thư đã gửi S1');
+    fireEvent.click(within(readerBar()).getByRole('button', { name: 'Chuyển vào Trash' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_600);
+    });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(server.lists.trash.map((row) => row.threadId)).toEqual(['S1']);
+  });
+
+  it('SPEC-5/AC-161 link tới T1 với ?view=abc, ?view=search, ?view= rỗng hay ?view=SENT: cột danh sách ở Inbox với Inbox đang chọn, khung đọc hiện T1, không lỗi', async () => {
+    for (const query of ['?view=abc', '?view=search', '?view=', '?view=SENT']) {
+      open(`/mail/thread/T1${query}`);
+      await within(readerPane()).findByText('Nội dung Thư T1');
+      expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: mailStrings.viewLabels.sent }).getAttribute('aria-current')).toBeNull();
+      expect(within(readerPane()).queryByRole('alert')).toBeNull();
+      expect(screen.getByText('Thư T2')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('SPEC-5/AC-165 link tới hội thoại thứ 35 của Sent: 20 dòng và Load more, không dòng nào được chọn, không tải trang thứ hai, khung đọc hiện hội thoại; sau Load more có 35 dòng và dòng đó được chọn', async () => {
+    server.lists.sent = Array.from({ length: 35 }, (_, index) => ({ threadId: `S${index + 1}`, subject: `Thư gửi ${index + 1}`, unread: false }));
+    open('/mail/thread/S35?view=sent');
+    await within(readerPane()).findByText('Nội dung Thư gửi 35');
+    await screen.findByText('Thư gửi 1');
+    expect(document.querySelectorAll('li.thread-row')).toHaveLength(20);
+    expect(selectedRows()).toHaveLength(0);
+    expect(calls('GET /api/mail/threads?').filter((call) => call.includes('cursor='))).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+    await screen.findByText('Thư gửi 35');
+    expect(document.querySelectorAll('li.thread-row')).toHaveLength(35);
+    expect(selectedRows().map((row) => row.getAttribute('data-thread-id'))).toEqual(['S35']);
+  });
+
+  it('SPEC-5/AC-168 đang đọc ở Inbox bấm Sent ở sidebar: URL là /mail/sent, cột danh sách hiện skeleton rồi dữ liệu Sent với Sent đang chọn, khung đọc "Chọn một thư để đọc", không dòng nào được chọn', async () => {
+    const router = open('/inbox');
+    await screen.findByText('Thư T1');
+    fireEvent.click(rowOf('Thư T1'));
+    await within(readerPane()).findByText('Nội dung Thư T1');
+    fireEvent.click(screen.getByRole('link', { name: mailStrings.viewLabels.sent }));
+    expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(5);
+    await screen.findByText('Thư đã gửi S1');
+    expect(router.state.location.pathname).toBe('/mail/sent');
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByRole('link', { name: mailStrings.viewLabels.sent, current: 'page' })).toBeTruthy();
+    expect(within(readerPane()).getByText('Chọn một thư để đọc')).toBeTruthy();
+    expect(selectedRows()).toHaveLength(0);
+  });
+
+  it('SPEC-5/AC-55 (PLAN-6/TK-39) rời hội thoại về danh sách không dựng lại danh sách: các trang Load more đã tải còn, không skeleton, tiêu điểm trả về đúng dòng theo id hội thoại', async () => {
+    server.lists.inbox = Array.from({ length: 25 }, (_, index) => ({ threadId: `T${index + 1}`, subject: `Thư ${index + 1}`, unread: false }));
+    setWidth(375);
+    const router = open('/inbox');
+    await screen.findByText('Thư 1');
+    fireEvent.click(screen.getByRole('button', { name: threadListStrings.loadMore }));
+    await screen.findByText('Thư 25');
+    const row = rowOf('Thư 23');
+    fireEvent.click(row);
+    await screen.findByText('Nội dung Thư 23');
+    fireEvent.click(screen.getByRole('button', { name: strings.nav.back }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+    expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
+    expect(document.querySelectorAll('li.thread-row')).toHaveLength(25);
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    // Làm mới tại chỗ tải lại đủ hai trang (không chỉ trang đầu).
+    await waitFor(() => expect(calls('GET /api/mail/threads?').length).toBeGreaterThanOrEqual(4));
+    expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(0);
+    expect(document.querySelectorAll('li.thread-row')).toHaveLength(25);
   });
 });

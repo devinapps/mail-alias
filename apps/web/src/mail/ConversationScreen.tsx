@@ -17,7 +17,6 @@ import {
 import { InvitationCard, invitationOf, type Invitation } from './InvitationCard';
 import { MessageCard } from './MessageCard';
 import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
-import { UndoBar } from './UndoBar';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { MailIcon } from './MailIcon';
@@ -33,6 +32,10 @@ interface ConversationScreenProps {
   focus?: string;
   // View của danh sách đã mở hội thoại: gửi kèm API-61 (hội thoại chỉ dựng từ thư của view này) và Mark unread đưa về đó để thấy dấu chưa đọc (mặc định Inbox).
   view?: MailView;
+  // Thao tác (xóa, Restore, Not spam, Move to Inbox) dùng chung với danh sách do MailLayout giữ: sau khi xóa từ khung đọc, Undo hiện ở danh sách (SPEC-5/R-01, ASM-11).
+  actions?: ReturnType<typeof useThreadActions>;
+  // Đánh dấu đã đọc xong (SPEC-3/R-16): danh sách làm mới để dòng mất dấu chưa đọc.
+  onRead?: () => void;
   // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
   now?: () => Date;
 }
@@ -40,7 +43,7 @@ interface ConversationScreenProps {
 const systemNow = () => new Date();
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
-export function ConversationScreen({ threadId, focus, view = 'inbox', now = systemNow }: ConversationScreenProps) {
+export function ConversationScreen({ threadId, focus, view = 'inbox', actions: shared, onRead, now = systemNow }: ConversationScreenProps) {
   const strings = useStrings();
   const conversationStrings = strings.conversation;
   const backLabel = strings.nav.back;
@@ -56,12 +59,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
     if (found !== undefined) setInvitations((current) => ({ ...current, [found.messageId]: found }));
   };
   const navigate = useNavigate();
-  const [trashed, setTrashed] = useState(false);
-  const actions = useThreadActions(view, {
-    // Xóa thì ở lại để còn Undo; Restore, Not spam, Move to Inbox đưa người dùng về danh sách của view.
-    onMoved: (_id, action) => (action === 'trash' ? setTrashed(true) : navigate(viewPath(view))),
-    onUndone: () => setTrashed(false),
-  });
+  // Không có thao tác dùng chung (màn hình dựng riêng, không trong MailLayout) thì tự giữ, không chuyển route.
+  const own = useThreadActions(view, { onMoved: () => undefined, onUndone: () => undefined });
+  const actions = shared ?? own;
+  const readNotice = useRef(onRead);
+  readNotice.current = onRead;
   // Tăng mỗi khi đổi hội thoại hoặc tải lại, để kết quả của lần cũ đến muộn bị bỏ.
   const generation = useRef(0);
   // Lời gọi đánh dấu đã đọc đang chạy (không bao giờ từ chối): Mark unread chờ nó để thứ tự ghi không đảo.
@@ -79,7 +81,12 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
         setTimeZone(zone);
         dispatch({ type: 'loaded', detail });
         // SPEC-3/R-16: lỗi ghi bị bỏ qua, hội thoại vẫn hiện và lần mở sau gọi lại.
-        readCall.current = markThreadRead(threadId).catch(() => undefined);
+        readCall.current = markThreadRead(threadId).then(
+          () => {
+            if (generation.current === mine) readNotice.current?.();
+          },
+          () => undefined,
+        );
       },
       (error: unknown) => {
         if (generation.current !== mine) return;
@@ -115,7 +122,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       .then(
         () => {
           // Người dùng đã rời hội thoại (cleanup tăng generation): không kéo họ về danh sách.
-          if (generation.current === mine) navigate(viewPath(view));
+          // SPEC-5/R-01 (ASM-11): thay thế route thư bằng route danh sách của view, để Back và F5 không mở lại thư (SPEC-3/R-16 sẽ đánh dấu đã đọc lại).
+          if (generation.current === mine) navigate(viewPath(view), { replace: true });
         },
         () => {
           if (generation.current !== mine) return;
@@ -153,18 +161,16 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
         <div className="conversation-toolbar">
           {/* SPEC-5/R-15: thanh thao tác dùng nút icon. */}
           <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
-          {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
-          {!trashed &&
-            actionsForView[view].map((action) => (
-              <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
-            ))}
+          {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; sau khi xóa hay Restore, MailLayout đưa khung đọc về route danh sách và Undo hiện ở danh sách. */}
+          {actionsForView[view].map((action) => (
+            <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
+          ))}
         </div>
       </div>
       <ShellNotices />
       <div className="conversation-body">
         {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
         {actions.error !== undefined && <p role="alert">{actions.error}</p>}
-        {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
         {state.cards.map((card) => (
           <div key={card.id}>
           <MessageCard
