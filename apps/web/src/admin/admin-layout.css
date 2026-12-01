@@ -9,12 +9,6 @@
   padding: var(--space-4) var(--gutter) var(--space-5);
 }
 
-/* SPEC-6/R-01 (ASM-29 d): dưới 768px hàng chọn view giữ chiều cao của nó; phần thừa của khung (trang ngắn) dồn cho vùng nội dung,
-   không chia đều cho hàng chọn view (nếu không hàng cao thêm và nội dung dịch chuyển khi đệm đáy đổi). */
-.app-shell:has(> .view-row):has(.admin-shell) {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
 /* Menu quản trị (T-02): mục như menu của Hộp thư; trang hiện tại nền accent-soft chữ accent-soft-text (SRC-78 nav w1280). */
 .admin-menu-item {
   display: flex;
