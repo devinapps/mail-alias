@@ -110,6 +110,11 @@ if [ ! -e "$target_real/config.json" ]; then
   mv -f "$config_tmp.first" "$target_real/config.json"
 fi
 
+# Lần chạy trước lỗi giữa chừng có thể để lại thư mục chép dở không có quyền (GNU cp -R chép cả mode 000 của nguồn
+# rồi mới lỗi khi đọc): trả quyền chủ sở hữu cho cây đích để lần này ghi đè và dọn được, chạy lại vẫn ra cùng kết
+# quả (DSN-1/DM-43). Không theo symlink trong cây.
+chmod -R u+rwX "$target_real"
+
 for entry in "$source_real"/* "$source_real"/.[!.]* "$source_real"/..?*; do
   [ -e "$entry" ] || [ -L "$entry" ] || continue
   case ${entry##*/} in
