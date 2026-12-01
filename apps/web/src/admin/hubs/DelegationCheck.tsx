@@ -43,31 +43,34 @@ export function DelegationCheck() {
       {state.status === 'done' && state.results.length > 0 && (
         <>
           <p>{text.summary(state.results.filter((result) => result.ok).length, state.results.length)}</p>
-          <table className="hubs-table">
-            <thead>
-              <tr>
-                <th>{text.columns.subject}</th>
-                <th>{text.columns.scope}</th>
-                <th>{text.columns.result}</th>
-                <th>{text.columns.explanation}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.results.map((result, index) => (
-                <tr key={index}>
-                  <td data-label={text.columns.subject}>{result.subject}</td>
-                  <td data-label={text.columns.scope}>{result.scope}</td>
-                  <td data-label={text.columns.result}>
-                    {/* SPEC-6/R-18: huy hiệu lỗi màu danger #b91c1c. */}
-                    <span className="hub-badge" style={result.ok ? undefined : { color: 'var(--danger)' }}>
-                      {result.ok ? text.results.passed : text.results.failed}
-                    </span>
-                  </td>
-                  <td data-label={text.columns.explanation}>{result.explanation ?? text.noExplanation}</td>
+          {/* PLAN-7/TK-39, SPEC-6/R-28: bảng kết quả trong thẻ surface để thẻ cuộn ngang ở 768 tới 999px (AC-165). */}
+          <div className="admin-card hubs-delegation-card">
+            <table className="hubs-table">
+              <thead>
+                <tr>
+                  <th>{text.columns.subject}</th>
+                  <th>{text.columns.scope}</th>
+                  <th>{text.columns.result}</th>
+                  <th>{text.columns.explanation}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {state.results.map((result, index) => (
+                  <tr key={index}>
+                    <td data-label={text.columns.subject}>{result.subject}</td>
+                    <td data-label={text.columns.scope}>{result.scope}</td>
+                    <td data-label={text.columns.result}>
+                      {/* SPEC-6/R-18: huy hiệu lỗi màu danger #b91c1c. */}
+                      <span className="hub-badge" style={result.ok ? undefined : { color: 'var(--danger)' }}>
+                        {result.ok ? text.results.passed : text.results.failed}
+                      </span>
+                    </td>
+                    <td data-label={text.columns.explanation}>{result.explanation ?? text.noExplanation}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </section>
