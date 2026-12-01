@@ -100,9 +100,6 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
-.message-card[data-open='true'] {
-  border-color: var(--muted); /* SPEC-5/R-04, AC-133: màu nhấn không dùng cho viền thẻ thư đang mở */
-}
 
 .message-card-toggle {
   display: flex;

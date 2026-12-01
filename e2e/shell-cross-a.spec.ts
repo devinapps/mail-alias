@@ -47,8 +47,8 @@ const accentOutsideAllowed = (page: Page) =>
             // Mục đang chọn: vạch trái 3px của dòng đang mở, mục đang mở của menu.
             (prop === 'boxShadow' && el.matches('[data-selected="true"]')) ||
             (el.matches('[aria-current]') && prop !== 'backgroundColor') ||
-            // Link: chữ của thẻ a (và phần tử bên trong), nút kiểu link của admin (địa chỉ tài khoản), không có nền.
-            (prop === 'color' && pseudo === null && style.backgroundColor === 'rgba(0, 0, 0, 0)' && (el.closest('a[href]') !== null || el.matches('button.account-address-link'))) ||
+            // Link: chữ của thẻ a (và phần tử bên trong) ngoài điều hướng (điều hướng chỉ được dùng màu nhấn khi đang chọn), nút kiểu link của admin (địa chỉ tài khoản), không có nền.
+            (prop === 'color' && pseudo === null && style.backgroundColor === 'rgba(0, 0, 0, 0)' && ((el.closest('a[href]') !== null && el.closest('nav, [role="navigation"], .view-row, .app-bottom-nav') === null) || el.matches('button.account-address-link'))) ||
             // Viền focus: chỉ khi phần tử đang có focus bàn phím.
             (prop === 'outlineColor' && el.matches(':focus-visible'));
           if (!allowed) found.push(`${name(el)}${pseudo ?? ''} ${prop}: "${(el.textContent ?? '').trim().slice(0, 30)}"`);
