@@ -1057,8 +1057,8 @@ const expectRadius = (found: { text: string; radius: string[] }[], expected: str
   for (const item of found) expect(item.radius, `${what} "${item.text}"`).toEqual([expected, expected, expected, expected]);
   return found.length;
 };
-// Thẻ surface: mọi khung nền surface của trang (thẻ chung, nhóm hub của đối soát, bảng kiểm delegation); dưới 768px thêm thẻ mỗi bản ghi của bảng.
-const CARDS = '.admin-card, .reconciliation-hub, .hubs-delegation table, .hubs-delegation .ui-empty';
+// Thẻ surface: mọi khung nền surface của trang (thẻ chung, nhóm hub của đối soát, thẻ bảng kiểm delegation là `.admin-card` từ PLAN-7/TK-39); dưới 768px thêm thẻ mỗi bản ghi của bảng.
+const CARDS = '.admin-card, .reconciliation-hub, .hubs-delegation .ui-empty';
 const BADGES = '.account-state, .hub-badge';
 
 test.describe('giao diện quản trị 4.0.0', () => {

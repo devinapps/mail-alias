@@ -482,6 +482,22 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.screenshot({ path: shot('SPEC-6-AC-164', 768) });
   });
 
+  test('SPEC-6/AC-165 Kiểm delegation ở 768: bảng kết quả >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, cột Giải thích trong thẻ', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await mockAdmin(page, {
+      v3: { delegation: () => ({ status: 200, body: { results: [{ subject: LONG('doi-tuong'), scope: 'gmail.modify', ok: false, explanation: 'Thiếu scope. '.repeat(24).slice(0, 300) }] } }) },
+    });
+    await page.goto('/admin/hubs');
+    await page.getByRole('button', { name: 'Kiểm delegation' }).click();
+    const table = page.getByRole('region', { name: 'Kiểm delegation' }).locator('table');
+    await expect(table).toBeVisible();
+    const cardBox = await dragCardToEnd(page, cardOf(page, page.locator('table')).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    await expectNoWrapLabels(table);
+    await expectInsideAndClickable(table.locator('tbody tr').first().locator('td').last(), cardBox, false);
+    await expectCellsApart(table);
+    await page.screenshot({ path: shot('SPEC-6-AC-165', 768) });
+  });
+
   const upgradePreview: MockHandler = ({ body }) => ({ status: 200, body: { items: (body.addresses as string[]).map((address) => ({ address, action: 'already_group' })) } });
 
   test('SPEC-6/AC-166 xem trước Nâng cấp alias ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, "Hoàn tác" trong thẻ và bấm được', async ({ page }) => {
