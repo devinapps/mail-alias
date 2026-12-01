@@ -4,6 +4,8 @@ import { Button } from './Button';
 import { EmptyState } from './EmptyState';
 import { ErrorBanner } from './ErrorBanner';
 import { Skeleton } from './Skeleton';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // PLAN-6/TK-02, PLAN-6/CMP-02, SPEC-5/R-02: thành phần dùng chung cho trạng thái đang tải, rỗng và lỗi.
 describe('thành phần dùng chung (PLAN-6/CMP-02)', () => {
@@ -49,5 +51,32 @@ describe('thành phần dùng chung (PLAN-6/CMP-02)', () => {
     rerender(<Button variant="primary" disabled>Load more</Button>);
     expect((screen.getByRole('button', { name: 'Load more' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Load more' }).getAttribute('data-variant')).toBe('primary');
+  });
+});
+
+// PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L42, SRC-149#L53, SRC-149#L54): token bán kính, bóng nút chính, transition 150ms, accent không làm nền.
+describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () => {
+  const css = readFileSync(join(__dirname, 'ui.css'), 'utf8');
+  const rule = (selector: string): string => {
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) throw new Error(`thiếu luật ${selector}`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('SPEC-5/AC-13 nút chính nền --primary có bóng 0 1px 2px rgb(15 23 42 / 20%), nút dùng --radius-control và transition 150ms', () => {
+    const primary = rule(".ui-button[data-variant='primary']");
+    expect(primary).toMatch(/background:\s*var\(--primary\)/);
+    expect(primary).toContain('box-shadow: 0 1px 2px rgb(15 23 42 / 20%)');
+    const base = rule('.ui-button');
+    expect(base).toMatch(/border-radius:\s*var\(--radius-control\)/);
+    expect(base).toMatch(/transition:[^;]*150ms/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\.ui-button[^}]*transition:\s*none/);
+  });
+
+  it('SPEC-5/AC-13 nút phụ và mọi nền trong ui.css không dùng --accent làm nền; thẻ và banner dùng --radius-card', () => {
+    expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface\)/);
+    expect(css).not.toMatch(/background(-color)?:\s*var\(--accent\)/);
+    expect(rule('.ui-error-banner')).toMatch(/border-radius:\s*var\(--radius-card\)/);
+    expect(rule('.app-card,\n.thread-list-rows')).toMatch(/border-radius:\s*var\(--radius-card\)/);
   });
 });

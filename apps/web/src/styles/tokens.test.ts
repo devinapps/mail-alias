@@ -98,3 +98,31 @@ describe('token hướng A (PLAN-6/TK-01)', () => {
     for (const file of cssFiles(srcDir)) expect(read(file).toLowerCase()).not.toContain('#94a3b8');
   });
 });
+
+// PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L53, SRC-149#L54, SRC-149#L42): tám token bán kính và kích thước, dùng chung hai chế độ.
+describe('token bán kính và kích thước 1.4 hướng A (PLAN-6/TK-31)', () => {
+  const blocks = tokensCss.split(/\n(?=\S)/);
+  const lightBlock = blocks.find((b) => b.startsWith(':root {'))!;
+  const darkBlocks = blocks.filter((b) => b.includes("data-theme='dark'") || b.includes('prefers-color-scheme'));
+  const value = (block: string, name: string) => block.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim();
+  const expected: Record<string, string> = {
+    'radius-control': '6px',
+    'radius-card': '8px',
+    'radius-pill': '999px',
+    'row-height-thread': '40px',
+    'row-height-table': '44px',
+    'shell-bar-height': '52px',
+    'sidebar-width': '208px',
+    'bottom-nav-height': '56px',
+  };
+
+  it('SPEC-5/AC-13 tám token mới đúng giá trị ở chế độ Sáng', () => {
+    for (const [name, v] of Object.entries(expected)) expect(value(lightBlock, name), name).toBe(v);
+    expect(value(lightBlock, 'radius')).toBe('var(--radius-card)');
+  });
+
+  it('SPEC-5/AC-13 tám token mới giữ nguyên ở chế độ Tối: khối Tối không khai lại', () => {
+    expect(darkBlocks.length).toBeGreaterThanOrEqual(2);
+    for (const block of darkBlocks) for (const name of [...Object.keys(expected), 'radius']) expect(value(block, name), name).toBeUndefined();
+  });
+});

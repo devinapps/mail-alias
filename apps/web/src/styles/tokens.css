@@ -40,7 +40,16 @@
   --space-4: 16px;
   --space-5: 24px;
   --gutter: 16px;
-  --radius: 8px;
+  /* PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L53, SRC-149#L54, SRC-149#L42): bán kính và kích thước dùng chung hai chế độ Sáng và Tối. */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-pill: 999px;
+  --row-height-thread: 40px;
+  --row-height-table: 44px;
+  --shell-bar-height: 52px;
+  --sidebar-width: 208px;
+  --bottom-nav-height: 56px;
+  --radius: var(--radius-card);
 }
 
 /* SPEC-5/R-18 (SRC-78 Chế độ tối): đã chọn Tối. */
