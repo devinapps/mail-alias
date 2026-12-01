@@ -141,7 +141,7 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await checkAxe(page, 'SPEC-6-AC-108');
   });
 
-  test('SPEC-6/AC-124 chế độ tối: huy hiệu #f0754f, #f87171, #a6a8a8; nút chính nền #cf4416 chữ #ffffff; mọi cặp chữ và nền ≥ 4.5:1', async ({ page }) => {
+  test('SPEC-6/AC-124 chế độ tối: huy hiệu #a6a8a8 nền #2a2b2b, #fca5a5 nền #3b1515, #a6a8a8; nút chính nền #cf4416 chữ #ffffff; mọi cặp chữ và nền ≥ 4.5:1', async ({ page }) => {
     await prefs(page, { theme: 'dark' });
     await mockAdmin(page, {
       accounts: () => ({ items: [account(1), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' })], total: 3 }),
@@ -176,10 +176,10 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await page.goto('/admin/accounts');
     const badges = page.locator('.account-state');
     await expect(badges).toHaveCount(3);
-    expect(await badges.evaluateAll((items) => items.map((item) => [item.textContent, getComputedStyle(item).color]))).toEqual([
-      ['Đang bật', 'rgb(240, 117, 79)'],
-      ['Đang chờ dọn', 'rgb(248, 113, 113)'],
-      ['Đã tắt', 'rgb(166, 168, 168)'],
+    expect(await badges.evaluateAll((items) => items.map((item) => [item.textContent, getComputedStyle(item).color, getComputedStyle(item).backgroundColor]))).toEqual([
+      ['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)'],
+      ['Đang chờ dọn', 'rgb(252, 165, 165)', 'rgb(59, 21, 21)'],
+      ['Đã tắt', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)'],
     ]);
     const primary = page.getByRole('button', { name: 'Tạo alias' });
     await expect(primary).toHaveCSS('background-color', 'rgb(207, 68, 22)');
@@ -191,7 +191,8 @@ test.describe('kiểm chung xuyên màn hình', () => {
     await page.goto('/admin/hubs');
     const hubBadge = page.locator('.hub-badge');
     await expect(hubBadge).toHaveText('Đang bật');
-    await expect(hubBadge).toHaveCSS('color', 'rgb(240, 117, 79)');
+    await expect(hubBadge).toHaveCSS('color', 'rgb(166, 168, 168)');
+    await expect(hubBadge).toHaveCSS('background-color', 'rgb(42, 43, 43)');
     expect(await lowContrast()).toEqual([]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-124'), fullPage: true });
     await checkAxe(page, 'SPEC-6-AC-124');

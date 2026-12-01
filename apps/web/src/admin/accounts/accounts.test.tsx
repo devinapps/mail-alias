@@ -677,6 +677,7 @@ describe('huy hiệu trạng thái tài khoản: nguồn CSS (PLAN-7/TK-38)', ()
     expect(cssRules(accountsCss, ".account-state[data-state='enabled']")).toBe('');
     expect(cssRules(accountsCss, ".account-state[data-state='cleanup_pending']")).toMatch(/background: var\(--danger-soft\);[\s\S]*color: var\(--danger-soft-text\)/);
     const dot = cssRules(accountsCss, '.account-state::before');
+    expect(dot).toMatch(/content: ''/);
     expect(dot).toMatch(/width: 6px/);
     expect(dot).toMatch(/background: currentColor/);
     expect(cssRules(accountsCss, '.accounts-table tbody tr:hover .account-state')).toContain('border-color: var(--border)');

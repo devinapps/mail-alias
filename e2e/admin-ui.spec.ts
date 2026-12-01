@@ -116,14 +116,14 @@ test.describe('danh sách tài khoản', () => {
         badges.map((badge) => {
           const style = getComputedStyle(badge);
           const dot = getComputedStyle(badge, '::before');
-          return [badge.textContent, style.color, style.backgroundColor, style.borderRadius, dot.width, dot.height, dot.backgroundColor];
+          return [badge.textContent, style.color, style.backgroundColor, style.borderRadius, dot.content, dot.width, dot.height, dot.backgroundColor];
         }),
       );
     expect(await look()).toEqual([
-      ['Đang bật', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
-      ['Đang chờ dọn', 'rgb(153, 27, 27)', 'rgb(254, 242, 242)', '999px', '6px', '6px', 'rgb(153, 27, 27)'],
-      ['Đã tắt', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
-      ['Thiết lập chưa xong', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
+      ['Đang bật', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '""', '6px', '6px', 'rgb(92, 93, 93)'],
+      ['Đang chờ dọn', 'rgb(153, 27, 27)', 'rgb(254, 242, 242)', '999px', '""', '6px', '6px', 'rgb(153, 27, 27)'],
+      ['Đã tắt', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '""', '6px', '6px', 'rgb(92, 93, 93)'],
+      ['Thiết lập chưa xong', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '""', '6px', '6px', 'rgb(92, 93, 93)'],
     ]);
     const enabledRow = page.locator('tbody tr').nth(0);
     const enabledBadge = enabledRow.locator('.account-state');
@@ -583,6 +583,11 @@ test.describe('trang Hub', () => {
     // SPEC-6/R-09: "Đang bật" là huy hiệu trung tính (nền surface-muted), không dùng #b8380f.
     await expect(rows.nth(0).locator('.hub-badge')).toHaveCSS('background-color', 'rgb(240, 240, 240)');
     await expect(rows.nth(1).locator('.hub-badge')).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+    // Chấm 6px trước chữ phải được vẽ: `content` khác none (getComputedStyle vẫn trả width/height đã khai khi content: none).
+    const dot = (locator: ReturnType<Page['locator']>) =>
+      locator.evaluate((element) => { const css = getComputedStyle(element, '::before'); return [css.content, css.width, css.height, css.backgroundColor]; });
+    expect(await dot(rows.nth(0).locator('.hub-badge'))).toEqual(['""', '6px', '6px', GRAY]);
+    expect(await dot(rows.nth(1).locator('.hub-badge'))).toEqual(['""', '6px', '6px', GRAY]);
     await expect(page.getByRole('button', { name: 'Kiểm delegation' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-29') });
     await checkAxe(page, 'SPEC-6-AC-29');
@@ -1282,19 +1287,19 @@ test.describe('huy hiệu chế độ tối', () => {
     await expect(page.locator('.account-state')).toHaveCount(3);
     const look = (selector: string) =>
       page.locator(selector).evaluateAll((badges) =>
-        badges.map((badge) => [badge.textContent, getComputedStyle(badge).color, getComputedStyle(badge).backgroundColor, getComputedStyle(badge, '::before').backgroundColor]),
+        badges.map((badge) => [badge.textContent, getComputedStyle(badge).color, getComputedStyle(badge).backgroundColor, getComputedStyle(badge, '::before').content, getComputedStyle(badge, '::before').backgroundColor]),
       );
     expect(await look('.account-state')).toEqual([
-      ['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)'],
-      ['Đang chờ dọn', 'rgb(252, 165, 165)', 'rgb(59, 21, 21)', 'rgb(252, 165, 165)'],
-      ['Đã tắt', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)'],
+      ['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', '""', 'rgb(166, 168, 168)'],
+      ['Đang chờ dọn', 'rgb(252, 165, 165)', 'rgb(59, 21, 21)', '""', 'rgb(252, 165, 165)'],
+      ['Đã tắt', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', '""', 'rgb(166, 168, 168)'],
     ]);
     const primary = page.getByRole('button', { name: 'Tạo alias' });
     await expect(primary).toHaveCSS('background-color', 'rgb(207, 68, 22)');
     await expect(primary).toHaveCSS('color', 'rgb(255, 255, 255)');
     await page.goto('/admin/hubs');
     await expect(page.locator('.hub-badge')).toHaveText('Đang bật');
-    expect(await look('.hub-badge')).toEqual([['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)']]);
+    expect(await look('.hub-badge')).toEqual([['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', '""', 'rgb(166, 168, 168)']]);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-124-badges') });
   });
 });

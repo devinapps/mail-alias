@@ -346,11 +346,13 @@ describe('huy hiệu trạng thái hub: nguồn CSS (PLAN-7/TK-38)', () => {
     expect(base).toContain('color: var(--muted)');
     expect(base).not.toContain('--accent');
     expect(cssRules(hubsCss, ".hub-badge[data-state='enabled']")).toBe('');
-    expect(cssRules(hubsCss, '.hub-badge::before')).toMatch(/width: 6px[\s\S]*background: currentColor|background: currentColor[\s\S]*width: 6px/);
+    const dot = cssRules(hubsCss, '.hub-badge::before');
+    expect(dot).toMatch(/content: ''/);
+    expect(dot).toMatch(/width: 6px[\s\S]*background: currentColor|background: currentColor[\s\S]*width: 6px/);
     expect(cssRules(hubsCss, '.hubs-table tbody tr:hover .hub-badge')).toContain('border-color: var(--border)');
   });
 
-  it('SPEC-6/AC-124 chế độ tối không khai prefers-color-scheme ở CSS hub; màu huy hiệu chỉ qua token (--muted, --surface-muted) nên Tối đổi theo tokens.css', () => {
+  it('SPEC-6/R-06 và SPEC-6/R-09: CSS hub không khai prefers-color-scheme; màu huy hiệu chỉ qua token (--muted, --surface-muted) nên Tối đổi theo tokens.css', () => {
     expect(hubsCss).not.toContain('prefers-color-scheme');
     expect(cssRules(hubsCss, '.hub-badge')).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
