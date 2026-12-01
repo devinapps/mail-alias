@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCompanyTimezone } from './company-config';
 import { ThreadListScreen } from './ThreadListScreen';
@@ -126,9 +128,11 @@ describe('ThreadListScreen', () => {
     open();
     await screen.findByText('Nhiều người');
     const li = rowOf('Nhiều người');
-    expect(within(li).getByTestId('senders').textContent).toBe('A, B, C +2');
+    // PLAN-6/TK-34, SPEC-5/R-03: số thư "(7)" nằm trong cột người gửi, sau tên và sau "+2" (SRC-152#L27).
+    expect(within(li).getByTestId('senders').textContent).toBe('A, B, C +2 (7)');
     expect(within(li).getByText('Đoạn trích dài')).toBeTruthy();
-    expect(within(li).getByTestId('message-count').textContent).toBe('7');
+    expect(within(li).getByTestId('message-count').textContent?.trim()).toBe('(7)');
+    expect(within(li).getByTestId('senders').contains(within(li).getByTestId('message-count'))).toBe(true);
     expect(within(li).getByRole('img', { name: threadListStrings.unread })).toBeTruthy();
     expect(within(rowOf('Đã đọc')).queryByRole('img', { name: threadListStrings.unread })).toBeNull();
   });
@@ -321,6 +325,23 @@ describe('ThreadListScreen', () => {
     await screen.findByText('Tiêu đề a');
     expect(skeletonRows(container)).toBe(0);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  // PLAN-6/TK-34, SPEC-5/R-02, R-03 (SRC-149#L67): skeleton cao bằng dòng thư (jsdom không có CSS nên đọc tệp css).
+  const listCss = readFileSync(join(__dirname, 'thread-list.css'), 'utf8');
+  const mediaBlock = (css: string, query: string) => css.match(new RegExp(`@media \\(${query}\\)\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
+
+  it('SPEC-5/AC-04 skeleton của danh sách thư: từ 768px mỗi dòng cao --row-height-thread (40px), dưới 768px hai dòng chữ giả (hai thanh) cao bằng dòng thư hai dòng', () => {
+    const wide = mediaBlock(listCss, 'min-width: 768px');
+    expect(wide).toMatch(/\.thread-list \.ui-skeleton-row\s*\{[^}]*height:\s*var\(--row-height-thread\)/);
+    const narrow = mediaBlock(listCss, 'max-width: 767\\.98px');
+    expect(narrow).toMatch(/\.thread-list \.ui-skeleton-row::before/);
+    expect(narrow).toMatch(/\.thread-list \.ui-skeleton-row::after/);
+  });
+
+  it('SPEC-5/AC-06 banner lỗi của danh sách thư có nền --danger-soft (#fef2f2 ở chế độ Sáng)', () => {
+    expect(listCss).toMatch(/\.thread-list \.ui-error-banner\s*\{[^}]*background:\s*var\(--danger-soft\)/);
+    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toMatch(/--danger-soft:\s*#fef2f2/);
   });
 
   it('SPEC-5/AC-05 Inbox có 0 hội thoại: hiện câu giải thích riêng của Inbox, không có dòng thư và không có nút nào ngoài "Làm mới"', async () => {
