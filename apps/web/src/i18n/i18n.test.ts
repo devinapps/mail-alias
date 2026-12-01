@@ -82,6 +82,11 @@ const contextual: Record<string, string> = {
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
   // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
   'conversation.open': 'Open',
+  // PLAN-6/TK-39, SPEC-5/R-23 (ASM-11), R-15 (AC-164): chuỗi của khung đọc là đề xuất của Claude, SRC-77 chưa có bản dịch; AC-120 chốt "Loading message" và "Couldn't load this message.".
+  'conversation.selectPrompt': 'Select a message to read',
+  'conversation.loading': 'Loading message',
+  'conversation.loadError': "Couldn't load this message.",
+  'mailActions.moveToInbox': 'Move to Inbox',
   // PLAN-4/TK-73, SPEC-3/R-33..R-36: chữ của trang và khối chữ ký (SRC-144, SRC-146) chưa có trong SRC-77.
   'signature.title': 'Signature',
   'signature.editorLabel': 'Signature editor',

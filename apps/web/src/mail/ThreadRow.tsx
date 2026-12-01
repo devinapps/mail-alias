@@ -15,6 +15,8 @@ interface ThreadRowProps {
   now: Date;
   timeZone: string;
   busy: boolean;
+  // SPEC-5/R-01, R-23: dòng của hội thoại đang mở ở khung đọc (`data-selected`).
+  selected?: boolean;
   onAction: (action: ThreadAction, threadId: string) => void;
 }
 
@@ -28,18 +30,18 @@ function participants(row: ThreadRowData, view: MailView): string {
   return `${row.senders.map((sender) => sender.name).join(', ')}${row.moreSenders > 0 ? ` +${row.moreSenders}` : ''}`;
 }
 
-export function ThreadRow({ row, view, now, timeZone, busy, onAction }: ThreadRowProps) {
+export function ThreadRow({ row, view, now, timeZone, busy, selected = false, onAction }: ThreadRowProps) {
   // SPEC-3/R-08: Sent không bao giờ có dấu chưa đọc.
   const showUnread = row.unread && view !== 'sent';
   const navigate = useNavigate();
-  // SPEC-3/R-09, SPEC-5/R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong state
-  // để Mark unread quay về đúng danh sách. Nút thao tác chặn lan sự kiện nên không mở hội thoại.
-  const open = () => navigate(conversationPath(row.threadId, undefined, view), { state: { view } });
+  // SPEC-3/R-09, SPEC-5/R-01, R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong ?view= của URL
+  // (F5 và link giữ đúng view). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
+  const open = () => navigate(conversationPath(row.threadId, undefined, view));
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
     if (event.key === 'Enter' && event.target === event.currentTarget) open();
   };
   return (
-    <li className={showUnread ? 'thread-row thread-row-unread' : 'thread-row'} data-unread={showUnread} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
+    <li className={showUnread ? 'thread-row thread-row-unread' : 'thread-row'} data-thread-id={row.threadId} data-unread={showUnread} data-selected={selected || undefined} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
       {showUnread ? (
         <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot">
           ●

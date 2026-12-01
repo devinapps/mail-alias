@@ -9,6 +9,7 @@ interface UndoBarProps {
   busy: boolean;
 }
 
+// SPEC-5/AC-160: thanh cố định theo khung nhìn (conversation.css, .undo-bar) nên luôn thấy dù danh sách đã cuộn.
 // SPEC-3/R-17, F-05: Undo hiện ngay sau khi xóa trong 10 giây; mất khi hết hạn, tải lại trang hay rời màn hình (thanh bị gỡ cùng màn hình).
 export function UndoBar({ onUndo, onExpire, busy }: UndoBarProps) {
   const strings = useStrings();
@@ -17,7 +18,7 @@ export function UndoBar({ onUndo, onExpire, busy }: UndoBarProps) {
     return () => clearTimeout(timer);
   }, [onExpire]);
   return (
-    <p role="status">
+    <p role="status" className="undo-bar">
       {strings.mailActions.movedToTrash}{' '}
       <button type="button" disabled={busy} onClick={onUndo}>
         {strings.mailActions.undo}

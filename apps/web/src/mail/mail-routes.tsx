@@ -1,9 +1,9 @@
-import { Navigate, type RouteObject, useLocation, useParams, useSearchParams } from 'react-router';
+import { Navigate, type RouteObject, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router';
 import { RequireSession } from '../auth/RequireSession';
 import { parseMode } from './compose-state';
 import { ComposeScreen } from './ComposeScreen';
 import { ConversationScreen } from './ConversationScreen';
-import { MailLayout, threadView } from './MailLayout';
+import { MailLayout, type MailOutletContext, threadView } from './MailLayout';
 import { SearchScreen } from './SearchScreen';
 import { SignatureSettings } from './signature/SignatureSettings';
 import { parseView, viewPath } from './view-route';
@@ -19,15 +19,16 @@ function ViewScreen() {
   return null;
 }
 
-// Hội thoại ở /mail/thread/:threadId, ?focus=<id thư> mở rộng chính thư đó (SPEC-3/R-09, DSN-1/RZ-53). Đường này dài hơn `/mail/:view?` nên không trùng tên view nào.
+// Hội thoại ở /mail/thread/:threadId, ?focus=<id thư> mở rộng chính thư đó (SPEC-3/R-09, DSN-1/RZ-53), ?view=<view> là view của cột danh sách (SPEC-5/R-01, SRC-152#L18). Đường này dài hơn `/mail/:view?` nên không trùng tên view nào.
 function ConversationRoute() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
-  const { state, search } = useLocation();
+  const { search } = useLocation();
+  const { actions, onRead } = useOutletContext<MailOutletContext>();
   const focus = params.get('focus') ?? undefined;
-  const view = threadView(state, search);
+  const view = threadView(search);
   // key: mỗi hội thoại hay link thư mới có trạng thái riêng.
-  return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} />;
+  return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} actions={actions} onRead={onRead} />;
 }
 
 // DSN-1/API-77: Reply, Reply all, Forward ở /mail/compose/:messageId?mode=; thư mới ở /mail/compose.

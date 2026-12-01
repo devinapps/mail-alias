@@ -1,14 +1,16 @@
-import { type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { sessionStore } from '../auth/session-store';
 import { useStrings } from '../i18n';
 import { onMailForbidden } from './api';
 import { composePath } from './compose-state';
+import { conversationPath } from './conversation-state';
 import { Archive, Inbox, type LucideIcon, Plus, Send, ShieldAlert, Trash2 } from 'lucide-react';
 import { AppShell } from '../ui/AppShell';
 import { FloatingAction } from '../ui/FloatingAction';
 import { ViewRow } from '../ui/ViewRow';
 import { ThreadListScreen } from './ThreadListScreen';
+import { useThreadActions } from './thread-actions-state';
 import { type MailView, mailViews, parseView, viewPath } from './view-route';
 import './mail-layout.css';
 
@@ -18,6 +20,9 @@ const viewIcons: Record<MailView, LucideIcon> = { inbox: Inbox, sent: Send, spam
 export function MailMenu() {
   const mailStrings = useStrings().mailView;
   const strings = useStrings();
+  const { pathname, search } = useLocation();
+  // SPEC-5/R-01: đang đọc thư (/mail/thread/...) thì cột danh sách ở view trong ?view= và mục của view đó đang chọn.
+  const readerView = pathname.startsWith('/mail/thread/') ? threadView(search) : undefined;
   return (
     <>
       <Link to={composePath()} className="app-create">
@@ -28,11 +33,20 @@ export function MailMenu() {
       <div role="group" aria-label={strings.inbox.title} className="mail-nav-group">
         {mailViews.map((view) => {
           const Icon = viewIcons[view];
-          return (
-            <NavLink key={view} to={viewPath(view)} end>
+          const content = (
+            <>
               <Icon size={18} aria-hidden="true" />
               {mailStrings.viewLabels[view]}
+            </>
+          );
+          return readerView === undefined ? (
+            <NavLink key={view} to={viewPath(view)} end>
+              {content}
             </NavLink>
+          ) : (
+            <Link key={view} to={viewPath(view)} aria-current={view === readerView ? 'page' : undefined}>
+              {content}
+            </Link>
           );
         })}
       </div>
@@ -53,11 +67,27 @@ function MailViewRow() {
   return <ViewRow label={strings.inbox.title} items={mailViews.map((view) => ({ to: viewPath(view), label: mailStrings.viewLabels[view] }))} />;
 }
 
-// SPEC-5/R-01 (SRC-152#L18): view của danh sách khi mở hội thoại: state của link, không có thì ?view= trong URL (tải lại trang chỉ còn URL),
-// không có nữa hay view lạ thì Inbox. Dùng cho khung (cột danh sách) và route hội thoại.
-export function threadView(state: unknown, search: string): MailView {
-  const fromState = (state as { view?: unknown } | null)?.view;
-  return parseView(typeof fromState === 'string' ? fromState : (new URLSearchParams(search).get('view') ?? undefined));
+// SPEC-5/R-01 (SRC-152#L18): view của danh sách khi mở hội thoại là ?view= trong URL (F5 và link giữ đúng view); thiếu, rỗng hay không khớp từng ký tự
+// với một trong năm view thì Inbox (ASM-11). Dùng cho khung (cột danh sách) và route hội thoại.
+export function threadView(search: string): MailView {
+  return parseView(new URLSearchParams(search).get('view') ?? undefined);
+}
+
+// Id hội thoại của route /mail/thread/:threadId (id đi qua URL ở dạng mã hóa).
+function threadIdOf(pathname: string): string | undefined {
+  const raw = /^\/mail\/thread\/([^/]+)/.exec(pathname)?.[1];
+  if (raw === undefined) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+// Cái MailLayout trao cho route hội thoại (khung đọc): thao tác dùng chung với danh sách và báo đã đọc xong để danh sách làm mới.
+export interface MailOutletContext {
+  actions: ReturnType<typeof useThreadActions>;
+  onRead: () => void;
 }
 
 // SPEC-5/R-01, R-12, R-17: Hộp thư từ 768px là sidebar, cột danh sách rồi khung đọc; dưới 768px một cột.
@@ -135,8 +165,9 @@ export function MailFrame({ children }: { children: ReactNode }) {
 export function MailLayout() {
   const mailStrings = useStrings().mailView;
   const strings = useStrings();
+  const navigate = useNavigate();
   const [forbidden, setForbidden] = useState(false);
-  const { key, pathname, search, state: locationState } = useLocation();
+  const { key, pathname, search } = useLocation();
   const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
   const isAdmin = state.kind === 'active' && state.session.role === 'admin';
 
@@ -148,41 +179,84 @@ export function MailLayout() {
   const kind = kindOf(pathname);
   // SPEC-5/R-01, R-22: dưới 768px mở thư thì khung đọc phủ toàn màn hình; cột danh sách vẫn dựng (giữ trang đã tải, chỉ ẩn bằng CSS).
   const reading = kind === 'thread';
-  const view = kind === 'thread' ? threadView(locationState, search) : parseView(/^\/mail\/([^/]+)$/.exec(pathname)?.[1]);
+  const view = kind === 'thread' ? threadView(search) : parseView(/^\/mail\/([^/]+)$/.exec(pathname)?.[1]);
+  // SPEC-5/R-01, R-23: hội thoại đang mở (dòng của nó được chọn khi có trong danh sách).
+  const openThreadId = reading ? threadIdOf(pathname) : undefined;
+  const openThread = useRef<{ id?: string; path: string }>({ path: '' });
+  if (reading) openThread.current = { id: openThreadId, path: `${pathname}${search}` };
 
-  // Rời hội thoại về danh sách thì dựng lại danh sách để dòng vừa đọc mất dấu chưa đọc và hội thoại đã chuyển đi không còn (SPEC-3/R-16, AC-30).
-  // Danh sách đang hiện khi đọc (từ 768px) chưa tự cập nhật theo thư vừa mở, phần đó thuộc PLAN-6/TK-39.
+  // SPEC-5/R-01, ASM-11: thao tác từ khung đọc (xóa, Restore, Not spam, Move to Inbox) đưa route về danh sách của view đang xem bằng thay thế để F5 và Back không
+  // mở lại thư; Undo sau khi xóa hiện ở danh sách (đổi route này không tính là rời màn hình của SPEC-3/R-17) và bấm thì mở lại hội thoại.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const reopen = useRef<{ threadId: string; path: string } | null>(null);
+  const actions = useThreadActions(view, {
+    onMoved: (threadId, action) => {
+      setRemoved((set) => new Set(set).add(threadId));
+      if (openThread.current.id !== threadId || !reading) return;
+      if (action === 'trash') reopen.current = { threadId, path: openThread.current.path };
+      navigate(viewPath(view), { replace: true });
+    },
+    onUndone: (threadId) => {
+      setRemoved((set) => {
+        const next = new Set(set);
+        next.delete(threadId);
+        return next;
+      });
+      const back = reopen.current;
+      reopen.current = null;
+      if (back?.threadId === threadId) navigate(conversationPath(threadId, new URLSearchParams(back.path.split('?')[1] ?? '').get('focus') ?? undefined, view));
+    },
+  });
+  // Đổi view hay rời danh sách (tìm thư, soạn thư, chữ ký) là rời màn hình: Undo mất (SPEC-3/R-17).
+  const showsList = kind === 'list' || kind === 'thread';
+  const { dismissUndo } = actions;
+  useEffect(() => {
+    dismissUndo();
+    setRemoved(new Set());
+    reopen.current = null;
+  }, [view, showsList, dismissUndo]);
+
+  // Rời hội thoại về danh sách (hay đọc xong thư) thì làm mới tại chỗ để dòng vừa đọc mất dấu chưa đọc, Mark unread hiện lại dấu và hội thoại đã chuyển đi không còn
+  // (SPEC-3/R-16, AC-30). Danh sách vẫn dựng nên các trang Load more đã tải còn đó, không skeleton và không nhấp nháy (SPEC-5/R-19, R-23).
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const refreshList = useCallback(() => setRefreshSignal((n) => n + 1), []);
+  const outletContext: MailOutletContext = { actions, onRead: refreshList };
   const [wasReading, setWasReading] = useState(reading);
-  const [listRun, setListRun] = useState(0);
+  const [restoreRun, setRestoreRun] = useState(0);
+  const lastThread = useRef<string | undefined>(undefined);
+  if (reading && openThreadId !== undefined) lastThread.current = openThreadId;
   if (wasReading !== reading) {
     setWasReading(reading);
-    if (!reading) setListRun((n) => n + 1);
+    if (!reading) {
+      setRefreshSignal((n) => n + 1);
+      setRestoreRun((n) => n + 1);
+    }
   }
-  // SPEC-5/AC-55: quay lại từ thư thì tiêu điểm về dòng vừa mở. Danh sách dựng lại nên nhớ vị trí dòng và trả tiêu điểm khi dòng đó có mặt trở lại;
-  // chỉ khi tiêu điểm chưa đi đâu khác (ví dụ vừa bấm view ở sidebar).
+  // SPEC-5/AC-55: quay lại từ thư thì tiêu điểm về dòng của hội thoại vừa đọc (theo id hội thoại, không theo vị trí: dòng mới chèn lên đầu không làm lệch),
+  // chỉ khi tiêu điểm chưa đi đâu khác (ví dụ vừa bấm view ở sidebar). Dòng chưa có thì chờ tới khi người dùng thao tác.
   const listPane = useRef<HTMLDivElement>(null);
-  const lastRowIndex = useRef(-1);
-  const rememberRow = (event: MouseEvent | KeyboardEvent) => {
-    if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Enter') return;
-    const row = (event.target as Element).closest('li.thread-row');
-    if (row?.parentElement) lastRowIndex.current = Array.from(row.parentElement.children).indexOf(row);
-  };
   useEffect(() => {
     const pane = listPane.current;
-    const index = lastRowIndex.current;
-    if (listRun === 0 || pane === null || index < 0) return;
-    lastRowIndex.current = -1;
+    const id = lastThread.current;
+    if (restoreRun === 0 || pane === null || id === undefined) return;
     const restore = () => {
-      const row = pane.querySelectorAll<HTMLElement>('li.thread-row')[index];
+      const row = Array.from(pane.querySelectorAll<HTMLElement>('li.thread-row')).find((item) => item.dataset.threadId === id);
       if (row === undefined) return false;
       if (document.activeElement === null || document.activeElement === document.body) row.focus();
       return true;
     };
     if (restore()) return;
-    const observer = new MutationObserver(() => restore() && observer.disconnect());
+    const stop = () => {
+      observer.disconnect();
+      document.removeEventListener('pointerdown', stop, true);
+      document.removeEventListener('keydown', stop, true);
+    };
+    const observer = new MutationObserver(() => restore() && stop());
     observer.observe(pane, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [listRun]);
+    document.addEventListener('pointerdown', stop, true);
+    document.addEventListener('keydown', stop, true);
+    return stop;
+  }, [restoreRun]);
 
   // SPEC-3/R-29: thông báo admin không có hộp thư thay cả khung (không có cột icon, cột menu hay nút Soạn thư).
   if (forbidden && isAdmin)
@@ -221,18 +295,30 @@ export function MailLayout() {
           </div>
         ) : (
           <div className="mail-split" data-reading={reading}>
-            <div ref={listPane} className="mail-list-pane" onClickCapture={rememberRow} onKeyDownCapture={rememberRow}>
+            <div ref={listPane} className="mail-list-pane">
               {kind === 'search' ? (
                 <Outlet />
               ) : (
                 <>
                   <h2 className="ui-visually-hidden">{mailStrings.viewLabels[view]}</h2>
-                  {/* key: mỗi view (và mỗi lần quay về từ hội thoại) có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ. */}
-                  <ThreadListScreen key={`${view}:${listRun}`} view={view} />
+                  {/* key: mỗi view có trạng thái danh sách riêng, không khung hình nào hiện dòng của view cũ; mở hay rời hội thoại không dựng lại danh sách. */}
+                  <ThreadListScreen key={view} view={view} selectedThreadId={openThreadId} refreshSignal={refreshSignal} shared={{ actions, removed }} />
                 </>
               )}
             </div>
-            <div className="mail-reader-pane">{kind === 'search' ? null : <Outlet />}</div>
+            {/* SPEC-5/R-23: khung đọc từ 768px (dưới 768px ẩn bằng CSS): hội thoại đang mở (bốn trạng thái do ConversationScreen), hoặc "Chọn một thư để đọc" khi chưa chọn thư. */}
+            <div className="mail-reader-pane">
+              {kind === 'thread' ? (
+                <Outlet context={outletContext} />
+              ) : (
+                <>
+                  {kind === 'list' && <Outlet />}
+                  <div className="reader-empty">
+                    <h2>{strings.conversation.selectPrompt}</h2>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
       </main>
