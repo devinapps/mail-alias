@@ -326,6 +326,46 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh 
   await page.screenshot({ path: shot(page, 'SPEC-7-AC-17') });
 });
 
+// PLAN-8/TK-08: ở 375 khi đọc thư, khối thông báo nằm ngay dưới thanh thao tác của khung đọc (SPEC-7/R-05 0.7.0, SRC-153#L18).
+test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 52px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'w375');
+  await mockAuth(page, {
+    resetNotices: [
+      { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
+      { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+    ],
+  });
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const message = {
+    id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Người gửi', address: 'sender@example.test' }, snippet: 'Đoạn trích', expanded: true,
+    to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject: 'Báo giá tháng 10', content: 'Nội dung thư', attachments: [],
+  };
+  await page.route('**/api/mail/threads?**', (route) =>
+    route.fulfill(json({ threads: [{ threadId: 'T1', internalDate: Date.now() - 60_000, subject: 'Báo giá tháng 10', snippet: 'Đoạn trích', senders: [{ name: 'Người gửi', isSelf: false }], moreSenders: 0, messageCount: 1, unread: false }], nextCursor: null })),
+  );
+  await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill(json({ threadId: 'T1', messages: [message] })));
+  await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/inbox');
+  await page.getByText('Báo giá tháng 10').click();
+  await expect(page).toHaveURL(/\/mail\/thread\/T1/);
+  const bar = page.locator('.conversation-bar');
+  await expect(bar).toBeVisible();
+  const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
+  await expect(region).toBeVisible();
+  await expect(page.locator('.reset-notices')).toHaveCount(1);
+  await expect(page.locator('nav.view-row')).toHaveCount(0);
+  await expect(region.getByRole('listitem')).toHaveCount(2);
+  await expect(region.getByRole('button')).toHaveCount(0);
+  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  const [top, barBox, box] = [(await page.locator('header.session-bar').boundingBox())!, (await bar.boundingBox())!, (await region.boundingBox())!];
+  expect(barBox.height).toBe(52);
+  expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: shot(page, 'SPEC-7-AC-20') });
+});
+
 // PLAN-6/TK-21, SPEC-5/R-17: phiên bị buộc đổi mật khẩu chỉ có thanh trên; Lịch sử bảo mật của alias nằm trong khung ba cột.
 test('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi mở /change-password: chỉ có thanh trên với logo và nút tài khoản; không có ☰, cột icon, cột menu hay ô tìm', async ({ page }) => {
   await mockAuth(page);

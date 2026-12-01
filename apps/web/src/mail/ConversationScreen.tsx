@@ -22,6 +22,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { MailIcon } from './MailIcon';
 import { ErrorBanner } from '../ui/ErrorBanner';
+import { ShellNotices } from '../ui/AppShell';
 import { Skeleton } from '../ui/Skeleton';
 import './conversation.css';
 import { viewPath, type MailView } from './view-route';
@@ -131,6 +132,7 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
   const placeholder = (content: ReactNode) => (
     <section className="conversation">
       <div className="conversation-bar">{back}</div>
+      <ShellNotices />
       <div className="conversation-body">{content}</div>
     </section>
   );
@@ -158,6 +160,7 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
             ))}
         </div>
       </div>
+      <ShellNotices />
       <div className="conversation-body">
         {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
         {actions.error !== undefined && <p role="alert">{actions.error}</p>}

@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ResetNotices } from '../auth/ResetNotices';
 import { SessionBar, ShellClaimContext } from '../auth/RequireSession';
 import { sessionStore } from '../auth/session-store';
@@ -48,6 +48,22 @@ function useWide() {
   return wide;
 }
 
+// SPEC-7/R-05 0.7.0 (SRC-153#L18): dưới 768px khung đọc thư phủ toàn màn hình, khối thông báo đặt lại mật khẩu nằm ngay dưới thanh thao tác của khung đọc
+// chứ không ở đầu cột nội dung. Khung đọc dựng <ShellNotices /> dưới thanh thao tác; AppShell thôi dựng khối của mình trong lúc đó để không nhân đôi.
+const ShellNoticesContext = createContext<{ wide: boolean; claim: (claimed: boolean) => void } | null>(null);
+export function ShellNotices() {
+  const shell = useContext(ShellNoticesContext);
+  const state = useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+  const own = shell !== null && !shell.wide;
+  const claim = shell?.claim;
+  useLayoutEffect(() => {
+    if (!own || !claim) return;
+    claim(true);
+    return () => claim(false);
+  }, [own, claim]);
+  return own && state.kind === 'active' ? <ResetNotices notices={state.session.resetNotices ?? []} /> : null;
+}
+
 interface AppShellProps {
   menuLabel: string;
   menu: ReactNode;
@@ -74,6 +90,8 @@ export function AppShell({ menuLabel, menu, search, bottomActions, viewRow, hide
   const session = state.kind === 'active' ? state.session : undefined;
   const hidden = useSyncExternalStore(appShellStore.subscribe, appShellStore.get);
   const wide = useWide();
+  const [noticesClaimed, setNoticesClaimed] = useState(false);
+  const noticesContext = useMemo(() => ({ wide, claim: setNoticesClaimed }), [wide]);
 
   const showMenu = Boolean(menu) && wide && !hidden;
   // SPEC-5/R-17: ☰ chỉ ở từ 768px trong khung có sidebar.
@@ -114,8 +132,8 @@ export function AppShell({ menuLabel, menu, search, bottomActions, viewRow, hide
         )}
         <div className="app-shell-content" data-bottom={bottom}>
           {/* SPEC-5/R-17: khối thông báo đặt lại mật khẩu (SPEC-7/R-05) nằm đầu cột nội dung. */}
-          <ResetNotices notices={session?.resetNotices ?? []} />
-          {children}
+          {!noticesClaimed && <ResetNotices notices={session?.resetNotices ?? []} />}
+          <ShellNoticesContext.Provider value={noticesContext}>{children}</ShellNoticesContext.Provider>
         </div>
         {!wide && !hideBottom && (
           <>
