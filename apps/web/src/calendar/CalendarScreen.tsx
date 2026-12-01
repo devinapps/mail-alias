@@ -10,6 +10,7 @@ import { loadCompanyTimezone } from "../mail/company-config";
 import { AppShell } from "../ui/AppShell";
 import { Button } from "../ui/Button";
 import { ErrorBanner } from "../ui/ErrorBanner";
+import { FloatingAction } from "../ui/FloatingAction";
 import {
   fetchEvents,
   type CalendarEvents,
@@ -337,6 +338,15 @@ export function CalendarScreen({
           {calendarStrings.create}
         </Button>
       }
+      // SPEC-5/R-22: dưới 768px Lịch không có hàng chọn view (SRC-151#L45), chỉ nút "Tạo sự kiện" tròn nổi; form tạo phủ màn hình nên ẩn thanh dưới và nút nổi (R-01).
+      bottomActions={
+        <FloatingAction
+          label={calendarStrings.create}
+          icon={<Plus aria-hidden="true" />}
+          onClick={() => mark("new", nextHour(now(), timeZone))}
+        />
+      }
+      hideBottom={newStart !== null}
     >
       <div className="cal-layout">
         <section className="cal-screen">
