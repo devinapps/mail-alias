@@ -100,9 +100,6 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
-.message-card[data-open='true'] {
-  border-color: var(--accent);
-}
 
 .message-card-toggle {
   display: flex;
