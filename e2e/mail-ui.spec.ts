@@ -1598,14 +1598,12 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     const scrollBefore = await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0));
     expect(scrollBefore).toBeGreaterThan(0);
     await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click({ noWaitAfter: true });
-    console.log(`AC-160 scrollY trước khi Trash ${scrollBefore}`);
     const toast = page.getByRole('status').filter({ hasText: 'Undo' });
     await expect(toast).toBeVisible();
     // Toast phải trong khung nhìn ngay lúc hiện (kể cả khi cuộn trước đó còn giữ) và còn trong khung nhìn khi người dùng cuộn danh sách xuống trong 10 giây Undo.
     const fab = page.locator('.floating-action');
-    const inView = async (when: string) => {
+    const inView = async () => {
       const b = await rect(toast);
-      console.log(`AC-160 toast boundingBox ${when} ${JSON.stringify(b)} viewport ${size.width}x500`);
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.y).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(size.width);
@@ -1615,14 +1613,14 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
         expect(b.y + b.height <= f.y || f.y + f.height <= b.y || b.x + b.width <= f.x || f.x + f.width <= b.x).toBe(true);
       }
     };
-    await inView('ngay khi hiện');
+    await inView();
     await page.evaluate(() => {
       window.scrollTo(0, document.documentElement.scrollHeight);
       const pane = document.querySelector('.mail-list-pane');
       if (pane) pane.scrollTop = pane.scrollHeight;
     });
     expect(await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0))).toBeGreaterThan(0);
-    await inView('sau khi cuộn danh sách xuống');
+    await inView();
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-160-cuon') });
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('article')).toHaveCount(1);
