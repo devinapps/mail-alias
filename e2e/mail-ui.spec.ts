@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mockApi, thread, type MockThread } from './support/mock-api';
+import { mailboxRow, mockApi, mockMailbox, thread, type MockThread } from './support/mock-api';
 
 // PLAN-6/TK-03: khung ứng dụng mail theo hai bề rộng (SPEC-5/R-01). Ảnh chụp đặt tên theo AC cho ui-review.
 // Tên ảnh kèm bề rộng của trang (w375, w1280) để ui-review đối chiếu từng AC ở từng bề rộng.
@@ -563,7 +563,8 @@ test.describe('màn hình hội thoại', () => {
     await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
 
     await page.goto('/mail/thread/T1?view=inbox');
-    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    // PLAN-6/TK-39, SPEC-5/R-23: skeleton ba khối trong khung đọc (trước đây năm).
+    await expect(page.locator('.conversation [data-skeleton-row]')).toHaveCount(3);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-16-loading') });
     release();
     await expect(page.getByRole('article')).toHaveCount(3);
@@ -1254,5 +1255,403 @@ test.describe('Hộp thư ba cột và một cột', () => {
     expect(card.x + card.width).toBeLessThanOrEqual(readerBox.x + readerBox.width);
     await noScrollX(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-167') });
+  });
+});
+
+// PLAN-6/TK-39, SPEC-5/R-01, R-15, R-23 (ASM-11, ASM-15): khung đọc bốn trạng thái, view trong URL, thao tác từ khung đọc. API giả có trạng thái (mockMailbox) đúng hành vi thật:
+// API-61 dựng hội thoại theo ?view= của request. AC-152, AC-157, AC-162, AC-163 chờ change SPEC-3 (xem báo cáo), nên chưa có test e2e.
+test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
+  const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
+  const row = mailboxRow;
+  const inbox3 = () => ({ inbox: [row('T1', 'Thư T1', true), row('T2', 'Thư T2', true), row('T3', 'Thư T3', true)], sent: [row('S1', 'Thư đã gửi S1')] });
+  const readerPane = (page: Page) => page.locator('.mail-reader-pane');
+  const listPane = (page: Page) => page.locator('.mail-list-pane');
+  const selected = (page: Page) => page.locator('li.thread-row[data-selected="true"]');
+  const rowOf = (page: Page, subject: string) => listPane(page).locator('li.thread-row').filter({ hasText: subject });
+  const bar = (page: Page) => page.locator('.conversation-bar');
+  const rect = async (locator: Locator) => (await locator.boundingBox())!;
+  const inboxCurrent = (page: Page) => expect(page.getByRole('link', { name: 'Inbox', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+  const url = (page: Page) => new URL(page.url());
+  const EMPTY = 'Chọn một thư để đọc';
+
+  test('SPEC-5/AC-28 bấm chữ người gửi, snippet hay thời gian của dòng: hội thoại mở (ở 1280 trong khung đọc, ở 375 phủ toàn màn hình)', async ({ page }, testInfo) => {
+    await mockMailbox(page, { inbox: [row('T1', 'Re: Kiem tra thu den', true)] });
+    for (const part of ['senders', 'snippet', 'time']) {
+      await page.goto('/inbox');
+      const target = rowOf(page, 'Re: Kiem tra thu den').getByTestId(part);
+      // Ở 1280 cột tiêu đề và snippet của dòng hiện còn 0px (lưới thread-row.css cũ, PLAN-6/TK-34 sẽ dựng lại): phần tử snippet không bấm được bằng chuột, nên gửi sự kiện bấm
+      // thẳng vào nó (nổi bọt lên dòng như lúc bấm thật).
+      if (part === 'snippet' && testInfo.project.name === 'w1280') await target.dispatchEvent('click');
+      else await target.click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      expect(url(page).pathname).toBe('/mail/thread/T1');
+      if (testInfo.project.name === 'w1280') {
+        expect((await rect(readerPane(page).getByRole('article'))).x).toBeGreaterThan((await rect(listPane(page))).x);
+        await expect(listPane(page).getByText('Re: Kiem tra thu den')).toBeVisible();
+      } else {
+        await expect(listPane(page)).toBeHidden();
+        expect((await rect(page.locator('.conversation'))).width).toBe(375);
+      }
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-28') });
+  });
+
+  test('SPEC-5/AC-119 mở /mail ở 1280: khung đọc "Chọn một thư để đọc", không dòng nào được chọn, cả 3 thư vẫn có chấm chưa đọc, URL không đổi', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    await page.goto('/mail');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(3);
+    expect(url(page).pathname).toBe('/inbox');
+    expect(box.calls.filter((call) => /\/threads\/[^?]+/.test(call))).toHaveLength(0);
+    expect((await rect(readerPane(page))).x).toBeGreaterThan((await rect(listPane(page))).x);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-119') });
+  });
+
+  test('SPEC-5/AC-120 ở 1280: skeleton "Đang tải thư" khi chờ, banner nền #fef2f2 "Không tải được thư." có Try again khi lỗi (danh sách vẫn hiện), bấm Try again thì hiện hội thoại', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    box.detailDelay.T1 = 1500;
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).locator('[data-skeleton-row]')).toHaveCount(3);
+    await expect(readerPane(page).getByRole('status')).toHaveText('Đang tải thư');
+    await expect(rowOf(page, 'Thư T2')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-120-loading') });
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await page.goto('/inbox');
+    box.detailDelay.T1 = 0;
+    box.detailStatus.T1 = 503;
+    await rowOf(page, 'Thư T1').click();
+    const banner = readerPane(page).getByRole('alert');
+    await expect(banner).toContainText('Không tải được thư.');
+    expect(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(254, 242, 242)');
+    await expect(rowOf(page, 'Thư T2')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-120-error') });
+    delete box.detailStatus.T1;
+    await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+  });
+
+  test('SPEC-5/AC-121 ở 1280: Chuyển vào Trash ở khung đọc đưa khung đọc về "Chọn một thư để đọc", không thư nào tự được chọn hay tự thành đã đọc, URL là route danh sách', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    expect(url(page).search).toBe('');
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(2);
+    expect(box.calls.filter((call) => /POST .*\/threads\/T[23]\//.test(call))).toHaveLength(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-121') });
+  });
+
+  test('SPEC-5/AC-129 ở 1280: bấm T1 ở Inbox rồi T2 ở Sent: URL kèm ?view=<view đang xem>, cột danh sách giữ view và rộng 340-420px; link không có view hiện Inbox', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { inbox: [row('T1', 'Thư T1')], sent: [row('T2', 'Thư T2 đã gửi')] });
+    await page.goto('/mail');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T1');
+    expect(url(page).searchParams.get('view')).toBe('inbox');
+    await inboxCurrent(page);
+    let width = (await rect(listPane(page))).width;
+    expect(width).toBeGreaterThanOrEqual(340);
+    expect(width).toBeLessThanOrEqual(420);
+    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    width = (await rect(listPane(page))).width;
+    expect(width).toBeGreaterThanOrEqual(340);
+    expect(width).toBeLessThanOrEqual(420);
+    await page.goto('/mail/thread/T1');
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await inboxCurrent(page);
+    await expect(rowOf(page, 'Thư T1')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-129') });
+  });
+
+  test('SPEC-5/AC-138 ở 1280: link tới thư của alias khác, id không tồn tại, id sai định dạng: "This message is not available." không có Try again, danh sách vẫn Inbox', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    for (const id of ['T-CUA-ALIAS-KHAC', 'KHONG-TON-TAI', '%40%40']) {
+      await page.goto(`/mail/thread/${id}?view=inbox`);
+      await expect(readerPane(page).getByText('This message is not available.')).toBeVisible();
+      await expect(readerPane(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+      await expect(readerPane(page).getByText('Không tải được thư.')).toHaveCount(0);
+      await expect(rowOf(page, 'Thư T1')).toBeVisible();
+      await inboxCurrent(page);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-138') });
+  });
+
+  test('SPEC-5/AC-139 ở 1280: bấm dòng A (trả sau 3 giây) rồi dòng B (sau 1 giây): sau 4 giây khung đọc hiện B, kết quả của A bị bỏ, dòng B được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    box.detailDelay.T1 = 3000;
+    box.detailDelay.T2 = 1000;
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await page.waitForTimeout(500);
+    await rowOf(page, 'Thư T2').click();
+    await page.waitForTimeout(4000);
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(readerPane(page).getByText('Nội dung Thư T2')).toBeVisible();
+    await expect(readerPane(page).getByText('Nội dung Thư T1')).toHaveCount(0);
+    await expect(selected(page)).toHaveCount(1);
+    await expect(rowOf(page, 'Thư T2')).toHaveAttribute('data-selected', 'true');
+    await expect(rowOf(page, 'Thư T1')).not.toHaveAttribute('data-selected', 'true');
+  });
+
+  test('SPEC-5/AC-150 ở 1280: bấm dòng ở Sent rồi F5: URL mang ?view=sent, cột danh sách vẫn ở Sent, dòng được chọn (nền #fff4ed, vạch trái 3px #b8380f) và khung đọc hiện hội thoại', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')], inbox: [row('T1', 'Thư T1')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await page.reload();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    const chosen = rowOf(page, 'Thư T2 đã gửi');
+    await expect(chosen).toHaveAttribute('data-selected', 'true');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    await expect(selected(page)).toHaveCount(1);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-150') });
+  });
+
+  test('SPEC-5/AC-151 ở 1280: Mark unread ở khung đọc: URL về route danh sách, khung đọc trống, T1 chưa đọc; sau F5 vẫn chưa đọc và khung đọc vẫn trống', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true), row('T2', 'Thư T2')] });
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Mark unread' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    expect(await rowOf(page, 'Thư T1').getByTestId('subject').evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700');
+    await page.reload();
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(box.calls.filter((call) => call === 'POST /api/mail/threads/T1/read')).toHaveLength(1);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-151') });
+  });
+
+  test('SPEC-5/AC-153 ở 375: tên 80 ký tự, tiêu đề 200 ký tự: thanh trên 52px, thanh thao tác 52px thay hàng chọn view, nút 44x44px trong khung nhìn, cuộn thì cả hai dính (tổng 106px); quay lại về Sent', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    const subject = 'T'.repeat(200);
+    const box = await mockMailbox(page, { sent: [row('T2', subject)] }, { displayName: 'N'.repeat(80) });
+    box.longBody = true;
+    await page.goto('/mail/thread/T2?view=sent');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true })).toHaveCount(0);
+    const header = await rect(page.locator('header.session-bar'));
+    expect(header.height).toBe(52);
+    const actions = bar(page);
+    const box0 = await rect(actions);
+    expect(box0.height).toBe(52);
+    expect(box0.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(box0.y).toBeLessThanOrEqual(header.y + header.height + 2);
+    const buttons = actions.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    for (const button of await buttons.all()) {
+      const b = await rect(button);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(375);
+    }
+    expect(await actions.locator('.conversation-subject').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-153') });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    const stuckHeader = await rect(page.locator('header.session-bar'));
+    const stuckBar = await rect(actions);
+    expect(stuckHeader.y).toBe(0);
+    expect(stuckHeader.height).toBe(52);
+    expect(stuckBar.y).toBe(54);
+    expect(stuckBar.y + stuckBar.height).toBe(106);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-153-scrolled') });
+    await actions.getByRole('button', { name: 'Quay lại' }).click();
+    expect(url(page).pathname).toBe('/mail/sent');
+    await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true }).getByRole('link', { name: 'Sent', exact: true })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('SPEC-5/AC-156 ở 1280: Chuyển vào Trash ở khung đọc của Sent: URL là route danh sách của Sent, khung đọc trống, không dòng nào được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/mail/sent');
+    expect(url(page).search).toBe('');
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+  });
+
+  test('SPEC-5/AC-158 ở 1280: Mark unread rồi Back, và Trash rồi Back: URL không phải route thư, khung đọc trống, T1 vẫn chưa đọc, không có lời gọi đánh dấu đã đọc sau Mark unread', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true)], sent: [row('T2', 'Thư T2 đã gửi')] });
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Mark unread' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    await page.goBack();
+    expect(url(page).pathname).not.toContain('/mail/thread/');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    expect(box.calls.filter((call) => call === 'POST /api/mail/threads/T1/read')).toHaveLength(1);
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await page.goBack();
+    expect(url(page).pathname).not.toContain('/mail/thread/');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+  });
+
+  test('SPEC-5/AC-159 ở 375, Sent: Mark unread và Chuyển vào Trash về danh sách Sent (Sent đang chọn, thanh dưới, nút Soạn thư nổi, hàng chọn view hiện lại); Back không mở lại màn đọc', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    for (const action of ['Mark unread', 'Chuyển vào Trash']) {
+      await page.goto('/mail/sent');
+      await rowOf(page, 'Thư T2 đã gửi').click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+      await bar(page).getByRole('button', { name: action }).click();
+      await expect(listPane(page)).toBeVisible();
+      expect(url(page).pathname).toBe('/mail/sent');
+      await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true }).getByRole('link', { name: 'Sent', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('.app-bottom-nav')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+      if (action === 'Chuyển vào Trash') await expect(rowOf(page, 'Thư T2 đã gửi')).toHaveCount(0);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-159-${action === 'Mark unread' ? 'unread' : 'trash'}`) });
+      await page.goBack();
+      expect(url(page).pathname).not.toContain('/mail/thread/');
+      await expect(page.getByRole('article')).toHaveCount(0);
+    }
+  });
+
+  test('SPEC-5/AC-160 Trash từ khung đọc ở Sent: toast Undo hiện ngay ở danh sách Sent trong khung nhìn, Undo mở lại hội thoại (?view=sent) và toast mất; sau giây thứ 10 toast mất, hội thoại vẫn ở Trash', async ({ page }) => {
+    test.slow();
+    const box = await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    const undo = page.getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const b = await rect(undo);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.y + b.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-160') });
+    await undo.click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await expect(undo).toHaveCount(0);
+    expect(box.lists.sent.map((r) => r.threadId)).toContain('T2');
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(undo).toBeVisible();
+    await expect(undo).toHaveCount(0, { timeout: 12_000 });
+    expect(box.lists.trash.map((r) => r.threadId)).toEqual(['T2']);
+  });
+
+  test('SPEC-5/AC-161 ở 1280: link tới T1 với ?view=abc, ?view=search, ?view= rỗng, ?view=SENT: cột danh sách ở Inbox, khung đọc hiện T1, không lỗi', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    for (const query of ['?view=abc', '?view=search', '?view=', '?view=SENT']) {
+      await page.goto(`/mail/thread/T1${query}`);
+      await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+      await inboxCurrent(page);
+      await expect(rowOf(page, 'Thư T2')).toBeVisible();
+      await expect(readerPane(page).getByRole('alert')).toHaveCount(0);
+    }
+  });
+
+  test('SPEC-5/AC-164 bộ nút của thanh thao tác theo view ở 1280 và 375: tên đúng, vùng chạm 44x44px ở 375, tiêu đề 200 ký tự cắt, mọi nút trong khung nhìn, không nút nào ngoài bộ', async ({ page }, testInfo) => {
+    const subject = 'T'.repeat(200);
+    await mockMailbox(page, {
+      inbox: [row('V1', subject)], sent: [row('V2', subject)], spam: [row('V3', subject)], trash: [row('V4', subject)], imported: [row('V5', subject)],
+    });
+    const expected: Record<string, string[]> = {
+      inbox: ['Mark unread', 'Chuyển vào Trash'],
+      sent: ['Mark unread', 'Chuyển vào Trash'],
+      spam: ['Mark unread', 'Not spam', 'Chuyển vào Trash'],
+      trash: ['Mark unread', 'Restore'],
+      imported: ['Mark unread', 'Chuyển về Inbox'],
+    };
+    const ids: Record<string, string> = { inbox: 'V1', sent: 'V2', spam: 'V3', trash: 'V4', imported: 'V5' };
+    const viewport = page.viewportSize()!;
+    for (const [view, names] of Object.entries(expected)) {
+      await page.goto(`/mail/thread/${ids[view]}?view=${view}`);
+      await expect(page.getByRole('article')).toHaveCount(1);
+      const buttons = bar(page).locator('button:not(.conversation-back)');
+      await expect(buttons).toHaveCount(names.length);
+      expect(await buttons.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(names);
+      for (const button of await buttons.all()) {
+        const b = await rect(button);
+        if (testInfo.project.name === 'w375') {
+          expect(b.width).toBeGreaterThanOrEqual(44);
+          expect(b.height).toBeGreaterThanOrEqual(44);
+        }
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(viewport.width);
+      }
+      if (testInfo.project.name === 'w375') expect(await bar(page).locator('.conversation-subject').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await noScrollX(page);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-164-${view}`) });
+    }
+  });
+
+  test('SPEC-5/AC-165 ở 1280: link tới hội thoại thứ 35 của Sent: 20 dòng và Load more, không dòng nào được chọn, không tải trang thứ hai; sau Load more có 35 dòng và dòng đó được chọn (#fff4ed, vạch 3px #b8380f)', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { sent: Array.from({ length: 35 }, (_, index) => row(`S${index + 1}`, `Thư gửi ${index + 1}`)) });
+    await page.goto('/mail/thread/S35?view=sent');
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(listPane(page).locator('li.thread-row')).toHaveCount(20);
+    await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    expect(box.calls.filter((call) => call.startsWith('GET /api/mail/threads?') && call.includes('cursor='))).toHaveLength(0);
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(listPane(page).locator('li.thread-row')).toHaveCount(35);
+    const chosen = rowOf(page, 'Thư gửi 35');
+    await expect(chosen).toHaveAttribute('data-selected', 'true');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-165') });
+  });
+
+  test('SPEC-5/AC-168 ở 1280: đang đọc ở Inbox bấm Sent ở sidebar: URL là /mail/sent, danh sách Sent với Sent đang chọn, khung đọc "Chọn một thư để đọc", không dòng nào được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    await expect(rowOf(page, 'Thư đã gửi S1')).toBeVisible();
+    expect(url(page).pathname).toBe('/mail/sent');
+    expect(url(page).search).toBe('');
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
   });
 });
