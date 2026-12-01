@@ -21,6 +21,24 @@ const checked = (container: HTMLElement) =>
     .filter((item) => item.getAttribute('aria-checked') === 'true')
     .map((item) => item.textContent);
 
+describe('nút tài khoản', () => {
+  afterEach(cleanup);
+
+  it('SPEC-5/AC-134 avatar nằm trong nút tài khoản trước tên: chữ cái đầu của tên, tên rỗng thì của email, rồi tên và "▾"', () => {
+    for (const [displayName, address, letter] of [['nguyen an', 'an@example.test', 'N'], ['Đặng', 'dang@example.test', 'Đ'], ['', 'binh@example.test', 'B'], ['###', 'chi@example.test', 'C']] as const) {
+      render(
+        <MemoryRouter>
+          <AccountMenu displayName={displayName} email={address} logoutPending={false} onLogout={() => undefined} />
+        </MemoryRouter>,
+      );
+      const trigger = document.querySelector('[data-session-part="menu"]')!;
+      expect(Array.from(trigger.children).map((child) => child.textContent)).toEqual([letter, displayName, '▾']);
+      expect(trigger.firstElementChild!.querySelector('img, svg')).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe('menu tài khoản: ngôn ngữ và giao diện', () => {
   beforeEach(() => {
     localStorage.clear();

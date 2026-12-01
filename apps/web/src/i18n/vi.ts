@@ -556,6 +556,7 @@ export const strings = {
     theme: 'Giao diện',
     langs: { vi: 'Tiếng Việt', en: 'English' },
     themes: { light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống' },
+    themeToggle: 'Chế độ sáng/tối',
   },
   // SPEC-5/R-17: cột ứng dụng.
   // SPEC-6/UI-01: icon "Quản trị"; UI-64: chú thích ba icon mờ của phiên admin.

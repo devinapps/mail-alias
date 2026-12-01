@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 import { useStrings } from '../i18n';
+import { Avatar } from '../ui/Avatar';
 import { preferencesStore, usePreferences, type Prefs } from '../ui/preferences';
 import { sessionStore } from './session-store';
 
@@ -12,13 +13,15 @@ const choiceGroups = [
 
 interface AccountMenuProps {
   displayName: string;
+  // SPEC-5/R-09: email của tài khoản, dùng cho avatar khi tên hiển thị không có chữ cái.
+  email?: string;
   logoutPending: boolean;
   onLogout: () => void;
 }
 
-// SPEC-5/R-09 (1.0.0, SRC-53): nút tên hiển thị và "▾" mở menu Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất.
+// SPEC-5/R-09 (1.0.0, SRC-53; 4.0.0 thêm avatar): nút avatar, tên hiển thị và "▾" mở menu Đổi mật khẩu, Lịch sử bảo mật, Đăng xuất.
 // Đóng khi bấm ra ngoài, nhấn Esc hay chọn một mục; nút và các mục là phần tử bấm được theo thứ tự Tab, Enter chọn.
-export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMenuProps) {
+export function AccountMenu({ displayName, email, logoutPending, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -67,6 +70,7 @@ export function AccountMenu({ displayName, logoutPending, onLogout }: AccountMen
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
+        <Avatar name={displayName} email={email} />
         <span data-session-part="name" className="session-bar-name" title={displayName}>
           {displayName}
         </span>

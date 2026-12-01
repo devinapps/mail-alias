@@ -5,7 +5,18 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '../auth/session-store';
 import { MailMenu } from '../mail/MailLayout';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { AppShell, appShellStore } from './AppShell';
+
+// jsdom không nạp CSS: kích thước và màu kiểm qua luật CSS (e2e đo giá trị tính ra).
+const uiCss = readFileSync(join(__dirname, 'ui.css'), 'utf8');
+const tokensCss = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+const rule = (css: string, selector: string): string => {
+  const match = css.match(new RegExp(`^${selector.replace(/[.[\]()*:']/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm'));
+  if (match === null) throw new Error(`thiếu luật ${selector}`);
+  return match[1]!;
+};
 
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
 
@@ -72,25 +83,56 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-5/AC-48 thanh trên một hàng: logo InApps, ☰, ô tìm, nút tài khoản; cột icon ba ứng dụng có icon và tên khi di chuột; cột menu; cột nội dung', () => {
+  it('SPEC-5/AC-48 (phần shell, TK-32) thanh trên một hàng ở 1280: ☰, logo InApps, bộ chuyển ứng dụng có icon 18px, ô tìm, nút sáng/tối, nút tài khoản; dưới thanh trên là sidebar rồi vùng nội dung; không có cột icon', () => {
     setWidth(1280);
     open('/inbox');
     const bar = document.querySelector('header.session-bar') as HTMLElement;
     const order = Array.from(bar.querySelectorAll('button, a, input')).map((el) => el.getAttribute('aria-label') ?? el.querySelector('img')?.getAttribute('alt') ?? el.textContent);
-    expect(order).toEqual(['InApps', '☰', 'Tìm thư', 'Nguyen An▾']);
-    const rail = screen.getByRole('navigation', { name: 'Ứng dụng' });
-    const apps = within(rail).getAllByRole('link');
-    expect(apps.map((a) => [a.textContent, a.getAttribute('title'), a.getAttribute('aria-current')])).toEqual([
-      ['Hộp thư', 'Hộp thư', 'page'],
-      ['Lịch', 'Lịch', null],
-      ['Drive', 'Drive', null],
+    expect(order).toEqual(['☰', 'InApps', 'Hộp thư', 'Lịch', 'Drive', 'Tìm thư', 'Chế độ sáng/tối', 'NNguyen An▾']);
+    const switcher = within(bar).getByRole('navigation', { name: 'Ứng dụng' });
+    const apps = within(switcher).getAllByRole('link');
+    expect(apps.map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Hộp thư', 'page'],
+      ['Lịch', null],
+      ['Drive', null],
     ]);
-    for (const a of apps) expect(a.querySelector('svg')?.getAttribute('width')).toBe('24');
+    for (const a of apps) expect(a.querySelector('svg')?.getAttribute('width')).toBe('18');
     const menu = screen.getByRole('navigation', { name: 'Các danh sách thư' });
+    expect(bar.contains(menu)).toBe(false);
     expect(within(menu).getAllByRole('link').map((a) => a.textContent)).toEqual(['Soạn thư', 'Inbox', 'Sent']);
-    expect(rail.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(menu.compareDocumentPosition(screen.getByRole('heading', { name: 'Inbox' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Bộ chuyển ứng dụng chỉ nằm ở thanh trên: không còn cột icon.
+    expect(screen.getAllByRole('navigation', { name: 'Ứng dụng' })).toHaveLength(1);
     expect(document.querySelectorAll('header')).toHaveLength(1);
+    // Kích thước theo token: sidebar 208px nền surface-muted (jsdom không nạp CSS).
+    expect(rule(uiCss, '.app-shell')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(uiCss).toMatch(/grid-template-columns:\s*var\(--sidebar-width\)\s+minmax\(0,\s*1fr\)/);
+    expect(uiCss).toMatch(/\.app-shell-menu\s*\{[^}]*background:\s*var\(--surface-muted\)/);
+  });
+
+  it('SPEC-5/AC-61 (phần shell, TK-32) alias ở /inbox 1280: sidebar có nút tạo "Soạn thư"; nền trang là token --page #f7f7f7', () => {
+    setWidth(1280);
+    open('/inbox');
+    const menu = screen.getByRole('navigation', { name: 'Các danh sách thư' });
+    expect(within(menu).getByRole('link', { name: 'Soạn thư' })).toBeTruthy();
+    expect(tokensCss).toMatch(/:root\s*\{[^}]*--page:\s*#f7f7f7/);
+    expect(rule(uiCss, '.app-shell-content')).toMatch(/background:\s*var\(--page\)/);
+  });
+
+  it('SPEC-5/AC-20 (phần shell, TK-32) bộ chuyển ứng dụng của admin: ba mục đầu mờ, "Quản trị" là mục cuối và đang mở ở /admin; có nút sáng/tối', () => {
+    setWidth(1280);
+    sessionStore.set({ ...alias, address: 'qt@example.test', displayName: 'Cường', role: 'admin' });
+    const router = createMemoryRouter([{ path: '/admin/*', element: <AppShell menuLabel="Quản trị" menu={<span>menu</span>}>nội dung</AppShell> }], { initialEntries: ['/admin/accounts'] });
+    render(<RouterProvider router={router} />);
+    const apps = within(screen.getByRole('navigation', { name: 'Ứng dụng' })).getAllByRole('link');
+    expect(apps.map((a) => [a.textContent, a.getAttribute('aria-current'), a.getAttribute('aria-disabled')])).toEqual([
+      ['Hộp thư', null, 'true'],
+      ['Lịch', null, 'true'],
+      ['Drive', null, 'true'],
+      ['Quản trị', 'page', null],
+    ]);
+    expect(screen.getByRole('button', { name: 'Chế độ sáng/tối' })).toBeTruthy();
   });
 
   it('SPEC-5/AC-50 ở 1280 bấm ☰ thì cột menu ẩn, cột icon và nội dung vẫn còn; bấm lần nữa hiện lại', () => {

@@ -81,8 +81,8 @@
   padding: 0 var(--space-2);
 }
 
-/* PLAN-6/TK-21, SPEC-5/R-17 (SRC-72): khung ba cột. Thanh phiên ở trên (một hàng; dưới 768px ô tìm xuống hàng thứ hai, rộng hết khung nhìn).
-   Từ 768px: cột icon 72px, cột menu 256px (☰ ẩn/hiện), cột nội dung. Dưới 768px: hai cột đầu nằm trong ngăn kéo, mở bằng ☰. */
+/* PLAN-6/TK-21, TK-32, SPEC-5/R-17 (SRC-149#L61, SRC-149#L62): khung ứng dụng. Thanh trên 52px ở trên (session-bar.css); từ 768px dưới nó là sidebar
+   `--sidebar-width` (☰ ẩn/hiện) rồi vùng nội dung. Dưới 768px (bố cục 375 do PLAN-6/TK-38): tạm giữ ngăn kéo mở bằng ☰ và ô tìm ở hàng thứ hai. */
 .app-shell-toggle {
   display: inline-flex;
   flex: none;
@@ -106,16 +106,10 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Dưới 768px ô tìm xuống hàng thứ hai, rộng hết khung nhìn (tạm, TK-38 thay bằng icon tìm). */
 .session-bar:has(.app-shell-toggle) {
   flex-wrap: wrap;
 }
-.session-bar:has(.app-shell-toggle) .session-bar-brand {
-  margin-right: 0;
-}
-.session-bar:has(.app-shell-toggle) .account-menu {
-  margin-left: auto;
-}
-/* Ô tìm của ứng dụng (form role=search) trong thanh trên: hàng thứ hai, rộng hết khung nhìn ở bề rộng nhỏ. */
 .session-bar > [role='search'] {
   order: 1;
   flex: 1 0 100%;
@@ -125,7 +119,7 @@
 .app-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-height: calc(100vh - 57px);
+  min-height: calc(100vh - var(--shell-bar-height) - 2px);
 }
 .app-shell-nav,
 .app-shell-rail,
@@ -223,53 +217,29 @@
 }
 
 @media (min-width: 768px) {
-  /* PLAN-6/TK-22 (SRC-73): ô tìm bắt đầu ở 328px = mép trái cột nội dung khi cột menu hiện (72 + 256), giữ vị trí khi thu gọn.
-     ☰ nằm ngay bên phải logo (SRC-73#L22); phần còn lại tới 328 là khoảng trống sau ☰:
-     lề 16 + logo + khoảng 12 + ☰ 40 + khoảng trống = 328. */
-  .session-bar:has(.app-shell-toggle) .session-bar-brand {
-    flex: none;
-  }
-  .session-bar:has(.app-shell-toggle) .app-shell-toggle {
-    margin-right: auto;
-  }
-  /* SRC-74: cột menu đang hiện thì ☰ nằm ở mép phải cột menu, ngay trước ô tìm; thu gọn thì ☰ ngay bên phải logo. */
-  .session-bar .app-shell-toggle[aria-expanded='true'] {
-    position: absolute;
-    left: 276px;
-    top: 50%;
-    transform: translateY(-50%);
-  }
+  /* SPEC-5/R-17: thanh trên một hàng 52px; ô tìm co giãn giữa bộ chuyển ứng dụng và nút sáng/tối. */
   .session-bar:has(.app-shell-toggle) {
-    position: relative;
-  }
-  .session-bar:has(.app-shell-toggle) > [role='search'] {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    left: 328px;
-    right: calc(var(--gutter, 16px) + 12px + var(--account-width, 160px));
-    max-width: 720px;
+    flex-wrap: nowrap;
   }
   .session-bar > [role='search'] {
     order: 0;
     flex: 1 1 auto;
+    min-width: 0;
     max-width: 720px;
-    margin-left: 0;
   }
   .app-shell {
-    grid-template-columns: 72px 256px minmax(0, 1fr);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   }
   .app-shell[data-menu='hidden'] {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .app-shell-nav {
     display: contents;
   }
-  .app-shell-rail {
-    display: block;
-  }
   .app-shell-menu {
     display: flex;
+    min-height: calc(100vh - var(--shell-bar-height) - 2px);
+    background: var(--surface-muted); /* SPEC-5/R-17 (SRC-149#L62) */
     border-right: 1px solid var(--border);
   }
   .app-shell-overlay {
@@ -277,23 +247,25 @@
   }
 }
 
-/* Mục ứng dụng ở cột icon: icon 24px, nhãn nhỏ bên dưới; mục đang mở nền accent-soft chữ accent-soft-text (SRC-72#L43). */
+/* Bộ chuyển ứng dụng ở thanh trên (SRC-149#L61): icon 18px, nhãn bên phải; mục đang mở nền accent-soft chữ accent-soft-text. */
+.app-shell-switcher {
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
 .app-nav {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .app-nav-item {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-  width: 56px;
-  padding: var(--space-2) 0;
-  border-radius: var(--radius);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
   color: var(--text);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-body);
   font-weight: 600;
   text-decoration: none;
   transition: background-color 150ms;
@@ -304,6 +276,54 @@
 .app-nav-item[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
+}
+/* Dưới 768px bộ chuyển nằm trong ngăn kéo (cột icon 72px, tạm giữ tới TK-38): icon trên nhãn. */
+.app-shell-rail .app-nav {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-shell-rail .app-nav-item {
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 56px;
+  padding: var(--space-2) 0;
+  font-size: var(--font-size-small);
+}
+/* SPEC-6/R-01, UI-64: chú thích của ba mục mờ (phiên admin) hiện dưới bộ chuyển khi rê chuột hay focus. */
+.app-shell-switcher .app-nav {
+  position: relative;
+}
+.app-shell-switcher .app-nav-note {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 240px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-popup);
+}
+.app-shell-switcher .app-nav-item-disabled:is(:hover, :focus-visible) ~ .app-nav-note {
+  display: block;
+}
+
+/* SPEC-5/R-09 (SRC-151#L36): avatar chữ cái đầu, chữ trắng trên nền primary (than ở chế độ Sáng, cam ở chế độ Tối). */
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--font-size-small);
+  font-weight: 700;
 }
 
 /* Báo cáo kiểm thử UI1: ô chọn của form quản trị theo design system (nền surface, bo góc, mũi tên riêng thay cho kiểu của hệ điều hành). */

@@ -67,6 +67,8 @@ function spec6Pairs(): [string, string, string][] {
 // Chữ theo ngữ cảnh mà AC chốt khác bảng chung.
 const contextual: Record<string, string> = {
   'eventForm.title': 'Title', // SPEC-5/AC-69
+  // PLAN-6/TK-32, RZ-24: nhãn nút sáng/tối ở thanh trên (SRC-149#L61 không nêu chữ); SRC-77 chưa có bản EN.
+  'preferences.themeToggle': 'Light/dark mode',
   // PLAN-7/TK-11: chữ menu quản trị 3.0.0 theo mục 12 của SPEC-6 (UI-03..UI-07, UI-64).
   'admin.hubsLink': 'Hubs',
   'admin.upgradesLink': 'Alias upgrades',

@@ -4,6 +4,7 @@ import { SessionBar, ShellClaimContext } from '../auth/RequireSession';
 import { sessionStore } from '../auth/session-store';
 import { useStrings } from '../i18n';
 import { AppNav } from './AppNav';
+import { ThemeToggle } from './ThemeToggle';
 import './ui.css';
 
 // SPEC-5/R-17 (SRC-72#L33, SRC-72#L35): cột menu ẩn hay hiện ở bề rộng lớn giữ khi đổi view hay đổi ứng dụng (mỗi ứng dụng dựng khung riêng),
@@ -27,7 +28,8 @@ export const appShellStore = {
   },
 };
 
-// Từ 768px là ba cột; nhỏ hơn thì cột icon và cột menu nằm trong ngăn kéo (RZ-19).
+// Từ 768px: thanh trên có bộ chuyển ứng dụng và nút sáng/tối, sidebar 208px, vùng nội dung (RZ-19, SRC-149#L61, SRC-149#L62).
+// Nhỏ hơn 768px (PLAN-6/TK-38 làm bố cục 375): tạm giữ ngăn kéo, trong đó có bộ chuyển ứng dụng và menu.
 const WIDE = '(min-width: 768px)';
 const isWide = () => typeof window.matchMedia !== 'function' || window.matchMedia(WIDE).matches;
 function useWide() {
@@ -49,7 +51,7 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-// SPEC-5/R-17, T-02: khung ứng dụng ba cột (cột icon, cột menu, cột nội dung) dưới thanh phiên có ☰, logo, ô tìm của ứng dụng, nút tài khoản.
+// SPEC-5/R-17, T-02 (4.0.0): khung ứng dụng dưới thanh trên 52px (☰ chỉ khi có sidebar, logo, bộ chuyển ứng dụng, ô tìm của ứng dụng, nút sáng/tối, nút tài khoản): sidebar rồi vùng nội dung.
 export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
   const claim = useContext(ShellClaimContext);
   // SPEC-5/R-18, SRC-79: nhãn cột ứng dụng theo ngôn ngữ.
@@ -89,8 +91,9 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
     if (drawerOpen && event.key === 'Escape') close();
   };
 
-  const showMenu = wide ? !hidden : drawerOpen;
-  const menuButton = (
+  const hasSidebar = Boolean(menu);
+  const showMenu = hasSidebar && (wide ? !hidden : drawerOpen);
+  const menuButton = hasSidebar && (
     <button
       ref={button}
       type="button"
@@ -106,7 +109,22 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
   return (
     <>
       {/* SPEC-5/AC-44: logo về trang chủ của vai trò. */}
-      <SessionBar displayName={session?.displayName ?? ''} home={session?.role === 'admin' ? '/admin' : '/inbox'} menuButton={menuButton} search={search} />
+      <SessionBar
+        displayName={session?.displayName ?? ''}
+        email={session?.address}
+        home={session?.role === 'admin' ? '/admin' : '/inbox'}
+        menuButton={menuButton}
+        appNav={
+          wide && (
+            <nav aria-label={apps} className="app-shell-switcher">
+              <AppNav />
+            </nav>
+          )
+        }
+        search={search}
+        // SPEC-5/R-17 (RZ-24): nút sáng/tối chỉ ở từ 768px.
+        themeToggle={wide && <ThemeToggle />}
+      />
       <div className="app-shell" data-menu={showMenu ? 'shown' : 'hidden'}>
         {drawerOpen && <div className="app-shell-overlay" data-testid="app-shell-overlay" onClick={close} />}
         <div
@@ -120,9 +138,11 @@ export function AppShell({ menuLabel, menu, search, children }: AppShellProps) {
           onClick={onPanelClick}
           onKeyDown={onPanelKeyDown}
         >
-          <nav aria-label={apps} className="app-shell-rail">
-            <AppNav />
-          </nav>
+          {!wide && (
+            <nav aria-label={apps} className="app-shell-rail">
+              <AppNav />
+            </nav>
+          )}
           {showMenu && (
             <nav aria-label={menuLabel} className="app-shell-menu">
               {menu}

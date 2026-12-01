@@ -5,7 +5,7 @@ import { sessionStore } from '../auth/session-store';
 import { useStrings } from '../i18n';
 import './ui.css';
 
-// SPEC-5/R-17 (SRC-72#L20): cột icon có ba ứng dụng, icon lucide 24px, nhãn nhỏ bên dưới, tên khi di chuột.
+// SPEC-5/R-17 (SRC-149#L61): bộ chuyển ứng dụng ở thanh trên, icon lucide 18px với nhãn bên phải, tên khi di chuột; mục đang mở nền accent-soft.
 // Không có landmark riêng: AppShell đặt nó trong <nav> của mình.
 const apps: ReadonlyArray<{ to: string; key: 'mail' | 'calendar' | 'drive'; Icon: LucideIcon; prefixes: readonly string[] }> = [
   { to: '/inbox', key: 'mail', Icon: Mail, prefixes: ['/inbox', '/mail'] },
@@ -28,7 +28,7 @@ export function AppNav() {
       <div className="app-nav">
         {apps.map(({ to, key, Icon }) => (
           <span key={to} role="link" tabIndex={0} aria-disabled="true" aria-describedby={hintId} className="app-nav-item app-nav-item-disabled">
-            <Icon size={24} aria-hidden="true" />
+            <Icon size={18} aria-hidden="true" />
             <span className="app-nav-label">{labels[key]}</span>
           </span>
         ))}
@@ -37,7 +37,7 @@ export function AppNav() {
         </span>
         {/* SPEC-6/R-12: icon "Quản trị" mở /admin/accounts; là mục đang mở khi ở trang quản trị. */}
         <Link to="/admin/accounts" title={labels.admin} className="app-nav-item" aria-current={within(pathname, '/admin') ? 'page' : undefined}>
-          <ShieldCheck size={24} aria-hidden="true" />
+          <ShieldCheck size={18} aria-hidden="true" />
           <span className="app-nav-label">{labels.admin}</span>
         </Link>
       </div>
@@ -48,7 +48,7 @@ export function AppNav() {
     <div className="app-nav">
       {apps.map(({ to, key, Icon, prefixes }) => (
         <Link key={to} to={to} title={labels[key]} className="app-nav-item" aria-current={prefixes.some((prefix) => within(pathname, prefix)) ? 'page' : undefined}>
-          <Icon size={24} aria-hidden="true" />
+          <Icon size={18} aria-hidden="true" />
           <span className="app-nav-label">{labels[key]}</span>
         </Link>
       ))}

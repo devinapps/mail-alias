@@ -409,3 +409,84 @@ test.describe('giao diện tiếng Anh', () => {
     }
   });
 });
+
+// PLAN-6/TK-32, SPEC-5/R-17, R-09 (SRC-149#L61, SRC-149#L62): shell chung từ 768px.
+test.describe('shell chung 1.4 ở 1280', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+  });
+  const barRect = (page: Page) => page.locator('header.session-bar').boundingBox();
+
+  test('SPEC-5/AC-20 thanh trên 52px nền #ffffff, viền dưới #e5e5e5, dải gradient 2px; ☰ trái logo, avatar "N" nền #3f4040 trong nút tài khoản', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openInbox(page);
+    const bar = page.locator('header.session-bar');
+    expect((await barRect(page))!.height).toBe(52);
+    expect(await bg(bar)).toBe('rgb(255, 255, 255)');
+    expect(await bar.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe('rgb(229, 229, 229)');
+    const strip = await bar.evaluate((el) => {
+      const style = getComputedStyle(el, '::after');
+      return { height: style.height, image: style.backgroundImage };
+    });
+    expect(strip.height).toBe('2px');
+    expect(strip.image).toContain('linear-gradient(90deg, rgb(243, 151, 72), rgb(236, 80, 62))');
+    const [toggle, logo, search, theme, account] = await Promise.all(
+      [bar.getByRole('button', { name: '☰' }), bar.getByRole('link', { name: 'InApps' }), bar.getByRole('searchbox'), bar.getByRole('button', { name: 'Chế độ sáng/tối' }), bar.locator('[data-session-part="menu"]')].map((l) => l.boundingBox()),
+    );
+    expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(logo!.x);
+    expect(logo!.x).toBeLessThan(search!.x);
+    expect(search!.x + search!.width).toBeLessThanOrEqual(theme!.x);
+    expect(theme!.x + theme!.width).toBeLessThanOrEqual(account!.x);
+    const avatar = bar.locator('.avatar');
+    await expect(avatar).toHaveText('N');
+    expect(await bg(avatar)).toBe('rgb(63, 64, 64)');
+    expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
+    expect(await bar.locator('.avatar svg, .avatar img').count()).toBe(0);
+    const current = bar.getByRole('link', { name: 'Hộp thư' });
+    expect(await bg(current)).toBe('rgb(255, 244, 237)');
+    await logoLoaded(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
+  });
+
+  test('SPEC-5/AC-145 chế độ Tối: nền avatar #cf4416 (không phải #3f4040), chữ trắng', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openInbox(page);
+    const avatar = page.locator('header.session-bar .avatar');
+    expect(await bg(avatar)).toBe('rgb(207, 68, 22)');
+    expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-145') });
+  });
+
+  test('SPEC-5/AC-127 máy tối, Theo hệ thống: bấm nút sáng/tối thì nền #f7f7f7 và menu đánh dấu "Sáng"; tải lại vẫn sáng; bấm lần nữa thì #141515 và "Tối"', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openInbox(page);
+    const toggle = page.getByRole('button', { name: 'Chế độ sáng/tối' });
+    await toggle.click();
+    expect(await pageBg(page)).toBe(PAGE_LIGHT);
+    await openMenu(page);
+    await expect(page.getByRole('menuitemradio', { name: /Sáng/ })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(page.locator('.thread-list-rows')).toBeVisible();
+    expect(await pageBg(page)).toBe(PAGE_LIGHT);
+    await page.getByRole('button', { name: 'Chế độ sáng/tối' }).click();
+    expect(await pageBg(page)).toBe(PAGE_DARK);
+    await openMenu(page);
+    await expect(page.getByRole('menuitemradio', { name: /Tối/ })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('SPEC-5/AC-50 bấm ☰ thì sidebar 208px ẩn, nội dung rộng ra; bấm lần nữa hiện lại', async ({ page }) => {
+    await openInbox(page);
+    const sidebar = page.getByRole('navigation', { name: 'Các danh sách thư' });
+    const content = page.locator('.app-shell-content');
+    expect((await sidebar.boundingBox())!.width).toBe(208);
+    expect(await bg(sidebar)).toBe('rgb(240, 240, 240)');
+    const before = (await content.boundingBox())!.width;
+    await page.getByRole('button', { name: '☰' }).click();
+    await expect(sidebar).toHaveCount(0);
+    expect((await content.boundingBox())!.width).toBeGreaterThan(before);
+    expect((await barRect(page))!.height).toBe(52);
+    await page.getByRole('button', { name: '☰' }).click();
+    await expect(sidebar).toBeVisible();
+  });
+});

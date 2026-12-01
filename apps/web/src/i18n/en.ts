@@ -545,6 +545,7 @@ export const strings: Strings = {
     theme: 'Theme',
     langs: { vi: 'Tiếng Việt', en: 'English' },
     themes: { light: 'Light', dark: 'Dark', system: 'System' },
+    themeToggle: 'Light/dark mode',
   },
   // SPEC-6/UI-01, UI-64.
   nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back' },
