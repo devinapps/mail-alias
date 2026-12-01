@@ -1062,16 +1062,18 @@ test.describe('giao diện quản trị 4.0.0', () => {
     await checkAxe(page, 'SPEC-6-AC-135');
   });
 
-  for (const mode of ['light', 'dark'] as const) {
-    test(`SPEC-6/AC-157 chế độ ${mode === 'light' ? 'sáng' : 'tối'}: bóng thẻ, popup và nút chính của bảy trang và mỗi popup`, async ({ page }) => {
+  // 'system' = Theo hệ thống trên máy tối: emulateMedia dark và KHÔNG đặt lựa chọn giao diện đã lưu (SPEC-5/R-04, R-18): vẫn là chế độ Tối nên nút chính không bóng.
+  for (const mode of ['light', 'dark', 'system'] as const) {
+    test(`SPEC-6/AC-157 chế độ ${{ light: 'sáng', dark: 'tối', system: 'Theo hệ thống, máy tối' }[mode]}: bóng thẻ, popup và nút chính của bảy trang và mỗi popup`, async ({ page }) => {
       const shadows = {
+        system: { card: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', popup: 'rgba(0, 0, 0, 0.5) 0px 10px 30px 0px', primary: 'none' },
         light: { card: 'rgba(15, 23, 42, 0.06) 0px 1px 2px 0px', popup: 'rgba(15, 23, 42, 0.15) 0px 10px 30px 0px', primary: 'rgba(15, 23, 42, 0.2) 0px 1px 2px 0px' },
         dark: { card: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', popup: 'rgba(0, 0, 0, 0.5) 0px 10px 30px 0px', primary: 'none' },
       }[mode];
       const shadowsOf = (scope: Locator | Page, selector: string) =>
         scope.locator(selector).evaluateAll((elements) => elements.map((element) => [element.textContent?.trim().slice(0, 30) || element.tagName, getComputedStyle(element).boxShadow]));
-      await page.emulateMedia({ colorScheme: mode });
-      await prefs(page, { theme: mode });
+      await page.emulateMedia({ colorScheme: mode === 'light' ? 'light' : 'dark' });
+      if (mode !== 'system') await prefs(page, { theme: mode });
       for (const name of Object.keys(adminPages)) {
         await openPage(page, name);
         const cards = await shadowsOf(page.locator('.admin-shell'), CARDS);
@@ -1104,7 +1106,9 @@ test.describe('giao diện quản trị 4.0.0', () => {
       ['nút', page.locator('.admin-shell .ui-button').first()],
       ['ô nhập', page.getByLabel('Lọc theo địa chỉ hoặc tên hiển thị')],
       ['dòng bảng', page.locator('.accounts-table tbody tr').first()],
-      ...(narrow(page) ? [] : [['mục điều hướng', page.locator('.app-shell-menu a').first()] as const]),
+      ...(narrow(page)
+        ? [['mục hàng chọn view', page.locator('.view-row a').first()] as const, ['mục thanh dưới', page.locator('.app-bottom-nav .app-nav-item').first()] as const]
+        : [['mục điều hướng', page.locator('.app-shell-menu a').first()] as const]),
     ] as const;
     const transitions = (locator: Locator) =>
       locator.evaluate((element) => {
