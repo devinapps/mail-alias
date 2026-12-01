@@ -41,9 +41,18 @@ function useAdminNote(pathname: string) {
     const down = (event: Event) => {
       const target = event.target as Element;
       swallow.current = false;
-      if (!openRef.current || target.closest?.(DISABLED)) return;
+      // SPEC-6/R-01: chính dòng chú thích cũng là "phần tử" mà cú bấm đầu chỉ tắt; chỉ ba mục mờ được bỏ qua.
+      if (!openRef.current || target.closest?.('.app-nav-item-disabled')) return;
       if (target.closest?.('.session-bar')) set(false);
       else swallow.current = true;
+    };
+    // SPEC-6/R-01 (ASM-28): chặn mặc định của mousedown để cú bấm đầu không đưa focus vào ô nhập (bàn phím di động) hay mở <select>.
+    const mouseDown = (event: Event) => {
+      if (swallow.current) event.preventDefault();
+    };
+    // Chạm để cuộn bị huỷ: cờ không được treo sang lần bấm sau.
+    const cancel = () => {
+      swallow.current = false;
     };
     const click = (event: Event) => {
       if (!swallow.current) return;
@@ -57,10 +66,14 @@ function useAdminNote(pathname: string) {
       if (event.key === 'Escape') set(false);
     };
     document.addEventListener('pointerdown', down, true);
+    document.addEventListener('mousedown', mouseDown, true);
+    document.addEventListener('pointercancel', cancel, true);
     document.addEventListener('click', click, true);
     document.addEventListener('keydown', key, true);
     return () => {
       document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('mousedown', mouseDown, true);
+      document.removeEventListener('pointercancel', cancel, true);
       document.removeEventListener('click', click, true);
       document.removeEventListener('keydown', key, true);
     };

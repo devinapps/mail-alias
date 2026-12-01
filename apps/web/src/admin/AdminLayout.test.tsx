@@ -301,6 +301,61 @@ describe('khung quản trị (PLAN-7/TK-11, TK-36)', () => {
     expect(router.state.location.pathname).toBe('/admin/hubs');
   });
 
+  it('SPEC-6/AC-139 admin ở 375: bấm chính dòng chú thích thì dòng tắt', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    open('/admin/accounts');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
+    const shown = () => document.querySelectorAll('.app-nav-note[data-open]').length;
+    fireEvent.click(items[0]!);
+    expect(shown()).toBe(1);
+    const note = document.querySelector<HTMLElement>('.app-nav-note[data-open]')!;
+    fireEvent.pointerDown(note);
+    fireEvent.click(note, { detail: 1 });
+    expect(shown()).toBe(0);
+  });
+
+  it('SPEC-6/AC-139 admin ở 375: khi dòng hiện, mousedown vào ô nhập hay <select> bị chặn (không focus, không mở danh sách) và click đầu không kích hoạt gì; sau khi dòng tắt thì mousedown không bị chặn; pointercancel không để cờ treo', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    open('/admin/accounts');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
+    const shown = () => document.querySelectorAll('.app-nav-note[data-open]').length;
+    const input = document.body.appendChild(document.createElement('input'));
+    const select = document.body.appendChild(document.createElement('select'));
+    const onClick = vi.fn();
+    input.addEventListener('click', onClick);
+    select.addEventListener('click', onClick);
+    try {
+      for (const field of [input, select]) {
+        fireEvent.click(items[0]!);
+        expect(shown()).toBe(1);
+        fireEvent.pointerDown(field);
+        expect(fireEvent.mouseDown(field)).toBe(false);
+        fireEvent.click(field, { detail: 1 });
+        expect(shown()).toBe(0);
+        expect(onClick).not.toHaveBeenCalled();
+        // Dòng đã tắt: mousedown và click đi qua bình thường.
+        fireEvent.pointerDown(field);
+        expect(fireEvent.mouseDown(field)).toBe(true);
+        fireEvent.click(field, { detail: 1 });
+        expect(onClick).toHaveBeenCalledTimes(1);
+        onClick.mockClear();
+      }
+      // Chạm để cuộn: pointercancel xoá cờ nên mousedown sau đó không bị chặn.
+      fireEvent.click(items[0]!);
+      expect(shown()).toBe(1);
+      fireEvent.pointerDown(input);
+      fireEvent.pointerCancel(input);
+      expect(fireEvent.mouseDown(input)).toBe(true);
+    } finally {
+      input.remove();
+      select.remove();
+    }
+  });
+
   it('SPEC-6/AC-140 admin tiếng Anh ở 375: focus Lịch hiện đúng một chú thích "Admin accounts don\'t have mail, calendar or Drive.", focus sang Quản trị thì tắt; ba mục mờ vẫn nhận focus', async () => {
     setWidth(375);
     preferencesStore.set({ theme: 'system', lang: 'en' });
