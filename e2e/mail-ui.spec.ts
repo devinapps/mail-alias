@@ -1556,6 +1556,10 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
     const undo = page.getByRole('button', { name: 'Undo' });
     await expect(undo).toBeVisible();
+    // Toast hiện trên màn danh sách của Sent: route thư đã được thay bằng route danh sách, khung đọc/màn đọc đã đóng.
+    expect(url(page).pathname).toBe('/mail/sent');
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await expect(rowOf(page, 'Thư T9 đã gửi')).toBeVisible();
     const viewport = page.viewportSize()!;
     const b = await rect(undo);
     expect(b.y).toBeGreaterThanOrEqual(0);
