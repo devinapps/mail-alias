@@ -177,6 +177,66 @@ describe('CalendarScreen', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
+  // Bề rộng: jsdom không có CSS; AppShell đọc matchMedia('(min-width: 768px)').
+  const setWidth = (width: number) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+
+  it('SPEC-5/AC-123 Lịch 375: không hàng chọn view; nút "Tạo sự kiện" tròn nổi; bấm thì mở form "Sự kiện mới"', async () => {
+    setWidth(375);
+    serve(() => json(200, eventsFixture.body));
+    open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    expect(document.querySelector('.view-row')).toBeNull();
+    expect(document.querySelector('.app-shell-menu')).toBeNull();
+    const fab = screen.getByRole('button', { name: 'Tạo sự kiện' });
+    expect(fab.classList.contains('floating-action')).toBe(true);
+    fireEvent.click(fab);
+    expect(await screen.findByRole('dialog', { name: 'Sự kiện mới' })).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-53 Lịch: không ô tìm và không icon tìm ở 1280 và 375', async () => {
+    serve(() => json(200, eventsFixture.body));
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      const view = open('/calendar');
+      await screen.findByRole('button', { name: 'Hôm nay' });
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Tìm kiếm' })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('SPEC-5/AC-147 Lịch 375: form "Sự kiện mới" mở thì thanh dưới và nút nổi không hiện', async () => {
+    setWidth(375);
+    serve(() => json(200, eventsFixture.body));
+    open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    expect(document.querySelector('.app-bottom-nav')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo sự kiện' }));
+    await screen.findByRole('dialog', { name: 'Sự kiện mới' });
+    expect(document.querySelector('.app-bottom-nav')).toBeNull();
+    expect(document.querySelector('.floating-action')).toBeNull();
+  });
+
+  it('SPEC-5/AC-155 Lịch: 767 là bố cục 375 (thanh dưới, nút nổi, không sidebar, không ☰); 768 là bố cục 1280 (☰, sidebar, không thanh dưới)', async () => {
+    serve(() => json(200, eventsFixture.body));
+    setWidth(767);
+    const narrow = open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    expect(document.querySelector('.app-bottom-nav')).not.toBeNull();
+    expect(document.querySelector('.floating-action')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(document.querySelector('.app-shell-menu')).toBeNull();
+    narrow.unmount();
+    setWidth(768);
+    open('/calendar');
+    await screen.findByRole('button', { name: 'Hôm nay' });
+    expect(document.querySelector('.app-bottom-nav')).toBeNull();
+    expect(document.querySelector('.floating-action')).toBeNull();
+    expect(screen.getByRole('button', { name: '☰' })).toBeTruthy();
+    expect(document.querySelector('.app-shell-menu')).not.toBeNull();
+  });
+
   it('SPEC-8/AC-70: 10:00–11:00 và 10:30–11:30 mỗi cái nửa cột; 14:00–15:00 rộng cả cột', async () => {
     serve(() =>
       json(200, {

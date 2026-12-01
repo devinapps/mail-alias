@@ -634,3 +634,138 @@ test.describe('shell chung 1.4 ở 375', () => {
     await oneRow(page);
   });
 });
+
+// PLAN-6/TK-35, SPEC-5/R-17, R-22 (SRC-149#L61, SRC-149#L63, SRC-151#L45, SRC-151#L48): Lịch và Drive trong shell 1.4.
+const noScrollX = async (page: Page) => {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+};
+const switcher = (page: Page) => page.locator('header.session-bar').getByRole('navigation', { name: 'Ứng dụng' });
+
+test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+  });
+
+  test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fff4ed; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
+    await mockApi(page);
+    await mockAppsApi(page);
+    await page.goto('/calendar');
+    const calendar = page.getByRole('navigation', { name: 'Lịch' });
+    await expect(calendar.getByRole('button')).toHaveText(['Tạo sự kiện']);
+    await expect(calendar.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    expect(await bg(switcher(page).getByRole('link', { name: 'Lịch' }))).toBe('rgb(255, 244, 237)');
+    expect((await calendar.boundingBox())!.width).toBe(208);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-49-calendar') });
+    await switcher(page).getByRole('link', { name: 'Drive' }).click();
+    const drive = page.getByRole('navigation', { name: 'Drive' });
+    await expect(drive.getByRole('button', { name: 'New' })).toBeVisible();
+    await expect(drive.getByRole('link')).toHaveText(['My Drive', 'Recent', 'Starred', 'Trash']);
+    const usage = drive.getByRole('progressbar');
+    await expect(usage).toBeVisible();
+    expect((await usage.boundingBox())!.y).toBeGreaterThan((await drive.getByRole('link', { name: 'Trash' }).boundingBox())!.y);
+    const box = page.locator('header.session-bar').getByRole('searchbox');
+    await expect(box).toBeVisible();
+    await page.getByText('Báo cáo').first().waitFor();
+    await page.keyboard.press('/');
+    await expect(box).toBeFocused();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-49') });
+  });
+
+  test('SPEC-5/AC-54 sidebar đã ẩn bằng ☰ vẫn ẩn khi đổi sang Lịch rồi Drive (cả thanh dung lượng), ☰ aria-expanded false; tải lại thì sidebar hiện và ☰ aria-expanded true', async ({ page }) => {
+    await mockApi(page);
+    await mockAppsApi(page);
+    await page.goto('/calendar');
+    const toggle = page.getByRole('button', { name: '☰' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
+    await expect(page.getByRole('navigation', { name: 'Lịch' })).toHaveCount(0);
+    await switcher(page).getByRole('link', { name: 'Drive' }).click();
+    await expect(page).toHaveURL(/\/drive/);
+    await expect(page.getByRole('navigation', { name: 'Drive' })).toHaveCount(0);
+    await expect(page.getByRole('progressbar')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await switcher(page).getByRole('link', { name: 'Lịch' }).click();
+    await expect(page.getByRole('navigation', { name: 'Lịch' })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-54') });
+    await page.reload();
+    await expect(page.getByRole('navigation', { name: 'Lịch' })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+test.describe('Lịch và Drive trong shell 1.4 ở 375', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+  });
+
+  test('SPEC-5/AC-53 /calendar ở 375: thanh trên không có ô tìm và không có icon tìm', async ({ page }) => {
+    await mockApi(page);
+    await mockAppsApi(page);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: 'Hôm nay' })).toBeVisible();
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.locator('header.session-bar').getByRole('button', { name: 'Tìm kiếm' })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-53') });
+  });
+
+  test('SPEC-5/AC-56 tên 80 ký tự, /drive: thanh trên một hàng 52px (logo, icon tìm Drive, nút tài khoản cắt một dòng), không ☰; bấm icon tìm thì thanh tìm phủ rộng hết khung nhìn với ô "Tìm trong Drive"; không cuộn ngang', async ({ page }) => {
+    await mockApi(page);
+    await mockAppsApi(page);
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'N'.repeat(80), role: 'alias', mustChangePassword: false, resetNotices: [] }) }),
+    );
+    await page.goto('/drive');
+    const header = page.locator('header.session-bar');
+    await expect(header.getByRole('button', { name: 'Tìm kiếm' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+    const box = (await header.boundingBox())!;
+    expect(box.height).toBe(52);
+    for (const el of await header.locator('a, button, input').all()) {
+      const rect = (await el.boundingBox())!;
+      expect(rect.y).toBeGreaterThanOrEqual(box.y);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+    }
+    expect(await header.locator('[data-session-part="name"]').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await noScrollX(page);
+    await header.getByRole('button', { name: 'Tìm kiếm' }).click();
+    const search = page.getByRole('searchbox', { name: 'Tìm trong Drive' });
+    await expect(search).toBeFocused();
+    const rect = (await search.boundingBox())!;
+    expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+    expect(rect.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 60);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-56-drive') });
+  });
+});
+
+// SPEC-5/AC-155: ngưỡng 768 áp cho cả Lịch và Drive (SRC-152#L21); chạy một lần ở w375 vì tự đặt bề rộng.
+test.describe('ngưỡng 768 của Lịch và Drive', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'w375');
+  });
+
+  for (const [path, fab, sidebar] of [['/calendar', 'Tạo sự kiện', 'Lịch'], ['/drive', 'New', 'Drive']] as const) {
+    test(`SPEC-5/AC-155 ${path}: 767 là bố cục 375 (thanh dưới 56px, nút ${fab} nổi, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, không thanh dưới); không cuộn ngang`, async ({ page }) => {
+      await mockApi(page);
+      await mockAppsApi(page);
+      await page.goto(path);
+      await page.setViewportSize({ width: 767, height: 700 });
+      await expect(page.locator('.app-bottom-nav')).toBeVisible();
+      expect((await page.locator('.app-bottom-nav').boundingBox())!.height).toBe(56);
+      await expect(page.getByRole('button', { name: fab })).toHaveClass(/floating-action/);
+      await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+      await expect(page.locator('.app-shell-menu')).toHaveCount(0);
+      await noScrollX(page);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-155-${sidebar}-767`) });
+      await page.setViewportSize({ width: 768, height: 700 });
+      await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '☰' })).toBeVisible();
+      expect((await page.locator('.app-shell-menu').boundingBox())!.width).toBe(208);
+      await expect(page.locator('.floating-action')).toHaveCount(0);
+      await noScrollX(page);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-155-${sidebar}-768`) });
+    });
+  }
+});

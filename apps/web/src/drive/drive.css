@@ -46,6 +46,22 @@
   color: var(--muted);
   font-size: var(--font-size-small);
 }
+/* SPEC-5/R-22 (SRC-151#L48): dưới 768px thanh dung lượng nằm ngay dưới hàng chọn view; thanh bên không có ở đó nên không còn margin-top. */
+.drive-view-usage {
+  padding: var(--space-2) var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+/* Khung có hàng chọn view và thanh dung lượng thì hai hàng đó giữ cao tự nhiên, phần thừa của min-height dồn cho vùng nội dung. */
+.app-shell:has(> .drive-view-usage) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.drive-view-usage .drive-usage {
+  margin-top: 0;
+}
+.drive-view-usage .drive-usage-text {
+  margin-top: var(--space-1);
+}
 .drive-main {
   flex: 1;
   min-width: 0;
@@ -183,6 +199,13 @@
 .drive-menu button:focus-visible {
   outline: none;
   background: var(--surface-muted);
+}
+/* SPEC-5/R-22: menu của nút New nổi mở lên phía trên nút (dưới 768px), cố định theo khung nhìn như chính nút. */
+.drive-menu.drive-menu-fab {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(var(--bottom-nav-height) + var(--space-4) + var(--fab-size) + var(--space-2));
+  z-index: 21;
 }
 .drive-dialog {
   z-index: 20;

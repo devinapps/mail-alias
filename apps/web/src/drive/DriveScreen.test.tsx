@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCompanyTimezone } from '../mail/company-config';
 import { DriveScreen, driveStrings } from './DriveScreen';
+import { uploadStrings } from './UploadPanel';
 
 import listFixture from '../../../../fixtures/drive-list.response.json';
 import emptyFixture from '../../../../fixtures/drive-list.empty.response.json';
@@ -110,6 +111,92 @@ describe('DriveScreen', () => {
     await screen.findByText(folderItem.name);
     fireEvent.keyDown(document.body, { key: '/' });
     expect(document.activeElement).toBe(box);
+  });
+
+  // Bề rộng: jsdom không có CSS; AppShell đọc matchMedia('(min-width: 768px)').
+  const setWidth = (width: number) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+
+  it('SPEC-5/AC-122 Drive 375: hàng chọn view My Drive (đang chọn), Recent, Starred, Trash; nút "New" tròn nổi; không ☰, không sidebar; bấm Starred thì Starred đang chọn', async () => {
+    setWidth(375);
+    serve();
+    open();
+    const row = screen.getByRole('navigation', { name: driveStrings.sidebar });
+    expect(row.classList.contains('view-row')).toBe(true);
+    expect(within(row).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['My Drive', 'page'],
+      ['Recent', null],
+      ['Starred', null],
+      ['Trash', null],
+    ]);
+    const fab = screen.getByRole('button', { name: 'New' });
+    expect(fab.classList.contains('floating-action')).toBe(true);
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(document.querySelector('.app-shell-menu')).toBeNull();
+    fireEvent.click(within(row).getByRole('link', { name: 'Starred' }));
+    await waitFor(() => expect(location).toBe('/drive?view=starred'));
+    expect(within(row).getByRole('link', { name: 'Starred' }).getAttribute('aria-current')).toBe('page');
+    expect(within(row).getByRole('link', { name: 'My Drive' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('SPEC-5/AC-122 Drive 375: nút nổi "New" mở menu Thư mục mới / Tải tệp lên', async () => {
+    setWidth(375);
+    serve();
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(2);
+    expect(screen.getByLabelText(uploadStrings.fileUpload, { selector: 'input[type="file"]' })).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-137 Drive 375: thanh dung lượng ngay dưới hàng chọn view và trên danh sách, không sidebar', async () => {
+    setWidth(375);
+    serve();
+    open();
+    const row = screen.getByRole('navigation', { name: driveStrings.sidebar });
+    const bar = await screen.findByRole('progressbar');
+    expect(row.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.compareDocumentPosition(await screen.findByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.nextElementSibling?.contains(bar)).toBe(true);
+    expect(document.querySelector('.app-shell-menu')).toBeNull();
+  });
+
+  it('SPEC-5/AC-147 Drive 375: đang xem trước một tệp thì thanh dưới và nút nổi không hiện; đóng xem trước thì hiện lại', async () => {
+    setWidth(375);
+    serve();
+    open(`/drive?preview=${fileItem.id}`);
+    await screen.findByRole('dialog');
+    expect(document.querySelector('.app-bottom-nav')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+    cleanup();
+    open();
+    expect(document.querySelector('.app-bottom-nav')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'New' })).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-56 Drive 375: icon tìm Drive ở thanh trên mở thanh tìm phủ với ô "Tìm trong Drive"', async () => {
+    setWidth(375);
+    serve();
+    open();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    expect(screen.getByRole('searchbox', { name: driveStrings.searchLabel })).toBeTruthy();
+  });
+
+  it('SPEC-5/AC-155 Drive: 767 là bố cục 375 (thanh dưới, nút New nổi, không sidebar, không ☰); 768 là bố cục 1280 (☰, sidebar, không thanh dưới)', async () => {
+    serve();
+    setWidth(767);
+    const narrow = open();
+    expect(document.querySelector('.app-bottom-nav')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'New' }).classList.contains('floating-action')).toBe(true);
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(document.querySelector('.app-shell-menu')).toBeNull();
+    narrow.unmount();
+    setWidth(768);
+    open();
+    expect(document.querySelector('.app-bottom-nav')).toBeNull();
+    expect(screen.getByRole('button', { name: '☰' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New' }).classList.contains('floating-action')).toBe(false);
+    expect(document.querySelector('.app-shell-menu')).not.toBeNull();
   });
 
   it('SPEC-9/AC-25 API dung lượng lỗi cũng ghi "Storage usage unavailable"', async () => {

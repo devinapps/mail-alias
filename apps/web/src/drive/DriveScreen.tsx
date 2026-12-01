@@ -6,8 +6,10 @@ import { AppShell } from '../ui/AppShell';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorBanner } from '../ui/ErrorBanner';
+import { FloatingAction } from '../ui/FloatingAction';
 import { IconButton } from '../ui/IconButton';
 import { Skeleton } from '../ui/Skeleton';
+import { ViewRow } from '../ui/ViewRow';
 import {
   type Crumb,
   DriveApiError,
@@ -589,6 +591,38 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
     onStar: (item) => void setStar([item], !item.starred),
   };
 
+  // SPEC-5/R-17, R-22: menu của nút New (thư mục mới, tải tệp lên) dùng cho nút ở sidebar (từ 768px) và nút nổi (dưới 768px).
+  const newMenuList = (floating: boolean) => (
+    <ul role="menu" className={floating ? 'drive-menu drive-menu-fab' : 'drive-menu'} style={floating ? undefined : { position: 'absolute' }}>
+      <li role="none">
+        <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
+          {uploadStrings.newFolder}
+        </button>
+      </li>
+      <li role="none">
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setNewMenu(false);
+            fileInput.current?.click();
+          }}
+        >
+          {uploadStrings.fileUpload}
+        </button>
+      </li>
+    </ul>
+  );
+  // SPEC-5/R-22: dưới 768px hàng chọn view bốn mục và thanh dung lượng ngay dưới nó (SRC-151#L48).
+  const viewRow = (
+    <>
+      <ViewRow label={driveStrings.sidebar} items={VIEWS.map((item) => ({ to: `?view=${item}`, label: driveStrings.views[item], current: !searching && item === view }))} />
+      <div className="drive-view-usage">
+        <UsageBar usage={usage} />
+      </div>
+    </>
+  );
+
   let list;
   if (state.status === 'loading' || timeZone === undefined) list = <Skeleton label={driveStrings.loading} />;
   else if (state.status === 'error') list = <ErrorBanner message={state.message} retryLabel={driveStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />;
@@ -633,39 +667,7 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
               <Plus size={20} aria-hidden="true" />
               {uploadStrings.newButton}
             </Button>
-            {newMenu && (
-              <ul role="menu" className="drive-menu" style={{ position: 'absolute' }}>
-                <li role="none">
-                  <button type="button" role="menuitem" autoFocus onClick={() => void newFolder()}>
-                    {uploadStrings.newFolder}
-                  </button>
-                </li>
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNewMenu(false);
-                      fileInput.current?.click();
-                    }}
-                  >
-                    {uploadStrings.fileUpload}
-                  </button>
-                </li>
-              </ul>
-            )}
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              aria-label={uploadStrings.fileUpload}
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? []);
-                event.target.value = '';
-                void upload(files);
-              }}
-            />
+            {newMenu && newMenuList(false)}
           </div>
           <ul>
             {VIEWS.map((item) => (
@@ -679,6 +681,15 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
           <UsageBar usage={usage} />
         </div>
       }
+      viewRow={viewRow}
+      // SPEC-5/R-22: nút "New" tròn nổi; xem trước tệp phủ màn hình nên ẩn thanh dưới và nút nổi (SPEC-5/R-01).
+      bottomActions={
+        <>
+          <FloatingAction label={uploadStrings.newButton} icon={<Plus aria-hidden="true" />} onClick={() => setNewMenu((open) => !open)} />
+          {newMenu && newMenuList(true)}
+        </>
+      }
+      hideBottom={previewId !== undefined}
       search={
         // SPEC-5/R-17: ô tìm sẵn có của Drive ở thanh trên; phím / vẫn đưa tiêu điểm vào ô (SPEC-9/R-21).
         <form
@@ -721,6 +732,18 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
           void upload(Array.from(event.dataTransfer.files));
         }}
       >
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          aria-label={uploadStrings.fileUpload}
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = '';
+            void upload(files);
+          }}
+        />
         {dragging && (
           <div className="drive-drop" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             <p>{uploadStrings.dropHint}</p>
