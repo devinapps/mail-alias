@@ -59,6 +59,19 @@ describe('khung quản trị (PLAN-7/TK-11, TK-36)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('SPEC-5/AC-149 admin không bị buộc đổi mật khẩu, 1280: /change-password rồi /security-history có sidebar Quản trị bảy mục, không có sidebar Hộp thư', async () => {
+    sessionStore.set(admin);
+    for (const [path, heading] of [['/change-password', 'Đổi mật khẩu'], ['/security-history', 'Lịch sử bảo mật']] as const) {
+      fetchMock.mockImplementation(async () => respond(200, []));
+      const { container } = open(path);
+      await screen.findByRole('heading', { name: heading });
+      expect(rowLabels()).toEqual(MENU);
+      expect(container.querySelector('header.session-bar')).not.toBeNull();
+      expect(screen.queryByRole('navigation', { name: strings.mailView.navLabel })).toBeNull();
+      cleanup();
+    }
+  });
+
   it('SPEC-6/AC-01 admin "Cường" ở 1280 mở /admin: /admin/accounts, ☰ bên trái logo, "Quản trị" là mục mở của bộ chuyển ứng dụng, avatar C, sidebar bảy mục, không cột icon, không ô tìm, không ba thẻ lớn; admin "đào" avatar Đ', async () => {
     sessionStore.set(cuong);
     const { router, container } = open('/admin');
