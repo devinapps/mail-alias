@@ -52,10 +52,6 @@
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-/* Khung có hàng chọn view và thanh dung lượng thì hai hàng đó giữ cao tự nhiên, phần thừa của min-height dồn cho vùng nội dung. */
-.app-shell:has(> .drive-view-usage) {
-  grid-template-rows: auto auto minmax(0, 1fr);
-}
 .drive-view-usage .drive-usage {
   margin-top: 0;
 }
