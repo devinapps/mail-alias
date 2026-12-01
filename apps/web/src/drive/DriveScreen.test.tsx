@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCompanyTimezone } from '../mail/company-config';
 import { DriveScreen, driveStrings } from './DriveScreen';
+import { previewStrings } from './PreviewDialog';
 import { uploadStrings } from './UploadPanel';
 
 import listFixture from '../../../../fixtures/drive-list.response.json';
@@ -143,9 +144,12 @@ describe('DriveScreen', () => {
     setWidth(375);
     serve();
     open();
+    const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(2);
-    expect(screen.getByLabelText(uploadStrings.fileUpload, { selector: 'input[type="file"]' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: uploadStrings.fileUpload }));
+    expect(pick).toHaveBeenCalledTimes(1);
+    pick.mockRestore();
   });
 
   it('SPEC-5/AC-137 Drive 375: thanh dung lượng ngay dưới hàng chọn view và trên danh sách, không sidebar', async () => {
@@ -167,8 +171,8 @@ describe('DriveScreen', () => {
     await screen.findByRole('dialog');
     expect(document.querySelector('.app-bottom-nav')).toBeNull();
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
-    cleanup();
-    open();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: previewStrings.close }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.querySelector('.app-bottom-nav')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'New' })).toBeTruthy();
   });

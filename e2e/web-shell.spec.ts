@@ -650,7 +650,9 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
   test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fff4ed; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
     await mockApi(page);
     await mockAppsApi(page);
-    await page.goto('/calendar');
+    await page.goto('/inbox');
+    await switcher(page).getByRole('link', { name: 'Lịch' }).click();
+    await expect(page).toHaveURL(/\/calendar/);
     const calendar = page.getByRole('navigation', { name: 'Lịch' });
     await expect(calendar.getByRole('button')).toHaveText(['Tạo sự kiện']);
     await expect(calendar.getByRole('link')).toHaveCount(0);
@@ -676,10 +678,12 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
   test('SPEC-5/AC-54 sidebar đã ẩn bằng ☰ vẫn ẩn khi đổi sang Lịch rồi Drive (cả thanh dung lượng), ☰ aria-expanded false; tải lại thì sidebar hiện và ☰ aria-expanded true', async ({ page }) => {
     await mockApi(page);
     await mockAppsApi(page);
-    await page.goto('/calendar');
+    await page.goto('/inbox');
     const toggle = page.getByRole('button', { name: '☰' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await toggle.click();
+    await switcher(page).getByRole('link', { name: 'Lịch' }).click();
+    await expect(page).toHaveURL(/\/calendar/);
     await expect(page.getByRole('navigation', { name: 'Lịch' })).toHaveCount(0);
     await switcher(page).getByRole('link', { name: 'Drive' }).click();
     await expect(page).toHaveURL(/\/drive/);
@@ -746,10 +750,28 @@ test.describe('ngưỡng 768 của Lịch và Drive', () => {
     test.skip(testInfo.project.name !== 'w375');
   });
 
-  for (const [path, fab, sidebar] of [['/calendar', 'Tạo sự kiện', 'Lịch'], ['/drive', 'New', 'Drive']] as const) {
+  // Given của AC-155: sự kiện ở cả 7 ngày của tuần đang xem, 20 tệp trong Drive.
+  const mockWeekAndTwentyFiles = async (page: Page) => {
+    await page.route('**/api/calendar/events?**', (route) => {
+      const from = Date.parse(new URL(route.request().url()).searchParams.get('from')!);
+      const events = Array.from({ length: 7 }, (_, day) => {
+        const start = new Date(from + day * 86_400_000 + 12 * 3_600_000).toISOString();
+        const end = new Date(from + day * 86_400_000 + 13 * 3_600_000).toISOString();
+        return { id: `evt_${day}`, title: `Sự kiện ngày ${day + 1}`, start, end, allDay: false, hasMeet: false, fromSpam: false, isOrganizer: true };
+      });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ timeZone: 'Asia/Ho_Chi_Minh', events }) });
+    });
+    await page.route('**/api/drive/items?**', (route) => {
+      const items = Array.from({ length: 20 }, (_, i) => ({ id: `fil_${i}`, name: `tep-${i + 1}.pdf`, kind: 'file', size: 1024 * (i + 1), modifiedAt: '2026-11-05T10:00:00+07:00', starred: false, shared: false }));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items, breadcrumb: [{ id: 'fld_root', name: 'My Drive' }], nextPageToken: null }) });
+    });
+  };
+
+  for (const [path, fab, sidebar, scroller] of [['/calendar', 'Tạo sự kiện', 'Lịch', '.cal-grid'], ['/drive', 'New', 'Drive', '.drive-list']] as const) {
     test(`SPEC-5/AC-155 ${path}: 767 là bố cục 375 (thanh dưới 56px, nút ${fab} nổi, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, không thanh dưới); không cuộn ngang`, async ({ page }) => {
       await mockApi(page);
       await mockAppsApi(page);
+      await mockWeekAndTwentyFiles(page);
       await page.goto(path);
       await page.setViewportSize({ width: 767, height: 700 });
       await expect(page.locator('.app-bottom-nav')).toBeVisible();
@@ -764,6 +786,16 @@ test.describe('ngưỡng 768 của Lịch và Drive', () => {
       await expect(page.getByRole('button', { name: '☰' })).toBeVisible();
       expect((await page.locator('.app-shell-menu').boundingBox())!.width).toBe(208);
       await expect(page.locator('.floating-action')).toHaveCount(0);
+      // ASM-16: ở 768 lưới tuần / bảng Drive rộng hơn vùng nội dung 560px thì cuộn ngang bên trong chính nó.
+      const inner = page.locator(scroller);
+      await expect(inner).toBeVisible();
+      await expect(page.getByText(path === '/calendar' ? 'Sự kiện ngày 7' : 'tep-20.pdf').first()).toBeAttached();
+      // Nội dung thật vừa 526px nên chưa tràn; ép phần tử bên trong rộng 900px (> 560px) để kiểm cơ chế: tràn thì cuộn trong chính phần tử, trang không cuộn.
+      await page.addStyleTag({ content: `${path === '/calendar' ? '.cal-grid .fc' : '.drive-table'} { min-width: 900px; }` });
+      const { scrollWidth, clientWidth, overflowX } = await inner.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, overflowX: getComputedStyle(el).overflowX }));
+      expect(clientWidth).toBeLessThanOrEqual(560);
+      expect(scrollWidth).toBeGreaterThanOrEqual(900);
+      expect(overflowX).toBe('auto');
       await noScrollX(page);
       await page.screenshot({ path: shot(page, `SPEC-5-AC-155-${sidebar}-768`) });
     });
