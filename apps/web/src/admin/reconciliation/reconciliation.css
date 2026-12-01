@@ -29,8 +29,9 @@
 .reconciliation-hub {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card); /* SPEC-6/R-28 */
   background: var(--surface);
+  box-shadow: var(--shadow-card); /* SPEC-6/R-28 (SRC-149#L55) */
   overflow: hidden;
 }
 .reconciliation-hub h2 {
