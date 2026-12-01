@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { mockAuth } from './support/auth-mock';
+import { mockAdmin } from './support/admin-mock';
 import { mockApi, thread } from './support/mock-api';
 
 test('mở trang gốc của web và thấy khung ứng dụng', async ({ page }) => {
@@ -617,6 +618,35 @@ test.describe('shell chung 1.4 ở 375', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/calendar$/);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-02') });
+  });
+
+  // PLAN-6/TK-38 (SPEC-5/R-22, RZ-25): hàng chọn view (và thanh dung lượng Drive) giữ chiều cao tự nhiên ở trang ngắn; phần thừa của khung dồn cho vùng nội dung, không chia cho các hàng tự động.
+  const topRowHeights = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.app-shell > .view-row, .app-shell > .drive-view-usage')].map((el) => el.getBoundingClientRect().height));
+  const withPadding = (page: Page, padding: string) => page.locator('.app-shell-content').evaluate((el, value) => { (el as HTMLElement).style.paddingBottom = value; }, padding);
+  const naturalAtAnyPadding = async (page: Page, rows: number) => {
+    const heights = await topRowHeights(page);
+    expect(heights).toHaveLength(rows);
+    for (const height of heights) expect.soft(height).toBeLessThanOrEqual(56); // hàng chọn view: đệm 8+8, chữ, viền 1px = khoảng 54
+    for (const padding of ['0px', '300px']) {
+      await withPadding(page, padding);
+      expect(await topRowHeights(page)).toEqual(heights);
+    }
+  };
+
+  test('SPEC-5/AC-02 (TK-38, gốc lưới) trang ngắn ở 375: hàng chọn view của Hộp thư rỗng, Drive và quản trị giữ chiều cao tự nhiên (không phình), không đổi khi đệm đáy đổi', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [], nextCursor: null }) });
+    await mockAppsApi(page);
+    await page.route('**/api/drive/items?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], breadcrumb: [], nextPageToken: null }) }));
+    await page.goto('/inbox');
+    await expect(page.locator('.view-row')).toBeVisible();
+    await naturalAtAnyPadding(page, 1);
+    await page.goto('/drive');
+    await expect(page.locator('.drive-view-usage')).toBeVisible();
+    await naturalAtAnyPadding(page, 2);
+    await mockAdmin(page, { displayName: 'Cường' });
+    await page.goto('/admin/accounts');
+    await expect(page.locator('.view-row')).toBeVisible();
+    await naturalAtAnyPadding(page, 1);
   });
 
   test('SPEC-5/AC-140 (phần shell, TK-38) 767 là bố cục 375 (thanh dưới, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, bộ chuyển ứng dụng, nút sáng/tối, không thanh dưới)', async ({ page }) => {

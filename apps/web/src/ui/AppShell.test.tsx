@@ -350,6 +350,12 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
   });
 
+  it('TK-38 (SPEC-5/R-22, RZ-25): dưới 768px khung là cột flex, vùng nội dung nhận phần thừa còn hàng chọn view và thanh dung lượng giữ chiều cao tự nhiên', () => {
+    const narrow = uiCss.match(/@media \(max-width: 767\.98px\) \{([\s\S]*?)\n\}\n/)![1]!;
+    expect(narrow).toMatch(/\.app-shell \{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/);
+    expect(narrow).toMatch(/\.app-shell > \.app-shell-content \{[^}]*flex:\s*1 0 auto/);
+  });
+
   it('SPEC-5/AC-135 ở 375: thanh trên một hàng gồm logo, icon tìm, nút tài khoản (không ☰, bộ chuyển ứng dụng, nút sáng/tối, ô tìm); bấm icon thì thanh tìm phủ lên thanh trên cao 52px, rộng hết khung nhìn, ô nhập có tiêu điểm, có nút đóng; gõ "kiem" và Enter thì tìm và thanh tìm đóng', async () => {
     setWidth(375);
     const router = open('/inbox');

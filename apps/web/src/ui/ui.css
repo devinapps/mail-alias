@@ -205,6 +205,21 @@
   display: none;
 }
 
+/* PLAN-6/TK-38: dưới 768px khung là một cột xếp dọc (hàng chọn view, thanh dung lượng của Drive, vùng nội dung). Dùng flex thay lưới để phần thừa của min-height
+   dồn hết cho vùng nội dung; hàng chọn view và thanh dung lượng giữ chiều cao tự nhiên (lưới không đặt hàng thì chia đều phần thừa cho mọi hàng tự động). */
+@media (max-width: 767.98px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+  }
+  .app-shell > * {
+    flex: none;
+  }
+  .app-shell > .app-shell-content {
+    flex: 1 0 auto;
+  }
+}
+
 @media (min-width: 768px) {
   .app-shell {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
