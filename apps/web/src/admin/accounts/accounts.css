@@ -62,21 +62,33 @@
   vertical-align: middle;
 }
 
+/* SPEC-6/R-03 (ASM-33, SRC-151#L33): huy hiệu trung tính nền --surface-muted, chữ và chấm 6px --muted; "Đang chờ dọn" danger-soft; viền trong suốt giữ cỡ, hiện --border khi dòng hover. */
 .account-state {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill); /* SPEC-6/R-28 */
+  background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--font-size-body);
   font-weight: 600;
   white-space: nowrap;
 }
-.account-state[data-state='enabled'] {
-  color: var(--accent);
+.account-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .account-state[data-state='cleanup_pending'] {
-  color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-soft-text);
+}
+.accounts-table tbody tr:hover .account-state {
+  border-color: var(--border);
 }
 
 .account-actions {

@@ -103,19 +103,34 @@ test.describe('danh sách tài khoản', () => {
     await checkAxe(page, 'SPEC-6-AC-07');
   });
 
-  test('SPEC-6/AC-08 ở 1280: bảng sáu cột; huy hiệu Đang bật #b8380f, Đang chờ dọn #b91c1c, Đã tắt #5c5d5d', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-08 ở 1280: "Đang bật" trung tính nền #f0f0f0 chữ #5c5d5d chấm 6px, không #b8380f; "Đang chờ dọn" nền #fef2f2 chữ #991b1b; "Thiết lập chưa xong" khác nhãn "Đã tắt"; hover dòng "Đang bật" thì huy hiệu viền 1px #e5e5e5', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'light' });
     await mockAdmin(page, {
-      accounts: () => ({ items: [account(1), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' })], total: 3 }),
+      accounts: () => ({ items: [account(1), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' }), account(4, { state: 'setup_incomplete' })], total: 4 }),
     });
     await page.goto('/admin/accounts');
     await expect(page.locator('thead th')).toHaveText(['Địa chỉ', 'Tên hiển thị', 'Hub', 'Vai trò', 'Trạng thái', 'Thao tác']);
-    const colors = await page.locator('.account-state').evaluateAll((badges) => badges.map((badge) => [badge.textContent, getComputedStyle(badge).color]));
-    expect(colors).toEqual([
-      ['Đang bật', 'rgb(184, 56, 15)'],
-      ['Đang chờ dọn', 'rgb(185, 28, 28)'],
-      ['Đã tắt', 'rgb(92, 93, 93)'],
+    const look = () =>
+      page.locator('.account-state').evaluateAll((badges) =>
+        badges.map((badge) => {
+          const style = getComputedStyle(badge);
+          const dot = getComputedStyle(badge, '::before');
+          return [badge.textContent, style.color, style.backgroundColor, style.borderRadius, dot.width, dot.height, dot.backgroundColor];
+        }),
+      );
+    expect(await look()).toEqual([
+      ['Đang bật', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
+      ['Đang chờ dọn', 'rgb(153, 27, 27)', 'rgb(254, 242, 242)', '999px', '6px', '6px', 'rgb(153, 27, 27)'],
+      ['Đã tắt', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
+      ['Thiết lập chưa xong', 'rgb(92, 93, 93)', 'rgb(240, 240, 240)', '999px', '6px', '6px', 'rgb(92, 93, 93)'],
     ]);
+    const enabledRow = page.locator('tbody tr').nth(0);
+    const enabledBadge = enabledRow.locator('.account-state');
+    await enabledRow.hover();
+    await expect(enabledRow).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+    await expect(enabledBadge).toHaveCSS('border-top-width', '1px');
+    await expect(enabledBadge).toHaveCSS('border-top-color', 'rgb(229, 229, 229)');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-08') });
     await checkAxe(page, 'SPEC-6-AC-08');
   });
@@ -498,7 +513,6 @@ test.describe('nhật ký audit', () => {
 
 // PLAN-7/TK-06: trang Hub, danh sách (SPEC-6/R-09, R-06, R-01).
 test.describe('trang Hub', () => {
-  const ACCENT = 'rgb(184, 56, 15)';
   const GRAY = 'rgb(92, 93, 93)';
   const hubs = (count: number) => Array.from({ length: count }, (_, index) => hubItem(index + 1));
 
@@ -549,7 +563,7 @@ test.describe('trang Hub', () => {
     await checkAxe(page, 'SPEC-6-AC-28-after');
   });
 
-  test('SPEC-6/AC-29 ở 1280: bảng bốn cột; hub-1 "Đang bật" #b8380f 10/30 có "Tắt hub", "Sửa sức chứa"; hub-2 "Đã tắt" #5c5d5d 0/30 có "Bật hub"; hub-3 30/30 "Không nhận alias mới"; nút "Kiểm delegation"', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-29 ở 1280: bảng bốn cột; hub-1 "Đang bật" trung tính 10/30 có "Tắt hub", "Sửa sức chứa"; hub-2 "Đã tắt" #5c5d5d 0/30 có "Bật hub"; hub-3 30/30 "Không nhận alias mới"; nút "Kiểm delegation"', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAdmin(page, {
       hubs: () => ({ items: [hubItem(1, { load_google: 10, stored_load: 28 }), hubItem(2, { state: 'disabled' }), hubItem(3, { load_google: 30 })] }),
@@ -564,8 +578,11 @@ test.describe('trang Hub', () => {
     await expect(rows.nth(1).getByRole('button')).toHaveText(['Bật hub', 'Sửa sức chứa']);
     await expect(rows.nth(2).locator('td').nth(2)).toHaveText('30/30Không nhận alias mới');
     const color = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).color);
-    expect(await color(rows.nth(0).locator('.hub-badge'))).toBe(ACCENT);
+    expect(await color(rows.nth(0).locator('.hub-badge'))).toBe(GRAY);
     expect(await color(rows.nth(1).locator('.hub-badge'))).toBe(GRAY);
+    // SPEC-6/R-09: "Đang bật" là huy hiệu trung tính (nền surface-muted), không dùng #b8380f.
+    await expect(rows.nth(0).locator('.hub-badge')).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+    await expect(rows.nth(1).locator('.hub-badge')).toHaveCSS('background-color', 'rgb(240, 240, 240)');
     await expect(page.getByRole('button', { name: 'Kiểm delegation' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-29') });
     await checkAxe(page, 'SPEC-6-AC-29');
@@ -1249,5 +1266,35 @@ test.describe('giao diện quản trị 4.0.0', () => {
     expect(await actions.count(), 'hộp thoại hủy sự kiện có hàng nút').toBeGreaterThan(0);
     const style = await actions.first().evaluate((element) => { const css = getComputedStyle(element); return [css.position, css.paddingTop, css.paddingBottom, css.backgroundColor]; });
     expect(style).toEqual(['static', '0px', '0px', 'rgba(0, 0, 0, 0)']);
+  });
+});
+
+// PLAN-7/TK-38: huy hiệu trạng thái trung tính ở chế độ Tối (SPEC-6/R-03, R-09, 4.0.0; SRC-149 chế độ tối).
+test.describe('huy hiệu chế độ tối', () => {
+  test('SPEC-6/AC-124 chế độ tối: "Đang bật" nền #2a2b2b chữ #a6a8a8 không #cf4416; "Đang chờ dọn" nền #3b1515 chữ #fca5a5; "Đã tắt" #a6a8a8; hub "Đang bật" trung tính; nút chính #cf4416 chữ #ffffff', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await prefs(page, { theme: 'dark' });
+    await mockAdmin(page, {
+      accounts: () => ({ items: [account(1), account(2, { state: 'cleanup_pending' }), account(3, { state: 'disabled' })], total: 3 }),
+      hubs: () => ({ items: [hubItem(1)] }),
+    });
+    await page.goto('/admin/accounts');
+    await expect(page.locator('.account-state')).toHaveCount(3);
+    const look = (selector: string) =>
+      page.locator(selector).evaluateAll((badges) =>
+        badges.map((badge) => [badge.textContent, getComputedStyle(badge).color, getComputedStyle(badge).backgroundColor, getComputedStyle(badge, '::before').backgroundColor]),
+      );
+    expect(await look('.account-state')).toEqual([
+      ['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)'],
+      ['Đang chờ dọn', 'rgb(252, 165, 165)', 'rgb(59, 21, 21)', 'rgb(252, 165, 165)'],
+      ['Đã tắt', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)'],
+    ]);
+    const primary = page.getByRole('button', { name: 'Tạo alias' });
+    await expect(primary).toHaveCSS('background-color', 'rgb(207, 68, 22)');
+    await expect(primary).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await page.goto('/admin/hubs');
+    await expect(page.locator('.hub-badge')).toHaveText('Đang bật');
+    expect(await look('.hub-badge')).toEqual([['Đang bật', 'rgb(166, 168, 168)', 'rgb(42, 43, 43)', 'rgb(166, 168, 168)']]);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-124-badges') });
   });
 });
