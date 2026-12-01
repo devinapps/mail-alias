@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useStrings } from '../i18n';
@@ -124,55 +124,68 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       );
   };
 
-  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return <Skeleton label={conversationStrings.loading} />;
-  if (state.status === 'notFound') return <ErrorBanner message={conversationStrings.notAvailable} />;
+  // PLAN-6/TK-33: dưới 768px khung đọc phủ toàn màn hình và thanh dưới ẩn, nên mọi trạng thái đều có nút quay lại (thanh thao tác đầy đủ chỉ khi đã có hội thoại).
+  const back = (
+    <IconButton className="conversation-back" label={backLabel} icon={<ArrowLeft aria-hidden="true" size={18} />} onClick={() => navigate(viewPath(view))} />
+  );
+  const placeholder = (content: ReactNode) => (
+    <section className="conversation">
+      <div className="conversation-bar">{back}</div>
+      <div className="conversation-body">{content}</div>
+    </section>
+  );
+  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return placeholder(<Skeleton label={conversationStrings.loading} />);
+  if (state.status === 'notFound') return placeholder(<ErrorBanner message={conversationStrings.notAvailable} />);
   if (state.status === 'error') {
     // SPEC-5/R-07: cùng banner lỗi với danh sách.
-    return <ErrorBanner message={conversationStrings.loadError} retryLabel={conversationStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />;
+    return placeholder(<ErrorBanner message={conversationStrings.loadError} retryLabel={conversationStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />);
   }
   const current = now();
   return (
     <section className="conversation">
-      <div className="conversation-head">
-        {/* PLAN-6/TK-18, SRC-60#L23: nút quay lại danh sách của view đang xem, cạnh tiêu đề (ngoài thanh thao tác của SPEC-5/AC-40). */}
-        <IconButton label={backLabel} icon={<ArrowLeft aria-hidden="true" size={18} />} onClick={() => navigate(viewPath(view))} />
+      {/* PLAN-6/TK-33, SPEC-5/R-15, SRC-152#L24: thanh thao tác riêng. Dưới 768px cao 52px ngay dưới thanh trên của shell: nút quay lại bên trái,
+          tiêu đề cắt một dòng ở giữa, các nút icon theo view bên phải. Từ 768px các nút icon ở đầu khung đọc, tiêu đề bên dưới, không cần nút quay lại. */}
+      <div className="conversation-bar">
+        {back}
         <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+        <div className="conversation-toolbar">
+          {/* SPEC-5/R-15: thanh thao tác dùng nút icon. */}
+          <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
+          {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
+          {!trashed &&
+            actionsForView[view].map((action) => (
+              <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
+            ))}
+        </div>
       </div>
-      <div className="conversation-toolbar">
-      {/* SPEC-5/R-15: thanh trên dùng nút icon. */}
-      <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
-      {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
-      {!trashed &&
-        actionsForView[view].map((action) => (
-          <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
+      <div className="conversation-body">
+        {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
+        {actions.error !== undefined && <p role="alert">{actions.error}</p>}
+        {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
+        {state.cards.map((card) => (
+          <div key={card.id}>
+          <MessageCard
+            key={card.id}
+            card={card}
+            now={current}
+            timeZone={timeZone ?? ''}
+            header={
+              invitations[card.id] !== undefined ? (
+                <InvitationCard invitation={invitations[card.id]!} timeZone={timeZone ?? ''} onSynced={() => void fetchMessageBody(card.id).then(addInvitation, () => undefined)} />
+              ) : undefined
+            }
+            onToggle={() => {
+              dispatch({ type: 'toggle', id: card.id });
+              if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
+            }}
+            onRetryBody={() => {
+              dispatch({ type: 'bodyRetry', id: card.id });
+              loadBody(card.id);
+            }}
+          />
+          </div>
         ))}
       </div>
-      {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
-      {actions.error !== undefined && <p role="alert">{actions.error}</p>}
-      {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
-      {state.cards.map((card) => (
-        <div key={card.id}>
-        <MessageCard
-          key={card.id}
-          card={card}
-          now={current}
-          timeZone={timeZone ?? ''}
-          header={
-            invitations[card.id] !== undefined ? (
-              <InvitationCard invitation={invitations[card.id]!} timeZone={timeZone ?? ''} onSynced={() => void fetchMessageBody(card.id).then(addInvitation, () => undefined)} />
-            ) : undefined
-          }
-          onToggle={() => {
-            dispatch({ type: 'toggle', id: card.id });
-            if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
-          }}
-          onRetryBody={() => {
-            dispatch({ type: 'bodyRetry', id: card.id });
-            loadBody(card.id);
-          }}
-        />
-        </div>
-      ))}
     </section>
   );
 }

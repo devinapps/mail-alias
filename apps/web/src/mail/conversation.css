@@ -2,29 +2,72 @@
 .conversation {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   min-width: 0;
 }
 
-.conversation-head {
+/* PLAN-6/TK-33, SPEC-5/R-15, SRC-152#L24: dưới 768px thanh thao tác riêng cao 52px ngay dưới thanh trên của shell (không nằm trong thanh trên):
+   nút quay lại bên trái, tiêu đề cắt một dòng ở giữa (bị cắt trước khi đẩy nút ra khỏi hàng), nút icon bên phải. */
+.conversation-bar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  height: var(--shell-bar-height);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.conversation-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--gutter) var(--space-5);
 }
 
 /* PLAN-6/TK-18, SRC-60#L23: tiêu đề nhỏ gọn hơn, cỡ 20. */
 .conversation-subject {
+  flex: 1;
   min-width: 0;
   margin: 0;
   font-size: var(--font-size-title);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: var(--space-2);
+}
+
+/* Từ 768px (khung đọc cạnh danh sách): các nút icon ở đầu khung đọc, tiêu đề xuống dòng bên dưới và hiện đủ, không có nút quay lại. */
+@media (min-width: 768px) {
+  .conversation-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--space-4) var(--gutter) 0;
+    border-bottom: 0;
+    background: none;
+  }
+  .conversation-back {
+    display: none;
+  }
+  .conversation-toolbar {
+    order: -1;
+    flex-wrap: wrap;
+  }
+  .conversation-subject {
+    flex-basis: 100%;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .conversation-body {
+    padding-top: var(--space-3);
+  }
 }
 
 .message-card {
@@ -74,6 +117,11 @@
 }
 .message-card-body ul {
   padding-left: var(--space-5);
+}
+/* PLAN-6/TK-33, SPEC-5/R-17 (ASM-16): thân thư rộng hơn khung đọc (768px: 220px) cuộn ngang bên trong thân thư, không đẩy khung đọc hay trang. */
+.message-card-body > [data-testid='content'] {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* PLAN-6/TK-13, SPEC-5/R-14: tiêu đề và lưới thẻ tệp đính kèm. */
@@ -141,6 +189,19 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--danger);
+}
+/* PLAN-6/TK-33, SPEC-5/R-17 (ASM-16): ở 768 tới 999px khung đọc chỉ rộng 220px tới khoảng 450px: nút Tải về xuống hàng dưới tên tệp thay vì bóp chữ từng ký tự. */
+@media (min-width: 768px) and (max-width: 999.98px) {
+  .attachment-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .attachment-download {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .attachment-size {
+    white-space: nowrap;
+  }
 }
 
 /* PLAN-6/TK-14, SPEC-5/R-16: đường kẻ #e5e5e5 tách nội dung với phần cuối; lề 12px trên và dưới đường kẻ (tổng 24px);
