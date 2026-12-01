@@ -72,19 +72,29 @@
   overflow-wrap: anywhere;
 }
 
-/* Huy hiệu trạng thái hub: "Đang bật" màu #b8380f, "Đã tắt" màu #5c5d5d (SPEC-6/R-09). */
+/* SPEC-6/R-09 (ASM-33): "Đang bật" và "Đã tắt" cùng huy hiệu trung tính, chỉ khác chữ; viền --border khi dòng hover. */
 .hub-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill); /* SPEC-6/R-28 */
+  background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--font-size-body);
   font-weight: 600;
   white-space: nowrap;
 }
-.hub-badge[data-state='enabled'] {
-  color: var(--accent);
+.hub-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.hubs-table tbody tr:hover .hub-badge {
+  border-color: var(--border);
 }
 
 @media (max-width: 767px) {

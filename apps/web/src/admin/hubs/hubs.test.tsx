@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
@@ -8,6 +10,9 @@ import { strings } from '../../i18n/vi';
 import { routes } from '../../routes';
 
 const admin = { address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] } as const;
+// PLAN-7/TK-38, SPEC-6/R-03, R-09 (ASM-33, SRC-151#L33): giá trị cuối cùng do e2e đo bằng màu tính ra; ở đây khóa nguồn CSS: huy hiệu dùng token trung tính, không --accent, không màu xanh.
+const cssRules = (css: string, selector: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(',').some((s) => s.trim() === selector)).map((m) => m[2]!).join('\n');
+const hubsCss = readFileSync(join(__dirname, 'hubs.css'), 'utf8');
 const text = strings.admin.hubs;
 
 // PLAN-7/TK-06, SPEC-6/R-09: danh sách hub của trang Hub.
@@ -331,5 +336,22 @@ describe('trang Hub, thêm hub (PLAN-7/TK-07)', () => {
     await act(async () => release(respond(409, { code: 'HUB_ALREADY_EXISTS' })));
     await screen.findByRole('alert');
     expect(submit().disabled).toBe(false);
+  });
+});
+
+describe('huy hiệu trạng thái hub: nguồn CSS (PLAN-7/TK-38)', () => {
+  it('SPEC-6/AC-29 "Đang bật" và "Đã tắt" cùng huy hiệu trung tính nền --surface-muted chữ --muted, không --accent; chấm 6px; viền --border khi dòng hover', () => {
+    const base = cssRules(hubsCss, '.hub-badge');
+    expect(base).toContain('background: var(--surface-muted)');
+    expect(base).toContain('color: var(--muted)');
+    expect(base).not.toContain('--accent');
+    expect(cssRules(hubsCss, ".hub-badge[data-state='enabled']")).toBe('');
+    expect(cssRules(hubsCss, '.hub-badge::before')).toMatch(/width: 6px[\s\S]*background: currentColor|background: currentColor[\s\S]*width: 6px/);
+    expect(cssRules(hubsCss, '.hubs-table tbody tr:hover .hub-badge')).toContain('border-color: var(--border)');
+  });
+
+  it('SPEC-6/AC-124 chế độ tối không khai prefers-color-scheme ở CSS hub; màu huy hiệu chỉ qua token (--muted, --surface-muted) nên Tối đổi theo tokens.css', () => {
+    expect(hubsCss).not.toContain('prefers-color-scheme');
+    expect(cssRules(hubsCss, '.hub-badge')).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 });
