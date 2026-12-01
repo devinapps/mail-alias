@@ -169,7 +169,7 @@
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-5/R-04, AC-37 */
   background: var(--surface);
   cursor: pointer;
 }
@@ -298,13 +298,6 @@
 }
 .conversation .ui-error-banner {
   background: var(--danger-soft);
-}
-
-/* PLAN-6/TK-39, SPEC-5/R-01, AC-150, AC-165: dòng của hội thoại đang mở ở khung đọc: nền accent-soft và vạch trái 3px accent (thread-row.css của TK-34 có thể chỉnh tiếp). */
-.thread-list-rows .thread-row[data-selected='true'],
-.thread-list-rows .thread-row[data-selected='true']:hover {
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* PLAN-6/TK-39, SPEC-5/R-24, AC-160, ASM-11: toast Undo cố định theo khung nhìn (không phụ thuộc cuộn trang hay cột danh sách). Dưới 768px nằm trên nút Soạn thư nổi

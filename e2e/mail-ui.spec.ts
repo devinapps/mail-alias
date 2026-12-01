@@ -637,6 +637,8 @@ test.describe('đính kèm', () => {
       const box = (await cards.nth(index).boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
       await expect(cards.nth(index).getByRole('button', { name: 'Tải về' })).toBeVisible();
+      // SPEC-5/AC-37 (4.1.0): viền #e5e5e5 bo góc 8px.
+      expect(await cards.nth(index).evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopColor, c.borderTopLeftRadius]; })).toEqual(['rgb(229, 229, 229)', '8px']);
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-37'), fullPage: true });
   });
@@ -899,11 +901,11 @@ test.describe('màn soạn thư', () => {
   };
   const fields = ['To', 'Cc', 'Bcc', 'Tiêu đề', 'Nội dung'];
 
-  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e5e5e5 bo 12px, nhãn trên ô, ô rộng bằng form, viền #e5e5e5 bo 8px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e5e5e5 bo 8px, nhãn trên ô, ô rộng bằng form, viền #e5e5e5 bo 6px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const card = page.locator('section.compose-card');
-    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '12px' });
+    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     const form = (await card.locator('form').boundingBox())!;
     for (const name of fields) {
       const field = page.getByLabel(name, { exact: true });
@@ -912,7 +914,7 @@ test.describe('màn soạn thư', () => {
       expect(l.y + l.height).toBeLessThanOrEqual(f.y);
       expect(f.width).toBeGreaterThanOrEqual(form.width - 1);
       expect(f.height).toBeGreaterThanOrEqual(name === 'Nội dung' ? 240 : 40);
-      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
+      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '6px' });
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-24') });
   });
@@ -927,13 +929,13 @@ test.describe('màn soạn thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-25') });
   });
 
-  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e5e5e5 bo 8px; nút Send nền #3f4040 chữ #ffffff bo 8px cao từ 40px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e5e5e5 bo 8px; nút Send nền #3f4040 chữ #ffffff bo 6px cao từ 40px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const uploads = page.locator('section.compose-card fieldset').last();
     expect(await css(uploads, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     const send = page.getByRole('button', { name: 'Send' });
-    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(63, 64, 64)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '8px' });
+    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(63, 64, 64)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '6px' });
     expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-26') });
   });
