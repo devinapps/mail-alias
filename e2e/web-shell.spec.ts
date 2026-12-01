@@ -612,7 +612,7 @@ test.describe('shell chung 1.4 ở 375', () => {
     await expect(links.nth(0)).toHaveAttribute('aria-current', 'page');
     expect(await links.nth(0).locator('.app-nav-label').evaluate((el) => getComputedStyle(el).fontSize)).toBe('11px');
     await expect(links.nth(0).locator('svg')).toBeVisible();
-    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16);
+    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16 + 56 + 16); // /inbox có nút nổi Soạn thư 56px: SPEC-5/R-22, ASM-12, PLAN-6/RZ-25
     await page.keyboard.press('Tab');
     await links.nth(1).focus();
     await page.keyboard.press('Enter');
@@ -646,6 +646,8 @@ test.describe('shell chung 1.4 ở 375', () => {
     await mockAdmin(page, { displayName: 'Cường' });
     await page.goto('/admin/accounts');
     await expect(page.locator('.view-row')).toBeVisible();
+    // Admin không có nút nổi: đệm đáy chỉ 56+16.
+    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16);
     await naturalAtAnyPadding(page, 1);
   });
 
