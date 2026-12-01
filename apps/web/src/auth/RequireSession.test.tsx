@@ -381,3 +381,137 @@ describe('route guard theo phiên và vai trò', () => {
     await screen.findByRole('heading', { name: strings.login.title });
   });
 });
+
+// PLAN-7/TK-40, SPEC-6/R-26 (ASM-21, ASM-30, ASM-31): phiên bị buộc đổi mật khẩu mở /admin/*, đường quay lại sau đăng nhập.
+describe('phiên bị buộc đổi mật khẩu và đường quay lại (SPEC-6/R-26)', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const tempAdmin = { ...admin, mustChangePassword: true } as const;
+  let loginAs: typeof admin | typeof tempAdmin = admin;
+  const setWidth = (width: number) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const adminCalls = () => fetchMock.mock.calls.filter(([input]) => new URL(String(input), 'http://web.test').pathname.startsWith('/api/admin'));
+  const track = (router: ReturnType<typeof open>) => {
+    const visited: string[] = [router.state.location.pathname];
+    router.subscribe((state) => {
+      if (visited.at(-1) !== state.location.pathname) visited.push(state.location.pathname);
+    });
+    return visited;
+  };
+  const signIn = async () => {
+    fireEvent.change(screen.getByLabelText(strings.login.address), { target: { value: admin.address } });
+    fireEvent.change(screen.getByLabelText(strings.login.password), { target: { value: 'Moi#12345' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: strings.login.submit }));
+    });
+  };
+  const changePassword = async () => {
+    fireEvent.change(screen.getByLabelText(strings.changePassword.current), { target: { value: 'Tam#12345' } });
+    fireEvent.change(screen.getByLabelText(strings.changePassword.next), { target: { value: 'Moi#12345' } });
+    fireEvent.change(screen.getByLabelText(strings.changePassword.confirm), { target: { value: 'Moi#12345' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: strings.changePassword.submit }));
+    });
+  };
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    loginAs = admin;
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://web.test');
+      if (url.pathname === '/config.json') return respond(200, {});
+      if (url.pathname === '/api/auth/login') return respond(200, { role: loginAs.role, displayName: loginAs.displayName, mustChangePassword: loginAs.mustChangePassword, resetNotices: [] });
+      if (url.pathname === '/api/auth/password') return new Response(null, { status: 204 });
+      if (url.pathname === '/api/admin/accounts') return respond(200, { items: [], total: 0 });
+      return respond(200, []);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setWidth(1280);
+    sessionStore.reset();
+    appShellStore.reset();
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('SPEC-6/AC-145 admin bị buộc đổi mật khẩu mở /admin/hubs ở 1280: tới /change-password, chỉ có thanh trên logo và nút tài khoản, không khung quản trị, sidebar, bộ chuyển ứng dụng, thanh dưới, danh sách hub, lỗi 403; 0 lời gọi API quản trị', async () => {
+    sessionStore.set(tempAdmin);
+    const router = open('/admin/hubs');
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(router.state.location.pathname).toBe('/change-password');
+    const bar = document.querySelector('header.session-bar')!;
+    expect(document.querySelectorAll('header.session-bar')).toHaveLength(1);
+    expect(Array.from(bar.querySelectorAll('button, a')).map((el) => el.getAttribute('data-session-part'))).toEqual(['brand', 'menu']);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(document.querySelector('.app-shell-menu, .app-bottom-nav, .view-row')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Hub' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(adminCalls()).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-146 admin bị buộc đổi mật khẩu ở 375: /admin/accounts rồi /admin/audit đều tới /change-password không thanh dưới, hàng chọn view, 0 lời gọi API quản trị; đổi xong về /login có câu "Mật khẩu đã được cập nhật…"; đăng nhập lại thì /admin rồi /admin/accounts, 0 lời gọi API audit', async () => {
+    setWidth(375);
+    sessionStore.set(tempAdmin);
+    const router = open('/admin/accounts');
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(router.state.location.pathname).toBe('/change-password');
+    await act(async () => {
+      await router.navigate('/admin/audit');
+    });
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(router.state.location.pathname).toBe('/change-password');
+    expect(document.querySelector('.app-bottom-nav, .view-row')).toBeNull();
+    expect(adminCalls()).toHaveLength(0);
+    await changePassword();
+    await screen.findByRole('heading', { name: strings.login.title });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByText('Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới.')).toBeTruthy();
+    const visited = track(router);
+    await signIn();
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(visited).toEqual(['/login', '/admin', '/admin/accounts']);
+    expect(adminCalls().filter(([input]) => String(input).startsWith('/api/admin/audit'))).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-152 alias bị buộc đổi mật khẩu mở /admin/hubs: tới /change-password trong một lần chuyển (không qua /inbox), không menu quản trị, 0 lời gọi API quản trị', async () => {
+    sessionStore.set({ ...alias, mustChangePassword: true });
+    const router = createMemoryRouter(routes, { initialEntries: ['/admin/hubs'] });
+    const visited = track(router);
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(visited).toEqual(['/admin/hubs', '/change-password']);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(adminCalls()).toHaveLength(0);
+  });
+
+  it('SPEC-6/AC-172 (a) /admin/hubs mở khi chưa đăng nhập, đăng nhập bằng mật khẩu tạm, đổi mật khẩu, đăng nhập lại: /admin rồi /admin/accounts, không phải /admin/hubs; (b) /admin/audit mở sau lượt đổi thì đăng nhập xong mở /admin/audit', async () => {
+    sessionStore.clear();
+    const router = open('/admin/hubs');
+    await screen.findByRole('heading', { name: strings.login.title });
+    expect(router.state.location.pathname).toBe('/login');
+    loginAs = tempAdmin;
+    await signIn();
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(router.state.location.pathname).toBe('/change-password');
+    await changePassword();
+    await screen.findByRole('heading', { name: strings.login.title });
+    expect(router.state.location.pathname).toBe('/login');
+    loginAs = admin;
+    const visited = track(router);
+    await signIn();
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(visited).toEqual(['/login', '/admin', '/admin/accounts']);
+    expect(adminCalls().filter(([input]) => String(input).startsWith('/api/admin/hubs'))).toHaveLength(0);
+    // (b) đăng xuất rồi mở /admin/audit: đường quay lại mới được dùng.
+    cleanup();
+    sessionStore.clear();
+    const second = open('/admin/audit');
+    await screen.findByRole('heading', { name: strings.login.title });
+    await signIn();
+    await screen.findByRole('heading', { name: 'Nhật ký audit' });
+    expect(second.state.location.pathname).toBe('/admin/audit');
+  });
+});

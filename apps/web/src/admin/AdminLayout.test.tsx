@@ -236,6 +236,35 @@ describe('khung quản trị (PLAN-7/TK-11, TK-36)', () => {
     expect(current.map((link) => link.textContent)).toEqual(['Hub']);
   });
 
+  it('SPEC-6/AC-173 admin không bị buộc đổi mật khẩu ở 1280: /admin/hubs bấm ☰ ẩn sidebar rồi mở /change-password và /security-history: "Quản trị" là mục mở, sidebar vẫn ẩn; bấm ☰ thì sidebar bảy mục không mục nào là trang hiện tại; ở 375 /change-password có hàng chọn view bảy mục không mục nào là trang hiện tại và thanh dưới bốn mục với "Quản trị" đang mở', async () => {
+    fetchMock.mockImplementation(async (input) => (new URL(String(input), 'http://web.test').pathname === '/api/admin/hubs' ? respond(200, { items: [] }) : respond(200, [])));
+    sessionStore.set(admin);
+    const { router, container } = open('/admin/hubs');
+    await screen.findByRole('heading', { name: 'Hub' });
+    fireEvent.click(screen.getByRole('button', { name: '☰' }));
+    expect(container.querySelector('.app-shell-menu')).toBeNull();
+    for (const path of ['/change-password', '/security-history']) {
+      await act(async () => {
+        await router.navigate(path);
+      });
+      await screen.findByRole('heading', { name: path === '/change-password' ? strings.changePassword.title : strings.securityHistory.title });
+      expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+      expect(container.querySelector('.app-shell-menu')).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: '☰' }));
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(0);
+    cleanup();
+    setWidth(375);
+    appShellStore.reset();
+    open('/change-password');
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(0);
+    expect(bottomItems()).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+    expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('SPEC-6/AC-141 admin ở /admin/hubs rộng 375 bấm "Quản trị" ở thanh dưới: /admin/accounts mở, "Quản trị" vẫn là mục mở, "Tài khoản" là trang hiện tại của hàng chọn view', async () => {
     setWidth(375);
     sessionStore.set(admin);
