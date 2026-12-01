@@ -2,15 +2,15 @@
 id: SRC-151
 title: Owner answers 2026-12-01: 13 câu CLARIFY của SPEC-5 và SPEC-6 4.0.0
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-01
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-01
+approved_hash: sha256:e6a05f6a3b5781fbdb68209f
 ---
 Trả lời 13 câu CLARIFY của SPEC-5 4.0.0 và SPEC-6 4.0.0 (2026-12-01). Owner trả lời nguyên văn: "Đồng ý cả 13", tức chọn đúng đề xuất của Claude ở từng câu dưới đây.
 

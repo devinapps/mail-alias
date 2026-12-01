@@ -1,7 +1,7 @@
 ---
 id: SPEC-8
 title: Lịch (Calendar & Meet)
-version: 2.4.1
+version: 2.5.0
 status: approved
 owner: HoaNguyen
 flow: project
@@ -11,8 +11,8 @@ review:
 parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-30
-approved_hash: sha256:969e57723bdc56821f100b70
+approved_at: 2026-12-01
+approved_hash: sha256:009c518e60c324d63aca17cb
 ---
 
 # SPEC-8: Lịch (Calendar & Meet)
@@ -202,7 +202,7 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 
 1. Alias mở Calendar; nếu chưa có lịch thì app tạo bù (R-01).
 2. Lịch hiện tuần hiện tại theo múi giờ công ty; người dùng chuyển ngày, tuần, tháng, giữ ngày đang chọn (R-23, R-14).
-3. Đường lỗi: đọc lịch lỗi thì banner trên lịch có nút Thử lại, giữ dữ liệu đã tải (SRC-78#L61).
+3. Đường lỗi: đọc lịch lỗi thì banner trên lịch có nút Thử lại, giữ dữ liệu đã tải (SRC-149#L66).
 4. Đang tải hiện lưới trống có skeleton; tuần rỗng giữ lưới trống bấm được (R-26).
 
 ## 8. Acceptance criteria
@@ -402,3 +402,5 @@ Hiện thực BRIEF-1/C-23, BRIEF-1/C-24, BRIEF-1/C-25, BRIEF-1/C-26, BRIEF-1/C-
 | 2.3.0 | 2026-11-20 | HoaNguyen | Approved revision of 2.2.0 (minor): link tệp Drive trong mô tả thư mời (SRC-107) |
 | 2.4.0 | 2026-11-30 | HoaNguyen | Approved revision of 2.3.0 (minor): thêm N-04: p95 mở thư lời mời lịch ≤ 2 giây (SRC-135); review skipped: chỉ thêm NFR N-04, không đổi rule hay quyền |
 | 2.4.1 | 2026-11-30 | HoaNguyen | Approved revision of 2.4.0 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |
+| 2.5.0 | 2026-12-01 | Claude | Design system 1.4 hướng A: đổi trích dẫn SRC-78 sang SRC-149 (banner lỗi lịch, SRC-149#L66); không hàng nào mô tả khung ba cột nên không đổi hành vi (SRC-149#L68) |
+| 2.5.0 | 2026-12-01 | HoaNguyen | Approved revision of 2.4.1 (minor): Giao diện theo design system 1.4 hướng A (SRC-149, SRC-148); review skipped: chỉ đổi trích dẫn SRC-78 sang SRC-149 |

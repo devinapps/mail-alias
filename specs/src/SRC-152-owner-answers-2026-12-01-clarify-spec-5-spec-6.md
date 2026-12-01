@@ -2,15 +2,15 @@
 id: SRC-152
 title: Owner answers 2026-12-01 clarify SPEC-5 SPEC-6
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-01
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-01
+approved_hash: sha256:4a1f3ee48d3de1203e4de424
 ---
 Owner answers, clarify SPEC-5 và SPEC-6 (revision 4.0.0), 2026-12-01 (owner: HoaNguyen)
 

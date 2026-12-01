@@ -2,15 +2,15 @@
 id: SRC-150
 title: Owner answers 2026-12-01: review SPEC-5 và SPEC-6 4.0.0, nút menu, điều hướng 375, khung đọc
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-01
 from: owner
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-01
+approved_hash: sha256:079bbbfe3bcdf5f5454a029e
 ---
 Trả lời vòng review SPEC-5 4.0.0 và SPEC-6 4.0.0 (2026-12-01), sau khi áp design system 1.4 hướng A (SRC-149).
 
