@@ -360,7 +360,8 @@ test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, t
   expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
   const [top, barBox, box] = [(await page.locator('header.session-bar').boundingBox())!, (await bar.boundingBox())!, (await region.boundingBox())!];
   expect(barBox.height).toBe(52);
-  expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(1);
+  // Thanh thao tác cách thanh trên 2px (SPEC-5/AC-153): sai lệch tối đa 2px ở cạnh này.
+  expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(2);
   expect(Math.abs(box.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
   await noHorizontalScroll(page);
   await page.screenshot({ path: shot(page, 'SPEC-7-AC-20') });
