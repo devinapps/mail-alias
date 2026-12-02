@@ -31,7 +31,7 @@
 }
 
 .ui-skeleton-row {
-  height: 56px;
+  height: 44px; /* SRC-149#L54, L64: skeleton cao bằng hàng bảng 44px */
   margin-block: var(--space-2);
   border-radius: var(--radius);
   background: var(--surface-muted);

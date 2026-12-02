@@ -300,6 +300,8 @@ test.describe('form, hộp thoại và chi tiết', () => {
       await expect(button).toBeInViewport({ ratio: 1 });
       const rect = (await button.boundingBox())!;
       expect(rect.y + rect.height).toBeLessThanOrEqual(small.y + small.height);
+      // Hàng nút chạm đáy popup (còn padding của hàng, không còn thân form lọt xuống dưới nút).
+      expect(small.y + small.height - (rect.y + rect.height)).toBeLessThanOrEqual(16);
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-47-short') });
     await checkAxe(page, 'SPEC-6-AC-47-short');

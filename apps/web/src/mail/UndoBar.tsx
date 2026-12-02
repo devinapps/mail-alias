@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useStrings } from '../i18n';
+import { Button } from '../ui/Button';
 import { UNDO_VISIBLE_MS } from './thread-actions-state';
 
 interface UndoBarProps {
@@ -20,9 +21,9 @@ export function UndoBar({ onUndo, onExpire, busy }: UndoBarProps) {
   return (
     <p role="status" className="undo-bar">
       {strings.mailActions.movedToTrash}{' '}
-      <button type="button" disabled={busy} onClick={onUndo}>
+      <Button disabled={busy} onClick={onUndo}>
         {strings.mailActions.undo}
-      </button>
+      </Button>
     </p>
   );
 }

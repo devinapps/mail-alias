@@ -1,5 +1,5 @@
 import { type DragEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { File, FileText, FileType, Folder, Image, type LucideIcon, Plus, Presentation, Sheet } from 'lucide-react';
+import { Clock, File, FileText, FileType, Folder, HardDrive, Image, type LucideIcon, Plus, Presentation, Sheet, Star, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { loadCompanyTimezone } from '../mail/company-config';
 import { AppShell } from '../ui/AppShell';
@@ -49,6 +49,8 @@ const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? [
 type Column = keyof typeof driveStrings.columns;
 
 const VIEWS: DriveView[] = ['folder', 'recent', 'starred', 'trash'];
+// SPEC-5/R-17 (SRC-149#L62): mỗi mục sidebar có icon nét 18px, nhãn bên phải.
+const VIEW_ICONS: Record<DriveView, LucideIcon> = { folder: HardDrive, recent: Clock, starred: Star, trash: Trash2 };
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 const decimal = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
@@ -673,6 +675,10 @@ export function DriveScreen({ onShare, onMove, onDownload }: DriveScreenProps = 
             {VIEWS.map((item) => (
               <li key={item}>
                 <Link to={`?view=${item}`} aria-current={!searching && item === view ? 'page' : undefined}>
+                  {(() => {
+                    const Icon = VIEW_ICONS[item];
+                    return <Icon size={18} aria-hidden="true" />;
+                  })()}
                   {driveStrings.views[item]}
                 </Link>
               </li>

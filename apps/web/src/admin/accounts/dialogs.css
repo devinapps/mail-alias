@@ -99,7 +99,7 @@
 }
 .admin-shell .dialog-box :is(.admin-form-actions, .announcements-actions, .upgrades-actions, .conversions-actions) {
   position: sticky;
-  bottom: 0;
+  bottom: calc(-1 * var(--space-5)); /* sticky tính theo vùng nội dung (trừ padding của .dialog-box): lùi bằng padding để hàng nút chạm đáy popup */
   z-index: 1;
   padding-block: var(--space-3);
   background: var(--surface);
