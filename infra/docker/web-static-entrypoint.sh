@@ -110,6 +110,12 @@ if [ ! -e "$target_real/config.json" ]; then
   mv -f "$config_tmp.first" "$target_real/config.json"
 fi
 
+# GNU cp -R tạo thư mục đích với quyền của nguồn ngay khi bắt đầu chép; nguồn không đọc được thì cp dừng và để lại
+# thư mục rỗng mà chủ không ghi, không đọc được, lần chạy sau không chép vào hay xóa được nữa. Trả lại quyền rwx cho
+# chủ trên mọi thư mục như vậy của đích trước khi chép để chạy lại vẫn đúng; `\;` (không phải `+`) để chmod chạy
+# trước khi find đi vào thư mục đó.
+find "$target_real" -mindepth 1 -type d ! -perm -u=rwx -exec chmod u+rwx {} \;
+
 for entry in "$source_real"/* "$source_real"/.[!.]* "$source_real"/..?*; do
   [ -e "$entry" ] || [ -L "$entry" ] || continue
   case ${entry##*/} in

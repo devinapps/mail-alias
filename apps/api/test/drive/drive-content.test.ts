@@ -322,7 +322,10 @@ describe('tải về và xem trước Drive của alias (PLAN-10/TK-10)', () => 
     const { url } = await okDownload([file.id], a.cookie);
     expect((await content(url, b.cookie)).status).toBe(404);
     expect((await content(url, null)).status).toBe(401);
-    expect((await content(`${url.slice(0, -2)}xx`, a.cookie)).status).toBe(404);
+    // Đổi ký tự đầu của chữ ký: ký tự cuối của base64url chỉ mang 4 bit nên đổi đuôi có thể ra cùng byte (link vẫn đúng).
+    const dot = url.lastIndexOf('.');
+    const tampered = `${url.slice(0, dot + 1)}${url[dot + 1] === 'A' ? 'B' : 'A'}${url.slice(dot + 2)}`;
+    expect((await content(tampered, a.cookie)).status).toBe(404);
     const now = Date.now();
     const spy = vi.spyOn(Date, 'now').mockReturnValue(now + 300_000);
     try {
