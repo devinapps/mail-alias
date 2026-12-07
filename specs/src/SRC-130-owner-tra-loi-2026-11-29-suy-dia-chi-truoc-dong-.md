@@ -2,15 +2,15 @@
 id: SRC-130
 title: Owner trả lời 2026-11-29 suy địa chỉ trước đồng ý và thêm lỗi thiếu
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:bbf88848cca2e6e20a7ecaf7
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi chốt cắt chuyển khóa ký (SRC-129).
 

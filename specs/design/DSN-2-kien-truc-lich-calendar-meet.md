@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.10.0
+version: 0.11.0
 status: approved
 owner: HoaNguyen
 risk: high
 review:
-parent: [SPEC-8@2.5.0]
+parent: [SPEC-8@2.6.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-12-01
-approved_hash: sha256:11478870933381e11ae388ea
+approved_at: 2026-12-07
+approved_hash: sha256:fb0680df3070f1e624a1e9ad
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -33,7 +33,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | CMP-06 | Calendar Google client | Calendar API qua mạo danh hub: lịch phụ, sự kiện (insert, import, patch, delete, get, list với singleEvents), conferenceData; luôn `sendUpdates=none`, `conferenceDataVersion=1`, đặt timeZone rõ; đọc lại sau ghi | apps/api/src/google/calendar.client.ts |
 | CMP-07 | Calendar mailer | Gửi thư lịch từ alias qua đường send-as của DSN-1/CMP-06: kiểm send-as trước, lọc người nhận cấm, ghi việc gửi chờ cho kết quả một phần | apps/api/src/calendar/mailer |
 | CMP-08 | Meet link guard | Lấy mã Meet từ mã trần hoặc link https host đúng `meet.google.com`, dựng link mới, lọc số quay số; chạy cùng một tệp mẫu độc ở api và web | apps/api/src/calendar/meet-link.ts, apps/web/src/calendar/meet-link.ts |
-| CMP-09 | Web calendar | Màn hình lịch ngày, tuần, tháng, form sự kiện, chi tiết, RSVP, Meet, dòng tóm tắt đồng bộ; hiển thị mọi giá trị lời mời dạng văn bản; lỗi đọc chi tiết, lỗi đồng bộ và lỗi thẻ lời mời hiện banner có Thử lại theo SRC-149#L66 | apps/web/src/calendar |
+| CMP-09 | Web calendar | Màn hình lịch ngày, tuần, tháng, form sự kiện, chi tiết, RSVP, Meet, dòng tóm tắt đồng bộ; hiển thị mọi giá trị lời mời dạng văn bản; lỗi đọc chi tiết, lỗi đồng bộ và lỗi thẻ lời mời hiện banner có Thử lại theo SRC-158#L69 | apps/web/src/calendar |
 | CMP-10 | Mail invitation card | Trong chi tiết thư (DSN-1/CMP-06), nhận ra thư có phần text/calendar và trả thẻ lời mời; web hiện thẻ có link mở lịch | apps/api/src/mail/thread-detail.service.ts, apps/web/src/mail |
 
 ## 3. Data mapping
@@ -103,7 +103,7 @@ Kiến trúc cho module Lịch của SPEC-8, xây trên nền DSN-1: dùng lại
 | RZ-23 | SPEC-8/R-23 | CMP-09 | FullCalendar (DEC-03), CSS theo SRC-39; lưới ngày, tuần (thứ Hai đầu tuần), tháng; xếp sự kiện chồng nhau theo cột; sự kiện ngắn có chiều cao tối thiểu bấm được; sự kiện nhiều ngày cắt theo ngày; ô tháng "+N more" |
 | RZ-24 | SPEC-8/R-24 | CMP-09 | Form Meet không có ô truy cập mở; hiện đoạn hướng dẫn tĩnh các bước admin cần làm |
 | RZ-25 | SPEC-8/R-25 | CMP-10, CMP-03, CMP-09 | Chi tiết thư có phần text/calendar gửi tới alias → trả `invitation` (API-11, không đồng bộ). Web dựng thẻ hai cột ở đầu thư, trước MessageBody; thư có `invitation` và nội dung không rỗng thì MessageBody nằm trong vùng thu gọn mặc định với nút Hiện/Ẩn nội dung gốc (`aria-expanded`), trạng thái giữ trong state của từng MessageCard, không lưu: trái ngày giờ (Intl.DateTimeFormat theo múi giờ công ty), tiêu đề, địa điểm, người tổ chức qua text node (RZ-16), Yes/No/Maybe khi chưa hủy và (`event` null mà `!organizerIsAlias`, hoặc `event.isGuest && !event.isOrganizer`); `cancelled` thì nhãn "Sự kiện đã bị hủy", không nút, không Meet, không chip; ba nút khóa trong lúc gửi, bấm câu đang chọn không gọi API; trả lời xong mà đã gọi API-10 thì tải lại chi tiết thư để có `event` và Meet; API-06 trả `outcome: partial` thì hiện kết quả một phần và Gửi lại (API-07) như RZ-18; lời mời METHOD:CANCEL đặt `cancelled`; API-11 đọc lịch lỗi thì `event` null, attachments vẫn từ thư; phải nút Meet màu accent (`rel="noopener noreferrer"`) khi `event.meet`, chip tệp (RZ-27), link Mở trên lịch; CSS grid hai cột, dưới 640px một cột. Bấm Yes/Maybe/No: nếu `event` null thì gọi API-10 (đồng bộ rồi tra), không có eventId thì báo lỗi; rồi gọi API-06 với eventId và hiện nút đã chọn theo `myResponse` trả về; lỗi thì dòng lỗi dưới hàng nút. Bấm Mở trên lịch → API-10 như trước |
-| RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-149#L66) |
+| RZ-26 | SPEC-8/R-26 | CMP-09 | Trong lúc API-01 đang chờ, lưới hiện khối skeleton ở vị trí sự kiện; danh sách rỗng giữ lưới, không có câu báo rỗng; lỗi hiện banner có Thử lại, giữ dữ liệu đã tải (SRC-158#L69) |
 | RZ-27 | SPEC-8/R-27 | CMP-04, CMP-03, CMP-01, CMP-09 | Bộ đọc ICS lấy ATTACH có URL https (FILENAME, FMTTYPE), bỏ ATTACH nhị phân hay scheme khác; import gửi `attachments` với `supportsAttachments=true`; API-02 trả `attachments` chỉ gồm URL parse được, scheme https, không user-info, host đúng `drive.google.com` hoặc `docs.google.com` (SPEC-8/R-27); ATTACH bị bỏ không làm hỏng import; web hiện mục "Đính kèm (N)" với thẻ có nút "Mở" là thẻ a `target="_blank" rel="noopener noreferrer"`, giá trị hiển thị dạng text node (RZ-16) |
 | RZ-28 | SPEC-8/R-28 | CMP-09 | EventDetail dựng thanh trên (Sửa, Hủy chỉ khi `isOrganizer`, Đóng là IconButton ✕), tiêu đề, ngày giờ, rồi danh sách dòng `cal-detail-row` có biểu tượng lucide (Video, MapPin, Users, AlignLeft, Paperclip), dòng thiếu dữ liệu không dựng; số khách đếm từ `guests[].response`; chân `cal-detail-footer` có RsvpButtons thứ tự Yes, No, Maybe; số khách đếm theo Yes, No, Maybe, đang chờ, bỏ số 0, cập nhật từ `myResponse` sau API-06; tokens.css thêm `--surface-raised` (sáng giữ #ffffff như surface, tối #2a2b2b) và `--overlay` tối rgb(0 0 0 / 60%); `.dialog-box` dùng `--surface-raised`, viền `--border`, bóng `--shadow-popup` |
 | RZ-29 | SPEC-8/R-29 | CMP-01, CMP-04, CMP-06, CMP-09, DSN-3/CMP-04 | DTO API-03/04 nhận `attachments` tối đa 5 (`ArrayMaxSize(5)`, 422); server đọc từng fileId bằng Drive files.get qua mạo danh hub với fields `id,name,mimeType,webViewLink,appProperties`, owner tag (DSN-3) khác alias thì 404 như không tồn tại; insert và patch gửi `attachments[{fileUrl: webViewLink, title, mimeType}]` với `supportsAttachments=true`; calendar-write.service dựng khối bằng một hàm dùng chung cho lúc tạo và `outgoingEvent` (nên cả thư cập nhật và thư gửi lại có khối), ghép vào `description` của thư sau mô tả và link Meet, cách một dòng trống: `Tệp đính kèm:` rồi mỗi tệp một dòng `<title>: <fileUrl>` (tiêu đề gộp xuống dòng và khoảng trắng thành một dấu cách, rỗng thì chỉ link; chỉ link https của drive.google.com hoặc docs.google.com; không có tệp thì không ghép; CANCEL không ghép; không ghi vào body Google insert/patch); ical-writer thêm dòng `ATTACH;FILENAME=;FMTTYPE=:<webViewLink>`; fileId trùng chỉ giữ một; sau khi lưu, cấp `reader` cho từng khách qua DriveClient.createPermission (`sendNotificationEmail=false`), rồi đọc lại bằng listPermissions như DSN-3/RZ-06, không thấy thì tính là lỗi; bỏ hub và alias cùng hub như DSN-3 share; lỗi thì trả `shareFailed: [address]`, web hiện kết quả một phần và gọi API-12 (chỉ khách hiện tại, nút khóa khi đang gửi); API-04 với scope=this không nhận attachments; sửa chỉ cấp cho tệp và khách mới, không xóa permission; web: hộp "Thêm tệp" dùng Drive API-01 (danh sách tệp trong Drive của alias, không có tệp được chia sẻ, chỉ chọn tệp) và luồng tải lên của DSN-3 (lỗi kích thước, dung lượng hiện câu lỗi của Drive trong hộp), chip có nút gỡ, chọn trùng không thêm chip, khóa nút khi đủ 5; form sửa với "Lần này" ẩn phần tệp |
@@ -174,3 +174,5 @@ flowchart LR
 | 0.9.0 | 2026-11-30 | HoaNguyen | Approved revision of 0.8.0 (minor): realize SPEC-8/N-04 mở thư lời mời ≤ 2 giây (SRC-135); review skipped: chỉ thêm IC-08 realize SPEC-8/N-04 |
 | 0.10.0 | 2026-12-01 | Claude | Design system 1.4 hướng A: đổi trích dẫn SRC-78#L61 sang SRC-149#L66 (CMP-09, RZ-26); realization không đổi |
 | 0.10.0 | 2026-12-01 | HoaNguyen | Approved revision of 0.9.0 (minor): Trích SRC-149 thay SRC-78 (theo design system 1.4 hướng A (SRC-149, SRC-148)); review skipped: chỉ đổi trích dẫn SRC-78 sang SRC-149 |
+| 0.11.0 | 2026-12-07 | Claude | Đổi trích SRC-149 sang SRC-158 (design 1.5, SRC-157#L18); giá trị đổi: không có, banner lỗi vẫn nền danger-soft, giữ dữ liệu, nút Thử lại (CMP-09, RZ-26; SRC-158#L69); realization không đổi |
+| 0.11.0 | 2026-12-07 | HoaNguyen | Approved revision of 0.10.0 (minor): design 1.5 hướng B: thay SRC-149 bằng SRC-158 (SRC-157#L18); đổi trích dẫn; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |

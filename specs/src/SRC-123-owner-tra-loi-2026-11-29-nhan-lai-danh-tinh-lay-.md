@@ -2,15 +2,15 @@
 id: SRC-123
 title: Owner trả lời 2026-11-29 nhận lại danh tính lấy doc_account của app cũ làm gốc
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:1411975a75969385a4c66e5a
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau review DSN-4 (phát hiện F-01).
 
