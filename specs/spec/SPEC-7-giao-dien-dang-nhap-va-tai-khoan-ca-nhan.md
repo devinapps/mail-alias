@@ -1,7 +1,7 @@
 ---
 id: SPEC-7
 title: Giao diện đăng nhập và tài khoản cá nhân
-version: 1.1.0
+version: 1.2.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -12,7 +12,7 @@ parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-12-07
-approved_hash: sha256:8f307a54f75565034a9c93dd
+approved_hash: sha256:7b1f0f9147d7c9a527bc6920
 ---
 
 # SPEC-7: Giao diện đăng nhập và tài khoản cá nhân
@@ -114,7 +114,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-06 | Đã đăng nhập, màn hình rộng 1280, chế độ Sáng | Mở /change-password | Thẻ có ba ô, danh sách bảy yêu cầu và nút "Đổi mật khẩu" nền #bd5230 dạng pill; thanh trên của shell ở đầu trang | R-03, P-01, F-02 |
 | AC-07 | Trang đổi mật khẩu, chế độ Sáng | Gõ "Abcdef1" vào ô Mật khẩu mới | "Có ít nhất 8 ký tự" và "Có ký tự đặc biệt" có dấu ✗ màu #b4483b; năm yêu cầu còn lại có dấu ✓ màu #a84627 | R-03 |
 | AC-08 | Trang đổi mật khẩu, chế độ Sáng | Gõ "Abcdef1!" vào ô Mật khẩu mới | Cả bảy yêu cầu có dấu ✓ màu #a84627 (biên: đúng 8 ký tự) | R-03 |
-| AC-09 | Chế độ Sáng; mật khẩu mới "Abcdef1!" và ô nhập lại "Abcdef1?" | Bấm "Đổi mật khẩu" | Banner "Mật khẩu nhập lại không khớp với mật khẩu mới." màu #b4483b; ô nhập lại có viền #b4483b; 0 request được gửi | R-03, R-07 |
+| AC-09 | Chế độ Sáng; mật khẩu mới "Abcdef1!" và ô nhập lại "Abcdef1?" | Bấm "Đổi mật khẩu" | Banner "Mật khẩu nhập lại không khớp với mật khẩu mới." nền #f9ebe8 chữ #8f2a1f viền #b4483b; ô nhập lại có viền #b4483b; 0 request được gửi | R-03, R-07 |
 | AC-10 | API đổi mật khẩu trả PASSWORD_POLICY với hai yêu cầu vi phạm | Bấm "Đổi mật khẩu" | Banner "Mật khẩu mới chưa đạt các yêu cầu sau:" kèm đúng hai dòng yêu cầu | R-03, R-07 |
 | AC-11 | Trang đổi mật khẩu, màn hình rộng 375 | Mở /change-password | Thẻ và ba ô rộng bằng vùng nội dung; trang không cuộn ngang | R-03, R-06 |
 | AC-12 | API lịch sử trả lời chậm, có 3 bản ghi | Mở /security-history | Hiện đúng 5 dòng skeleton, rồi 3 bản ghi | R-04, X-01, F-03 |
@@ -167,3 +167,4 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 1.0.0 | 2026-12-07 | HoaNguyen | Approved revision of 0.7.0 (major): design 1.5 hướng B: thay design system 1.4 bằng SRC-158 (SRC-157#L18); đổi giá trị giao diện; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |
 | 1.1.0 | 2026-12-07 | Claude | Minor: sửa cách ghi màu banner lỗi dùng chung: nền #f9ebe8, chữ #8f2a1f, viền #b4483b theo SPEC-5/R-02 và SRC-158#L45, thay cách ghi chữ #b4483b của 1.0.0 (R-02, AC-03); chỉ đổi cách ghi màu banner, không đổi hành vi; owner HoaNguyen duyệt |
 | 1.1.0 | 2026-12-07 | HoaNguyen | Approved revision of 1.0.0 (minor): banner lỗi: chữ #8f2a1f nền #f9ebe8 viền #b4483b theo SPEC-5/R-02 và SRC-158#L45, thay cách ghi chữ #b4483b của 1.0.0; review skipped: chỉ sửa cách ghi màu banner lỗi cho khớp SPEC-5/R-02 và SRC-158, CSS đã đúng, hành vi không đổi |
+| 1.2.0 | 2026-12-07 | HoaNguyen | Approved revision of 1.1.0 (minor): AC-09: banner không khớp mật khẩu nền #f9ebe8 chữ #8f2a1f viền #b4483b theo SPEC-7/R-02 và SRC-158#L45, cùng cách sửa với AC-03 ở 1.1.0; review skipped: chỉ sửa màu banner AC-09 cho khớp SPEC-7/R-02 và SRC-158#L45, CSS đã đúng |

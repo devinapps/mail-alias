@@ -162,7 +162,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-08') });
   });
 
-  test('SPEC-7/AC-09 nhập lại không khớp: banner màu #b4483b, ô nhập lại viền #b4483b, 0 request được gửi', async ({ page }) => {
+  test('SPEC-7/AC-09 nhập lại không khớp: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b, ô nhập lại viền #b4483b, 0 request được gửi', async ({ page }) => {
     await mockAuth(page);
     const requests: string[] = [];
     page.on('request', (request) => request.url().includes('/api/auth/password') && requests.push(request.url()));
@@ -171,7 +171,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Mật khẩu nhập lại không khớp với mật khẩu mới.');
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     expect(await color(page.getByLabel('Nhập lại mật khẩu mới'), 'borderTopColor')).toBe(RED);
     expect(requests).toHaveLength(0);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-09') });
