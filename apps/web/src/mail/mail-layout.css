@@ -3,8 +3,9 @@
   min-width: 0;
 }
 
-/* PLAN-6/TK-33, SPEC-5/R-01, R-17 (SRC-149#L62, SRC-151#L18, SRC-152#L21): từ 768px danh sách rộng clamp(340px, 33vw, 420px) (theo cửa sổ, không kéo được,
+/* PLAN-6/TK-33, SPEC-5/R-01, R-17 (SRC-149#L62, SRC-151#L18, SRC-152#L21): từ 768px danh sách rộng cố định (theo cửa sổ, không kéo được,
    ẩn sidebar không đổi) rồi khung đọc (phần còn lại; 220px ở 768); dưới 768px một cột: danh sách, hoặc khung đọc phủ toàn màn hình khi mở thư. */
+/* PLAN-6/TK-42 (SRC-158#L64, ASM-16): từ 1040px ba cột sidebar, danh sách 380px cố định, khung đọc; dưới 1040px một cột nội dung (danh sách, hoặc khung đọc thay danh sách khi mở thư). */
 .mail-list-pane,
 .mail-content {
   box-sizing: border-box;
@@ -19,16 +20,16 @@
 .mail-shell > .mail-title {
   padding: var(--space-4) var(--gutter) 0;
 }
-@media (max-width: 767.98px) {
+@media (max-width: 1039.98px) {
   .mail-split[data-reading='true'] > .mail-list-pane,
   .mail-split[data-reading='false'] > .mail-reader-pane {
     display: none;
   }
 }
-@media (min-width: 768px) {
+@media (min-width: 1040px) {
   .mail-split {
     display: grid;
-    grid-template-columns: clamp(340px, 33vw, 420px) minmax(0, 1fr);
+    grid-template-columns: 380px minmax(0, 1fr);
     align-items: start;
   }
 }
@@ -75,5 +76,6 @@
 .mail-nav-group a[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
+  box-shadow: none; /* SRC-158#L63 */
   font-weight: 700;
 }
