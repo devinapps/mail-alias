@@ -1,4 +1,4 @@
-/* PLAN-6/TK-01, PLAN-6/TK-19, PLAN-6/TK-24, SPEC-5/R-04, R-18: bảng màu Hướng B (SRC-78) ở chế độ sáng, bộ "Chế độ tối" của SRC-78 khi Tối hay Theo hệ thống trên máy tối. */
+/* PLAN-6/TK-01, PLAN-6/TK-19, PLAN-6/TK-24, PLAN-6/TK-41, SPEC-5/R-04, R-18: bảng màu Hướng B 1.5 (SRC-158) ở chế độ sáng, bộ "Chế độ tối" của SRC-78 khi Tối hay Theo hệ thống trên máy tối. */
 :root {
   color-scheme: light;
 
@@ -7,25 +7,25 @@
   --surface-raised: #ffffff;
   --dialog-overlay: rgb(15 23 42 / 50%);
   --dialog-border: transparent;
-  --page: #f7f7f7;
-  --surface-muted: #f0f0f0;
-  --text: #2b2c2c;
-  --muted: #5c5d5d;
-  --primary: #3f4040;
-  --primary-hover: #2b2c2c;
+  --page: #fbf7f2;
+  --surface-muted: #f6efe7;
+  --text: #2f2a26;
+  --muted: #6b625a;
+  --primary: #bd5230;
+  --primary-hover: #a84627;
   --on-primary: #ffffff;
-  --accent: #b8380f;
-  --accent-hover: #9a2f0c;
-  --accent-soft: #fff4ed;
-  --accent-soft-text: #9a3412;
-  --focus-ring: rgb(201 63 26 / 20%);
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
-  --danger-soft-text: #991b1b;
-  --border: #e5e5e5;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
-  --shadow-popup: 0 10px 30px rgb(15 23 42 / 15%);
-  --shadow-primary: 0 1px 2px rgb(15 23 42 / 20%); /* SPEC-5/R-04 (SRC-149#L54): nút chính có bóng ở Sáng, none ở Tối */
+  --accent: #a84627;
+  --accent-hover: #8f3b20;
+  --accent-soft: #fbeadf;
+  --accent-soft-text: #8a3b1c;
+  --focus-ring: rgb(226 83 31 / 28%);
+  --danger: #b4483b;
+  --danger-soft: #f9ebe8;
+  --danger-soft-text: #8f2a1f;
+  --border: #eadfd3;
+  --shadow-card: 0 2px 10px rgb(80 50 20 / 8%);
+  --shadow-popup: 0 14px 40px rgb(80 50 20 / 18%);
+  --shadow-primary: 0 3px 10px rgb(150 80 40 / 18%); /* SPEC-5/R-04 (SRC-158#L52): nút Soạn thư có bóng ở Sáng, none ở Tối */
   --overlay: rgb(43 44 44 / 40%);
 
   --font: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -42,8 +42,8 @@
   --space-5: 24px;
   --gutter: 16px;
   /* PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L53, SRC-149#L54, SRC-149#L42): bán kính và kích thước dùng chung hai chế độ Sáng và Tối. */
-  --radius-control: 6px;
-  --radius-card: 8px;
+  --radius-control: 10px;
+  --radius-card: 16px;
   --radius-pill: 999px;
   --row-height-thread: 40px;
   --row-height-table: 44px;
@@ -57,28 +57,28 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --surface: #1f2020;
-  --page: #141515;
-  --surface-muted: #2a2b2b;
-  --surface-raised: #2a2b2b;
+  --surface: #232019;
+  --page: #191614;
+  --surface-muted: #2c2822;
+  --surface-raised: #2c2822;
   --dialog-overlay: rgb(0 0 0 / 60%);
-  --dialog-border: #3a3b3b;
-  --text: #e8e6e3;
-  --muted: #a6a8a8;
-  --primary: #cf4416;
-  --primary-hover: #b83c13;
-  --on-primary: #ffffff;
-  --accent: #f0754f;
-  --accent-hover: #f48a6a;
-  --accent-soft: #3a2119;
-  --accent-soft-text: #ffb59a;
-  --focus-ring: rgb(240 117 79 / 35%);
-  --danger: #f87171;
-  --danger-soft: #3b1515;
-  --danger-soft-text: #fca5a5;
-  --border: #3a3b3b;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
-  --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+  --dialog-border: #3b352d;
+  --text: #f1ebe4;
+  --muted: #b0a69b;
+  --primary: #b9795a;
+  --primary-hover: #c58767;
+  --on-primary: #1c120d;
+  --accent: #dcb8a4;
+  --accent-hover: #e8c9b8;
+  --accent-soft: #33261f;
+  --accent-soft-text: #dcb8a4;
+  --focus-ring: rgb(185 121 90 / 40%);
+  --danger: #d9867b;
+  --danger-soft: #38221f;
+  --danger-soft-text: #e3aaa1;
+  --border: #3b352d;
+  --shadow-card: 0 2px 10px rgb(0 0 0 / 35%);
+  --shadow-popup: 0 14px 40px rgb(0 0 0 / 55%);
   --shadow-primary: none;
 }
 
@@ -87,32 +87,28 @@
   :root:not([data-theme]) {
     color-scheme: dark;
 
-    --surface: #1f2020;
-    --page: #141515;
-    --surface-muted: #2a2b2b;
-    --surface-raised: #2a2b2b;
+    --surface: #232019;
+    --page: #191614;
+    --surface-muted: #2c2822;
+    --surface-raised: #2c2822;
     --dialog-overlay: rgb(0 0 0 / 60%);
-    --dialog-border: #3a3b3b;
-  --dialog-border: #3a3b3b;
-  --surface-raised: #2a2b2b;
-  --dialog-overlay: rgb(0 0 0 / 60%);
-  --dialog-border: #3a3b3b;
-    --text: #e8e6e3;
-    --muted: #a6a8a8;
-    --primary: #cf4416;
-    --primary-hover: #b83c13;
-    --on-primary: #ffffff;
-    --accent: #f0754f;
-    --accent-hover: #f48a6a;
-    --accent-soft: #3a2119;
-    --accent-soft-text: #ffb59a;
-    --focus-ring: rgb(240 117 79 / 35%);
-    --danger: #f87171;
-    --danger-soft: #3b1515;
-    --danger-soft-text: #fca5a5;
-    --border: #3a3b3b;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
-    --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+    --dialog-border: #3b352d;
+    --text: #f1ebe4;
+    --muted: #b0a69b;
+    --primary: #b9795a;
+    --primary-hover: #c58767;
+    --on-primary: #1c120d;
+    --accent: #dcb8a4;
+    --accent-hover: #e8c9b8;
+    --accent-soft: #33261f;
+    --accent-soft-text: #dcb8a4;
+    --focus-ring: rgb(185 121 90 / 40%);
+    --danger: #d9867b;
+    --danger-soft: #38221f;
+    --danger-soft-text: #e3aaa1;
+    --border: #3b352d;
+    --shadow-card: 0 2px 10px rgb(0 0 0 / 35%);
+    --shadow-popup: 0 14px 40px rgb(0 0 0 / 55%);
     --shadow-primary: none;
   }
 }
