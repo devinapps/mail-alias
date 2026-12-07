@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAxe } from './support/axe';
 import { account, ANNOUNCEMENT_ID, auditEntry, hubItem, JOB_ID, type MockHandler, mockAdmin } from './support/admin-mock';
 
-// PLAN-7/TK-35, TK-37: bề rộng, hàng tiêu đề và thẻ surface của trang quản trị (SPEC-6/R-28, 4.0.0). Bề rộng khối tính trên phần bên phải sidebar 208px (hay cả khung nhìn khi sidebar ẩn), tối đa 1440px; lề trong 16px hai bên (SRC-152#L45).
+// PLAN-7/TK-35, TK-37: bề rộng, hàng tiêu đề và thẻ surface của trang quản trị (SPEC-6/R-28, 5.0.0). Bề rộng khối tính trên phần bên phải sidebar 220px (hay cả khung nhìn khi sidebar ẩn), tối đa 1440px; lề trong 16px hai bên (SRC-152#L45).
 const shot = (name: string, width: number) => `test-results/ui/${name}-w${width}.png`;
-const SIDEBAR = 208;
+const SIDEBAR = 220;
 const MAX = 1440;
 const GUTTER = 16;
 
@@ -34,7 +34,7 @@ async function expectSurfaceCard(page: Page, inner: Locator) {
   const surface = card(page, inner).first();
   await expect(surface).toBeVisible();
   await expect(surface).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(surface).toHaveCSS('border-top-left-radius', '8px');
+  await expect(surface).toHaveCSS('border-top-left-radius', '16px');
   const outer = await box(surface);
   const inside = await box(inner);
   expect(inside.x).toBeGreaterThanOrEqual(outer.x);
@@ -65,7 +65,7 @@ const centeredIn = async (inner: Locator, outer: Locator) => {
 };
 
 test.describe('bề rộng và thẻ trang quản trị', () => {
-  test('SPEC-6/AC-132 Tài khoản: khối nội dung gồm lề 16px theo phần bên phải sidebar 208px ở 1280, 1648, 1650, 1920; ẩn sidebar ở 1920 rồi 1439, 1440, 1442; 375 thẻ 343px; "Tạo alias", "Tạo admin" cùng hàng tiêu đề sát mép phải; ô lọc và bảng trong một thẻ', async ({ page }) => {
+  test('SPEC-6/AC-132 Tài khoản: khối nội dung gồm lề 16px theo phần bên phải sidebar 220px ở 1280, 1660, 1662, 1920; ẩn sidebar ở 1920 rồi 1439, 1440, 1442; 375 thẻ 343px; "Tạo alias", "Tạo admin" cùng hàng tiêu đề sát mép phải; ô lọc và bảng trong một thẻ', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockAdmin(page, {
       accounts: () => ({
@@ -76,13 +76,13 @@ test.describe('bề rộng và thẻ trang quản trị', () => {
     await page.goto('/admin/accounts');
     const heading = page.getByRole('heading', { name: 'Tài khoản', level: 1 });
     await expect(page.getByRole('table')).toBeVisible();
-    // Có sidebar: khối = phần bên phải sidebar (1072 ở 1280), thẻ 1040px cách mép sidebar 16px.
+    // Có sidebar: khối = phần bên phải sidebar (1060 ở 1280), thẻ 1028px cách mép sidebar 16px.
     const sidebarWidths: Array<[number, number, number, number]> = [
       // [bề rộng, khối, thẻ, thẻ cách mép sidebar]
-      [1280, 1072, 1040, 16],
-      [1648, 1440, 1408, 16],
-      [1650, 1440, 1408, 17],
-      [1920, 1440, 1408, 152],
+      [1280, 1060, 1028, 16],
+      [1660, 1440, 1408, 16],
+      [1662, 1440, 1408, 17],
+      [1920, 1440, 1408, 146],
     ];
     for (const [width, block, cardWidth, fromSidebar] of sidebarWidths) {
       await page.setViewportSize({ width, height: 900 });
@@ -90,7 +90,7 @@ test.describe('bề rộng và thẻ trang quản trị', () => {
       expect(Math.round(shell.width)).toBe(block);
       expect(Math.round(surface.width)).toBe(cardWidth);
       expect(Math.round(surface.x - SIDEBAR)).toBe(fromSidebar);
-      if (width === 1648) expect(Math.round(width - (surface.x + surface.width))).toBe(16);
+      if (width === 1660) expect(Math.round(width - (surface.x + surface.width))).toBe(16);
       if (width === 1280) {
         const createAlias = page.getByRole('button', { name: 'Tạo alias' });
         const createAdmin = page.getByRole('button', { name: 'Tạo admin' });
@@ -306,7 +306,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await expectNoPageScroll(page, 768);
     const card = cardOf(page, table).first();
     const cardBox = await box(card);
-    expect(Math.round(cardBox.width)).toBe(528);
+    expect(Math.round(cardBox.width)).toBe(516);
     const tableBox = await box(table);
     expect(tableBox.width).toBeGreaterThanOrEqual(880);
     expect(tableBox.width).toBeGreaterThan(cardBox.width);
@@ -318,7 +318,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
     await expect(page.locator('.app-shell-menu')).toBeHidden();
     await expect(page.locator('.app-shell-switcher')).toBeHidden();
-    expect((await box(page.locator('.app-bottom-nav'))).height).toBe(56);
+    expect((await box(page.locator('.app-bottom-nav'))).height).toBe(60);
     await expect(page.locator('.app-bottom-nav .app-nav-item')).toHaveCount(4);
     await expect(page.locator('.view-row a')).toHaveCount(MENU_COUNT);
     const displays = await table.locator('tbody tr').evaluateAll((rows) => rows.map((row) => getComputedStyle(row).display));
@@ -405,7 +405,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     }
   });
 
-  test('SPEC-6/AC-161 Tài khoản ở 768, địa chỉ 80 ký tự: bảng >= 880px trong thẻ 528px, kéo thẻ thì nội dung dịch chuyển, nút nằm trong thẻ và bấm được, trang không cuộn', async ({ page }) => {
+  test('SPEC-6/AC-161 Tài khoản ở 768, địa chỉ 80 ký tự: bảng >= 880px trong thẻ 516px, kéo thẻ thì nội dung dịch chuyển, nút nằm trong thẻ và bấm được, trang không cuộn', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, { accounts: accountRows });
     await page.goto('/admin/accounts');
@@ -413,7 +413,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await expect(table).toBeVisible();
     await expect(page.locator('.app-shell-menu')).toBeVisible();
     const scroller = cardOf(page, table).first();
-    const cardBox = await dragCardToEnd(page, scroller, table, { cardWidth: 528, minTable: 880, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, scroller, table, { cardWidth: 516, minTable: 880, viewport: 768 });
     await expectNoWrapLabels(table);
     // Dòng setup incomplete: "Xem bước", "Đặt lại mật khẩu", "Xóa", "Cấp vai trò admin"; dòng đang bật: thêm "Tắt login" (Xem bước và Tắt login không cùng dòng, xem báo cáo).
     const lan = table.locator('tbody tr').first();
@@ -424,7 +424,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.screenshot({ path: shot('SPEC-6-AC-161', 768) });
   });
 
-  test('SPEC-6/AC-162 Hub ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, mọi nút ở cột Thao tác trong thẻ và bấm được', async ({ page }) => {
+  test('SPEC-6/AC-162 Hub ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, mọi nút ở cột Thao tác trong thẻ và bấm được', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       hubs: () => ({ items: [hubItem(1, { address: LONG('hub-bat'), load_google: 30, capacity: 30 }), hubItem(2, { address: LONG('hub-tat'), state: 'disabled' })] }),
@@ -432,7 +432,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.goto('/admin/hubs');
     const table = page.getByRole('table', { name: 'Hub' });
     await expect(table).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     const rows = table.locator('tbody tr');
     for (const [row, names] of [[rows.nth(0), ['Tắt hub', 'Sửa sức chứa']], [rows.nth(1), ['Bật hub', 'Sửa sức chứa']]] as const) {
@@ -444,20 +444,20 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.screenshot({ path: shot('SPEC-6-AC-162', 768) });
   });
 
-  test('SPEC-6/AC-163 Audit ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, cột cuối trong thẻ, cột không đè nhau', async ({ page }) => {
+  test('SPEC-6/AC-163 Audit ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, cột cuối trong thẻ, cột không đè nhau', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, { audit: () => [auditEntry(1, { actor: LONG('quan-tri'), target: LONG('muc-tieu') })] });
     await page.goto('/admin/audit');
     const table = page.getByRole('table', { name: 'Nhật ký audit' });
     await expect(table).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.locator('tbody tr').first().locator('td').last(), cardBox, false);
     await expectCellsApart(table);
     await page.screenshot({ path: shot('SPEC-6-AC-163', 768) });
   });
 
-  test('SPEC-6/AC-164 Đối soát ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, "Đánh dấu đã xem" trong thẻ và bấm được', async ({ page }) => {
+  test('SPEC-6/AC-164 Đối soát ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, "Đánh dấu đã xem" trong thẻ và bấm được', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       v3: {
@@ -475,14 +475,14 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.goto('/admin/reconciliation');
     const table = page.locator('.reconciliation-table');
     await expect(table).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.getByRole('button', { name: 'Đánh dấu đã xem' }), cardBox);
     await expectCellsApart(table);
     await page.screenshot({ path: shot('SPEC-6-AC-164', 768) });
   });
 
-  test('SPEC-6/AC-165 Kiểm delegation ở 768: bảng kết quả >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, cột Giải thích trong thẻ', async ({ page }) => {
+  test('SPEC-6/AC-165 Kiểm delegation ở 768: bảng kết quả >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, cột Giải thích trong thẻ', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       v3: { delegation: () => ({ status: 200, body: { results: [{ subject: LONG('doi-tuong'), scope: 'gmail.modify', ok: false, explanation: 'Thiếu scope. '.repeat(24).slice(0, 300) }] } }) },
@@ -491,7 +491,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.getByRole('button', { name: 'Kiểm delegation' }).click();
     const table = page.getByRole('region', { name: 'Kiểm delegation' }).locator('table');
     await expect(table).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, page.locator('table')).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, page.locator('table')).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.locator('tbody tr').first().locator('td').last(), cardBox, false);
     await expectCellsApart(table);
@@ -500,7 +500,7 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
 
   const upgradePreview: MockHandler = ({ body }) => ({ status: 200, body: { items: (body.addresses as string[]).map((address) => ({ address, action: 'already_group' })) } });
 
-  test('SPEC-6/AC-166 xem trước Nâng cấp alias ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, "Hoàn tác" trong thẻ và bấm được', async ({ page }) => {
+  test('SPEC-6/AC-166 xem trước Nâng cấp alias ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, "Hoàn tác" trong thẻ và bấm được', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, { v3: { upgradePreview } });
     await page.goto('/admin/upgrades');
@@ -508,14 +508,14 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.getByRole('button', { name: 'Xem trước' }).click();
     const table = page.locator('.upgrades-table');
     await expect(table).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.getByRole('button', { name: 'Hoàn tác' }), cardBox);
     await expectCellsApart(table);
     await page.screenshot({ path: shot('SPEC-6-AC-166', 768) });
   });
 
-  test('SPEC-6/AC-167 bảng lỗi theo alias của Thông báo ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, cột "Lỗi" trong thẻ', async ({ page }) => {
+  test('SPEC-6/AC-167 bảng lỗi theo alias của Thông báo ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, cột "Lỗi" trong thẻ', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       v3: {
@@ -533,14 +533,14 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận gửi' }).click();
     const table = page.locator('.announcements-table');
     await expect(table).toBeVisible({ timeout: 10_000 });
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).first(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.locator('tbody tr').first().locator('td').last(), cardBox, false);
     await expectCellsApart(table);
     await page.screenshot({ path: shot('SPEC-6-AC-167', 768) });
   });
 
-  test('SPEC-6/AC-168 kết quả chạy Nâng cấp alias ở 768: bảng >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, "Hoàn tác" trong thẻ và bấm được', async ({ page }) => {
+  test('SPEC-6/AC-168 kết quả chạy Nâng cấp alias ở 768: bảng >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, "Hoàn tác" trong thẻ và bấm được', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       v3: {
@@ -559,14 +559,14 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await expect(page.getByText('Đã nâng cấp')).toBeVisible();
     const table = page.locator('.upgrades-table').last();
     await expect(table.getByText('Không nhận thư: 2 giây')).toBeVisible();
-    const cardBox = await dragCardToEnd(page, cardOf(page, table).last(), table, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, table).last(), table, { cardWidth: 516, minTable: 640, viewport: 768 });
     await expectNoWrapLabels(table);
     await expectInsideAndClickable(table.getByRole('button', { name: 'Hoàn tác' }), cardBox);
     await expectCellsApart(table);
     await page.screenshot({ path: shot('SPEC-6-AC-168', 768) });
   });
 
-  test('SPEC-6/AC-169 danh sách bước chuyển đổi ở 768: danh sách >= 640px trong thẻ 528px, kéo thẻ thì dịch chuyển, bước cuối trong thẻ', async ({ page }) => {
+  test('SPEC-6/AC-169 danh sách bước chuyển đổi ở 768: danh sách >= 640px trong thẻ 516px, kéo thẻ thì dịch chuyển, bước cuối trong thẻ', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await mockAdmin(page, {
       v3: {
@@ -593,24 +593,24 @@ test.describe('ngưỡng 768px và bảng cuộn ngang trong thẻ', () => {
     await page.getByRole('button', { name: 'Xem trước' }).click();
     const list = page.getByRole('list', { name: 'Xem trước' });
     await expect(list.getByRole('listitem')).toHaveCount(2);
-    const cardBox = await dragCardToEnd(page, cardOf(page, list).first(), list, { cardWidth: 528, minTable: 640, viewport: 768 });
+    const cardBox = await dragCardToEnd(page, cardOf(page, list).first(), list, { cardWidth: 516, minTable: 640, viewport: 768 });
     // Mục dài hơn thẻ nên mép trái nằm ngoài khi kéo hết cỡ; chỉ mép phải (cuối dòng kết quả) phải trong thẻ.
     await expectInsideAndClickable(list.getByRole('listitem').last(), cardBox, false, false);
     await page.screenshot({ path: shot('SPEC-6-AC-169', 768) });
   });
 
-  test('SPEC-6/AC-170 Tài khoản ở 999 (thẻ 759px, cuộn ngang), 1000 (thẻ 760px) và 1280 (thẻ 1040px): từ 1000px bảng vừa thẻ, không cuộn ngang, mọi nút trong thẻ', async ({ page }) => {
+  test('SPEC-6/AC-170 Tài khoản ở 999 (thẻ 747px, cuộn ngang), 1000 (thẻ 748px) và 1280 (thẻ 1028px): từ 1000px bảng vừa thẻ, không cuộn ngang, mọi nút trong thẻ', async ({ page }) => {
     await page.setViewportSize({ width: 999, height: 900 });
     await mockAdmin(page, { accounts: accountRows });
     await page.goto('/admin/accounts');
     const table = page.getByRole('table', { name: 'Tài khoản' });
     await expect(table).toBeVisible();
     const scroller = cardOf(page, table).first();
-    const cardBox = await dragCardToEnd(page, scroller, table, { cardWidth: 759, minTable: 880, viewport: 999 });
+    const cardBox = await dragCardToEnd(page, scroller, table, { cardWidth: 747, minTable: 880, viewport: 999 });
     for (const button of await table.locator('.account-actions button').all()) await expectInsideAndClickable(button, cardBox);
     await page.screenshot({ path: shot('SPEC-6-AC-170', 999) });
 
-    for (const [width, cardWidth] of [[1000, 760], [1280, 1040]] as const) {
+    for (const [width, cardWidth] of [[1000, 748], [1280, 1028]] as const) {
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await expect(table).toBeVisible();
