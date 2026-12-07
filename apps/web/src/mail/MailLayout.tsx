@@ -314,6 +314,13 @@ export function MailLayout() {
                 <>
                   {kind === 'list' && <Outlet />}
                   <div className="reader-empty">
+                    {/* SPEC-5/AC-119, SRC-158 nav w1280: hình minh họa phong bì, chỉ trang trí. */}
+                    <svg viewBox="0 0 96 72" width="96" height="72" aria-hidden="true" focusable="false">
+                      <g data-envelope="">
+                        <rect x="8" y="12" width="80" height="52" rx="8" />
+                        <path d="M10 18l38 28 38-28" />
+                      </g>
+                    </svg>
                     <h2>{strings.conversation.selectPrompt}</h2>
                   </div>
                 </>

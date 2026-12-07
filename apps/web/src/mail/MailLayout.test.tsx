@@ -781,6 +781,21 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     expect(pathOf(router)).toBe('/inbox');
   });
 
+  // PLAN-6/TK-43, SPEC-5/R-23, SRC-158 nav w1280: khung đọc trống có hình minh họa phong bì (SVG nội tuyến, trang trí) và lời "Chọn một thư để đọc".
+  it('SPEC-5/AC-119 khung đọc trống ở 1280 có hình minh họa phong bì (SVG nội tuyến ẩn với trình đọc màn hình) cùng "Chọn một thư để đọc", tô bằng token', async () => {
+    open('/mail');
+    await screen.findByText('Thư T1');
+    const empty = readerPane().querySelector('.reader-empty')!;
+    const svg = empty.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg!.getAttribute('aria-hidden')).toBe('true');
+    expect(svg!.querySelector('[data-envelope]')).not.toBeNull();
+    expect(empty.textContent).toContain('Chọn một thư để đọc');
+    expect(within(readerPane()).queryByRole('img')).toBeNull();
+    expect(layoutCss).toMatch(/\.reader-empty svg\s*\{[^}]*stroke:\s*var\(--/);
+    expect(layoutCss).not.toMatch(/\.reader-empty[^{]*\{[^}]*#[0-9a-fA-F]{3,6}/);
+  });
+
   it('SPEC-5/AC-120 bấm một dòng: skeleton "Đang tải thư" khi chờ, lỗi thì banner "Không tải được thư." có Try again (danh sách vẫn hiện), bấm Try again thì hiện hội thoại', async () => {
     let release: (response: Response) => void = () => undefined;
     let calls = 0;

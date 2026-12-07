@@ -79,3 +79,16 @@
   box-shadow: none; /* SRC-158#L63 */
   font-weight: 700;
 }
+
+/* PLAN-6/TK-43, SPEC-5/AC-119, R-23: khung đọc trống xếp hình phong bì phía trên lời nhắc, tô bằng token. */
+.mail-reader-pane .reader-empty {
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.reader-empty svg {
+  fill: var(--surface-muted);
+  stroke: var(--border);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
