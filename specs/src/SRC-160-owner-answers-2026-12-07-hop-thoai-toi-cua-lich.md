@@ -2,15 +2,15 @@
 id: SRC-160
 title: Owner answers 2026-12-07 hop thoai toi cua Lich
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:d3f26d0e140368cf0f98ef73
 ---
 Owner answers 2026-12-07 hộp thoại tối của Lịch (owner: HoaNguyen)
 
