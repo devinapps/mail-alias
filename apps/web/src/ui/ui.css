@@ -373,7 +373,7 @@
   border-radius: 20px; /* SRC-158#L63: FAB bo 20 */
   background: var(--primary);
   color: var(--on-primary);
-  box-shadow: var(--shadow-popup);
+  box-shadow: var(--shadow-primary); /* SPEC-5/AC-79: nút Soạn thư nổi không bóng ở chế độ Tối */
   text-decoration: none;
   cursor: pointer;
 }
