@@ -7,7 +7,7 @@ owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-7-1.0.0.md
 parent: []
 supersedes:
 approved_by:
