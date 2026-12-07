@@ -310,13 +310,13 @@ describe('khung màn hình mail', () => {
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
     expect(search.closest('header.session-bar')).not.toBeNull();
     expect(document.querySelector('.mail-nav')).toBeNull();
-    // AC 4.0.0: bên phải sidebar là danh sách rồi khung đọc (route hội thoại giữ nguyên); không thanh dưới, không nút nổi; cột danh sách clamp(340px, 33vw, 420px), không kéo được.
+    // AC 4.0.0: bên phải sidebar là danh sách rồi khung đọc (route hội thoại giữ nguyên); không thanh dưới, không nút nổi; cột danh sách 380px từ 1040, không kéo được.
     await screen.findByText('Thư của inbox');
     const split = document.querySelector('.mail-split') as HTMLElement;
     expect(Array.from(split.children).map((pane) => pane.className)).toEqual(['mail-list-pane', 'mail-reader-pane']);
     expect(within(split.children[0] as HTMLElement).getByText('Thư của inbox')).toBeTruthy();
     expect(document.querySelector('.app-bottom-nav, .floating-action')).toBeNull();
-    expect(layoutCss).toMatch(/\.mail-split\s*\{[^}]*grid-template-columns:\s*clamp\(340px, 33vw, 420px\) minmax\(0, 1fr\)/);
+    expect(layoutCss).toMatch(/@media \(min-width: 1040px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns:\s*380px minmax\(0, 1fr\)/);
     expect(layoutCss).not.toMatch(/resize\s*:/);
   });
 
@@ -626,14 +626,14 @@ describe('khung màn hình mail', () => {
     expect(fab()).toBeNull();
     expect(document.querySelector('.mail-reader-pane')).not.toBeNull();
     // Dưới 768px khung đọc không cố định: danh sách và khung đọc xếp một cột (luật nằm trong media query từ 768px).
-    expect(layoutCss).toMatch(/@media \(min-width: 768px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns/);
+    expect(layoutCss).toMatch(/@media \(min-width: 1040px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns/);
     expect(layoutCss).toMatch(/\.mail-reader-pane\s*\{[^}]*overflow-x:\s*hidden/);
   });
 
-  it('SPEC-5/AC-141 cột danh sách clamp(340px, 33vw, 420px) tính theo cửa sổ nên ẩn sidebar bằng ☰ không đổi bề rộng', async () => {
+  it('SPEC-5/AC-141 cột danh sách 380px cố định từ 1040 nên ẩn sidebar bằng ☰ không đổi bề rộng', async () => {
     open('/inbox');
     await screen.findByText('Thư của inbox');
-    expect(layoutCss).toContain('clamp(340px, 33vw, 420px)');
+    expect(layoutCss).toContain('grid-template-columns: 380px minmax(0, 1fr)');
     const before = document.querySelector('.mail-split')?.className;
     fireEvent.click(screen.getByRole('button', { name: '☰' }));
     expect(document.querySelector('.mail-split')?.className).toBe(before);
@@ -850,7 +850,7 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     }
   });
 
-  it('SPEC-5/AC-129 bấm dòng T1 ở Inbox rồi T2 ở Sent: URL là /mail/thread/<id> kèm ?view=<view đang xem>, cột danh sách giữ view; link không có view hiện Inbox; bề rộng cột 340-420 ở mọi lần', async () => {
+  it('SPEC-5/AC-129 bấm dòng T1 ở Inbox rồi T2 ở Sent: URL là /mail/thread/<id> kèm ?view=<view đang xem>, cột danh sách giữ view; link không có view hiện Inbox; bề rộng cột 380 ở mọi lần', async () => {
     server.lists.sent = [{ threadId: 'T2', subject: 'Thư T2 đã gửi', unread: false }];
     const inbox = open('/inbox');
     await screen.findByText('Thư T1');
@@ -874,7 +874,7 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await screen.findByText('Nội dung Thư T1');
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
     expect(direct.state.location.pathname).toBe('/mail/thread/T1');
-    expect(layoutCss).toMatch(/clamp\(340px, 33vw, 420px\)/);
+    expect(layoutCss).toMatch(/grid-template-columns: 380px minmax\(0, 1fr\)/);
   });
   const readerBar = () => document.querySelector('.conversation-bar') as HTMLElement;
   const unreadDots = () => screen.queryAllByRole('img', { name: threadListStrings.unread });

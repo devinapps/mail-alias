@@ -17,6 +17,7 @@ import { ViewRow } from './ViewRow';
 // jsdom không nạp CSS: kích thước và màu kiểm qua luật CSS (e2e đo giá trị tính ra).
 const uiCss = readFileSync(join(__dirname, 'ui.css'), 'utf8');
 const tokensCss = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+const mailLayoutCss = readFileSync(join(__dirname, '..', 'mail', 'mail-layout.css'), 'utf8');
 const sessionBarCss = readFileSync(join(__dirname, '..', 'auth', 'session-bar.css'), 'utf8');
 const rule = (css: string, selector: string): string => {
   const match = css.match(new RegExp(`^${selector.replace(/[.[\]()*:']/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm'));
@@ -137,10 +138,10 @@ describe('AppShell', () => {
     // Bộ chuyển ứng dụng chỉ nằm ở thanh trên: không còn cột icon.
     expect(screen.getAllByRole('navigation', { name: 'Ứng dụng' })).toHaveLength(1);
     expect(document.querySelectorAll('header')).toHaveLength(1);
-    // Kích thước theo token: sidebar 208px nền surface-muted (jsdom không nạp CSS).
+    // Kích thước theo token: sidebar 220px nền page (jsdom không nạp CSS).
     expect(rule(uiCss, '.app-shell')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
     expect(uiCss).toMatch(/grid-template-columns:\s*var\(--sidebar-width\)\s+minmax\(0,\s*1fr\)/);
-    expect(uiCss).toMatch(/\.app-shell-menu\s*\{[^}]*background:\s*var\(--surface-muted\)/);
+    expect(uiCss).toMatch(/\.app-shell-menu\s*\{[^}]*background:\s*var\(--page\)/);
   });
 
   it('SPEC-5/AC-61 (phần shell, TK-32) alias ở /inbox 1280: sidebar có nút tạo "Soạn thư"; nền trang là token --page #fbf7f2', () => {
@@ -294,7 +295,7 @@ describe('AppShell', () => {
     expect(within(screen.getByRole('navigation', { name: 'Chọn danh sách' })).getByRole('link', { name: 'Sent' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('TK-38 (phần shell của SPEC-5/AC-02): ở 375: thanh dưới cố định 56px nhãn 11px, nút Soạn thư tròn nổi trên thanh dưới cách 16px; vùng nội dung có đệm đáy 56+16+nút nổi+16; ở 1280 không có thanh dưới, hàng chọn view hay nút nổi', () => {
+  it('TK-38 (phần shell của SPEC-5/AC-02): ở 375: thanh dưới cố định 60px nhãn 11px, nút Soạn thư tròn nổi trên thanh dưới cách 16px; vùng nội dung có đệm đáy 56+16+nút nổi+16; ở 1280 không có thanh dưới, hàng chọn view hay nút nổi', () => {
     setWidth(375);
     open('/inbox');
     expect(rule(uiCss, '.app-bottom-nav')).toMatch(/position:\s*fixed/);
@@ -304,7 +305,7 @@ describe('AppShell', () => {
     expect(rule(uiCss, '.floating-action')).toMatch(/position:\s*fixed/);
     expect(rule(uiCss, '.floating-action')).toMatch(/bottom:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)/);
     expect(rule(uiCss, '.floating-action')).toMatch(/right:\s*var\(--gutter\)/);
-    expect(rule(uiCss, '.floating-action')).toMatch(/border-radius:\s*var\(--radius-pill\)/);
+    expect(rule(uiCss, '.floating-action')).toMatch(/border-radius:\s*20px/);
     expect(uiCss).toMatch(/\.app-shell-content\[data-bottom='nav'\]\s*\{[^}]*padding-bottom:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)/);
     expect(uiCss).toMatch(/\.app-shell-content\[data-bottom='fab'\]\s*\{[^}]*padding-bottom:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\) \+ var\(--fab-size\) \+ var\(--space-4\)\)/);
     expect(document.querySelector('.app-shell-content')!.getAttribute('data-bottom')).toBe('fab');
@@ -460,5 +461,79 @@ describe('AppShell', () => {
     expect(compose.classList.contains('app-create')).toBe(true);
     expect(compose.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     expect(compose.firstElementChild?.classList.contains('lucide-plus')).toBe(true);
+  });
+});
+
+// PLAN-6/TK-42, SPEC-5/R-01, R-17, R-22 (SRC-158#L63-L65): shell của design system 1.5. jsdom không nạp CSS nên kích thước kiểm qua token và luật CSS (e2e đo giá trị tính ra).
+describe('AppShell 1.5 (PLAN-6/TK-42)', () => {
+  const wideTokens = tokensCss.match(/@media \(min-width: 768px\) \{\s*:root \{([^}]*)\}/)?.[1] ?? '';
+  const baseTokens = tokensCss.match(/^:root \{([^}]*)\}/m)![1]!;
+  beforeEach(() => {
+    sessionStore.reset();
+    sessionStore.set(alias);
+    appShellStore.reset();
+    preferencesStore.set({ theme: 'system', lang: 'vi' });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('SPEC-5/AC-48 và SPEC-5/AC-20 w1280: thanh trên cao 60px nền surface viền border, không dải gradient; sidebar 220px nền page; nút Soạn thư pill cao 46px; mục đang chọn nền accent-soft không bóng', () => {
+    expect(wideTokens).toMatch(/--shell-bar-height:\s*60px/);
+    expect(baseTokens).toMatch(/--sidebar-width:\s*220px/);
+    expect(sessionBarCss).not.toMatch(/\.session-bar::after/);
+    expect(sessionBarCss).not.toMatch(/linear-gradient/);
+    expect(uiCss).not.toMatch(/var\(--shell-bar-height\) - 2px/);
+    expect(uiCss).toMatch(/\.app-shell-menu\s*\{[^}]*background:\s*var\(--page\)/);
+    const create = rule(uiCss, '.app-create,\n.ui-button[data-variant].app-create');
+    expect(create).toMatch(/min-height:\s*46px/);
+    expect(create).toMatch(/border-radius:\s*(9999px|var\(--radius-pill\))/);
+    const active = rule(mailLayoutCss, ".mail-nav-group a[aria-current='page']");
+    expect(active).toMatch(/background:\s*var\(--accent-soft\)/);
+    expect(active).toMatch(/box-shadow:\s*none/);
+  });
+
+  it('SPEC-5/AC-153 w375: thanh trên 56px (token gốc), thanh thao tác của hội thoại cao bằng token đó và dính ngay dưới thanh trên, không còn dải 2px', () => {
+    expect(baseTokens).toMatch(/--shell-bar-height:\s*56px/);
+    const conversationCss = readFileSync(join(__dirname, '..', 'mail', 'conversation.css'), 'utf8');
+    expect(conversationCss).toMatch(/top:\s*var\(--shell-bar-height\);/);
+    expect(conversationCss).not.toMatch(/--shell-bar-height\) \+ 2px/);
+  });
+
+  it('SPEC-5/AC-02 w375: thanh dưới 60px, mục đang mở là viên thuốc accent-soft sau icon; nút nổi 56px bo 20, cách thanh dưới 16px', () => {
+    expect(baseTokens).toMatch(/--bottom-nav-height:\s*60px/);
+    setWidth(375);
+    open('/inbox');
+    const current = document.querySelector('.app-bottom-nav [aria-current="page"]')!;
+    expect(current.querySelector('.app-nav-icon svg')).not.toBeNull();
+    expect(rule(uiCss, ".app-bottom-nav .app-nav-item[aria-current='page']")).toMatch(/background:\s*none/);
+    const pill = rule(uiCss, ".app-bottom-nav .app-nav-item[aria-current='page'] .app-nav-icon");
+    expect(pill).toMatch(/background:\s*var\(--accent-soft\)/);
+    expect(rule(uiCss, '.app-bottom-nav .app-nav-icon')).toMatch(/border-radius:\s*var\(--radius-pill\)/);
+    expect(rule(uiCss, '.app-shell')).toMatch(/--fab-size:\s*56px/);
+    expect(rule(uiCss, '.floating-action')).toMatch(/border-radius:\s*20px/);
+    expect(rule(uiCss, '.ui-button.floating-action')).not.toMatch(/border-radius:\s*(999|var\(--radius-pill)/);
+    expect(rule(uiCss, '.floating-action')).toMatch(/bottom:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)/);
+  });
+
+  it('SPEC-5/AC-140 và SPEC-5/AC-141 ngưỡng 767, 768, 1039, 1040: sidebar từ 768; ba cột 380px chỉ từ 1040; 768 tới 1039 một cột, thư mở thay danh sách; khung đọc ở 768 tới 1039 có nút Quay lại (AC-167)', () => {
+    const grid = mailLayoutCss.match(/@media \(min-width: 1040px\) \{\s*\.mail-split \{([^}]*)\}/)?.[1] ?? '';
+    expect(grid).toMatch(/grid-template-columns:\s*380px\s+minmax\(0,\s*1fr\)/);
+    expect(mailLayoutCss).not.toMatch(/clamp\(340px/);
+    const hide = mailLayoutCss.match(/@media \(max-width: 1039\.98px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(hide).toMatch(/\.mail-split\[data-reading='true'\] > \.mail-list-pane/);
+    expect(hide).toMatch(/\.mail-split\[data-reading='false'\] > \.mail-reader-pane/);
+    const conversationCss = readFileSync(join(__dirname, '..', 'mail', 'conversation.css'), 'utf8');
+    expect(conversationCss).toMatch(/@media \(min-width: 1040px\) \{\s*\.conversation-bar \{[^}]*flex-wrap/);
+    expect(conversationCss).toMatch(/@media \(min-width: 1040px\) \{[\s\S]*?\.conversation-back \{\s*display:\s*none/);
+    // Sidebar (☰ và cột menu) vẫn theo ngưỡng 768 của AppShell.
+    for (const [width, sidebar] of [[767, false], [768, true], [1039, true], [1040, true]] as const) {
+      setWidth(width);
+      open('/inbox');
+      expect(Boolean(screen.queryByRole('navigation', { name: 'Các danh sách thư' }))).toBe(sidebar);
+      expect(Boolean(screen.queryByRole('button', { name: '☰' }))).toBe(sidebar);
+      cleanup();
+    }
   });
 });

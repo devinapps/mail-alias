@@ -47,10 +47,15 @@
   --radius-pill: 999px;
   --row-height-thread: 40px;
   --row-height-table: 44px;
-  --shell-bar-height: 52px;
-  --sidebar-width: 208px;
-  --bottom-nav-height: 56px;
+  --shell-bar-height: 56px; /* PLAN-6/TK-42 (SRC-158#L63-L65): 56px ở w375, 60px từ 768px (khối @media bên dưới) */
+  --sidebar-width: 220px;
+  --bottom-nav-height: 60px;
   --radius: var(--radius-card);
+}
+@media (min-width: 768px) {
+  :root {
+    --shell-bar-height: 60px;
+  }
 }
 
 /* SPEC-5/R-18 (SRC-78 Chế độ tối): đã chọn Tối. */

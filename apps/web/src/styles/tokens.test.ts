@@ -114,9 +114,9 @@ describe('token bán kính và kích thước 1.4 hướng A (PLAN-6/TK-31)', ()
     'radius-pill': '999px',
     'row-height-thread': '40px',
     'row-height-table': '44px',
-    'shell-bar-height': '52px',
-    'sidebar-width': '208px',
-    'bottom-nav-height': '56px',
+    'shell-bar-height': '56px',
+    'sidebar-width': '220px',
+    'bottom-nav-height': '60px',
   };
 
   it('SPEC-5/AC-13 tám token mới đúng giá trị ở chế độ Sáng', () => {

@@ -176,7 +176,7 @@ describe('route guard theo phiên và vai trò', () => {
     }
   });
   // PLAN-6/TK-08, SPEC-5/R-09: thanh phiên ở đầu mọi màn hình sau đăng nhập.
-  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng và duy nhất ở 1280: ☰, logo InApps, bộ chuyển ứng dụng, nút sáng/tối, nút tài khoản (avatar "N", "Nguyen An", "▾"); không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp; cao 52px, dải gradient 2px', async () => {
+  it('SPEC-5/AC-20 thanh phiên là hàng trên cùng và duy nhất ở 1280: ☰, logo InApps, bộ chuyển ứng dụng, nút sáng/tối, nút tài khoản (avatar "N", "Nguyen An", "▾"); không có Lịch sử bảo mật hay Đăng xuất hiện trực tiếp; cao 60px, không dải gradient', async () => {
     sessionStore.set(alias);
     fetchMock.mockImplementation(async () => respond(200, { threads: [], nextCursor: null }));
     const { container } = render(<RouterProvider router={createMemoryRouter([...mailRoutes, ...routes], { initialEntries: ['/inbox'] })} />);
@@ -199,9 +199,8 @@ describe('route guard theo phiên và vai trò', () => {
     expect(css).toMatch(/min-height:\s*var\(--shell-bar-height\)/);
     expect(css).toMatch(/background:\s*var\(--surface\)/);
     expect(css).toMatch(/border-bottom:\s*1px solid var\(--border\)/);
-    const strip = rule(sessionBarCss, '.session-bar::after');
-    expect(strip).toMatch(/height:\s*2px/);
-    expect(strip).toMatch(/linear-gradient\(90deg,\s*#f39748,\s*#ec503e\)/);
+    expect(sessionBarCss).not.toMatch(/\.session-bar::after/);
+    expect(sessionBarCss).not.toMatch(/linear-gradient/);
   });
 
   it('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi ở /change-password, 1280 và 375: chỉ có thanh trên với logo và nút tài khoản (avatar "N"); không có ☰, bộ chuyển ứng dụng, sidebar, thanh dưới, ô tìm hay nút sáng/tối', async () => {

@@ -28,7 +28,7 @@ export const appShellStore = {
   },
 };
 
-// Từ 768px: thanh trên có bộ chuyển ứng dụng và nút sáng/tối, sidebar 208px, vùng nội dung (RZ-19, SRC-149#L61, SRC-149#L62).
+// Từ 768px: thanh trên có bộ chuyển ứng dụng và nút sáng/tối, sidebar 220px, vùng nội dung (RZ-19, SRC-158#L63).
 // Nhỏ hơn 768px (bố cục 375, TK-38): không sidebar, ngăn kéo hay ☰; thanh trên chỉ logo, icon tìm, nút tài khoản; thanh dưới bốn mục (RZ-19, SRC-149#L63).
 const WIDE = '(min-width: 768px)';
 const isWide = () => typeof window.matchMedia !== 'function' || window.matchMedia(WIDE).matches;
