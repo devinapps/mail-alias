@@ -1,16 +1,16 @@
 ---
 id: DSN-2
 title: Kiến trúc Lịch (Calendar & Meet)
-version: 0.11.0
+version: 0.11.1
 status: approved
 owner: HoaNguyen
 risk: high
 review:
-parent: [SPEC-8@2.6.0]
+parent: [SPEC-8@2.7.0]
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-12-07
-approved_hash: sha256:fb0680df3070f1e624a1e9ad
+approved_hash: sha256:b76b5c121e17f3e2c285bf97
 ---
 
 # DSN-2: Kiến trúc Lịch (Calendar & Meet)
@@ -176,3 +176,4 @@ flowchart LR
 | 0.10.0 | 2026-12-01 | HoaNguyen | Approved revision of 0.9.0 (minor): Trích SRC-149 thay SRC-78 (theo design system 1.4 hướng A (SRC-149, SRC-148)); review skipped: chỉ đổi trích dẫn SRC-78 sang SRC-149 |
 | 0.11.0 | 2026-12-07 | Claude | Đổi trích SRC-149 sang SRC-158 (design 1.5, SRC-157#L18); giá trị đổi: không có, banner lỗi vẫn nền danger-soft, giữ dữ liệu, nút Thử lại (CMP-09, RZ-26; SRC-158#L69); realization không đổi |
 | 0.11.0 | 2026-12-07 | HoaNguyen | Approved revision of 0.10.0 (minor): design 1.5 hướng B: thay SRC-149 bằng SRC-158 (SRC-157#L18); đổi trích dẫn; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |
+| 0.11.1 | 2026-12-07 | HoaNguyen | Approved revision of 0.11.0 (patch): follow SPEC-8 2.7.0 (SRC-160): hộp thoại tối nền #2c2822; review skipped: repin theo SPEC-8 2.7.0, chỉ đổi màu hộp thoại tối, thiết kế không đổi |
