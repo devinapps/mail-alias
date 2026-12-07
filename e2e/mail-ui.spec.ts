@@ -182,7 +182,7 @@ test.describe('khung ứng dụng mail', () => {
     expect((await page.locator('.mail-reader-pane').boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width - 1);
     expect((await page.getByRole('listitem').first().boundingBox())!.x).toBeGreaterThanOrEqual(list.x);
     expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(251, 247, 242)']);
-    expect(await style(page.locator('ul.thread-list-rows'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    expect(await style(page.locator('ul.thread-list-rows'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(234, 223, 211)', '16px']);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-48') });
     // Mỗi view có ô icon (cha của svg) 28px bo 9: Inbox nền #fbeadf chữ #8a3b1c, bốn view còn lại nền #f1ebe3 chữ #5f564d.
@@ -207,7 +207,7 @@ test.describe('khung ứng dụng mail', () => {
     await expect(calendarMenu.getByRole('button')).toHaveText(['Tạo sự kiện']);
     expect(await createLooks(calendarMenu.getByRole('button', { name: 'Tạo sự kiện' }))).toEqual(mailCreate);
     expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(251, 247, 242)']);
-    expect(await style(page.locator('.cal-grid'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    expect(await style(page.locator('.cal-grid'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(234, 223, 211)', '16px']);
     // SRC-75: Hộp thư không còn tiêu đề hiện; Lịch và Drive cùng kiểu tiêu đề.
     const calendarTitle = await style(page.locator('.cal-title'), TITLE);
     await expect(calendarMenu.getByRole('link')).toHaveCount(0);
@@ -227,7 +227,7 @@ test.describe('khung ứng dụng mail', () => {
     await page.getByText('Báo cáo').first().waitFor();
     await page.keyboard.press('/');
     await expect(box).toBeFocused();
-    expect(await style(page.locator('.drive-list'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
+    expect(await style(page.locator('.drive-list'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(234, 223, 211)', '16px']);
     expect(await style(page.locator('.drive-breadcrumb li').last(), TITLE)).toEqual(calendarTitle);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49') });
