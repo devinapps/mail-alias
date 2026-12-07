@@ -5,7 +5,7 @@ rules: sha256:e8d149303fa3
 date: 2026-12-07
 review_of: SPEC-5
 version: 5.0.0
-reviewed_hash: sha256:5f04f33285341c988360184c
+reviewed_hash: sha256:9a1678ff709ba5fde8ecdf5a
 ---
 
 # Review SPEC-5 5.0.0
@@ -125,3 +125,9 @@ reviewed_hash: sha256:5f04f33285341c988360184c
 ## Bị loại
 
 0 finding thiếu path:line hợp lệ. Đầu ra thô: `/Users/honda/.skyline-guard/reports/mailalias/2026-12-07-codex-SPEC-5-5.0.0.raw.log`
+
+## Re-stamps
+
+| Date | From | To | Note |
+| --- | --- | --- | --- |
+| 2026-12-07 | sha256:5f04f33285341c988360184c | sha256:9a1678ff709ba5fde8ecdf5a | chỉ đổi cách dẫn SRC-149 sang lời văn bản 1.4 sau khi SRC-158 duyệt; nội dung rule không đổi, tôi tự kiểm |
