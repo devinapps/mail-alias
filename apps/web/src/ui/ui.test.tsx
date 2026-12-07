@@ -110,3 +110,26 @@ describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () =>
     expect(rule('.app-card,\n.thread-list-rows')).toMatch(/border-radius:\s*var\(--radius-card\)/);
   });
 });
+
+// PLAN-6/TK-44, SPEC-5/R-02, R-10 (SRC-158#L92, SRC-158#L94): banner lỗi danger-soft và vòng focus 4px lấy từ token, đổi giá trị ở chế độ Tối.
+describe('banner lỗi và vòng focus theo token (PLAN-6/TK-44)', () => {
+  const uiCss = readFileSync(join(__dirname, 'ui.css'), 'utf8');
+  const composeCss = readFileSync(join(__dirname, '..', 'mail', 'compose.css'), 'utf8');
+  const block = (css: string, selector: string): string => {
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) throw new Error(`thiếu luật ${selector}`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('SPEC-5/AC-171 .ui-error-banner dùng nền --danger-soft và chữ --danger-soft-text (Sáng #f9ebe8 / #8f2a1f, Tối #38221f / #e3aaa1) ở mọi nơi, không chỉ trong danh sách', () => {
+    const banner = block(uiCss, '.ui-error-banner');
+    expect(banner).toMatch(/background:\s*var\(--danger-soft\)/);
+    expect(banner).toMatch(/color:\s*var\(--danger-soft-text\)/);
+  });
+
+  it('SPEC-5/AC-171 ô Tiêu đề khi focus: viền --primary kèm vòng 0 0 0 4px var(--focus-ring) (Tối rgb(185 121 90 / 40%))', () => {
+    const focus = block(composeCss, ".compose-card input[type='text']:focus,\n.compose-card textarea:focus");
+    expect(focus).toMatch(/border-color:\s*var\(--primary\)/);
+    expect(focus).toMatch(/box-shadow:\s*0 0 0 4px var\(--focus-ring\)/);
+  });
+});

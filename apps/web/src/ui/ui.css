@@ -51,7 +51,8 @@
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--danger);
   border-radius: var(--radius-card); /* SPEC-5/R-04 */
-  color: var(--danger);
+  background: var(--danger-soft); /* SPEC-5/R-02, SRC-158#L92 */
+  color: var(--danger-soft-text);
 }
 .ui-error-banner p {
   margin: 0;

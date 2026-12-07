@@ -41,9 +41,9 @@
 }
 .compose-card input[type='text']:focus,
 .compose-card textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--primary); /* SPEC-5/R-10, SRC-158#L94 */
   outline: 0;
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 .compose-card fieldset {
   min-width: 0;

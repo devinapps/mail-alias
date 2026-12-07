@@ -1816,7 +1816,7 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     }
   });
 
-  test('SPEC-5/AC-06 lần tải đầu lỗi (chế độ Sáng): banner nền #fef2f2 có nút "Try again" phía trên danh sách và 0 dòng thư', async ({ page }) => {
+  test('SPEC-5/AC-06 lần tải đầu lỗi (chế độ Sáng): banner nền #f9ebe8 chữ #8f2a1f có nút "Try again" phía trên danh sách và 0 dòng thư', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
     await mockApi(page, { threads: () => 503 });
@@ -1824,8 +1824,35 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     const banner = page.locator('.thread-list').getByRole('alert');
     await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
-    expect(await banner.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(254, 242, 242)', 'rgb(153, 27, 27)']);
+    expect(await banner.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(249, 235, 232)', 'rgb(143, 42, 31)']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-06-tk34') });
+  });
+
+  test('SPEC-5/AC-171 chế độ Tối ở 1280: banner lỗi tải đầu của Inbox nền #38221f chữ #e3aaa1 với "Try again"; ô Tiêu đề focus có viền #b9795a và vòng 0 0 0 4px rgb(185 121 90 / 40%)', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'dark' })));
+    await mockApi(page, { threads: () => 503 });
+    await page.goto('/inbox');
+    const banner = page.locator('.thread-list').getByRole('alert');
+    await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(await banner.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(56, 34, 31)', 'rgb(227, 170, 161)']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-171-banner') });
+  });
+
+  test('SPEC-5/AC-171 chế độ Tối ở 1280, /mail/compose: ô Tiêu đề focus có viền #b9795a và vòng 0 0 0 4px rgb(185 121 90 / 40%)', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'dark' })));
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/signature', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
+    await page.goto('/mail/compose');
+    const subject = page.getByLabel('Subject');
+    await expect(subject).toBeVisible();
+    await subject.click();
+    await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(185, 121, 90)');
+    expect(await subject.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('rgba(185, 121, 90, 0.4) 0px 0px 0px 4px');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-171-focus') });
   });
 
   test('SPEC-5/AC-11 ở 1280: tiêu đề 200 ký tự và snippet 300 ký tự cùng một dòng chữ trong thẻ cao 76px, phần dài bị cắt bằng dấu ba chấm, không xuống hàng; ba tên người gửi rồi "+2"', async ({ page }, testInfo) => {
