@@ -86,7 +86,7 @@ test.describe('trang đăng nhập', () => {
     await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeEnabled();
   });
 
-  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #b8380f nằm trên các ô', async ({ page }) => {
+  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #a84627 nằm trên các ô', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu hiện tại').fill('Aa1!aaaa');
@@ -97,7 +97,7 @@ test.describe('trang đăng nhập', () => {
     const notice = page.getByRole('status');
     await expect(notice).toHaveText('Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới.');
     const style = await notice.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).borderTopColor]);
-    expect(style).toEqual(['rgb(184, 56, 15)', 'rgb(184, 56, 15)']);
+    expect(style).toEqual([ACCENT, ACCENT]);
     const [noticeBox, fieldBox] = [(await notice.boundingBox())!, (await page.getByLabel('Địa chỉ email').boundingBox())!];
     expect(noticeBox.y).toBeLessThan(fieldBox.y);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-05') });
@@ -162,7 +162,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-08') });
   });
 
-  test('SPEC-7/AC-09 nhập lại không khớp: banner #b91c1c, ô nhập lại viền #b91c1c, 0 request được gửi', async ({ page }) => {
+  test('SPEC-7/AC-09 nhập lại không khớp: banner màu #b4483b, ô nhập lại viền #b4483b, 0 request được gửi', async ({ page }) => {
     await mockAuth(page);
     const requests: string[] = [];
     page.on('request', (request) => request.url().includes('/api/auth/password') && requests.push(request.url()));
@@ -177,7 +177,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-09') });
   });
 
-  test('SPEC-7/AC-10 PASSWORD_POLICY với hai yêu cầu vi phạm: banner có câu dẫn và đúng hai dòng', async ({ page }) => {
+  test('SPEC-7/AC-10 PASSWORD_POLICY với hai yêu cầu vi phạm: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b có câu dẫn và đúng hai dòng', async ({ page }) => {
     await mockAuth(page, { password: () => 400, passwordErrorCode: 'PASSWORD_POLICY', passwordViolations: ['too_short', 'missing_special'] });
     await page.goto('/change-password');
     await fillPasswords(page, 'Abcdef1', 'Abcdef1');
@@ -185,7 +185,7 @@ test.describe('trang đổi mật khẩu', () => {
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Mật khẩu mới chưa đạt các yêu cầu sau:');
     await expect(alert.locator('li')).toHaveText(['Có ít nhất 8 ký tự', 'Có ký tự đặc biệt']);
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-10') });
   });
 
@@ -248,7 +248,7 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-13') });
   });
 
-  test('SPEC-7/AC-14 API lỗi rồi hồi phục: banner #b91c1c có nút Thử lại; bấm thì skeleton rồi 3 bản ghi', async ({ page }) => {
+  test('SPEC-7/AC-14 API lỗi rồi hồi phục: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b có nút Thử lại; bấm thì skeleton rồi 3 bản ghi', async ({ page }) => {
     let calls = 0;
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -256,7 +256,7 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.goto('/security-history');
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Không tải được lịch sử bảo mật. Hãy thử lại.');
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     await expect(page.getByRole('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-14') });
     await alert.getByRole('button', { name: 'Thử lại' }).click();
@@ -303,20 +303,21 @@ test.describe('trang lịch sử bảo mật', () => {
 });
 
 // PLAN-8/TK-04: khối thông báo đặt lại mật khẩu (SPEC-7/R-05).
-test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f6efe7, viền #eadfd3, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   await mockAuth(page, {
     resetNotices: [
       { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
       { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
     ],
   });
+  await page.route('**/api/mail/threads?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threads: [], nextCursor: null }) }));
   await page.goto('/inbox');
   const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
   await expect(region).toBeVisible();
   await expect(region.getByRole('listitem')).toHaveCount(2);
   await expect(region.getByRole('button')).toHaveCount(0);
-  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
-  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  expect(await color(region, 'backgroundColor')).toBe('rgb(246, 239, 231)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(234, 223, 211)');
   // SPEC-7/R-05 0.7.0 (SRC-153#L18): 1280 ngay dưới thanh trên; 375 ngay dưới hàng chọn view (thanh trên vẫn ở trên cùng).
   const [bar, box] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!];
   if (testInfo.project.name === 'w375') {
@@ -332,7 +333,7 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh 
 });
 
 // PLAN-8/TK-08: ở 375 khi đọc thư, khối thông báo nằm ngay dưới thanh thao tác của khung đọc (SPEC-7/R-05 0.7.0, SRC-153#L18).
-test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 52px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 56px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f6efe7, viền #eadfd3, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'w375');
   await mockAuth(page, {
     resetNotices: [
@@ -361,10 +362,10 @@ test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, t
   await expect(page.locator('nav.view-row')).toHaveCount(0);
   await expect(region.getByRole('listitem')).toHaveCount(2);
   await expect(region.getByRole('button')).toHaveCount(0);
-  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
-  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  expect(await color(region, 'backgroundColor')).toBe('rgb(246, 239, 231)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(234, 223, 211)');
   const [top, barBox, box] = [(await page.locator('header.session-bar').boundingBox())!, (await bar.boundingBox())!, (await region.boundingBox())!];
-  expect(barBox.height).toBe(52);
+  expect(barBox.height).toBe(56);
   // Thanh thao tác cách thanh trên 2px (SPEC-5/AC-153): sai lệch tối đa 2px ở cạnh này.
   expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(2);
   expect(Math.abs(box.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
