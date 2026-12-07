@@ -4,7 +4,7 @@
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-control); /* SPEC-5/R-04 */
-  background: var(--surface);
+  background: var(--surface-muted); /* PLAN-6/TK-41 (SRC-158#L52): nút phụ nền surface-muted */
   color: var(--text);
   font: inherit;
   font-weight: 600;
@@ -19,6 +19,7 @@
 .ui-button[data-variant='primary'] {
   /* PLAN-6/TK-19, SRC-62#L39: nút chính nền primary (than), chữ trắng. */
   border-color: var(--primary);
+  border-radius: var(--radius-pill); /* PLAN-6/TK-41 (SRC-158#L52): nút chính dạng pill */
   background: var(--primary);
   color: var(--on-primary);
   box-shadow: var(--shadow-primary); /* SPEC-5/R-04 (SRC-149#L54); token tắt bóng ở chế độ Tối */
