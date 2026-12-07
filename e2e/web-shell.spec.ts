@@ -48,10 +48,10 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-const PAGE_LIGHT = 'rgb(247, 247, 247)';
-const PAGE_DARK = 'rgb(20, 21, 21)';
-const SURFACE_DARK = 'rgb(31, 32, 32)';
-const TEXT_DARK = 'rgb(232, 230, 227)';
+const PAGE_LIGHT = 'rgb(251, 247, 242)';
+const PAGE_DARK = 'rgb(25, 22, 20)';
+const SURFACE_DARK = 'rgb(35, 32, 25)';
+const TEXT_DARK = 'rgb(241, 235, 228)';
 
 test.describe('lựa chọn ngôn ngữ và giao diện', () => {
   test('SPEC-5/AC-61 chưa lưu gì, máy sáng: menu có Ngôn ngữ (Tiếng Việt đang chọn) và Giao diện (Theo hệ thống đang chọn); nút Soạn thư; nền #f7f7f7', async ({ page }, testInfo) => {
@@ -71,7 +71,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-61') });
   });
 
-  test('SPEC-5/AC-65 chưa lưu gì, máy tối: nền #141515, thẻ danh sách #1f2020, chữ #e8e6e3, tương phản ≥ 4.5; logo hiện đủ', async ({ page }) => {
+  test('SPEC-5/AC-65 chưa lưu gì, máy tối: nền #191614, thẻ danh sách #232019, chữ #f1ebe4, tương phản ≥ 4.5; logo hiện đủ', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     expect(await pageBg(page)).toBe(PAGE_DARK);
@@ -84,7 +84,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-65') });
   });
 
-  test('SPEC-5/AC-66 máy tối, đã chọn Sáng: tải lại vẫn nền #f7f7f7; chọn Theo hệ thống thì nền #141515 ngay', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-66 máy tối, đã chọn Sáng: tải lại vẫn nền #fbf7f2; chọn Theo hệ thống thì nền #191614 ngay', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
