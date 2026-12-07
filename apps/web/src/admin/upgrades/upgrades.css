@@ -21,6 +21,7 @@
   color: var(--muted);
 }
 .upgrades-form textarea {
+  min-height: 42px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control); /* SPEC-6/R-28 */
@@ -48,9 +49,8 @@
   background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: 700;
   text-align: left;
-  text-transform: uppercase;
 }
 .upgrades-table td {
   padding: var(--space-3);

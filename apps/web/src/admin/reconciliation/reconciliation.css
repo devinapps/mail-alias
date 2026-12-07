@@ -50,9 +50,8 @@
   background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: 700;
   text-align: left;
-  text-transform: uppercase;
 }
 .reconciliation-table tbody td {
   padding: var(--space-3);
