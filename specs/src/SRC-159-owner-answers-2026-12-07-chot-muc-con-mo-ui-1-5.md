@@ -2,15 +2,15 @@
 id: SRC-159
 title: Owner answers 2026-12-07 chot muc con mo UI 1.5
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:4616300e65ecc924b953a4de
 ---
 Owner answers 2026-12-07 chốt các mục còn mở của change UI 1.5 hướng B (owner: HoaNguyen)
 
