@@ -25,6 +25,7 @@
   --border: #eadfd3;
   --shadow-card: 0 2px 10px rgb(80 50 20 / 8%);
   --shadow-popup: 0 14px 40px rgb(80 50 20 / 18%);
+  --avatar-filter: none; /* SPEC-5/R-03 (SRC-158#L91): avatar dòng thư giảm bão hòa 40% ở Tối */
   --shadow-primary: 0 3px 10px rgb(150 80 40 / 18%); /* SPEC-5/R-04 (SRC-158#L52): nút Soạn thư có bóng ở Sáng, none ở Tối */
   --overlay: rgb(43 44 44 / 40%);
 
@@ -80,6 +81,7 @@
   --shadow-card: 0 2px 10px rgb(0 0 0 / 35%);
   --shadow-popup: 0 14px 40px rgb(0 0 0 / 55%);
   --shadow-primary: none;
+  --avatar-filter: saturate(0.6);
 }
 
 /* SPEC-5/R-18: Theo hệ thống (không có data-theme) thì máy tối dùng cùng bộ màu tối, đổi ngay khi máy đổi. */
@@ -110,5 +112,6 @@
     --shadow-card: 0 2px 10px rgb(0 0 0 / 35%);
     --shadow-popup: 0 14px 40px rgb(0 0 0 / 55%);
     --shadow-primary: none;
+    --avatar-filter: saturate(0.6);
   }
 }

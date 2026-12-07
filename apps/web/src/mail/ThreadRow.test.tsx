@@ -142,10 +142,10 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
   const sendersOf = (container: HTMLElement) => container.querySelector('[data-testid="senders"]') as HTMLElement;
   const three = [{ name: 'An', isSelf: false }, { name: 'Bình', isSelf: false }, { name: 'Chi', isSelf: false }];
 
-  it('SPEC-5/AC-131 thứ tự con của dòng: chấm chưa đọc, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon', () => {
+  it('SPEC-5/AC-131 thứ tự con của dòng: avatar, chấm chưa đọc, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon', () => {
     const { container } = draw({ unread: true, messageCount: 3 });
-    const order = Array.from(container.querySelector('li')!.children).map((el) => (el.matches('[role="img"]') ? 'dot' : (el.getAttribute('data-testid') ?? el.className)));
-    expect(order).toEqual(['dot', 'senders', 'thread-row-line', 'time', 'thread-row-actions']);
+    const order = Array.from(container.querySelector('li')!.children).map((el) => (el.matches('[role="img"]') ? 'dot' : el.matches('.thread-row-avatar') ? 'avatar' : (el.getAttribute('data-testid') ?? el.className)));
+    expect(order).toEqual(['avatar', 'dot', 'senders', 'thread-row-line', 'time', 'thread-row-actions']);
     expect(sendersOf(container).textContent).toBe('An (3)');
   });
 
@@ -186,9 +186,9 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
   const mediaBlock = (query: string) => rowCss.match(new RegExp(`@media \\(${query}\\)\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
   const rules = (css: string) => Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => ({ selector: m[1]!.trim(), body: m[2]! }));
 
-  it('SPEC-5/AC-131 từ 768px dòng cao --row-height-thread (40px) một dòng chữ; cột người gửi tối đa 40%; tiêu đề kèm snippet cắt bằng dấu ba chấm', () => {
+  it('SPEC-5/AC-131 từ 768px thẻ cao 76px một dòng chữ; cột người gửi tối đa 40%; tiêu đề kèm snippet cắt bằng dấu ba chấm', () => {
     const wide = mediaBlock('min-width: 768px');
-    expect(wide).toMatch(/\.thread-row\s*\{[^}]*height:\s*var\(--row-height-thread\)/);
+    expect(wide).toMatch(/\.thread-row\s*\{[^}]*height:\s*76px/);
     expect(wide).toMatch(/\.thread-row-senders-parts\s*\{[^}]*max-width:\s*40%/);
     expect(rules(rowCss).find((r) => r.selector.includes('.thread-row-line'))!.body).toMatch(/text-overflow:\s*ellipsis/);
   });
@@ -211,8 +211,77 @@ describe('ThreadRow (PLAN-6/TK-05)', () => {
     expect(rowCss).toMatch(/\[data-unread='true'\][^{]*\{[^}]*color:\s*var\(--accent\)/);
   });
 
-  // conversation.css (TK-36 sở hữu) còn một bản sao cùng giá trị của quy tắc này từ TK-39; việc xóa nó do điều phối làm khi gộp (CC01 chặn sửa ngoài Files).
-  it('SPEC-5/AC-118 kiểu dòng đang chọn (nền accent-soft, vạch trái inset 3px accent) được định nghĩa ở thread-row.css', () => {
-    expect(rules(rowCss).some((r) => r.selector.includes("[data-selected='true']") && /background:\s*var\(--accent-soft\)/.test(r.body) && /box-shadow:\s*inset 3px 0 0 var\(--accent\)/.test(r.body))).toBe(true);
+  const stripped = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('SPEC-5/AC-118 dòng đang chọn nền accent-soft và không còn vạch trái 3px (không inset box-shadow accent)', () => {
+    const selected = rules(rowCss).filter((r) => r.selector.includes("[data-selected='true']"));
+    expect(selected.some((r) => /background:\s*var\(--accent-soft\)/.test(r.body))).toBe(true);
+    expect(selected.some((r) => /box-shadow:\s*inset/.test(r.body))).toBe(false);
+  });
+
+  it('SPEC-5/AC-170 mỗi dòng là thẻ riêng: nền surface, viền border, bo 16 (--radius-card), bóng --shadow-card; danh sách cách thẻ 6px', () => {
+    const card = rules(stripped(rowCss)).find((r) => r.selector === '.thread-row' && r.body.includes('border-radius'))!.body;
+    expect(card).toMatch(/background:\s*var\(--surface\)/);
+    expect(card).toMatch(/border:\s*1px solid var\(--border\)/);
+    expect(card).toMatch(/border-radius:\s*var\(--radius-card\)/);
+    expect(card).toMatch(/box-shadow:\s*var\(--shadow-card\)/);
+    expect(card).not.toMatch(/border-bottom/);
+    const list = readFileSync(join(__dirname, 'thread-list.css'), 'utf8');
+    expect(rules(stripped(list)).find((r) => r.selector === '.thread-list-rows')!.body).toMatch(/gap:\s*6px/);
+  });
+
+  it('SPEC-5/AC-170 avatar tròn 44px, chữ #2a2420, năm tông đúng màu; filter theo token (Sáng none, Tối saturate(0.6))', () => {
+    const avatar = rules(stripped(rowCss)).find((r) => r.selector === '.thread-row-avatar' && r.body.includes('width'))!.body;
+    expect(avatar).toMatch(/width:\s*44px/);
+    expect(avatar).toMatch(/height:\s*44px/);
+    expect(avatar).toMatch(/border-radius:\s*50%/);
+    expect(avatar).toMatch(/color:\s*#2a2420/);
+    ['#c98a6b', '#8da0b3', '#a596b8', '#c9ad7a', '#8fae9a'].forEach((hex, tone) =>
+      expect(rules(rowCss).some((r) => r.selector.includes(`.thread-row-avatar[data-tone='${tone}']`) && r.body.includes(`background: ${hex}`))).toBe(true),
+    );
+    // Chế độ Tối (cả chọn Tối lẫn theo hệ thống) chỉ khai ở tokens.css (AC-65): avatar dùng token --avatar-filter, Sáng là none, Tối là saturate(0.6).
+    expect(rowCss).toMatch(/\.thread-row-avatar\s*\{[^}]*filter:\s*var\(--avatar-filter\)/);
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    expect(tokens.match(/--avatar-filter:\s*none;/g)).toHaveLength(1);
+    expect(tokens.match(/--avatar-filter:\s*saturate\(0\.6\);/g)).toHaveLength(2);
+  });
+
+  const avatarOf = (container: HTMLElement) => container.querySelector<HTMLElement>('.thread-row-avatar')!;
+  const sender = (name: string, address?: string) => ({ name, isSelf: false, ...(address !== undefined && { address }) });
+
+  it('SPEC-5/AC-170 avatar mang chữ cái Unicode đầu của tên người gửi đầu tiên, rồi của địa chỉ, rồi "?"; aria-hidden', () => {
+    expect(avatarOf(draw({ senders: [sender('  Ánh Tuyết', 'x@e.test')] }).container).textContent).toBe('Á');
+    expect(avatarOf(draw({ senders: [sender('123 !!', 'zed@e.test')] }).container).textContent).toBe('z');
+    expect(avatarOf(draw({ senders: [sender('123', '456@789')] }).container).textContent).toBe('?');
+    expect(avatarOf(draw({ senders: [] }).container).textContent).toBe('?');
+    expect(avatarOf(draw({ senders: [sender('An')] }).container).getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('SPEC-5/AC-170 hai hội thoại cùng địa chỉ gửi, một viết hoa chữ đầu, một viết chữ nhỏ, luôn cùng một tông; tông nằm trong 0..4', () => {
+    const upper = avatarOf(draw({ senders: [sender('An', 'An@example.test')] }).container).getAttribute('data-tone');
+    cleanup();
+    const lower = avatarOf(draw({ senders: [sender('An', 'an@example.test')] }).container).getAttribute('data-tone');
+    expect(upper).toBe(lower);
+    expect(['0', '1', '2', '3', '4']).toContain(upper);
+    const tones = new Set<string>();
+    for (let i = 0; i < 40; i += 1) {
+      cleanup();
+      tones.add(avatarOf(draw({ senders: [sender('n', `u${i}@example.test`)] }).container).getAttribute('data-tone')!);
+    }
+    expect(tones.size).toBeGreaterThan(1);
+  });
+
+  it('SPEC-5/AC-170 view Sent: avatar lấy địa chỉ người nhận đầu tiên (chữ cái và tông), không phải người gửi', () => {
+    const sent = avatarOf(draw({ senders: [], recipients: ['Bob@E.test', 'c@e.test'] }, 'sent').container);
+    expect(sent.textContent).toBe('B');
+    cleanup();
+    const same = avatarOf(draw({ senders: [], recipients: ['bob@e.test'] }, 'sent').container);
+    expect(same.getAttribute('data-tone')).toBe(sent.getAttribute('data-tone'));
+  });
+
+  it('SPEC-5/AC-170 avatar đứng đầu thẻ, trước chấm chưa đọc (ASM-08)', () => {
+    const li = draw({ unread: true }).container.querySelector('li')!;
+    expect(li.firstElementChild!.classList.contains('thread-row-avatar')).toBe(true);
+    expect(li.children[1]!.getAttribute('role')).toBe('img');
   });
 });
