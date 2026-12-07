@@ -19,7 +19,7 @@ const respond = (status: number, body?: unknown) =>
 const setWidth = (width: number) =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
 
-// SPEC-6/R-01 (4.0.0): bảy mục menu quản trị theo thứ tự (UI-02..UI-08).
+// SPEC-6/R-01 (5.0.0): bảy mục menu quản trị theo thứ tự (UI-02..UI-08).
 const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
 const HINT = 'Tài khoản admin không có hộp thư, lịch hay Drive.';
 const appsNav = () => screen.getByRole('navigation', { name: strings.drive.apps });
@@ -30,7 +30,7 @@ const bottomItems = () => Array.from(appsNav().querySelectorAll('.app-nav-item')
 const cuong = { ...admin, displayName: 'Cường' } as const;
 const adminCalls = (fetchMock: ReturnType<typeof vi.fn>, prefix = '/api/admin') => fetchMock.mock.calls.filter(([input]) => new URL(String(input), 'http://web.test').pathname.startsWith(prefix));
 
-// PLAN-7/TK-11, TK-36, SPEC-6/R-01, R-12, R-26: khung quản trị 4.0.0 trong AppShell (shell 1.4).
+// PLAN-7/TK-11, TK-36, SPEC-6/R-01, R-12, R-26: khung quản trị 5.0.0 trong AppShell (shell 1.5; số đo 220px, 60px, 56px và màu nằm ở e2e/admin-shell.spec.ts vì jsdom không có CSS).
 describe('khung quản trị (PLAN-7/TK-11, TK-36)', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const open = (path: string) => {
