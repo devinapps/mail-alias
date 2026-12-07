@@ -158,26 +158,27 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   });
 
-  test('SPEC-5/AC-79 chế độ Tối: nút "Compose" nền #cf4416 chữ #ffffff, tương phản ≥ 4.5', async ({ page }) => {
+  test('SPEC-5/AC-79 chế độ Tối: nút "Compose" nền #b9795a chữ #1c120d, tương phản ≥ 4.5, không bóng', async ({ page }) => {
     await openInbox(page);
     await choose(page, 'Ngôn ngữ', /English/);
     await choose(page, 'Theme', /Dark/);
     // 4.0.0: ở 375 không còn ngăn kéo ☰; "Compose" là nút nổi do MailLayout truyền qua `bottomActions` (PLAN-6/TK-33).
     const create = page.getByRole('link', { name: 'Compose' }).first();
-    await expect.poll(() => bg(create)).toBe('rgb(207, 68, 22)');
-    expect(await fg(create)).toBe('rgb(255, 255, 255)');
-    expect(contrast('rgb(207, 68, 22)', 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => bg(create)).toBe('rgb(185, 121, 90)');
+    expect(await fg(create)).toBe('rgb(28, 18, 13)');
+    expect(contrast('rgb(185, 121, 90)', 'rgb(28, 18, 13)')).toBeGreaterThanOrEqual(4.5);
+    expect(await create.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-79') });
   });
 
-  test('SPEC-5/AC-13 đã chọn Sáng, máy tối: nền thẻ #ffffff, chữ #2b2c2c, màu nhấn #b8380f, Plus Jakarta Sans, chữ thân ≥ 14px', async ({ page }) => {
+  test('SPEC-5/AC-13 đã chọn Sáng, máy tối: nền thẻ #ffffff, chữ #2f2a26, màu nhấn #a84627, Plus Jakarta Sans, chữ thân ≥ 14px', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     await choose(page, 'Giao diện', /Sáng/);
     const rows = page.locator('.thread-list-rows');
     await expect.poll(() => bg(rows)).toBe('rgb(255, 255, 255)');
-    expect(await fg(page.locator('body'))).toBe('rgb(43, 44, 44)');
-    expect(await page.locator('html').evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim())).toBe('#b8380f');
+    expect(await fg(page.locator('body'))).toBe('rgb(47, 42, 38)');
+    expect(await page.locator('html').evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim())).toBe('#a84627');
     expect(await page.locator('body').evaluate((el) => [getComputedStyle(el).fontFamily, parseFloat(getComputedStyle(el).fontSize) >= 14])).toEqual([
       expect.stringContaining('Plus Jakarta Sans'),
       true,
@@ -185,17 +186,19 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-13-dark-os') });
   });
 
-  test('SPEC-5/AC-25 chế độ Sáng: bấm vào ô Tiêu đề thì viền thành #b8380f', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-25 chế độ Sáng: bấm vào ô Tiêu đề thì viền thành #bd5230 kèm vòng focus 0 0 0 4px rgb(226 83 31 / 28%)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/signature', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
     await page.goto('/mail/compose');
     const subject = page.getByLabel('Tiêu đề');
     await subject.click();
-    await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(184, 56, 15)');
+    await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(189, 82, 48)');
+    expect(await subject.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('rgba(226, 83, 31, 0.28) 0px 0px 0px 4px');
   });
 
-  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b91c1c kẻ #e5e5e5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b4483b kẻ #eadfd3', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
@@ -210,7 +213,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
       'Đăng xuất',
     ]);
     const logout = page.getByRole('menuitem', { name: 'Đăng xuất' });
-    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor])).toEqual(['rgb(185, 28, 28)', 'rgb(229, 229, 229)']);
+    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor])).toEqual(['rgb(180, 72, 59)', 'rgb(234, 223, 211)']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-45') });
     await page.getByRole('menuitem', { name: 'Lịch sử bảo mật' }).click();
     await expect(page).toHaveURL(/\/security-history$/);
@@ -263,6 +266,7 @@ test.describe('giao diện tiếng Anh', () => {
   test('SPEC-5/AC-62 đang soạn thư "Báo cáo", chọn English: không tải lại; "Compose", "Search mail", menu "Change password", "Security history", "Sign out"; thư giữ tiêu đề', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/signature', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
     await page.goto('/mail/compose');
     const subject = page.getByLabel('Tiêu đề');
     await subject.fill('Báo cáo');
@@ -315,7 +319,7 @@ test.describe('giao diện tiếng Anh', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-64-drive') });
   });
 
-  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #1f2020', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #232019', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAppsApi(page);
     await mockApi(page);
@@ -418,7 +422,7 @@ test.describe('shell chung 1.4 ở 1280', () => {
   });
   const barRect = (page: Page) => page.locator('header.session-bar').boundingBox();
 
-  test('SPEC-5/AC-20 (1.5) thanh trên 60px nền #ffffff, viền dưới #eadfd3, không dải gradient; ☰ trái logo, avatar "N" nền #3f4040 trong nút tài khoản', async ({ page }) => {
+  test('SPEC-5/AC-20 (1.5) thanh trên 60px nền #ffffff, viền dưới #eadfd3, không dải gradient; ☰ trái logo, avatar "N" nền #bd5230 trong nút tài khoản', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
     const bar = page.locator('header.session-bar');
@@ -435,21 +439,21 @@ test.describe('shell chung 1.4 ở 1280', () => {
     expect(theme!.x + theme!.width).toBeLessThanOrEqual(account!.x);
     const avatar = bar.locator('.avatar');
     await expect(avatar).toHaveText('N');
-    expect(await bg(avatar)).toBe('rgb(63, 64, 64)');
+    expect(await bg(avatar)).toBe('rgb(189, 82, 48)');
     expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
     expect(await bar.locator('.avatar svg, .avatar img').count()).toBe(0);
     const current = bar.getByRole('link', { name: 'Hộp thư' });
-    expect(await bg(current)).toBe('rgb(255, 244, 237)');
+    expect(await bg(current)).toBe('rgb(251, 234, 223)');
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
   });
 
-  test('SPEC-5/AC-145 chế độ Tối: nền avatar #cf4416 (không phải #3f4040), chữ trắng', async ({ page }) => {
+  test('SPEC-5/AC-145 chế độ Tối: nền avatar #b9795a (không phải #bd5230), chữ #1c120d', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     const avatar = page.locator('header.session-bar .avatar');
-    expect(await bg(avatar)).toBe('rgb(207, 68, 22)');
-    expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
+    expect(await bg(avatar)).toBe('rgb(185, 121, 90)');
+    expect(await fg(avatar)).toBe('rgb(28, 18, 13)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-145') });
   });
 
@@ -476,7 +480,7 @@ test.describe('shell chung 1.4 ở 1280', () => {
     const sidebar = page.getByRole('navigation', { name: 'Các danh sách thư' });
     const content = page.locator('.app-shell-content');
     expect((await sidebar.boundingBox())!.width).toBe(220);
-    expect(await bg(sidebar)).toBe('rgb(240, 240, 240)');
+    expect(await bg(sidebar)).toBe(PAGE_LIGHT); // SRC-158#L65: sidebar nền page
     const before = (await content.boundingBox())!.width;
     await page.getByRole('button', { name: '☰' }).click();
     await expect(sidebar).toHaveCount(0);
@@ -690,7 +694,7 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
     test.skip(testInfo.project.name !== 'w1280');
   });
 
-  test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fff4ed; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
+  test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fbeadf; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
     await mockApi(page);
     await mockAppsApi(page);
     await page.goto('/inbox');
@@ -700,7 +704,7 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
     await expect(calendar.getByRole('button')).toHaveText(['Tạo sự kiện']);
     await expect(calendar.getByRole('link')).toHaveCount(0);
     await expect(page.getByRole('searchbox')).toHaveCount(0);
-    expect(await bg(switcher(page).getByRole('link', { name: 'Lịch' }))).toBe('rgb(255, 244, 237)');
+    expect(await bg(switcher(page).getByRole('link', { name: 'Lịch' }))).toBe('rgb(251, 234, 223)');
     expect((await calendar.boundingBox())!.width).toBe(220);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49-calendar') });
     await switcher(page).getByRole('link', { name: 'Drive' }).click();
