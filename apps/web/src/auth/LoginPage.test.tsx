@@ -173,6 +173,26 @@ describe('trang đăng nhập', () => {
     expect(ui).toMatch(/\.ui-button\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
   });
 
+
+  // PLAN-8/TK-09, SPEC-7/R-08, SRC-158#L81-L92: chế độ Tối của màn hình dùng token tối của PLAN-6/TK-41, không thêm CSS riêng; jsdom không nạp CSS nên kiểm giá trị token và luật dùng token.
+  const darkValues = (): Record<string, string> => {
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    const block = tokens.split(/\n(?=\S)/).find((b) => b.startsWith(":root[data-theme='dark'] {"))!;
+    return Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  };
+
+  it('SPEC-7/AC-21 chế độ Tối: nền trang #191614, thẻ #232019 viền #3b352d, nút chính #b9795a chữ #1c120d, banner lỗi nền #38221f chữ #e3aaa1, tất cả qua token, không CSS tối riêng', () => {
+    const dark = darkValues();
+    expect([dark.page, dark.surface, dark.border, dark.primary, dark['on-primary'], dark['danger-soft'], dark['danger-soft-text']]).toEqual(['#191614', '#232019', '#3b352d', '#b9795a', '#1c120d', '#38221f', '#e3aaa1']);
+    const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
+    const ui = readFileSync(join(__dirname, '..', 'ui', 'ui.css'), 'utf8');
+    expect(form).toMatch(/\.auth-page\s*\{[^}]*background:\s*var\(--page\)/);
+    expect(form).toMatch(/\.auth-card\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*background:\s*var\(--surface\)/);
+    expect(ui).toMatch(/\.ui-button\[data-variant='primary'\]\s*\{[^}]*background:\s*var\(--primary\)[^}]*color:\s*var\(--on-primary\)/);
+    expect(ui).toMatch(/\.ui-error-banner\s*\{[^}]*background:\s*var\(--danger-soft\)[^}]*color:\s*var\(--danger-soft-text\)/);
+    for (const css of [form, ui]) expect(css).not.toMatch(/prefers-color-scheme|data-theme/);
+  });
+
   it('SPEC-7/AC-03 INVALID_CREDENTIALS: banner lỗi dưới các ô, ô mật khẩu trống, ô địa chỉ giữ nguyên', async () => {
     loginResponse = () => json({ code: 'INVALID_CREDENTIALS' }, 401);
     open();

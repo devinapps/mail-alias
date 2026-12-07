@@ -422,3 +422,42 @@ test('SPEC-5/AC-58 ở 1280, 2 thông báo đặt lại, /security-history: khun
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await page.screenshot({ path: shot(page, 'SPEC-5-AC-58') });
 });
+
+// PLAN-8/TK-09: chế độ Tối của bốn màn hình dùng token tối (SPEC-7/R-08, SRC-158#L79-L92).
+test.describe('chế độ Tối', () => {
+  const background = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const colors = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]);
+
+  test('SPEC-7/AC-21 ở 1280: đăng nhập sai có nền trang #191614, thẻ #232019 viền #3b352d, nút #b9795a chữ #1c120d, banner #38221f chữ #e3aaa1', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockAuth(page, { session: 'anonymous', login: () => 401 });
+    await page.goto('/login');
+    await page.getByLabel('Địa chỉ email').fill('an@example.test');
+    await page.getByLabel('Mật khẩu').fill('sai-mat-khau');
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText('Địa chỉ hoặc mật khẩu không đúng.');
+    expect(await background(page.locator('.auth-page'))).toBe('rgb(25, 22, 20)');
+    const card = page.locator('.auth-card');
+    expect([await background(card), await card.evaluate((element) => getComputedStyle(element).borderTopColor)]).toEqual(['rgb(35, 32, 25)', 'rgb(59, 53, 45)']);
+    expect(await colors(card.getByRole('button', { name: 'Đăng nhập' }))).toEqual(['rgb(185, 121, 90)', 'rgb(28, 18, 13)']);
+    expect(await colors(alert)).toEqual(['rgb(56, 34, 31)', 'rgb(227, 170, 161)']);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-21-login') });
+  });
+
+  test('SPEC-7/AC-21 ở 1280: gõ "Abcdef1" ở đổi mật khẩu thì dấu ✗ màu #d9867b và dấu ✓ màu #dcb8a4', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockAuth(page);
+    await page.goto('/change-password');
+    await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Abcdef1');
+    const unmet = page.locator('#password-rules li[data-met="false"] span').first();
+    const met = page.locator('#password-rules li[data-met="true"] span').first();
+    await expect(unmet).toContainText('✗');
+    await expect(met).toContainText('✓');
+    expect(await unmet.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(217, 134, 123)');
+    expect(await met.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(220, 184, 164)');
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-21-password') });
+  });
+});
