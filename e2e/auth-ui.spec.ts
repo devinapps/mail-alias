@@ -1,8 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { historyEntry, mockAuth } from './support/auth-mock';
 
 // PLAN-8: giao diện đăng nhập và tài khoản cá nhân theo hai bề rộng (SPEC-7). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
+// Banner lỗi theo AC: nền #f9ebe8, chữ #8f2a1f, viền #b4483b.
+const expectBanner = async (alert: Locator) => {
+  const style = await alert.evaluate((element) => { const s = getComputedStyle(element); return { color: s.color, background: s.backgroundColor, border: s.borderTopColor }; });
+  expect(style).toEqual({ color: 'rgb(143, 42, 31)', background: 'rgb(249, 235, 232)', border: 'rgb(180, 72, 59)' });
+};
 const noHorizontalScroll = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
@@ -50,7 +55,7 @@ test.describe('trang đăng nhập', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-02') });
   });
 
-  test('SPEC-7/AC-03 INVALID_CREDENTIALS: banner #b4483b dưới các ô, ô mật khẩu trống, ô địa chỉ giữ an@example.test', async ({ page }) => {
+  test('SPEC-7/AC-03 INVALID_CREDENTIALS: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b dưới các ô, ô mật khẩu trống, ô địa chỉ giữ an@example.test', async ({ page }) => {
     await mockAuth(page, { session: 'anonymous', login: () => 401 });
     await page.goto('/login');
     await page.getByLabel('Địa chỉ email').fill('an@example.test');
@@ -58,7 +63,7 @@ test.describe('trang đăng nhập', () => {
     await page.getByRole('button', { name: 'Đăng nhập' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Địa chỉ hoặc mật khẩu không đúng.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(180, 72, 59)');
+    await expectBanner(alert);
     await expect(page.getByLabel('Mật khẩu')).toHaveValue('');
     await expect(page.getByLabel('Địa chỉ email')).toHaveValue('an@example.test');
     const [fieldBox, alertBox] = [(await page.getByLabel('Mật khẩu').boundingBox())!, (await alert.boundingBox())!];

@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAxe } from './support/axe';
 import { account, auditEntry, hubItem, mockAdmin } from './support/admin-mock';
 import { mockApi } from './support/mock-api';
 
 // PLAN-7: giao diện quản trị theo hai bề rộng (SPEC-6). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
+// Banner lỗi theo AC: nền #f9ebe8, chữ #8f2a1f, viền #b4483b.
+const expectBanner = async (alert: Locator) => {
+  const style = await alert.evaluate((element) => { const s = getComputedStyle(element); return { color: s.color, background: s.backgroundColor, border: s.borderTopColor }; });
+  expect(style).toEqual({ color: 'rgb(143, 42, 31)', background: 'rgb(249, 235, 232)', border: 'rgb(180, 72, 59)' });
+};
 const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
 const noHorizontalScroll = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
@@ -152,14 +157,14 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
   });
 
-  test('SPEC-6/AC-17 tắt login trả LAST_ADMIN: banner lỗi gần bảng, trạng thái không đổi', async ({ page }) => {
+  test('SPEC-6/AC-17 tắt login trả LAST_ADMIN: banner lỗi nền #f9ebe8 chữ #8f2a1f viền #b4483b gần bảng, trạng thái không đổi', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { role: 'admin' })], total: 1 }) });
     await page.route('**/api/admin/accounts/*/disable', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'LAST_ADMIN' }) }));
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Tắt login' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Không thực hiện được: đây là admin đang bật cuối cùng.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(180, 72, 59)');
+    await expectBanner(alert);
     await expect(page.locator('.account-state')).toHaveText('Đang bật');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-17') });
     await checkAxe(page, 'SPEC-6-AC-17');
@@ -278,7 +283,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await expect(popup).toHaveCount(0);
   });
 
-  test('SPEC-6/AC-13 địa chỉ đã có: dòng lỗi màu #b4483b và form giữ nội dung đã nhập', async ({ page }) => {
+  test('SPEC-6/AC-13 địa chỉ đã có: banner lỗi nền #f9ebe8 chữ #8f2a1f viền #b4483b và form giữ nội dung đã nhập', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: accounts(1), total: 1 }) });
     await page.route('**/api/admin/aliases', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'ACCOUNT_ADDRESS_EXISTS' }) }));
     await page.goto('/admin/accounts');
@@ -290,7 +295,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await form.getByRole('button', { name: 'Tạo alias' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Địa chỉ này đã có tài khoản.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(180, 72, 59)');
+    await expectBanner(alert);
     await expect(form.getByLabel('Địa chỉ alias')).toHaveValue('trung@example.test');
     await expect(form.getByLabel('Tên hiển thị')).toHaveValue('Trung');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-13') });
@@ -619,7 +624,7 @@ test.describe('trang Hub, thêm hub', () => {
     await checkAxe(page, 'SPEC-6-AC-31');
   });
 
-  test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài #b4483b dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài trong banner nền #f9ebe8 chữ #8f2a1f viền #b4483b dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     const explanation =
       'Các scope sau chưa được ủy quyền cho delegation: https://www.googleapis.com/auth/gmail.modify,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/calendar. Hãy ủy quyền rồi chạy lại health check.';
@@ -630,7 +635,7 @@ test.describe('trang Hub, thêm hub', () => {
     await page.getByRole('button', { name: 'Thêm hub' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText(explanation);
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     await noHorizontalScroll(page);
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByLabel('Địa chỉ hub')).toHaveValue('hub7@example.test');
