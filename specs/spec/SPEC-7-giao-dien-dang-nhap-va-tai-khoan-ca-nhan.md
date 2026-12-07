@@ -1,18 +1,18 @@
 ---
 id: SPEC-7
 title: Giao diện đăng nhập và tài khoản cá nhân
-version: 1.0.0
+version: 1.1.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-7-1.0.0.md
+review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-12-07
-approved_hash: sha256:66a6f409b7a3f612069fd9d3
+approved_hash: sha256:8f307a54f75565034a9c93dd
 ---
 
 # SPEC-7: Giao diện đăng nhập và tài khoản cá nhân
@@ -61,7 +61,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | Code | Rule | Source |
 | --- | --- | --- |
 | R-01 | Trang đăng nhập nằm giữa trang trong một thẻ biểu mẫu rộng tối đa 400px, bo góc 16px có viền và bóng nhẹ, không có thanh trên của shell (thanh phiên), gồm tiêu đề "Đăng nhập", hai ô (địa chỉ, mật khẩu) bo góc 10px cao 42px, nút chính "Đăng nhập" dạng pill (bo 999px) cao 38px rộng bằng thẻ và dòng "Quên mật khẩu? Liên hệ admin" | SRC-32#L16, SRC-158#L34, SRC-158#L55, SRC-158#L56, SRC-158#L57, SRC-158#L60, SRC-158#L63, SRC-158#L64 |
-| R-02 | Lỗi đăng nhập hiện bằng banner lỗi dưới các ô; câu "Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới." hiện bằng khối thông báo màu #a84627; khi đang gửi nút "Đăng nhập" bị khóa và hiện "Đang đăng nhập…" | SRC-158#L40, SRC-158#L44, SRC-32#L16, SRC-61#L26 |
+| R-02 | Lỗi đăng nhập hiện bằng banner lỗi (nền #f9ebe8, chữ #8f2a1f, viền #b4483b) dưới các ô; câu "Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới." hiện bằng khối thông báo màu #a84627; khi đang gửi nút "Đăng nhập" bị khóa và hiện "Đang đăng nhập…" | SRC-158#L40, SRC-158#L44, SRC-32#L16, SRC-61#L26 |
 | R-03 | Trang đổi mật khẩu là thẻ biểu mẫu có ba ô (Mật khẩu hiện tại, Mật khẩu mới, Nhập lại mật khẩu mới), danh sách yêu cầu mật khẩu và nút chính "Đổi mật khẩu"; yêu cầu đạt có dấu ✓ màu #a84627, chưa đạt có dấu ✗ màu #b4483b; lỗi hiện bằng banner lỗi và ô có lỗi theo trường có viền #b4483b; thẻ bo góc 16px, ô nhập bo góc 10px cao 42px, nút chính dạng pill cao 38px | SRC-158#L40, SRC-158#L44, SRC-158#L56, SRC-158#L57, SRC-158#L63, SRC-32#L16, SRC-61#L26 |
 | R-04 | Trang Lịch sử bảo mật hiện đúng một trong bốn trạng thái: skeleton năm dòng khi đang tải; "Chưa có hoạt động nào." khi rỗng; banner lỗi "Không tải được lịch sử bảo mật. Hãy thử lại." có nút "Thử lại" khi lỗi; bảng bốn cột (Loại, Người thực hiện, Thời điểm, Địa chỉ nguồn) khi có bản ghi, ở 375 mỗi bản ghi là một thẻ; hàng bảng cao 56px ở 1280; từ bản ghi thứ 50 trở đi có nút "Xem thêm" ở cuối | SRC-158#L67, SRC-158#L68, SRC-158#L69, SRC-158#L19, SRC-158#L57 |
 | R-05 | Khối thông báo đặt lại mật khẩu nằm ngay dưới thanh trên (shell, thanh phiên) ở bề rộng từ 768; dưới 768 hàng chọn view hay thanh thao tác của khung đọc đứng ngay dưới thanh trên (SPEC-5/R-22, SPEC-5/R-15), do đó khối thông báo nằm ngay dưới hàng chọn view khi hàng chọn view hiện, và ngay dưới thanh thao tác khi đang đọc thư (SRC-153#L18); mỗi lần đặt lại là một dòng trong khối nền #f6efe7 viền #eadfd3, không có nút đóng; phiên chỉ mang các lần đặt lại alias chưa được báo theo SPEC-1/R-15 (mỗi lần đặt lại báo 1 lần), phiên không có thông báo nào thì không có khối | SRC-158#L36, SRC-158#L47, SRC-158#L64, SRC-32#L16, SRC-59#L26, SRC-61#L26, SRC-153#L18 |
@@ -108,7 +108,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | --- | --- | --- | --- | --- |
 | AC-01 | Chưa đăng nhập, màn hình rộng 1280, chế độ Sáng | Mở /login | Thẻ đăng nhập nằm giữa trang, rộng không quá 400px; có tiêu đề "Đăng nhập", ô "Địa chỉ email", ô "Mật khẩu", nút "Đăng nhập" nền #bd5230 chữ #ffffff dạng pill cao 38px rộng bằng thẻ và dòng "Quên mật khẩu? Liên hệ admin"; thẻ bo góc 16px có viền #eadfd3 và bóng nhẹ, ô bo góc 10px cao 42px; không có thanh trên của shell | R-01, F-01 |
 | AC-02 | Chưa đăng nhập, màn hình rộng 375 | Mở /login | Thẻ rộng bằng vùng nội dung trừ hai lề 16px; trang không cuộn ngang; nút "Đăng nhập" rộng bằng thẻ | R-01, R-06 |
-| AC-03 | Chế độ Sáng; API đăng nhập trả mã INVALID_CREDENTIALS | Nhập an@example.test và mật khẩu sai rồi bấm "Đăng nhập" | Banner "Địa chỉ hoặc mật khẩu không đúng." màu #b4483b dưới các ô; ô mật khẩu trống; ô địa chỉ vẫn là an@example.test | R-02, R-07, F-01 |
+| AC-03 | Chế độ Sáng; API đăng nhập trả mã INVALID_CREDENTIALS | Nhập an@example.test và mật khẩu sai rồi bấm "Đăng nhập" | Banner "Địa chỉ hoặc mật khẩu không đúng." nền #f9ebe8 chữ #8f2a1f viền #b4483b dưới các ô; ô mật khẩu trống; ô địa chỉ vẫn là an@example.test | R-02, R-07, F-01 |
 | AC-04 | API đăng nhập trả lời chậm | Bấm "Đăng nhập" | Nút hiện "Đang đăng nhập…" và bị khóa cho tới khi API trả lời | R-02 |
 | AC-05 | Chế độ Sáng; vừa đổi mật khẩu thành công | Mở /login | Khối thông báo "Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới." viền và chữ màu #a84627 nằm trên các ô | R-02, F-02 |
 | AC-06 | Đã đăng nhập, màn hình rộng 1280, chế độ Sáng | Mở /change-password | Thẻ có ba ô, danh sách bảy yêu cầu và nút "Đổi mật khẩu" nền #bd5230 dạng pill; thanh trên của shell ở đầu trang | R-03, P-01, F-02 |
@@ -165,3 +165,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 0.7.0 | 2026-12-01 | HoaNguyen | Approved revision of 0.6.0 (minor): Ở w375 khối thông báo đặt lại mật khẩu nằm dưới hàng chọn view hay thanh thao tác (SRC-153#L18); R-05 và AC-17 nêu rõ điều kiện bề rộng |
 | 1.0.0 | 2026-12-07 | Claude | Design system 1.5 hướng B: đổi mọi trích dẫn design system 1.4 sang SRC-158, theo lựa chọn của owner (SRC-157#L18, SRC-158#L15); thẻ bo 16px có viền và bóng nhẹ, ô 10px cao 42px, nút chính pill cao 38px (R-01, R-03, T-01, AC-01); màu nút #bd5230, nhấn #a84627, lỗi #b4483b (R-02, R-03, AC-01, AC-03, AC-05, AC-06, AC-07, AC-08, AC-09); khối thông báo nền #f6efe7 viền #eadfd3 (R-05, AC-17, AC-20); hàng bảng 56px (R-04); hành vi, chữ, dữ liệu và quyền không đổi; PWA không thuộc change này (SRC-158#L15); sửa theo review: thanh thao tác w375 cao 56px (AC-20), AC đo màu ghi rõ chế độ Sáng (AC-01, AC-03, AC-05 đến AC-09, AC-17, AC-20), bỏ loại trừ chế độ tối khỏi Out of scope, thêm R-08 và AC-21 cho chế độ Tối theo SRC-158 |
 | 1.0.0 | 2026-12-07 | HoaNguyen | Approved revision of 0.7.0 (major): design 1.5 hướng B: thay design system 1.4 bằng SRC-158 (SRC-157#L18); đổi giá trị giao diện; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |
+| 1.1.0 | 2026-12-07 | Claude | Minor: sửa cách ghi màu banner lỗi dùng chung: nền #f9ebe8, chữ #8f2a1f, viền #b4483b theo SPEC-5/R-02 và SRC-158#L45, thay cách ghi chữ #b4483b của 1.0.0 (R-02, AC-03); chỉ đổi cách ghi màu banner, không đổi hành vi; owner HoaNguyen duyệt |
+| 1.1.0 | 2026-12-07 | HoaNguyen | Approved revision of 1.0.0 (minor): banner lỗi: chữ #8f2a1f nền #f9ebe8 viền #b4483b theo SPEC-5/R-02 và SRC-158#L45, thay cách ghi chữ #b4483b của 1.0.0; review skipped: chỉ sửa cách ghi màu banner lỗi cho khớp SPEC-5/R-02 và SRC-158, CSS đã đúng, hành vi không đổi |
