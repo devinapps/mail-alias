@@ -7,7 +7,7 @@ import { mailboxRow, mockMailbox } from './support/mock-api';
 // PLAN-6/TK-37: kiểm chéo giữa các ứng dụng (SPEC-5/R-04, R-22, SRC-151#L33): hàng chọn view của admin ở 375 và màu nhấn ở bốn ứng dụng ở 1280.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
 const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
-const ACCENT = 'rgb(184, 56, 15)';
+const ACCENT = 'rgb(168, 70, 39)';
 
 const fixtureBody = (name: string) => (JSON.parse(readFileSync(resolve(__dirname, '..', 'fixtures', `${name}.json`), 'utf8')) as { body: unknown }).body;
 const fulfillFixture = (name: string) => (route: Route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixtureBody(name)) });
@@ -84,10 +84,10 @@ test.describe('kiểm chéo giữa các ứng dụng (PLAN-6/TK-37)', () => {
     const row = page.locator('.view-row');
     await expect(row.locator('a')).toHaveText(MENU);
     await expect(row.getByRole('link', { name: 'Tài khoản', exact: true })).toHaveAttribute('aria-current', 'page');
-    // Hàng nằm ngay dưới thanh trên (52px), cuộn ngang trong chính nó, trang không cuộn ngang.
+    // Hàng nằm ngay dưới thanh trên (56px ở 375), cuộn ngang trong chính nó, trang không cuộn ngang.
     const bar = (await page.locator('header.session-bar').boundingBox())!;
     const rowBox = (await row.boundingBox())!;
-    expect(bar.height).toBe(52);
+    expect(bar.height).toBe(56);
     expect(rowBox.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
     expect(rowBox.y).toBeLessThan(bar.y + bar.height + 16);
     expect(await row.evaluate((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth)).toBe(true);
@@ -108,7 +108,7 @@ test.describe('kiểm chéo giữa các ứng dụng (PLAN-6/TK-37)', () => {
     await expect(page.getByRole('heading', { name: 'Hub', exact: true })).toBeVisible();
   });
 
-  test('SPEC-5/AC-133 rộng 1280, Sáng: ở Hộp thư, Lịch, Drive rồi Quản trị #b8380f chỉ ở chấm và chữ đậm thư chưa đọc, mục đang chọn, link, viền focus; huy hiệu "Đang bật" nền #f0f0f0 chữ #5c5d5d kèm chữ, không #b8380f, không màu xanh', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-133 rộng 1280, Sáng: ở Hộp thư, Lịch, Drive rồi Quản trị #a84627 chỉ ở chấm và chữ đậm thư chưa đọc, mục đang chọn, link, viền focus; huy hiệu "Đang bật" nền #f6efe7 chữ #6b625a kèm chữ, không #a84627, không màu xanh', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await light(page);
 
@@ -147,7 +147,7 @@ test.describe('kiểm chéo giữa các ứng dụng (PLAN-6/TK-37)', () => {
       await page.goto(path);
       const badge = page.locator(selector).first();
       await expect(badge).toHaveText('Đang bật');
-      expect(await badge.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(240, 240, 240)', 'rgb(92, 93, 93)']);
+      expect(await badge.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(246, 239, 231)', 'rgb(107, 98, 90)']);
       expect(await page.locator(selector).first().evaluate((el) => getComputedStyle(el, '::before').backgroundColor), `${path} chấm`).not.toBe(ACCENT);
       expect(await hasBlueOrGreen(page, selector), `${path} huy hiệu không xanh`).toEqual([]);
       expect(await accentOutsideAllowed(page), `Quản trị ${path}`).toEqual([]);

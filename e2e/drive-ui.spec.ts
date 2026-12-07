@@ -290,9 +290,9 @@ test.describe('Drive của alias ở 375', () => {
     const fabBox = (await fab.boundingBox())!;
     const { width, height } = page.viewportSize()!;
     expect([fabBox.width, fabBox.height]).toEqual([56, 56]);
-    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('999px');
+    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('20px');
     expect(fabBox.x + fabBox.width).toBe(width - 16);
-    expect(fabBox.y + fabBox.height).toBe(height - 56 - 16);
+    expect(fabBox.y + fabBox.height).toBe(height - 60 - 16);
     // AC-137: thanh dung lượng ngay dưới hàng chọn view, trên danh sách.
     const usage = page.getByRole('progressbar');
     await expect(usage).toBeVisible();
