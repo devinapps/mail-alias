@@ -178,7 +178,7 @@ test.describe('Nâng cấp alias', () => {
     await expect(banner).toHaveCount(0);
   });
 
-  test('SPEC-6/AC-86 Hoàn tác b1: hộp thoại, Hủy 0 lời gọi; xác nhận thì "Đã hoàn tác về plain alias"; UPGRADE_NOT_GROUP màu #b91c1c', async ({ page }) => {
+  test('SPEC-6/AC-86 Hoàn tác b1: hộp thoại, Hủy 0 lời gọi; xác nhận thì "Đã hoàn tác về plain alias"; UPGRADE_NOT_GROUP màu #b4483b', async ({ page }) => {
     const rollbacks: string[] = [];
     let reject = false;
     await mockAdmin(page, {
@@ -212,7 +212,7 @@ test.describe('Nâng cấp alias', () => {
     await dialog.getByRole('button', { name: 'Hoàn tác' }).click();
     const error = rows(page).first().getByText('Địa chỉ này không ở dạng group, không hoàn tác được.');
     await expect(error).toBeVisible();
-    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(error).toHaveCSS('color', 'rgb(180, 72, 59)');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-86-not-group') });
     await checkAxe(page, 'SPEC-6-AC-86-not-group');

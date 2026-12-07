@@ -136,7 +136,7 @@ test.describe('Thông báo', () => {
     ]);
   });
 
-  test('SPEC-6/AC-110 n = 12 rồi xác nhận bị 422 LINKED_MAILBOX_UNUSABLE: về soạn, giữ nội dung, câu UI-50 màu #b91c1c, không tiến độ', async ({ page }) => {
+  test('SPEC-6/AC-110 n = 12 rồi xác nhận bị 422 LINKED_MAILBOX_UNUSABLE: về soạn, giữ nội dung, câu UI-50 màu #b4483b, không tiến độ', async ({ page }) => {
     let polls = 0;
     await mockAdmin(page, {
       v3: { announce: askN(12, () => ({ status: 422, body: { code: 'LINKED_MAILBOX_UNUSABLE' } })), announcement: () => ((polls += 1), status(0)) },
@@ -148,7 +148,7 @@ test.describe('Thông báo', () => {
     await page.getByRole('button', { name: 'Xác nhận gửi' }).click();
     const line = page.getByText('Không gửi được thông báo: bạn chưa có hộp thư liên kết gửi được.', { exact: true });
     await expect(line).toBeVisible();
-    await expect(line).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(line).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(/Đang gửi/)).toHaveCount(0);
     await expect(subject(page)).toHaveValue('Nghỉ lễ');
@@ -159,7 +159,7 @@ test.describe('Thông báo', () => {
     await checkAxe(page, 'SPEC-6-AC-110');
   });
 
-  test('SPEC-6/AC-98 bốn mã từ chối khi hỏi N: không hộp thoại, bốn câu lỗi màu #b91c1c, giữ nội dung', async ({ page }) => {
+  test('SPEC-6/AC-98 bốn mã từ chối khi hỏi N: không hộp thoại, bốn câu lỗi màu #b4483b, giữ nội dung', async ({ page }) => {
     const codes = ['ANNOUNCEMENT_SUBJECT_EMPTY', 'ANNOUNCEMENT_BODY_EMPTY', 'ANNOUNCEMENT_SUBJECT_LINE_BREAK', 'ANNOUNCEMENT_NO_RECIPIENTS'];
     let index = 0;
     let confirms = 0;
@@ -170,7 +170,7 @@ test.describe('Thông báo', () => {
       await page.getByRole('button', { name: 'Gửi', exact: true }).click();
       const line = page.getByText(message, { exact: true });
       await expect(line).toBeVisible();
-      await expect(line).toHaveCSS('color', 'rgb(185, 28, 28)');
+      await expect(line).toHaveCSS('color', 'rgb(180, 72, 59)');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     await expect(subject(page)).toHaveValue('   ');

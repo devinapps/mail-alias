@@ -17,7 +17,7 @@ const fill = async (page: Page, address: string, name: string, password: string)
 };
 
 test.describe('Tạo admin', () => {
-  test('SPEC-6/AC-60 bấm "Tạo admin": popup giữa màn hình trên lớp phủ, ba ô trống, mật khẩu che, không ô Hub, nút chính #3f4040 chữ #ffffff và "Hủy"', async ({ page }) => {
+  test('SPEC-6/AC-60 bấm "Tạo admin": popup giữa màn hình trên lớp phủ, ba ô trống, mật khẩu che, không ô Hub, nút chính #bd5230 chữ #ffffff và "Hủy"', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(0)], total: 1 }) });
     await page.goto('/admin/accounts');
     await open(page);
@@ -28,7 +28,7 @@ test.describe('Tạo admin', () => {
     await expect(box.locator('input, select')).toHaveCount(3);
     await expect(box.getByText('Hub', { exact: true })).toHaveCount(0);
     const submit = box.getByRole('button', { name: 'Tạo admin' });
-    await expect(submit).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    await expect(submit).toHaveCSS('background-color', 'rgb(189, 82, 48)');
     await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(box.getByRole('button', { name: 'Hủy' })).toBeVisible();
     const rect = (await box.boundingBox())!;
@@ -71,7 +71,7 @@ test.describe('Tạo admin', () => {
     await checkAxe(page, 'SPEC-6-AC-61');
   });
 
-  test('SPEC-6/AC-62 400 hai lỗi đầu vào cùng lúc màu #b91c1c, giữ nội dung; 409 group: dòng xung đột có "sales@example.test"; 0 tài khoản mới', async ({ page }) => {
+  test('SPEC-6/AC-62 400 hai lỗi đầu vào cùng lúc màu #b4483b, giữ nội dung; 409 group: dòng xung đột có "sales@example.test"; 0 tài khoản mới', async ({ page }) => {
     let conflict = false;
     await mockAdmin(page, {
       accounts: () => ({ items: [account(0)], total: 1 }),
@@ -88,7 +88,7 @@ test.describe('Tạo admin', () => {
     await dialog(page).getByRole('button', { name: 'Tạo admin' }).click();
     const alerts = dialog(page).getByRole('alert');
     await expect(alerts).toHaveCount(2);
-    await expect(alerts.first().locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(alerts.first().locator('p')).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(dialog(page).getByLabel('Địa chỉ admin')).toHaveValue('cuong.admin@example.test');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-62') });
     await checkAxe(page, 'SPEC-6-AC-62');
@@ -208,7 +208,7 @@ test.describe('Vai trò admin', () => {
     await checkAxe(page, 'SPEC-6-AC-66');
   });
 
-  test('SPEC-6/AC-67 thu hồi trả 409 LAST_ADMIN, 409 ADMIN_ONLY_LOGIN, 403, 404, 500: popup vẫn mở, từng câu lỗi màu #b91c1c', async ({ page }) => {
+  test('SPEC-6/AC-67 thu hồi trả 409 LAST_ADMIN, 409 ADMIN_ONLY_LOGIN, 403, 404, 500: popup vẫn mở, từng câu lỗi màu #b4483b', async ({ page }) => {
     const answers = [
       { status: 409, body: { code: 'LAST_ADMIN' } },
       { status: 409, body: { code: 'ADMIN_ONLY_LOGIN' } },
@@ -232,7 +232,7 @@ test.describe('Vai trò admin', () => {
       await box.getByRole('button', { name: 'Thu hồi vai trò admin' }).click();
       const alert = box.getByRole('alert');
       await expect(alert).toHaveText(sentence);
-      await expect(alert.locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
+      await expect(alert.locator('p')).toHaveCSS('color', 'rgb(180, 72, 59)');
       await expect(box).toBeVisible();
     }
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-67') });
@@ -307,7 +307,7 @@ test.describe('Bước tạo alias', () => {
     await checkAxe(page, 'SPEC-6-AC-68');
   });
 
-  test('SPEC-6/AC-69 thử lại 202: nút khóa khi chờ, "send-as" Xong; lần sau 409 đang xử lý: giữ danh sách, dòng lỗi #b91c1c', async ({ page }) => {
+  test('SPEC-6/AC-69 thử lại 202: nút khóa khi chờ, "send-as" Xong; lần sau 409 đang xử lý: giữ danh sách, dòng lỗi #b4483b', async ({ page }) => {
     let fixed = false;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -335,7 +335,7 @@ test.describe('Bước tạo alias', () => {
     await box.getByRole('button', { name: 'Thử lại các bước' }).click();
     const alert = box.getByRole('alert');
     await expect(alert).toHaveText('Tài khoản này đang được xử lý. Hãy thử lại sau.');
-    await expect(alert.locator('p')).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(alert.locator('p')).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(box.getByRole('listitem')).toHaveCount(2);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-69') });
     await checkAxe(page, 'SPEC-6-AC-69');

@@ -240,7 +240,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     expect(deletes.filter((body) => body.confirm_file_ownership_warning === true)).toEqual([{ confirm_file_ownership_warning: true }]);
   });
 
-  test('SPEC-6/AC-92 0 thư bị bỏ: không có dòng "thư không chép được"; 409 CONVERT_OLD_ACCOUNT_NOT_SAFE giữ hộp thoại với dòng lỗi #b91c1c', async ({ page }) => {
+  test('SPEC-6/AC-92 0 thư bị bỏ: không có dòng "thư không chép được"; 409 CONVERT_OLD_ACCOUNT_NOT_SAFE giữ hộp thoại với dòng lỗi #b4483b', async ({ page }) => {
     const question = 'Xóa tài khoản nv1.old-20261108@example.test (trước đây là nv1@example.test)? File Drive do tài khoản này sở hữu sẽ chuyển cho admin hoặc bị xóa theo cài đặt Workspace.';
     await mockAdmin(page, {
       v3: {
@@ -260,7 +260,7 @@ test.describe('chuyển nhân viên thành alias', () => {
     await dialog.getByRole('button', { name: 'Xóa', exact: true }).click();
     const error = dialog.getByText('Chưa xóa được tài khoản cũ: hub chưa giữ địa chỉ, bản sao chưa kiểm xong hoặc chưa thấy thư thật tới alias. Hãy thử lại sau.');
     await expect(error).toBeVisible();
-    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(error).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-92') });
     await checkAxe(page, 'SPEC-6-AC-92');

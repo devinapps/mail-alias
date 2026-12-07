@@ -50,7 +50,7 @@ test.describe('tắt và bật hub', () => {
     await expect.poll(() => enables.length).toBe(1);
   });
 
-  test('SPEC-6/AC-72 HUB_HAS_ACCOUNTS: dòng lỗi màu #b91c1c dưới hàng hub-1, hub-1 vẫn "Đang bật"', async ({ page }) => {
+  test('SPEC-6/AC-72 HUB_HAS_ACCOUNTS: dòng lỗi màu #b4483b dưới hàng hub-1, hub-1 vẫn "Đang bật"', async ({ page }) => {
     await mockAdmin(page, {
       hubs: () => ({ items: [hubItem(1, { load_google: 10 }), hubItem(2)] }),
       v3: {
@@ -62,7 +62,7 @@ test.describe('tắt và bật hub', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Tắt hub' }).click();
     const error = page.getByText('Không tắt được: hub còn alias. Muốn ngừng hub thì retire.');
     await expect(error).toBeVisible();
-    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(error).toHaveCSS('color', 'rgb(180, 72, 59)');
     const hub1Box = (await row(page, 'hub-1@example.test').boundingBox())!;
     const errorBox = (await error.boundingBox())!;
     expect(errorBox.y).toBeGreaterThanOrEqual(hub1Box.y + hub1Box.height - 1);
@@ -169,7 +169,7 @@ test.describe('sửa sức chứa hub', () => {
     await checkAxe(page, 'SPEC-6-AC-75');
   });
 
-  test('SPEC-6/AC-76 INVALID_CAPACITY: popup vẫn mở, dòng lỗi màu #b91c1c, ô vẫn 12', async ({ page }) => {
+  test('SPEC-6/AC-76 INVALID_CAPACITY: popup vẫn mở, dòng lỗi màu #b4483b, ô vẫn 12', async ({ page }) => {
     await mockAdmin(page, {
       hubs: () => ({ items: [hubItem(1)] }),
       v3: { hubCapacity: () => ({ status: 400, body: { code: 'INVALID_CAPACITY' } }) },
@@ -181,7 +181,7 @@ test.describe('sửa sức chứa hub', () => {
     await dialog.getByRole('button', { name: 'Lưu' }).click();
     const error = dialog.getByText('Sức chứa phải là số nguyên từ 1 đến 30.', { exact: true });
     await expect(error).toBeVisible();
-    await expect(error).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(error).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(dialog.getByLabel('Sức chứa')).toHaveValue('12');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-76') });
     await checkAxe(page, 'SPEC-6-AC-76');
@@ -211,7 +211,7 @@ const delegationRegion = (page: Page) => page.getByRole('region', { name: 'Kiể
 const delegationRows = (page: Page) => delegationRegion(page).locator('tbody tr');
 
 test.describe('kiểm delegation', () => {
-  test('SPEC-6/AC-77 nút khóa và skeleton; rồi "2/3 đạt", ba dòng theo thứ tự, dòng 3 "Lỗi" màu #b91c1c', async ({ page }) => {
+  test('SPEC-6/AC-77 nút khóa và skeleton; rồi "2/3 đạt", ba dòng theo thứ tự, dòng 3 "Lỗi" màu #b4483b', async ({ page }) => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
     await mockAdmin(page, {
@@ -229,7 +229,7 @@ test.describe('kiểm delegation', () => {
     await expect(delegationRows(page).nth(0)).toContainText('admin@example.test');
     await expect(delegationRows(page).nth(1)).toContainText('gmail.modify');
     const failed = delegationRows(page).nth(2).getByText('Lỗi', { exact: true });
-    await expect(failed).toHaveCSS('color', 'rgb(185, 28, 28)');
+    await expect(failed).toHaveCSS('color', 'rgb(180, 72, 59)');
     await expect(delegationRows(page).nth(2)).toContainText('Thiếu scope calendar.');
     await expect(button).toBeEnabled();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-77'), fullPage: true });

@@ -131,9 +131,9 @@ test.describe('danh sách tài khoản', () => {
     await expect(page.locator('tbody tr')).toHaveCount(50);
     await expect(page.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Trang sau' })).toBeEnabled();
-    // Nút khóa vẫn đọc được: chữ #5c5d5d trên nền #f0f0f0, tỷ lệ tương phản từ 4.5:1 trở lên (SPEC-6/N-02).
+    // Nút khóa vẫn đọc được: chữ muted #6b625a trên nền surface-muted #f6efe7 (SRC-158#L36, SRC-158#L38), tỷ lệ tương phản từ 4.5:1 trở lên (SPEC-6/N-02).
     const disabledColors = await page.getByRole('button', { name: 'Trang trước' }).evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).backgroundColor, getComputedStyle(element).opacity]);
-    expect(disabledColors).toEqual(['rgb(92, 93, 93)', 'rgb(240, 240, 240)', '1']);
+    expect(disabledColors).toEqual(['rgb(107, 98, 90)', 'rgb(246, 239, 231)', '1']);
     await page.getByText('Trang 1 (51 tài khoản)').scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-10') });
     await checkAxe(page, 'SPEC-6-AC-10');
@@ -159,7 +159,7 @@ test.describe('danh sách tài khoản', () => {
     await page.getByRole('button', { name: 'Tắt login' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Không thực hiện được: đây là admin đang bật cuối cùng.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(185, 28, 28)');
+    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(180, 72, 59)');
     await expect(page.locator('.account-state')).toHaveText('Đang bật');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-17') });
     await checkAxe(page, 'SPEC-6-AC-17');
@@ -205,16 +205,16 @@ test.describe('danh sách tài khoản', () => {
 
 // PLAN-7/TK-03: form tạo alias, hộp thoại xóa và khung chi tiết (SPEC-6/R-04).
 test.describe('form, hộp thoại và chi tiết', () => {
-  test('SPEC-6/AC-12 Tạo alias: form bốn trường, nút "Tạo alias" nền #3f4040 chữ #ffffff và nút "Hủy"', async ({ page }) => {
+  test('SPEC-6/AC-12 Tạo alias: form bốn trường, nút "Tạo alias" nền #bd5230 chữ #ffffff và nút "Hủy"', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: accounts(2), total: 2 }) });
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Tạo alias' }).click();
     const form = page.getByRole('form', { name: 'Tạo alias' });
     for (const label of ['Địa chỉ alias', 'Tên hiển thị', 'Mật khẩu', 'Hub']) await expect(form.getByLabel(label)).toBeVisible();
     const submit = form.getByRole('button', { name: 'Tạo alias' });
-    // Nút bị khóa tới khi danh sách hub tải xong; khi bật, nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #3f4040.
+    // Nút bị khóa tới khi danh sách hub tải xong; khi bật, nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #bd5230.
     await expect(submit).toBeEnabled();
-    await expect(submit).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    await expect(submit).toHaveCSS('background-color', 'rgb(189, 82, 48)');
     await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(form.getByRole('button', { name: 'Hủy' })).toBeVisible();
     // SPEC-6 1.1.0: form nằm trong popup giữa màn hình trên lớp phủ.
@@ -278,7 +278,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await expect(popup).toHaveCount(0);
   });
 
-  test('SPEC-6/AC-13 địa chỉ đã có: dòng lỗi màu #b91c1c và form giữ nội dung đã nhập', async ({ page }) => {
+  test('SPEC-6/AC-13 địa chỉ đã có: dòng lỗi màu #b4483b và form giữ nội dung đã nhập', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: accounts(1), total: 1 }) });
     await page.route('**/api/admin/aliases', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'ACCOUNT_ADDRESS_EXISTS' }) }));
     await page.goto('/admin/accounts');
@@ -290,14 +290,14 @@ test.describe('form, hộp thoại và chi tiết', () => {
     await form.getByRole('button', { name: 'Tạo alias' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Địa chỉ này đã có tài khoản.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(185, 28, 28)');
+    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(180, 72, 59)');
     await expect(form.getByLabel('Địa chỉ alias')).toHaveValue('trung@example.test');
     await expect(form.getByLabel('Tên hiển thị')).toHaveValue('Trung');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-13') });
     await checkAxe(page, 'SPEC-6-AC-13');
   });
 
-  test('SPEC-6/AC-14 Xóa: hộp thoại giữa màn hình trên lớp phủ, nêu địa chỉ, nút "Xác nhận xóa" nền #b91c1c và nút "Hủy"', async ({ page }) => {
+  test('SPEC-6/AC-14 Xóa: hộp thoại giữa màn hình trên lớp phủ, nêu địa chỉ, nút "Xác nhận xóa" nền #b4483b và nút "Hủy"', async ({ page }) => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: 'lan0@example.test' })], total: 1 }) });
     await page.goto('/admin/accounts');
     await page.getByRole('button', { name: 'Xóa' }).click();
@@ -308,7 +308,7 @@ test.describe('form, hộp thoại và chi tiết', () => {
     const box = (await dialog.boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
     const confirm = dialog.getByRole('button', { name: 'Xác nhận xóa' });
-    expect(await confirm.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(185, 28, 28)');
+    expect(await confirm.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(180, 72, 59)');
     await expect(dialog.getByRole('button', { name: 'Hủy' })).toBeVisible();
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-14') });
     await checkAxe(page, 'SPEC-6-AC-14');
@@ -564,7 +564,7 @@ test.describe('trang Hub', () => {
 
 // PLAN-7/TK-07: trang Hub, form thêm hub (SPEC-6/R-10).
 test.describe('trang Hub, thêm hub', () => {
-  const RED = 'rgb(185, 28, 28)';
+  const RED = 'rgb(180, 72, 59)';
   const initial = () => [hubItem(1), hubItem(2), hubItem(3)];
   // SPEC-6/R-09 (3.x): hub không có trong ô chọn hub (DSN-1/API-39) hiện "Không nhận alias mới"; hub mới thêm còn chỗ nên ô chọn trả mọi hub hiện có.
   const selectableAll = (page: Page, hubs: ReturnType<typeof hubItem>[]) =>
@@ -600,8 +600,8 @@ test.describe('trang Hub, thêm hub', () => {
     await expect(page.locator('tbody tr')).toHaveCount(3);
     const button = page.getByRole('button', { name: 'Thêm hub' });
     await page.getByLabel('Địa chỉ hub').fill(' hub6@example.test ');
-    // Nút chính chỉ có màu nền #3f4040 khi bật (khi ô trống nút khóa và dùng màu khóa); nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #3f4040.
-    await expect(button).toHaveCSS('background-color', 'rgb(63, 64, 64)');
+    // Nút chính chỉ có màu nền #bd5230 khi bật (khi ô trống nút khóa và dùng màu khóa); nền đổi trong 150ms (SPEC-6/AC-157) nên chờ màu về #bd5230.
+    await expect(button).toHaveCSS('background-color', 'rgb(189, 82, 48)');
     await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-31-filled'), fullPage: true });
     await checkAxe(page, 'SPEC-6-AC-31-filled');
@@ -619,7 +619,7 @@ test.describe('trang Hub, thêm hub', () => {
     await checkAxe(page, 'SPEC-6-AC-31');
   });
 
-  test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài #b91c1c dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-34 ở 375: mạo danh thất bại hiện nguyên văn lời giải thích dài #b4483b dưới form, trang không cuộn ngang, danh sách và ô không đổi', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     const explanation =
       'Các scope sau chưa được ủy quyền cho delegation: https://www.googleapis.com/auth/gmail.modify,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/calendar. Hãy ủy quyền rồi chạy lại health check.';
@@ -810,7 +810,7 @@ test.describe('đặt lại mật khẩu và địa chỉ', () => {
     await mockAdmin(page, { accounts: () => ({ items: [account(1, { address: 'lan0@example.test' })], total: 1 }) });
     await page.goto('/admin/accounts');
     const address = page.getByRole('button', { name: 'lan0@example.test' });
-    expect(await address.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(184, 56, 15)');
+    expect(await address.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(168, 70, 39)');
     const detail = page.getByRole('dialog', { name: 'Chi tiết tài khoản' });
     await address.click();
     await expect(detail).toContainText('lan0@example.test');
@@ -841,7 +841,7 @@ test.describe('quản trị tiếng Anh', () => {
   const prefs = (page: Page, value: { lang: string; theme: string }) =>
     page.addInitScript((saved) => localStorage.setItem('mailalias.prefs', JSON.stringify(saved)), value);
 
-  test('SPEC-5/AC-67 admin đã chọn English và Tối: trang Tài khoản có tiêu đề "Accounts", nút "Create alias", nền #141515', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-67 admin đã chọn English và Tối: trang Tài khoản có tiêu đề "Accounts", nút "Create alias", nền #191614', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await prefs(page, { lang: 'en', theme: 'dark' });
     await mockAdmin(page, { accounts: () => ({ items: [account(1)], total: 1 }) });
@@ -856,7 +856,7 @@ test.describe('quản trị tiếng Anh', () => {
       }
       return getComputedStyle(document.documentElement).backgroundColor;
     });
-    expect(pageBg).toBe('rgb(20, 21, 21)');
+    expect(pageBg).toBe('rgb(25, 22, 20)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-67') });
     await checkAxe(page, 'SPEC-5-AC-67');
   });
