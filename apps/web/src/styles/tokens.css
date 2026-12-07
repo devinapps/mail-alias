@@ -18,6 +18,8 @@
   --accent-hover: #8f3b20;
   --accent-soft: #fbeadf;
   --accent-soft-text: #8a3b1c;
+  --tile-bg: #f1ebe3; /* SPEC-5/AC-48 */
+  --tile-text: #5f564d;
   --focus-ring: rgb(226 83 31 / 28%);
   --danger: #b4483b;
   --danger-soft: #f9ebe8;
@@ -78,6 +80,8 @@
   --accent-hover: #e8c9b8;
   --accent-soft: #33261f;
   --accent-soft-text: #dcb8a4;
+  --tile-bg: #2b2723; /* SPEC-5/AC-65 */
+  --tile-text: #b3a99e;
   --focus-ring: rgb(185 121 90 / 40%);
   --danger: #d9867b;
   --danger-soft: #38221f;
@@ -109,6 +113,8 @@
     --accent-hover: #e8c9b8;
     --accent-soft: #33261f;
     --accent-soft-text: #dcb8a4;
+    --tile-bg: #2b2723; /* SPEC-5/AC-65 */
+    --tile-text: #b3a99e;
     --focus-ring: rgb(185 121 90 / 40%);
     --danger: #d9867b;
     --danger-soft: #38221f;

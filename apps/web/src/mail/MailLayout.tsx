@@ -35,7 +35,9 @@ export function MailMenu() {
           const Icon = viewIcons[view];
           const content = (
             <>
-              <Icon size={18} aria-hidden="true" />
+              <span className="mail-nav-icon">
+                <Icon size={16} aria-hidden="true" />
+              </span>
               {mailStrings.viewLabels[view]}
             </>
           );

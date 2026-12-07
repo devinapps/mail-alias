@@ -70,6 +70,22 @@
 .mail-nav-group a svg {
   flex: none;
 }
+/* SPEC-5/AC-48, AC-65: ô icon 28px bo 9 (Inbox accent-soft, các view còn lại tile). */
+.mail-nav-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--tile-bg);
+  color: var(--tile-text);
+}
+.mail-nav-group a:first-child .mail-nav-icon {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
 .mail-nav-group a:hover {
   background: var(--surface-muted);
 }
