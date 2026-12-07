@@ -1,0 +1,73 @@
+{
+ "selector": "#mail .side",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "n",
+   "radius": "square",
+   "shadow": "n",
+   "layout": "flex-col"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "button",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "y",
+     "layout": "flex-row"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "div",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "flex-row"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "i",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "grid"
+    },
+    "k": []
+   }
+  ]
+ },
+ "vars": {
+  "--accent-soft": "#fbeadf",
+  "--accent-soft-text": "#8a3b1c",
+  "--c-imp": "#f1ebe3",
+  "--c-imp-t": "#5f564d",
+  "--c-inbox": "#fbeadf",
+  "--c-inbox-t": "#8a3b1c",
+  "--c-sent": "#f1ebe3",
+  "--c-sent-t": "#5f564d",
+  "--c-spam": "#f1ebe3",
+  "--c-spam-t": "#5f564d",
+  "--c-trash": "#f1ebe3",
+  "--c-trash-t": "#5f564d",
+  "--font": "'Plus Jakarta Sans',system-ui,sans-serif",
+  "--muted": "#6b625a",
+  "--on-primary": "#fff",
+  "--page": "#fbf7f2",
+  "--primary": "#bd5230",
+  "--r": "10px",
+  "--r-pill": "999px"
+ }
+}

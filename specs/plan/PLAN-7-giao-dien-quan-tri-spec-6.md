@@ -4,7 +4,7 @@ title: Giao diện quản trị (SPEC-6)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-6@4.1.0]
+parent: [SPEC-6@5.0.0]
 supersedes:
 approved_by:
 approved_at:

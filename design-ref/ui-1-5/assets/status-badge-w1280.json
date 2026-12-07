@@ -1,0 +1,34 @@
+{
+ "selector": "#admin .badge.ok",
+ "frame": {
+  "b": {
+   "kind": "span",
+   "bg": "none",
+   "fill": "own",
+   "border": "n",
+   "radius": "pill",
+   "shadow": "n",
+   "layout": "flex-row"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "::before",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "block",
+     "art": "fill"
+    },
+    "k": []
+   }
+  ]
+ },
+ "vars": {
+  "--muted": "#6b625a",
+  "--r-pill": "999px",
+  "--surface-soft": "#f6efe7"
+ }
+}

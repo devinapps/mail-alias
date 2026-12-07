@@ -1,0 +1,321 @@
+{
+ "selector": "#admin .content > .card:last-child",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "y",
+   "radius": "round",
+   "shadow": "y",
+   "layout": "block"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "table",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "square",
+     "shadow": "n",
+     "layout": "block"
+    },
+    "k": [
+     {
+      "b": {
+       "kind": "tr",
+       "bg": "none",
+       "fill": "none",
+       "border": "n",
+       "radius": "square",
+       "shadow": "n",
+       "layout": "block"
+      },
+      "k": [
+       {
+        "b": {
+         "kind": "th",
+         "bg": "none",
+         "fill": "own",
+         "border": "n",
+         "radius": "round",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": []
+       },
+       {
+        "b": {
+         "kind": "th",
+         "bg": "none",
+         "fill": "own",
+         "border": "n",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": []
+       }
+      ]
+     },
+     {
+      "b": {
+       "kind": "tr",
+       "bg": "none",
+       "fill": "none",
+       "border": "n",
+       "radius": "square",
+       "shadow": "n",
+       "layout": "block"
+      },
+      "k": [
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": []
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "span",
+           "bg": "none",
+           "fill": "own",
+           "border": "n",
+           "radius": "pill",
+           "shadow": "n",
+           "layout": "flex-row"
+          },
+          "k": [
+           {
+            "b": {
+             "kind": "::before",
+             "bg": "none",
+             "fill": "own",
+             "border": "n",
+             "radius": "round",
+             "shadow": "n",
+             "layout": "block",
+             "art": "fill"
+            },
+            "k": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "div",
+           "bg": "none",
+           "fill": "own",
+           "border": "n",
+           "radius": "round",
+           "shadow": "n",
+           "layout": "block"
+          },
+          "k": [
+           {
+            "b": {
+             "kind": "i",
+             "bg": "gradient",
+             "fill": "none",
+             "border": "n",
+             "radius": "square",
+             "shadow": "n",
+             "layout": "block"
+            },
+            "k": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "button",
+           "bg": "none",
+           "fill": "own",
+           "border": "y",
+           "radius": "pill",
+           "shadow": "n",
+           "layout": "block"
+          },
+          "k": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "b": {
+       "kind": "tr",
+       "bg": "none",
+       "fill": "none",
+       "border": "n",
+       "radius": "square",
+       "shadow": "n",
+       "layout": "block"
+      },
+      "k": [
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": []
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "span",
+           "bg": "none",
+           "fill": "own",
+           "border": "n",
+           "radius": "pill",
+           "shadow": "n",
+           "layout": "flex-row"
+          },
+          "k": [
+           {
+            "b": {
+             "kind": "::before",
+             "bg": "none",
+             "fill": "own",
+             "border": "n",
+             "radius": "round",
+             "shadow": "n",
+             "layout": "block",
+             "art": "fill"
+            },
+            "k": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "div",
+           "bg": "none",
+           "fill": "own",
+           "border": "n",
+           "radius": "round",
+           "shadow": "n",
+           "layout": "block"
+          },
+          "k": []
+         }
+        ]
+       },
+       {
+        "b": {
+         "kind": "td",
+         "bg": "none",
+         "fill": "none",
+         "border": "y",
+         "radius": "square",
+         "shadow": "n",
+         "layout": "block"
+        },
+        "k": [
+         {
+          "b": {
+           "kind": "button",
+           "bg": "none",
+           "fill": "own",
+           "border": "y",
+           "radius": "pill",
+           "shadow": "n",
+           "layout": "block"
+          },
+          "k": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "vars": {
+  "--border": "#eadfd3",
+  "--danger": "#b4483b",
+  "--danger-soft": "#f9ebe8",
+  "--font": "'Plus Jakarta Sans',system-ui,sans-serif",
+  "--hover": "#fdf2e7",
+  "--muted": "#6b625a",
+  "--r-card": "16px",
+  "--r-pill": "999px",
+  "--shadow": "0 2px 10px rgb(80 50 20/8%)",
+  "--surface": "#ffffff",
+  "--surface-soft": "#f6efe7",
+  "--text": "#2f2a26"
+ }
+}

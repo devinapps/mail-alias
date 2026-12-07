@@ -1,0 +1,21 @@
+{
+ "selector": "#mobile .phone:first-child .toast",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "n",
+   "radius": "round",
+   "shadow": "y",
+   "layout": "flex-row"
+  },
+  "k": []
+ },
+ "vars": {
+  "--page": "#fbf7f2",
+  "--sab": "34px",
+  "--shadow-pop": "0 14px 40px rgb(80 50 20/18%)",
+  "--text": "#2f2a26"
+ }
+}

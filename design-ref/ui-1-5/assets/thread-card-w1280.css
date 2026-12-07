@@ -1,0 +1,15 @@
+* { box-sizing: border-box; margin: 0px; }
+.av { width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: rgb(42, 36, 32); }
+.card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow); border: 1px solid var(--border); }
+.row { display: flex; gap: 12px; padding: 12px 14px; align-items: flex-start; border-radius: var(--r-card); }
+.row.sel { background: var(--accent-soft); }
+.row span { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.row span.av { width: 40px; height: 40px; font-size: 14px; display: grid; color: rgb(42, 36, 32); overflow: visible; white-space: normal; }
+.list .card .row { height: 74px; padding: 0px 14px; gap: 10px; align-items: center; }
+.list .row .av { width: 44px; height: 44px; }
+.list .row .dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: transparent; }
+.list .row.unread .dot { background: var(--accent); }
+.list .row .snd { flex: 0 0 auto; width: 104px; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list .row.unread .snd, .list .row.unread .tt { font-weight: 800; color: var(--accent); }
+.list .row .tt { flex: 1 1 0%; min-width: 0px; display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list .row time { flex: 0 0 auto; font-size: 12px; color: var(--muted); }

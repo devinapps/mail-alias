@@ -4,7 +4,7 @@ title: Giao diện đăng nhập và tài khoản cá nhân (SPEC-7)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [SPEC-7@0.7.0]
+parent: [SPEC-7@1.0.0]
 supersedes:
 approved_by:
 approved_at:
@@ -51,6 +51,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 | RZ-05 | SPEC-7/R-05 | CMP-04 | ResetNotices dựng khối nền surface-muted viền border, mỗi lần đặt lại một dòng, không có nút đóng; bản 0.6.0 đặt khối ngay dưới thanh trên 52px của shell (PLAN-6/CMP-09), ở đầu vùng nội dung |
 | RZ-06 | SPEC-7/R-06 | CMP-01, CMP-02, CMP-03 | `min-width: 0`, `overflow-wrap: anywhere`, thẻ rộng 100% trong khung có lề 16px; e2e đo `scrollWidth` |
 | RZ-07 | SPEC-7/R-07 | CMP-01, CMP-02, CMP-03, CMP-04 | Không đổi chuỗi trong `i18n/vi.ts`; test hiện có tiếp tục xanh |
+| RZ-08 | SPEC-7/R-08 | CMP-01, CMP-02 | Các trang dùng token tối của PLAN-6/TK-41 (page, surface, border, text, primary, danger-soft, accent) qua biến CSS, không thêm màu cứng riêng cho chế độ Tối; e2e kiểm màu ở chế độ Tối |
 
 ## 6. Decisions
 
@@ -70,6 +71,7 @@ Dựng giao diện cho đăng nhập, đổi mật khẩu, lịch sử bảo m�
 | [x] | TK-06 | Phiên không có thông báo đặt lại thì không có khối thông báo (SPEC-7/R-05 0.3.0, SRC-59); test đỏ: 'SPEC-7/AC-19' | SPEC-7/AC-19, SPEC-7/R-05 | apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx | TK-05 |
 | [x] | TK-07 | Bán kính, hàng bảng 44px và khối thông báo dưới thanh trên theo design system 1.4 hướng A (SPEC-7 0.6.0, SRC-149#L53, SRC-149#L54, SRC-149#L61): thẻ đăng nhập và đổi mật khẩu bo 8px, ô và nút bo 6px; bảng Lịch sử bảo mật có hàng cao 44px ở 1280; khối thông báo đặt lại mật khẩu nằm ngay dưới thanh trên của shell ở 1280 và ngay dưới hàng chọn view ở 375 (SPEC-7/R-05 0.7.0, SRC-153#L18; mã đã đúng thứ tự này từ PLAN-6/TK-38, việc của TK-07 là cập nhật e2e SPEC-7/AC-17 ở 375); chữ và hành vi không đổi; test đỏ: 'SPEC-7/AC-01' (thẻ bo 8px, ô và nút bo 6px, không thanh trên), 'SPEC-7/AC-06' (thanh trên của shell ở đầu trang đổi mật khẩu), 'SPEC-7/AC-15' (50 hàng, hàng cao 44px ở 1280), 'SPEC-7/AC-17' (1280: top của khối bằng đáy thanh trên; 375: top của khối bằng đáy hàng chọn view, sai lệch tối đa 1px; nền #f0f0f0 viền #e5e5e5) và 'SPEC-7/AC-19' (không có khối khi hết thông báo); ảnh chụp e2e ở 1280 và 375 | SPEC-7/AC-01, SPEC-7/AC-06, SPEC-7/AC-15, SPEC-7/AC-17, SPEC-7/AC-19 | apps/web/src/auth/auth-form.css, apps/web/src/auth/security-history.css, apps/web/src/auth/reset-notices.css, apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, apps/web/src/auth/SecurityHistoryPage.test.tsx, apps/web/src/auth/ResetNotices.test.tsx, e2e/auth-ui.spec.ts | TK-06, PLAN-6/TK-31, PLAN-6/TK-32 |
 | [x] | TK-08 | Khối thông báo đặt lại mật khẩu ở 375 khi đọc thư nằm ngay dưới thanh thao tác (SPEC-7/R-05 0.7.0, SRC-153#L18, SPEC-5/R-15): thanh thao tác cao 52px của khung đọc đứng ngay dưới thanh trên và khối thông báo dựng ngay dưới thanh thao tác thay vì ở trên nó (hiện `ResetNotices` dựng trong `.app-shell-content` ở `AppShell.tsx` trước `<Outlet>`, còn thanh thao tác nằm trong `<Outlet>`); ở 1280 và ở danh sách 375 giữ vị trí hiện có; không đổi chữ; test đỏ: 'SPEC-7/AC-20' (375, 2 thông báo, mở hội thoại: hàng chọn view ẩn, thanh thao tác cao 52px dưới thanh trên, top của khối bằng đáy thanh thao tác sai lệch tối đa 1px, nền #f0f0f0 viền #e5e5e5, đúng 2 dòng, không nút đóng) | SPEC-7/AC-20 | apps/web/src/ui/AppShell.tsx, apps/web/src/ui/AppShell.test.tsx, apps/web/src/mail/ConversationScreen.tsx, apps/web/src/mail/ConversationScreen.test.tsx, apps/web/src/mail/conversation.css, apps/web/src/auth/ResetNotices.tsx, apps/web/src/auth/ResetNotices.test.tsx, e2e/auth-ui.spec.ts | TK-07, PLAN-6/TK-33 |
+| [ ] | TK-09 | Chế độ Tối của bốn màn hình theo SRC-158 (SPEC-7/R-08, SRC-158#L81-L92): dùng token tối của PLAN-6/TK-41, không thêm CSS riêng; test đỏ: 'SPEC-7/AC-21' (chế độ Tối ở 1280: thẻ đăng nhập, nút chính, banner lỗi nền #38221f chữ #e3aaa1, dấu ✗ và ✓ ở đổi mật khẩu) | SPEC-7/AC-21 | apps/web/src/auth/LoginPage.test.tsx, apps/web/src/auth/ChangePasswordPage.test.tsx, e2e/auth-ui.spec.ts | TK-08, PLAN-6/TK-41 |
 
 ## 8. Notes
 

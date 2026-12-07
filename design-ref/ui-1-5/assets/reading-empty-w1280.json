@@ -1,0 +1,45 @@
+{
+ "selector": "#mail .reading",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "none",
+   "border": "n",
+   "radius": "square",
+   "shadow": "n",
+   "layout": "flex-col"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "svg",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "square",
+     "shadow": "n",
+     "layout": "block"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "h3",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "square",
+     "shadow": "n",
+     "layout": "block",
+     "font": "17/700"
+    },
+    "k": []
+   }
+  ]
+ },
+ "vars": {
+  "--muted": "#6b625a",
+  "--text": "#2f2a26"
+ }
+}

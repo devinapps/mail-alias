@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail Alias – hướng B: thân thiện</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* nền kem ấm, chữ nâu than, cam làm nút chính */
+  --page:#fbf7f2; --surface:#ffffff; --accent:#a84627; --surface-soft:#f6efe7; --hover:#fdf2e7;
+  --text:#2f2a26; --muted:#6b625a; --border:#eadfd3;
+  --primary:#bd5230; --primary-hover:#a84627; --on-primary:#fff;
+  --accent-soft:#fbeadf; --accent-soft-text:#8a3b1c; --focus:rgb(226 83 31/28%);
+  --danger:#b4483b; --danger-soft:#f9ebe8; --danger-soft-text:#8f2a1f;
+  /* màu phân loại: giảm về trung tính ấm, chỉ Inbox giữ cam nhạt */
+  --c-inbox:#fbeadf; --c-inbox-t:#8a3b1c;
+  --c-sent:#f1ebe3; --c-sent-t:#5f564d;
+  --c-spam:#f1ebe3; --c-spam-t:#5f564d;
+  --c-trash:#f1ebe3; --c-trash-t:#5f564d;
+  --c-imp:#f1ebe3; --c-imp-t:#5f564d;
+  --r:10px; --r-card:16px; --r-pill:999px;
+  --shadow:0 2px 10px rgb(80 50 20/8%); --shadow-pop:0 14px 40px rgb(80 50 20/18%);
+  --font:'Plus Jakarta Sans',system-ui,sans-serif;
+}
+body.dark{
+  --page:#191614; --surface:#232019; --accent:#dcb8a4; --surface-soft:#2c2822; --hover:#2f2a24;
+  --text:#f1ebe4; --muted:#b0a69b; --border:#3b352d;
+  --primary:#b9795a; --primary-hover:#c58767; --on-primary:#1c120d;
+  --accent-soft:#33261f; --accent-soft-text:#dcb8a4; --focus:rgb(185 121 90/40%);
+  --danger:#d9867b; --danger-soft:#38221f; --danger-soft-text:#e3aaa1;
+  --c-inbox:#33261f; --c-inbox-t:#dcb8a4;
+  --c-sent:#2b2723; --c-sent-t:#b3a99e;
+  --c-spam:#2b2723; --c-spam-t:#b3a99e;
+  --c-trash:#2b2723; --c-trash-t:#b3a99e;
+  --c-imp:#2b2723; --c-imp-t:#b3a99e;
+  --shadow:0 2px 10px rgb(0 0 0/35%); --shadow-pop:0 14px 40px rgb(0 0 0/55%);
+}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.45 var(--font);background:var(--page);color:var(--text)}
+body.dark .av{filter:saturate(.6)}
+body.dark .logo i{filter:saturate(.6) brightness(.85)}
+body.dark .bar i{filter:saturate(.6) brightness(.85)}
+body.dark .compose,body.dark .fab{box-shadow:none}
+.tabs{display:flex;gap:8px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);align-items:center;position:sticky;top:0;z-index:100}
+.tabs b{margin-right:8px}
+.tabs button{font:600 13px var(--font);padding:7px 14px;border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
+.tabs button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.tabs .sp{flex:1}
+.view{display:none} .view.on{display:block}
+
+/* ===== shell ===== */
+.shell{height:640px;display:flex;flex-direction:column;background:var(--page);border:1px solid var(--border);border-radius:var(--r-card);margin:16px;overflow:hidden;box-shadow:var(--shadow)}
+.topbar{height:60px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.ib{width:38px;height:38px;border-radius:var(--r);display:grid;place-items:center;background:var(--surface-soft);color:var(--text);font-size:16px;border:0}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px}
+.logo i{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#e8a070,#d4623a);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
+.apps{display:flex;gap:4px;margin-left:8px}
+.apps a{padding:8px 14px;border-radius:var(--r-pill);font-weight:600;color:var(--muted)}
+.apps a.on{background:var(--accent-soft);color:var(--accent-soft-text)}
+.search{flex:1;max-width:520px;margin:0 12px;height:40px;border-radius:var(--r-pill);background:var(--surface-soft);display:flex;align-items:center;padding:0 16px;color:var(--muted)}
+.sp{flex:1}
+.me{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:var(--r-pill);background:var(--surface-soft);font-weight:600}
+.av{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#2a2420}
+.me .av,.mtop .av{background:var(--primary)!important;color:var(--on-primary)}
+body.dark .me .av,body.dark .mtop .av{filter:none}
+.body{flex:1;display:flex;min-height:0}
+.side{width:220px;flex:none;padding:14px 10px;display:flex;flex-direction:column;gap:4px;background:var(--page)}
+.compose{height:46px;border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);font:700 14px var(--font);border:0;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px;box-shadow:0 3px 10px rgb(150 80 40/18%)}
+.nav{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r);font-weight:600;color:var(--muted)}
+.nav i{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:14px}
+.nav em{margin-left:auto;font-style:normal;font-size:12px;font-weight:700}
+.nav.on{background:var(--accent-soft);color:var(--accent-soft-text)}
+.nav .i1{background:var(--c-inbox);color:var(--c-inbox-t)} .nav .i2{background:var(--c-sent);color:var(--c-sent-t)}
+.nav .i3{background:var(--c-spam);color:var(--c-spam-t)} .nav .i4{background:var(--c-trash);color:var(--c-trash-t)} .nav .i5{background:var(--c-imp);color:var(--c-imp-t)}
+.list{width:380px;flex:none;padding:6px 8px 0 0;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.card{background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow);border:1px solid var(--border)}
+.row{display:flex;gap:12px;padding:12px 14px;align-items:flex-start;border-radius:var(--r-card)}
+.row.sel{background:var(--accent-soft)}
+.row .t{flex:1;min-width:0}
+.row b{display:flex;justify-content:space-between;font-size:13.5px} .row b em{font-style:normal;font-weight:500;color:var(--muted);font-size:12px}
+.row span{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.row.unread b{font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:var(--r-pill);font-size:11.5px;font-weight:700;margin-top:4px}
+.row span.chip{display:inline-flex;overflow:visible}
+.row span.av{width:40px;height:40px;font-size:14px;display:grid;color:#2a2420;overflow:visible;white-space:normal}
+.list .card .row{height:74px;padding:0 14px;gap:10px;align-items:center}
+.list .row .av{width:44px;height:44px}
+.list .row .dot{width:6px;height:6px;flex:none;border-radius:50%;background:transparent}
+.list .row.unread .dot{background:var(--accent)}
+.list .row .snd{flex:none;width:104px;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .row.unread .snd,.list .row.unread .tt{font-weight:800;color:var(--accent)}
+.list .row .tt{flex:1;min-width:0;display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .row time{flex:none;font-size:12px;color:var(--muted)}
+.shell{min-width:1040px}
+.view{overflow-x:auto}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.reading{flex:1;margin:6px 12px 12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--muted)}
+.reading svg{width:120px}
+.reading h3{color:var(--text);font-size:17px}
+.msg{padding:22px 26px;align-items:stretch;justify-content:flex-start;text-align:left;color:var(--text)}
+.msg h3{font-size:19px;margin-bottom:12px}
+.msg .meta{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.msg .meta small{color:var(--muted);display:block}
+.actions{display:flex;gap:8px;margin-top:18px}
+.btn{font:700 13px var(--font);height:38px;padding:0 18px;border-radius:var(--r-pill);border:0;background:var(--primary);color:var(--on-primary)}
+.btn.ghost{background:var(--surface-soft);color:var(--text)}
+
+/* ===== admin ===== */
+.content{flex:1;padding:18px 22px;overflow:hidden;display:flex;flex-direction:column;gap:14px}
+.head{display:flex;align-items:center;justify-content:space-between}
+.head h2{font-size:22px;font-weight:800}
+.form{padding:16px;display:flex;gap:10px;align-items:flex-end}
+.form label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.field{height:42px;border-radius:var(--r);border:1.5px solid var(--border);background:var(--surface);width:360px;padding:0 12px;display:flex;align-items:center;color:var(--muted)}
+.field.f{border-color:var(--primary);box-shadow:0 0 0 4px var(--focus)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:12px 16px;background:var(--surface-soft)}
+th:first-child{border-top-left-radius:var(--r-card)} th:last-child{border-top-right-radius:var(--r-card)}
+td{padding:12px 16px;border-top:1px solid var(--border);height:56px}
+tr:hover td{background:var(--hover)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:var(--r-pill);font-size:12px;font-weight:700}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.badge.ok,.badge.off{background:var(--surface-soft);color:var(--muted)}
+.small{height:34px;padding:0 14px;font:600 13px var(--font);border-radius:var(--r-pill);border:1.5px solid var(--border);background:var(--surface);color:var(--text);margin-right:6px}
+.small.danger{color:var(--danger);border-color:var(--danger-soft)}
+.bar{height:8px;border-radius:99px;background:var(--surface-soft);width:120px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#e8a070,#d4623a)}
+
+/* ===== mobile ===== */
+.phones{display:flex;gap:28px;padding:24px;flex-wrap:wrap}
+.phone{width:375px;height:760px;border-radius:44px;background:#000;padding:10px;box-shadow:var(--shadow-pop);position:relative}
+.screen{width:100%;height:100%;border-radius:36px;overflow:hidden;background:var(--page);position:relative;display:flex;flex-direction:column;--sat:47px;--sab:34px}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:28px;background:#000;border-radius:20px;z-index:60}
+.status{height:var(--sat);flex:none;background:var(--surface);display:flex;align-items:flex-end;justify-content:space-between;padding:0 28px 6px;font-weight:700;font-size:12px}
+.mtop{height:56px;flex:none;background:var(--surface);display:flex;align-items:center;gap:10px;padding:0 14px}
+.views{flex:none;display:flex;gap:8px;padding:10px 14px;overflow:hidden;background:var(--surface)}
+.views span{white-space:nowrap;padding:7px 14px;border-radius:var(--r-pill);font-weight:700;font-size:13px}
+.mlist{flex:1;padding:10px 10px 0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.fab{position:absolute;right:16px;bottom:calc(var(--sab) + 60px + 16px);width:56px;height:56px;border-radius:20px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font-size:26px;box-shadow:0 6px 16px rgb(150 80 40/25%);z-index:20}
+.bnav{flex:none;height:calc(60px + var(--sab));padding-bottom:var(--sab);background:var(--surface);display:flex;border-top:1px solid var(--border)}
+.bnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;color:var(--muted)}
+.bnav a u{text-decoration:none;font-size:18px;width:52px;height:30px;border-radius:99px;display:grid;place-items:center}
+.bnav a.on{color:var(--accent-soft-text)} .bnav a.on u{background:var(--accent-soft)}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:130px;height:5px;border-radius:3px;background:var(--text);opacity:.75;z-index:40}
+.toast{position:absolute;left:14px;right:82px;bottom:calc(var(--sab) + 60px + 16px);background:var(--text);color:var(--page);border-radius:14px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:600;box-shadow:var(--shadow-pop);z-index:30}
+.toast b{color:#f0c4ad}
+.note{padding:0 24px 24px;max-width:820px;color:var(--muted);line-height:1.6}
+.note b{color:var(--text)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap;padding:18px 24px}
+.sw{width:128px;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);background:var(--surface);border:1px solid var(--border);font-size:11.5px}
+.sw div{height:52px}.sw p{padding:6px 10px;font-weight:700}.sw small{display:block;font-weight:500;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="tabs">
+  <b>Mail Alias – hướng B “Thân thiện”</b>
+  <button data-v="mail" class="on">Hộp thư</button>
+  <button data-v="admin">Quản trị</button>
+  <button data-v="mobile">Di động / PWA</button>
+  <button data-v="tokens">Màu và token</button>
+  <span class="sp"></span>
+  <button id="dark">Tối</button>
+</div>
+
+<!-- ===== MAIL ===== -->
+<div class="view on" id="mail">
+  <div class="shell">
+    <div class="topbar">
+      <span class="ib">☰</span>
+      <span class="logo"><i>✉</i>inapps</span>
+      <div class="apps"><a class="on">Hộp thư</a><a>Lịch</a><a>Drive</a></div>
+      <div class="search">⌕&nbsp; Tìm thư</div>
+      <span class="ib">◐</span>
+      <span class="me"><span class="av">N</span>Nguyen An ▾</span>
+    </div>
+    <div class="body">
+      <div class="side">
+        <button class="compose">✎ Soạn thư</button>
+        <div class="nav on"><i class="i1">▤</i>Inbox<em>12</em></div>
+        <div class="nav"><i class="i2">➤</i>Sent</div>
+        <div class="nav"><i class="i3">!</i>Spam<em>3</em></div>
+        <div class="nav"><i class="i4">🗑</i>Trash</div>
+        <div class="nav"><i class="i5">⇩</i>Imported</div>
+      </div>
+      <div class="list">
+        <div class="card"><div class="row sel unread"><span class="av" style="background:#c98a6b">L</span><i class="dot"></i><span class="snd">Lan Phạm</span><span class="tt">Họp kế hoạch quý – nhờ anh xác nhận lịch</span><time>2 phút</time></div></div>
+        <div class="card"><div class="row unread"><span class="av" style="background:#8da0b3">M</span><i class="dot"></i><span class="snd">Minh Trần</span><span class="tt">Báo cáo tuần – đã đính kèm file</span><time>15 phút</time></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#a596b8">H</span><i class="dot"></i><span class="snd">Hà Nguyễn</span><span class="tt">Cảm ơn anh – em đã nhận được tài liệu</span><time>1 giờ</time></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#c9ad7a">T</span><i class="dot"></i><span class="snd">Team IT</span><span class="tt">Bảo trì hệ thống – tối thứ Sáu</span><time>3 giờ</time></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#8fae9a">P</span><i class="dot"></i><span class="snd">Phúc Lê</span><span class="tt">Re: Đề xuất ngân sách</span><time>Hôm qua</time></div></div>
+      </div>
+      <div class="reading">
+        <svg viewBox="0 0 120 90" fill="none"><rect x="14" y="26" width="92" height="56" rx="14" fill="var(--accent-soft)"/><path d="M18 34l42 28 42-28" stroke="var(--primary)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="22" r="12" fill="var(--primary)"/><path d="M87 22l4 4 7-8" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h3>Chọn một thư để đọc</h3>
+        <span>Thư bạn chọn sẽ hiện ở đây.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ADMIN ===== -->
+<div class="view" id="admin">
+  <div class="shell">
+    <div class="topbar">
+      <span class="ib">☰</span><span class="logo"><i>✉</i>inapps</span>
+      <div class="apps"><a>Hộp thư</a><a>Lịch</a><a>Drive</a><a class="on">Quản trị</a></div>
+      <span class="sp"></span><span class="ib">◐</span>
+      <span class="me"><span class="av">H</span>Hoa Nguyen ▾</span>
+    </div>
+    <div class="body">
+      <div class="side">
+        <div class="nav"><i class="i2">☺</i>Tài khoản</div>
+        <div class="nav on"><i class="i1">▤</i>Hub</div>
+        <div class="nav"><i class="i5">↑</i>Nâng cấp alias</div>
+        <div class="nav"><i class="i3">⇄</i>Chuyển nhân viên</div>
+        <div class="nav"><i class="i1">✉</i>Thông báo</div>
+        <div class="nav"><i class="i4">⚖</i>Đối soát</div>
+      </div>
+      <div class="content">
+        <div class="head"><h2>Hub</h2><button class="btn ghost">Kiểm tra delegation</button></div>
+        <div class="card form"><div><label>Địa chỉ hub</label><div class="field f">hub-4@example.test</div></div><button class="btn">Thêm hub</button></div>
+        <div class="card" style="overflow:hidden">
+          <table>
+            <tr><th>Địa chỉ</th><th>Trạng thái</th><th>Tải</th><th>Thao tác</th></tr>
+            <tr><td>hub-1@example.test</td><td><span class="badge ok">Đang bật</span></td><td><div class="bar"><i style="width:30%"></i></div></td><td><button class="small">Tắt hub</button><button class="small">Sửa sức chứa</button></td></tr>
+            <tr><td>hub-2@example.test</td><td><span class="badge ok">Đang bật</span></td><td><div class="bar"><i style="width:78%"></i></div></td><td><button class="small">Tắt hub</button><button class="small">Sửa sức chứa</button></td></tr>
+            <tr><td>hub-3@example.test</td><td><span class="badge off">Đã tắt</span></td><td><div class="bar"><i style="width:0%"></i></div></td><td><button class="small">Bật hub</button><button class="small danger">Xóa hẳn hub</button></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MOBILE ===== -->
+<div class="view" id="mobile">
+  <div class="phones">
+    <div class="phone"><div class="notch"></div><div class="screen">
+      <div class="status"><span>9:41</span><span>●●● 5G ▮</span></div>
+      <div class="mtop"><span class="logo"><i>✉</i>inapps</span><span class="sp"></span><span class="ib">⌕</span><span class="av" style="width:36px;height:36px">N</span></div>
+      <div class="views"><span style="background:var(--c-inbox);color:var(--c-inbox-t)">Inbox</span><span style="color:var(--muted)">Sent</span><span style="color:var(--muted)">Spam</span><span style="color:var(--muted)">Trash</span><span style="color:var(--muted)">Imported</span></div>
+      <div class="mlist">
+        <div class="card"><div class="row unread"><span class="av" style="background:#c98a6b">L</span><div class="t"><b>Lan Phạm <em>2p</em></b><span>Họp kế hoạch quý – nhờ anh xác nhận</span><span class="chip" style="background:var(--c-inbox);color:var(--c-inbox-t)">Công việc</span></div></div></div>
+        <div class="card"><div class="row unread"><span class="av" style="background:#8da0b3">M</span><div class="t"><b>Minh Trần <em>15p</em></b><span>Báo cáo tuần – đã đính kèm file</span></div></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#a596b8">H</span><div class="t"><b>Hà Nguyễn <em>1h</em></b><span>Cảm ơn anh, em đã nhận được tài liệu</span></div></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#c9ad7a">T</span><div class="t"><b>Team IT <em>3h</em></b><span>Bảo trì hệ thống tối thứ Sáu</span></div></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#8fae9a">P</span><div class="t"><b>Phúc Lê <em>Hôm qua</em></b><span>Re: Đề xuất ngân sách</span></div></div></div>
+      </div>
+      <div class="fab">✎</div>
+      <div class="toast"><span>Đã lưu trữ 1 thư</span><b>Hoàn tác</b></div>
+      <div class="bnav"><a class="on"><u>✉</u>Hộp thư</a><a><u>▦</u>Lịch</a><a><u>▭</u>Drive</a></div>
+      <div class="home"></div>
+    </div></div>
+
+    <div class="phone"><div class="notch"></div><div class="screen">
+      <div class="status"><span>9:41</span><span>✈ ▮</span></div>
+      <div class="mtop"><span class="logo"><i>✉</i>inapps</span><span class="sp"></span><span class="ib">⌕</span><span class="av" style="width:36px;height:36px">N</span></div>
+      <div style="padding:10px 14px;background:var(--danger-soft);color:var(--danger-soft-text);font-weight:700;font-size:12.5px">☁ Bạn đang ngoại tuyến. Thư mới sẽ về khi có mạng.</div>
+      <div class="views"><span style="background:var(--c-inbox);color:var(--c-inbox-t)">Inbox</span><span style="color:var(--muted)">Sent</span><span style="color:var(--muted)">Spam</span><span style="color:var(--muted)">Trash</span></div>
+      <div class="mlist">
+        <div class="card"><div class="row unread"><span class="av" style="background:#c98a6b">L</span><div class="t"><b>Lan Phạm <em>2p</em></b><span>Họp kế hoạch quý – nhờ anh xác nhận</span></div></div></div>
+        <div class="card"><div class="row"><span class="av" style="background:#8da0b3">M</span><div class="t"><b>Minh Trần <em>15p</em></b><span>Báo cáo tuần – đã đính kèm file</span></div></div></div>
+      </div>
+      <div class="fab" style="opacity:.45">✎</div>
+      <div class="bnav"><a class="on"><u>✉</u>Hộp thư</a><a><u>▦</u>Lịch</a><a><u>▭</u>Drive</a></div>
+      <div class="home"></div>
+    </div></div>
+
+    <div class="phone"><div class="notch"></div><div class="screen">
+      <div class="status"><span>9:41</span><span>●●● 5G ▮</span></div>
+      <div class="mtop"><span class="logo"><i>✉</i>inapps</span><span class="sp"></span><span class="ib">⌕</span><span class="av" style="width:36px;height:36px">N</span></div>
+      <div class="views"><span style="background:var(--c-inbox);color:var(--c-inbox-t)">Inbox</span><span style="color:var(--muted)">Sent</span><span style="color:var(--muted)">Spam</span></div>
+      <div class="reading" style="margin:0;flex:1">
+        <svg viewBox="0 0 120 90" fill="none"><rect x="14" y="26" width="92" height="56" rx="14" fill="var(--accent-soft)"/><path d="M18 34l42 28 42-28" stroke="var(--primary)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="22" r="12" fill="var(--primary)"/><path d="M87 22l4 4 7-8" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h3>Hộp thư đã gọn gàng!</h3><span>Không có thư nào cần xử lý.</span>
+      </div>
+      <div class="fab">✎</div>
+      <div class="bnav"><a class="on"><u>✉</u>Hộp thư</a><a><u>▦</u>Lịch</a><a><u>▭</u>Drive</a></div>
+      <div class="home"></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ===== TOKENS ===== -->
+<div class="view" id="tokens">
+  <div class="swatches">
+    <div class="sw"><div style="background:var(--page)"></div><p>page<small>#fbf7f2 / #191614</small></p></div>
+    <div class="sw"><div style="background:var(--surface-soft)"></div><p>surface-soft<small>#f6efe7 / #2c2822</small></p></div>
+    <div class="sw"><div style="background:var(--text)"></div><p>text<small>#2f2a26 / #f1ebe4</small></p></div>
+    <div class="sw"><div style="background:var(--primary)"></div><p>primary (cam)<small>#bd5230 / #b9795a</small></p></div>
+    <div class="sw"><div style="background:var(--accent-soft)"></div><p>accent-soft<small>#fbeadf / #33261f</small></p></div>
+    <div class="sw"><div style="background:var(--c-inbox)"></div><p>Inbox<small>cam nhạt (duy nhất)</small></p></div>
+    <div class="sw"><div style="background:var(--c-sent)"></div><p>Sent<small>trung tính ấm</small></p></div>
+    <div class="sw"><div style="background:var(--c-spam)"></div><p>Spam<small>trung tính ấm</small></p></div>
+    <div class="sw"><div style="background:var(--c-trash)"></div><p>Trash<small>trung tính ấm</small></p></div>
+    <div class="sw"><div style="background:var(--c-imp)"></div><p>Imported<small>trung tính ấm</small></p></div>
+  </div>
+  <div class="note">
+    <p><b>So với hướng A (compact):</b> nền kem ấm thay xám lạnh; nút chính màu cam thay than; bo tròn 10 / 16 / pill (A: 6 / 8 / pill); thư là thẻ nổi có bóng nhẹ thay bảng dòng gạch; avatar màu theo người gửi; thư mục dùng một tông trung tính ấm (chỉ mục đang chọn mang cam nhạt); nhãn (chip) trung tính, avatar dịu; trạng thái trống có minh họa và lời nhắn thân thiện; thanh dưới di động dùng viên thuốc đánh dấu mục đang chọn; FAB bo vuông 20px.</p>
+    <p><b>Đánh đổi:</b> mật độ thấp hơn A (hàng thư cao ~76px so với 40px, bảng admin 56px), nên màn hình hiện ít thư hơn. Màu giảm còn một điểm nhấn cam + trung tính ấm; avatar lấy 5 tông dịu từ băm địa chỉ. Vẫn phải kiểm tương phản 4.5 cho chữ trên avatar (chữ trắng trên tông dịu có thể không đạt, cần chữ tối hoặc tông đậm hơn).</p>
+  </div>
+</div>
+
+<script>
+document.querySelectorAll('.tabs button[data-v]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button[data-v]').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
+});
+document.getElementById('dark').onclick=e=>{document.body.classList.toggle('dark');e.target.classList.toggle('on')};
+</script>
+</body>
+</html>
