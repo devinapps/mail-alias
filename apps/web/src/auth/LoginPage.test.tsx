@@ -166,8 +166,8 @@ describe('trang đăng nhập', () => {
     const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
     const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
     const ui = readFileSync(join(__dirname, '..', 'ui', 'ui.css'), 'utf8');
-    expect(tokens).toMatch(/--radius-card:\s*8px/);
-    expect(tokens).toMatch(/--radius-control:\s*6px/);
+    expect(tokens).toMatch(/--radius-card:\s*16px/);
+    expect(tokens).toMatch(/--radius-control:\s*10px/);
     expect(form).toMatch(/\.auth-card\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
     expect(form).toMatch(/\.auth-form input\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
     expect(ui).toMatch(/\.ui-button\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);

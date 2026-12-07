@@ -143,12 +143,12 @@ describe('AppShell', () => {
     expect(uiCss).toMatch(/\.app-shell-menu\s*\{[^}]*background:\s*var\(--surface-muted\)/);
   });
 
-  it('SPEC-5/AC-61 (phần shell, TK-32) alias ở /inbox 1280: sidebar có nút tạo "Soạn thư"; nền trang là token --page #f7f7f7', () => {
+  it('SPEC-5/AC-61 (phần shell, TK-32) alias ở /inbox 1280: sidebar có nút tạo "Soạn thư"; nền trang là token --page #fbf7f2', () => {
     setWidth(1280);
     open('/inbox');
     const menu = screen.getByRole('navigation', { name: 'Các danh sách thư' });
     expect(within(menu).getByRole('link', { name: 'Soạn thư' })).toBeTruthy();
-    expect(tokensCss).toMatch(/:root\s*\{[^}]*--page:\s*#f7f7f7/);
+    expect(tokensCss).toMatch(/:root\s*\{[^}]*--page:\s*#fbf7f2/);
     expect(rule(uiCss, '.app-shell-content')).toMatch(/background:\s*var\(--page\)/);
   });
 
@@ -432,7 +432,7 @@ describe('AppShell', () => {
     expect(router.state.location.pathname).toBe('/inbox');
   });
 
-  it('SPEC-5/AC-136 ở 375 thanh trên không có nút sáng/tối (ở 1280 có); mở menu tài khoản chọn "Tối" ở nhóm "Giao diện" thì giao diện Tối áp ngay (nền trang --page #141515) và menu đánh dấu "Tối"', () => {
+  it('SPEC-5/AC-136 ở 375 thanh trên không có nút sáng/tối (ở 1280 có); mở menu tài khoản chọn "Tối" ở nhóm "Giao diện" thì giao diện Tối áp ngay (nền trang --page #191614) và menu đánh dấu "Tối"', () => {
     setWidth(1280);
     open('/inbox');
     expect(screen.getByRole('button', { name: 'Chế độ sáng/tối' })).toBeTruthy();
@@ -446,7 +446,7 @@ describe('AppShell', () => {
     const theme = screen.getByRole('group', { name: 'Giao diện' });
     fireEvent.click(within(theme).getByRole('menuitemradio', { name: /Tối/ }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(tokensCss).toMatch(/:root\[data-theme='dark'\]\s*\{[^}]*--page:\s*#141515/);
+    expect(tokensCss).toMatch(/:root\[data-theme='dark'\]\s*\{[^}]*--page:\s*#191614/);
     // Chọn xong menu đóng; mở lại thì "Tối" được đánh dấu.
     if (screen.queryByRole('menu') === null) fireEvent.click(document.querySelector('[data-session-part="menu"]') as HTMLElement);
     expect(within(screen.getByRole('group', { name: 'Giao diện' })).getByRole('menuitemradio', { name: /Tối/ }).getAttribute('aria-checked')).toBe('true');

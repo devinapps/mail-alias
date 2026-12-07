@@ -340,9 +340,9 @@ describe('ThreadListScreen', () => {
     expect(narrow).toMatch(/\.thread-list \.ui-skeleton-row::after/);
   });
 
-  it('SPEC-5/AC-06 banner lỗi của danh sách thư có nền --danger-soft (#fef2f2 ở chế độ Sáng)', () => {
+  it('SPEC-5/AC-06 banner lỗi của danh sách thư có nền --danger-soft (#f9ebe8 ở chế độ Sáng)', () => {
     expect(listCss).toMatch(/\.thread-list \.ui-error-banner\s*\{[^}]*background:\s*var\(--danger-soft\)/);
-    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toMatch(/--danger-soft:\s*#fef2f2/);
+    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toMatch(/--danger-soft:\s*#f9ebe8/);
   });
 
   it('SPEC-5/AC-05 Inbox có 0 hội thoại: hiện câu giải thích riêng của Inbox, không có dòng thư và không có nút nào ngoài "Làm mới"', async () => {

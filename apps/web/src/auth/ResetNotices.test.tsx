@@ -117,10 +117,10 @@ describe('thông báo đặt lại mật khẩu', () => {
     expect(document.querySelector('header.session-bar')!.nextElementSibling).toBe(region);
     expect(within(region).getAllByRole('listitem')).toHaveLength(2);
     expect(within(region).queryAllByRole('button')).toHaveLength(0);
-    // SPEC-7/R-05 (design system 1.4): nền #f0f0f0 viền #e5e5e5 qua token; jsdom không nạp CSS nên kiểm luật CSS.
+    // SPEC-7/R-05 (design system 1.4): nền #f6efe7 viền #eadfd3 qua token; jsdom không nạp CSS nên kiểm luật CSS.
     const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
-    expect(tokens).toMatch(/:root\s*\{[^}]*--surface-muted:\s*#f0f0f0/);
-    expect(tokens).toMatch(/:root\s*\{[^}]*--border:\s*#e5e5e5/);
+    expect(tokens).toMatch(/:root\s*\{[^}]*--surface-muted:\s*#f6efe7/);
+    expect(tokens).toMatch(/:root\s*\{[^}]*--border:\s*#eadfd3/);
     const css = readFileSync(join(__dirname, 'reset-notices.css'), 'utf8');
     expect(css).toMatch(/\.reset-notices\s*\{[^}]*border:\s*1px solid var\(--border\)/);
     expect(css).toMatch(/\.reset-notices\s*\{[^}]*background:\s*var\(--surface-muted\)/);
