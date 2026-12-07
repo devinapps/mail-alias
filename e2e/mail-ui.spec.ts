@@ -1910,16 +1910,20 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-13-tk34') });
   });
 
-  test('SPEC-5/AC-65 ở 1280, máy tối và chưa lưu lựa chọn: nền #141515, thẻ danh sách #1f2020, sidebar #2a2b2b, mục chọn #3a2119 chữ #ffb59a, dòng chọn vạch 3px #f0754f nền #3a2119, chấm và chữ đậm chưa đọc #f0754f; mọi chữ trong danh sách tương phản từ 4.5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-65 ở 1280, máy tối và chưa lưu lựa chọn: nền #191614, thẻ danh sách #232019, chữ #f1ebe4, sidebar #191614, mục chọn #33261f chữ #dcb8a4 không bóng, dòng chọn nền #33261f, chấm và chữ đậm chưa đọc #dcb8a4, "Soạn thư" #b9795a chữ #1c120d không bóng; mọi chữ trong danh sách tương phản từ 4.5', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
     await page.emulateMedia({ colorScheme: 'dark' });
     await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư chưa đọc', true), mailboxRow('T2', 'Thư đã đọc', false)] });
     await page.goto('/inbox');
     await expect(inbox(page)).toHaveCount(2);
-    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(20, 21, 21)']);
-    expect((await style(page.locator('ul.thread-list-rows'), ['background-color']))[0]).toBe('rgb(31, 32, 32)');
-    expect(await mailMenu(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(42, 43, 43)');
-    expect(await colors(mailMenu(page).getByRole('link', { name: 'Inbox' }))).toEqual(['rgb(58, 33, 25)', 'rgb(255, 181, 154)']);
+    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(25, 22, 20)']);
+    expect(await style(page.locator('body'), ['color'])).toEqual(['rgb(241, 235, 228)']);
+    expect((await style(page.locator('ul.thread-list-rows'), ['background-color']))[0]).toBe('rgb(35, 32, 25)');
+    expect(await mailMenu(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(25, 22, 20)');
+    expect(await colors(mailMenu(page).getByRole('link', { name: 'Inbox' }))).toEqual(['rgb(51, 38, 31)', 'rgb(220, 184, 164)']);
+    expect(await style(mailMenu(page).getByRole('link', { name: 'Inbox' }), ['box-shadow'])).toEqual(['none']);
+    expect(await colors(page.getByRole('link', { name: 'Soạn thư' }))).toEqual(['rgb(185, 121, 90)', 'rgb(28, 18, 13)']);
+    expect(await style(page.getByRole('link', { name: 'Soạn thư' }), ['box-shadow'])).toEqual(['none']);
     const unread = await info(rowOf(page, 'Thư chưa đọc'));
     expect([notNull(unread.senders).color, notNull(unread.subject).color]).toEqual([ACCENT_DARK, ACCENT_DARK]);
     expect(await rowOf(page, 'Thư chưa đọc').locator('.thread-row-dot').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(ACCENT_DARK);
@@ -1936,7 +1940,7 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
           const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
           if (a > 0.99) return [r!, g!, b!];
         }
-        return [20, 21, 21];
+        return [25, 22, 20];
       };
       let worst = 21;
       for (const el of Array.from(pane.querySelectorAll('*'))) {
@@ -2120,16 +2124,16 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-132') });
   });
 
-  test('SPEC-5/AC-142 ở 1024: ba người gửi tên 30 ký tự và 5 thư: cột người gửi không quá 136px, mỗi tên bị cắt, "(5)" hiện đủ, thời gian không bị cắt, tiêu đề còn ít nhất một ký tự; dòng 40px không xuống hàng', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-142 ở 1040: ba người gửi tên 30 ký tự và 5 thư: cột người gửi không quá 40% bề rộng dòng, mỗi tên bị cắt, "(5)" hiện đủ, thời gian không bị cắt, tiêu đề còn ít nhất một ký tự; dòng 76px không xuống hàng', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
-    await widths(page, 1024);
+    await widths(page, 1040);
     await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(60), senders: [person(NAME30('A')), person(NAME30('B')), person(NAME30('C'))], messageCount: 5, internalDate: FIVE_MIN_AGO() })], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(inbox(page)).toHaveCount(1);
-    expect((await page.locator('.mail-list-pane').boundingBox())!.width).toBe(340);
+    expect((await page.locator('.mail-list-pane').boundingBox())!.width).toBe(380);
     const state = await info(inbox(page));
     expect(state.height).toBe(76);
-    expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
+    expect(notNull(state.senders).width / (state.right - state.x)).toBeLessThanOrEqual(0.4);
     expect(state.names).toHaveLength(3);
     for (const name of state.names) expect(name.clipped).toBe(true);
     const count = notNull(state.count);
@@ -2195,15 +2199,15 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-154') });
   });
 
-  test('SPEC-5/AC-166 ở 1024: bốn người gửi tên 30 ký tự, 5 thư: cột người gửi không quá 136px, mỗi tên bị cắt, "+1" rồi "(5)" hiện đủ theo thứ tự, "(5)" muted; dòng 40px không xuống hàng', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-166 ở 1040: bốn người gửi tên 30 ký tự, 5 thư: cột người gửi không quá 40% bề rộng dòng, mỗi tên bị cắt, "+1" rồi "(5)" hiện đủ theo thứ tự, "(5)" muted; dòng 76px không xuống hàng', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
-    await widths(page, 1024);
+    await widths(page, 1040);
     await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(60), senders: [person(NAME30('A')), person(NAME30('B')), person(NAME30('C'))], moreSenders: 1, messageCount: 5 })], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(inbox(page)).toHaveCount(1);
     const state = await info(inbox(page));
     expect(state.height).toBe(76);
-    expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
+    expect(notNull(state.senders).width / (state.right - state.x)).toBeLessThanOrEqual(0.4);
     expect(state.names).toHaveLength(3);
     for (const name of state.names) expect(name.clipped).toBe(true);
     const [more, count] = [notNull(state.more), notNull(state.count)];
@@ -2218,9 +2222,9 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-166') });
   });
 
-  test('SPEC-5/AC-169 ở 1024, English: Sent hai người nhận tên 30 ký tự ("To:"), Spam hai nút icon, Inbox "5 min ago" (SRC-77; fixture "5 minutes ago" của AC dài hơn bản dịch): dòng 40px không xuống hàng, tiêu đề còn ít nhất một ký tự, thời gian không bị cắt', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-169 ở 1040, English: Sent hai người nhận tên 30 ký tự ("To:"), Spam hai nút icon, Inbox "5 min ago" (SRC-77; fixture "5 minutes ago" của AC dài hơn bản dịch): dòng 76px không xuống hàng, tiêu đề còn ít nhất một ký tự, thời gian không bị cắt', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
-    await widths(page, 1024);
+    await widths(page, 1040);
     await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
     const sender = [person(NAME30('A')), person(NAME30('B'))];
     await mockApi(page, {
