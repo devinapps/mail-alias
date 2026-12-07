@@ -266,3 +266,72 @@ test.describe('Drive của alias', () => {
     await page.screenshot({ path: shot(page, 'SPEC-9-F-06') });
   });
 });
+
+// PLAN-6/TK-35, SPEC-5/R-22 (SRC-151#L48): Drive ở 375 trong shell 1.4: hàng chọn view, nút New nổi, thanh dung lượng dưới hàng chọn view.
+test.describe('Drive của alias ở 375', () => {
+  test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== 'w375'));
+  const noScrollX = async (page: Page) => {
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  };
+
+  test('SPEC-5/AC-122 hàng chọn view dưới thanh trên (My Drive đang chọn, Recent, Starred, Trash), nút "New" tròn nổi góc phải dưới, không ☰; bấm Starred thì Starred đang chọn; AC-137 thanh dung lượng ngay dưới hàng chọn view và trên danh sách', async ({ page }) => {
+    await mockDrive(page, {}, (url) => (url.searchParams.get('view') === 'starred' ? fixture('list.empty.response') : list));
+    await page.goto('/drive');
+    const view = page.getByRole('navigation', { name: 'Drive' });
+    await expect(view.getByRole('link')).toHaveText(['My Drive', 'Recent', 'Starred', 'Trash']);
+    await expect(view.getByRole('link', { name: 'My Drive' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+    const bar = (await page.locator('header.session-bar').boundingBox())!;
+    const viewBox = (await view.boundingBox())!;
+    expect(viewBox.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(viewBox.y).toBeLessThanOrEqual(bar.y + bar.height + 4);
+    const fab = page.getByRole('button', { name: 'New' });
+    const fabBox = (await fab.boundingBox())!;
+    const { width, height } = page.viewportSize()!;
+    expect([fabBox.width, fabBox.height]).toEqual([56, 56]);
+    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('999px');
+    expect(fabBox.x + fabBox.width).toBe(width - 16);
+    expect(fabBox.y + fabBox.height).toBe(height - 56 - 16);
+    // AC-137: thanh dung lượng ngay dưới hàng chọn view, trên danh sách.
+    const usage = page.getByRole('progressbar');
+    await expect(usage).toBeVisible();
+    const usageBox = (await usage.boundingBox())!;
+    expect(usageBox.y).toBeGreaterThanOrEqual(viewBox.y + viewBox.height);
+    expect(usageBox.y).toBeLessThan(viewBox.y + viewBox.height + 40);
+    await expect(row(page, 'Báo cáo')).toBeVisible();
+    expect((await row(page, 'Báo cáo').boundingBox())!.y).toBeGreaterThan(usageBox.y + usageBox.height);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-122') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-137') });
+    await view.getByRole('link', { name: 'Starred' }).click();
+    await expect(page).toHaveURL(/view=starred/);
+    await expect(view.getByRole('link', { name: 'Starred' })).toHaveAttribute('aria-current', 'page');
+    await expect(view.getByRole('link', { name: 'My Drive' })).not.toHaveAttribute('aria-current', 'page');
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-122-starred') });
+  });
+
+  test('SPEC-5/AC-122 nút "New" nổi mở menu Thư mục mới và Tải tệp lên', async ({ page }) => {
+    await mockDrive(page);
+    await page.goto('/drive');
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page.getByRole('menuitem')).toHaveCount(2);
+  });
+
+  test('SPEC-5/AC-147 đang xem trước một tệp: thanh dưới và nút nổi không hiện; đóng thì hiện lại', async ({ page }) => {
+    await mockDrive(page, {
+      'GET /api/drive/items/fil_q3/preview': () => fixture('preview.response'),
+      'GET /api/drive/content/.*': () => ({ status: 200, body: '' }),
+    });
+    await page.goto('/drive?preview=fil_q3');
+    const preview = page.getByRole('dialog', { name: 'bao-cao-q3.pdf' });
+    await expect(preview).toBeVisible();
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'New' })).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-147-drive') });
+    await preview.getByRole('button', { name: 'Đóng' }).click();
+    await expect(page.locator('.app-bottom-nav')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New' })).toBeVisible();
+  });
+});

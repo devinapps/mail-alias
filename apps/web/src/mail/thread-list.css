@@ -31,3 +31,62 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* PLAN-6/TK-34, SPEC-5/R-02, R-03 (SRC-149#L64, SRC-151#L30): skeleton năm dòng cao bằng dòng thư. Từ 768px mỗi dòng cao --row-height-thread với một thanh giả;
+   dưới 768px hai thanh giả (hai dòng chữ) và cao bằng dòng thư hai dòng của thread-row.css (cùng đệm, cùng khe, cùng viền dưới). */
+.thread-list .ui-skeleton > [aria-hidden='true'] {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.thread-list .ui-skeleton-row {
+  box-sizing: border-box;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+}
+.thread-list .ui-skeleton-row::before,
+.thread-list .ui-skeleton-row::after {
+  content: '';
+  box-sizing: border-box;
+  height: 20px;
+  padding-block: 4px;
+  background: var(--surface-muted);
+  background-clip: content-box;
+}
+@media (min-width: 768px) {
+  .thread-list .ui-skeleton-row {
+    display: flex;
+    align-items: center;
+    height: var(--row-height-thread);
+    padding: 0 var(--space-2);
+  }
+  .thread-list .ui-skeleton-row::before {
+    flex: 1;
+  }
+  .thread-list .ui-skeleton-row::after {
+    content: none;
+  }
+}
+@media (max-width: 767.98px) {
+  .thread-list .ui-skeleton-row {
+    display: grid;
+    gap: var(--space-1);
+    height: auto; /* thay 56px của ui.css: chiều cao do hai dòng chữ giả quyết định */
+    padding: 6px var(--space-2);
+  }
+  .thread-list .ui-skeleton-row::before {
+    width: 70%;
+  }
+  .thread-list .ui-skeleton-row::after {
+    width: 100%;
+  }
+}
+
+/* PLAN-6/TK-34, SPEC-5/R-02 (SRC-149#L66): banner lỗi trên danh sách nền danger-soft (#fef2f2 ở Sáng), chữ danger-soft-text (#991b1b). */
+.thread-list .ui-error-banner {
+  background: var(--danger-soft);
+  color: var(--danger-soft-text);
+}

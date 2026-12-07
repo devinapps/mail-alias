@@ -12,8 +12,17 @@ import { Skeleton } from '../ui/Skeleton';
 import './thread-list.css';
 import type { MailView } from './view-route';
 
+// Thao tác trên hội thoại (xóa, Undo, Restore...) mà MailLayout dùng chung cho danh sách và khung đọc.
+export type SharedThreadActions = { actions: ReturnType<typeof useThreadActions>; removed: ReadonlySet<string> };
+
 interface ThreadListScreenProps {
   view: MailView;
+  // SPEC-5/R-01, R-23: hội thoại đang mở ở khung đọc; dòng của nó (nếu có trong các trang đã tải) được chọn.
+  selectedThreadId?: string;
+  // SPEC-5/R-23, SPEC-3/R-16: tăng thì làm mới tại chỗ (không skeleton, giữ các trang Load more đã tải), để dòng vừa đọc hay vừa Mark unread cập nhật dấu chưa đọc.
+  refreshSignal?: number;
+  // MailLayout giữ thao tác và danh sách hội thoại đã chuyển đi để Undo sau khi xóa từ khung đọc hiện ở danh sách (SPEC-5/R-01, ASM-11); không có thì màn hình tự giữ.
+  shared?: SharedThreadActions;
   // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
   now?: () => Date;
 }
@@ -24,13 +33,13 @@ const systemNow = () => new Date();
 const AUTO_REFRESH_MS = 5 * 60_000;
 
 // SPEC-3/R-07, R-18, DSN-1/RZ-51, RZ-62: danh sách hội thoại của một view; Load more nối sau hội thoại cuối và đưa newSince lên đầu.
-export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProps) {
+export function ThreadListScreen({ view, selectedThreadId, refreshSignal = 0, shared, now = systemNow }: ThreadListScreenProps) {
   const [state, dispatch] = useReducer(listReducer, initialListState);
   const [timeZone, setTimeZone] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   // SPEC-3/R-17: hội thoại vừa chuyển đi khỏi view này; Undo thành công thì dòng trở lại đúng chỗ cũ.
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const actions = useThreadActions(view, {
+  const [ownRemoved, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const own = useThreadActions(view, {
     onMoved: (threadId) => setRemoved((set) => new Set(set).add(threadId)),
     onUndone: (threadId) =>
       setRemoved((set) => {
@@ -39,6 +48,8 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
         return next;
       }),
   });
+  const actions = shared?.actions ?? own;
+  const removed = shared?.removed ?? ownRemoved;
   // Tăng mỗi khi đổi view hoặc tải lại, để kết quả của view cũ đến muộn bị bỏ.
   const generation = useRef(0);
   const stateRef = useRef(state);
@@ -79,6 +90,20 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [ready, refreshing, view, attempt]);
+
+  // SPEC-5/R-23: tín hiệu làm mới đến lúc đang làm mới hay chưa tải xong thì chờ, rồi làm mới sau (kết quả đang bay có thể cũ hơn thao tác vừa xong).
+  const seenSignal = useRef(refreshSignal);
+  const pendingRefresh = useRef(false);
+  useEffect(() => {
+    if (refreshSignal !== seenSignal.current) {
+      seenSignal.current = refreshSignal;
+      pendingRefresh.current = true;
+    }
+    if (pendingRefresh.current && ready && !refreshing) {
+      pendingRefresh.current = false;
+      refreshRef.current('timer');
+    }
+  }, [refreshSignal, ready, refreshing]);
 
   useEffect(() => {
     const mine = ++generation.current;
@@ -139,14 +164,15 @@ export function ThreadListScreen({ view, now = systemNow }: ThreadListScreenProp
         </Button>
       </div>
       {state.refreshFailed && <ErrorBanner message={threadListStrings.loadError} retryLabel={threadListStrings.tryAgain} onRetry={() => refresh('button')} />}
-      {actions.error !== undefined && <p role="alert">{actions.error}</p>}
+      {/* Đang đọc thì lỗi thao tác hiện ở khung đọc (cùng thao tác dùng chung), không hiện hai lần. */}
+      {actions.error !== undefined && selectedThreadId === undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {rows.length === 0 ? (
         <EmptyState message={threadListStrings.emptyByView[view]} />
       ) : (
         <ul className="thread-list-rows">
           {rows.map((row) => (
-            <ThreadRow key={row.threadId} row={row} view={view} now={current} timeZone={timeZone ?? ''} busy={actions.busy} onAction={actions.perform} />
+            <ThreadRow key={row.threadId} row={row} view={view} now={current} timeZone={timeZone ?? ''} busy={actions.busy} selected={row.threadId === selectedThreadId} onAction={actions.perform} />
           ))}
         </ul>
       )}

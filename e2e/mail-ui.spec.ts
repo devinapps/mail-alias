@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mockApi, thread, type MockThread } from './support/mock-api';
+import { mailboxRow, mockApi, mockMailbox, thread, type MockThread } from './support/mock-api';
 
 // PLAN-6/TK-03: khung ứng dụng mail theo hai bề rộng (SPEC-5/R-01). Ảnh chụp đặt tên theo AC cho ui-review.
 // Tên ảnh kèm bề rộng của trang (w375, w1280) để ui-review đối chiếu từng AC ở từng bề rộng.
@@ -16,9 +16,20 @@ const mockAppsApi = async (page: Page) => {
   await page.route('**/api/drive/items?**', fulfillFixture('drive-list.response'));
   await page.route(/\/api\/calendar\//, fulfillFixture('calendar-events.response'));
 };
+// PLAN-6/TK-33: hội thoại giả cho các test mở thư (API-61, API-63).
+const mockConversation = async (page: Page, id: string, subject: string, content = 'Nội dung thư') => {
+  const message = {
+    id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Người gửi', address: 'sender@example.test' }, snippet: 'Đoạn trích', expanded: true,
+    to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject, content, attachments: [],
+  };
+  await page.route(`**/api/mail/threads/${id}?**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: id, messages: [message] }) }));
+  await page.route(`**/api/mail/threads/${id}/read`, (route) => route.fulfill({ status: 204 }));
+};
 const toggle = (page: Page) => page.getByRole('button', { name: '☰' });
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Ứng dụng' });
 const mailMenu = (page: Page) => page.getByRole('navigation', { name: 'Các danh sách thư' });
+// Dưới 768px hàng chọn view là điều hướng tên "Hộp thư" (PLAN-6/TK-33).
+const viewRow = (page: Page) => page.getByRole('navigation', { name: 'Hộp thư', exact: true });
 const noScrollX = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
@@ -48,26 +59,62 @@ test.describe('khung ứng dụng mail', () => {
     await expect(menu.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('header.session-bar').getByRole('searchbox', { name: 'Tìm thư' })).toBeVisible();
     for (const element of await page.locator('nav, a').all()) expect(await element.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
+    // AC 4.0.0 (PLAN-6/TK-33): sidebar 208px, danh sách 340-420px (420 ở 1280) không kéo được, rồi khung đọc.
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    expect((await menu.boundingBox())!.width).toBe(208);
+    const list = (await page.locator('.mail-list-pane').boundingBox())!;
+    expect(list.x).toBe(208);
+    expect(list.width).toBeGreaterThanOrEqual(340);
+    expect(list.width).toBeLessThanOrEqual(420);
+    await page.mouse.move(list.x + list.width, 300);
+    await page.mouse.down();
+    await page.mouse.move(list.x + list.width + 120, 300);
+    await page.mouse.up();
+    expect((await page.locator('.mail-list-pane').boundingBox())!.width).toBe(list.width);
+    expect((await page.locator('.mail-reader-pane').boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width - 1);
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-01') });
   });
 
-  test('SPEC-5/AC-02 ở 375: không có thanh dưới, nút Soạn thư nổi hay cột menu; ☰ mở ngăn kéo có Soạn thư rồi năm view, Inbox đang chọn', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-01 và SPEC-5/AC-02 mở /mail: chuyển về /inbox, Inbox đang chọn (sidebar ở 1280, hàng chọn view ở 375)', async ({ page }) => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail');
+    await expect(page).toHaveURL(/\/inbox$/);
+    const menu = page.viewportSize()!.width < 768 ? viewRow(page) : mailMenu(page);
+    await expect(menu.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  // AC-02, AC-51, AC-52, AC-55 viết lại theo AC 4.0.0: bản cũ khẳng định ngăn kéo ☰ ở 375; AC 4.0.0 bỏ ngăn kéo, thêm thanh dưới, nút Soạn thư nổi và hàng chọn view.
+  test('SPEC-5/AC-02 ở 375: không sidebar, ngăn kéo hay ☰; thanh dưới 56px ba mục Thư (đang mở), Lịch, Drive nhãn 11px; Soạn thư tròn nổi mở màn soạn thư; năm view ở hàng chọn view với Inbox đang chọn', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(page.getByRole('listitem')).toHaveCount(1);
-    await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
-    await expect(mailMenu(page)).toHaveCount(0);
-    await expect(rail(page)).toBeHidden();
+    await expect(toggle(page)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const nav = page.locator('.app-bottom-nav');
+    const navBox = (await nav.boundingBox())!;
+    expect(navBox.height).toBe(56);
+    expect(navBox.y + navBox.height).toBe(page.viewportSize()!.height);
+    await expect(nav.getByRole('link')).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
+    await expect(nav.getByRole('link').first()).toHaveAttribute('aria-current', 'page');
+    expect(await nav.locator('.app-nav-label').first().evaluate((el) => getComputedStyle(el).fontSize)).toBe('11px');
+    const row = viewRow(page);
+    await expect(row.getByRole('link')).toHaveText(views);
+    await expect(row.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
+    expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('header.session-bar').boundingBox())!.height);
+    const compose = page.getByRole('link', { name: 'Soạn thư' });
+    const fabBox = (await compose.boundingBox())!;
+    expect([fabBox.width, fabBox.height]).toEqual([56, 56]);
+    expect(await compose.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('999px');
+    expect(fabBox.y + fabBox.height).toBe(navBox.y - 16);
+    expect(fabBox.x + fabBox.width).toBe(375 - 16);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-02') });
-    await toggle(page).click();
-    const drawer = page.getByRole('dialog');
-    await expect(drawer.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link')).toHaveText(['Soạn thư', ...views]);
-    await expect(drawer.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
-    await page.screenshot({ path: shot(page, 'SPEC-5-AC-02-drawer') });
+    await compose.click();
+    await expect(page).toHaveURL(/\/mail\/compose$/);
   });
 
-  test('SPEC-5/AC-19 phiên admin mở /mail: chuyển về /admin, không có cột menu, ngăn kéo thư hay nút Soạn thư', async ({ page }) => {
+  test('SPEC-5/AC-19 phiên admin mở /mail: chuyển về /admin, không có sidebar, hàng chọn view của Hộp thư hay nút Soạn thư', async ({ page }) => {
     await mockApi(page, { role: 'admin' });
     await page.goto('/mail');
     // SPEC-5/AC-19 chuyển về /admin; SPEC-6/R-12 cho /admin chuyển tiếp tới /admin/accounts.
@@ -75,14 +122,25 @@ test.describe('khung ứng dụng mail', () => {
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-19') });
-    // SPEC-6/R-01: khung quản trị có nút ☰ của menu quản trị; bấm nó không mở ngăn kéo thư.
+    // SPEC-6/R-01: khung quản trị có nút ☰ của menu quản trị từ 768px; bấm nó không mở ngăn kéo thư. Ở 375 không có ☰ và hàng chọn view của Hộp thư không có (thanh dưới của admin do PLAN-7/TK-36).
+    if (page.viewportSize()!.width < 768) {
+      await expect(toggle(page)).toHaveCount(0);
+      // SPEC-5/AC-19 Then ở 375: /admin có thanh dưới 56px của admin với mục Quản trị, không có nút Soạn thư nổi.
+      const bar = page.locator('.app-bottom-nav');
+      await expect(bar).toBeVisible();
+      expect((await bar.boundingBox())!.height).toBe(56);
+      await expect(bar.getByRole('link', { name: 'Quản trị' })).toBeVisible();
+      await expect(page.locator('.floating-action')).toHaveCount(0);
+      return;
+    }
     await page.getByRole('button', { name: '☰' }).click();
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
   });
 
-  test('SPEC-5/AC-48 ở 1280: cột icon 72px (ba mục icon 24px, nhãn dưới, tên khi di chuột, Hộp thư nền #fff4ed chữ #9a3412), cột menu 256px, nội dung Inbox, một thanh trên', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-48 ở 1280: một thanh trên 52px (☰, logo, bộ chuyển ứng dụng, ô tìm, nút sáng/tối, nút tài khoản có avatar, tên, ▾), sidebar 208px #f0f0f0 có Soạn thư và năm view icon 18px, danh sách 340-420px, khung đọc bên phải, không cột icon 72px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'light' });
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(page.getByRole('listitem')).toHaveCount(1);
@@ -91,38 +149,38 @@ test.describe('khung ứng dụng mail', () => {
     for (const heading of [page.getByRole('heading', { level: 1, name: 'Hộp thư' }), page.getByRole('heading', { level: 2, name: 'Inbox' })]) {
       expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(1);
     }
-    const railBox = (await rail(page).boundingBox())!;
-    expect(railBox.x).toBe(0);
-    expect(railBox.width).toBe(72);
-    const apps = rail(page).getByRole('link');
-    await expect(apps).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
-    for (const [index, name] of ['Hộp thư', 'Lịch', 'Drive'].entries()) {
-      const app = apps.nth(index);
-      await expect(app).toHaveAttribute('title', name);
-      const icon = (await app.locator('svg').boundingBox())!;
-      expect(icon.width).toBe(24);
-      expect((await app.locator('.app-nav-label').boundingBox())!.y).toBeGreaterThan(icon.y + icon.height - 1);
-    }
-    expect(await colors(apps.first())).toEqual(ACCENT_SOFT);
-    const menuBox = (await mailMenu(page).boundingBox())!;
-    expect(menuBox.x).toBe(72);
-    expect(menuBox.width).toBe(256);
-    expect(await colors(mailMenu(page).getByRole('link', { name: 'Inbox' }))).toEqual(ACCENT_SOFT);
-    expect((await page.getByRole('listitem').first().boundingBox())!.x).toBeGreaterThanOrEqual(72 + 256);
     const header = page.locator('header');
     await expect(header).toHaveCount(1);
-    for (const part of [toggle(page), header.getByRole('link', { name: 'InApps' }), header.getByRole('searchbox', { name: 'Tìm thư' }), header.locator('[data-session-part="menu"]')]) await expect(part).toBeVisible();
-    // PLAN-6/TK-22 (SRC-73): ô tìm bắt đầu thẳng mép trái cột nội dung (72 + 256) và giữ vị trí khi thu gọn cột menu.
-    const search = header.getByRole('searchbox', { name: 'Tìm thư' });
-    expect((await search.boundingBox())!.x).toBe(72 + 256);
-    expect((await page.locator('.app-shell-content').boundingBox())!.x).toBe(72 + 256);
+    const headerBox = (await header.boundingBox())!;
+    expect([headerBox.y, headerBox.height]).toEqual([0, 52]);
+    expect(await header.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderBottomColor])).toEqual(['rgb(255, 255, 255)', 'rgb(229, 229, 229)']);
+    const apps = rail(page).getByRole('link');
+    await expect(apps).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
+    expect(await colors(apps.first())).toEqual(ACCENT_SOFT);
+    const account = header.locator('[data-session-part="menu"]');
+    for (const part of [toggle(page), header.getByRole('link', { name: 'InApps' }), header.getByRole('searchbox', { name: 'Tìm thư' }), header.getByRole('button', { name: 'Chế độ sáng/tối' }), account]) await expect(part).toBeVisible();
+    await expect(account.locator('.avatar')).toHaveText('N');
+    await expect(account.locator('[data-session-part="name"]')).toHaveText('Nguyen An');
+    expect(await account.textContent()).toContain('▾');
+    // Sidebar 208px nền #f0f0f0 ngay dưới thanh trên, không cột icon 72px.
+    const menu = mailMenu(page);
+    const menuBox = (await menu.boundingBox())!;
+    expect([menuBox.x, menuBox.width]).toEqual([0, 208]);
+    expect((await menu.evaluate((el) => getComputedStyle(el).backgroundColor))).toBe('rgb(240, 240, 240)');
+    await expect(menu.getByRole('link')).toHaveText(['Soạn thư', ...views]);
+    for (const view of views) expect((await menu.getByRole('link', { name: view }).locator('svg').boundingBox())!.width).toBe(18);
+    expect(await colors(menu.getByRole('link', { name: 'Inbox' }))).toEqual(ACCENT_SOFT);
+    // Danh sách 340-420px rồi khung đọc ở bên phải.
+    const list = (await page.locator('.mail-list-pane').boundingBox())!;
+    expect(list.x).toBe(208);
+    expect(list.width).toBeGreaterThanOrEqual(340);
+    expect(list.width).toBeLessThanOrEqual(420);
+    expect((await page.locator('.mail-reader-pane').boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width - 1);
+    expect((await page.getByRole('listitem').first().boundingBox())!.x).toBeGreaterThanOrEqual(list.x);
     expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(247, 247, 247)']);
     expect(await style(page.locator('ul.thread-list-rows'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-48') });
-    await toggle(page).click();
-    await expect(mailMenu(page)).toHaveCount(0);
-    expect((await search.boundingBox())!.x).toBe(72 + 256);
   });
 
   test('SPEC-5/AC-49 ở 1280: Lịch có cột menu chỉ "Tạo sự kiện", không ô tìm; Drive có New, bốn view, thanh dung lượng cuối cột, ô tìm Drive nhận phím /', async ({ page }, testInfo) => {
@@ -134,6 +192,7 @@ test.describe('khung ứng dụng mail', () => {
     const mailCreate = await createLooks(mailMenu(page).getByRole('link', { name: 'Soạn thư' }));
     expect(mailCreate.slice(0, 3)).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)', '9999px']);
     await rail(page).getByRole('link', { name: 'Lịch' }).click();
+    await expect.poll(() => colors(rail(page).getByRole('link', { name: 'Lịch' }))).toEqual(ACCENT_SOFT);
     const calendarMenu = page.getByRole('navigation', { name: 'Lịch' });
     await expect(calendarMenu.getByRole('button')).toHaveText(['Tạo sự kiện']);
     expect(await createLooks(calendarMenu.getByRole('button', { name: 'Tạo sự kiện' }))).toEqual(mailCreate);
@@ -158,24 +217,25 @@ test.describe('khung ứng dụng mail', () => {
     await page.getByText('Báo cáo').first().waitFor();
     await page.keyboard.press('/');
     await expect(box).toBeFocused();
-    expect((await box.boundingBox())!.x).toBe(72 + 256);
     expect(await style(page.locator('.drive-list'), CARD)).toEqual(['rgb(255, 255, 255)', '1px', 'rgb(229, 229, 229)', '8px']);
     expect(await style(page.locator('.drive-breadcrumb li').last(), TITLE)).toEqual(calendarTitle);
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49') });
   });
 
-  test('SPEC-5/AC-50 ở 1280: bấm ☰ thì cột menu ẩn, cột icon và nội dung còn, nội dung rộng ra; bấm lần nữa thì hiện lại', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-50 ở 1280: bấm ☰ thì sidebar ẩn, thanh trên và nội dung còn, nội dung rộng ra (cột danh sách giữ bề rộng, khung đọc rộng thêm); bấm lần nữa thì hiện lại', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const row = page.getByRole('listitem').first();
-    const before = (await row.boundingBox())!.width;
+    const reader = page.locator('.mail-reader-pane');
+    const before = [(await row.boundingBox())!.width, (await reader.boundingBox())!.width];
     await toggle(page).click();
     await expect(mailMenu(page)).toHaveCount(0);
     await expect(rail(page)).toBeVisible();
     await expect(row).toBeVisible();
-    expect((await row.boundingBox())!.width).toBeGreaterThan(before);
+    expect((await row.boundingBox())!.width).toBe(before[0]);
+    expect((await reader.boundingBox())!.width).toBeGreaterThan(before[1]!);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-50') });
     await toggle(page).click();
     await expect(mailMenu(page)).toBeVisible();
@@ -205,70 +265,72 @@ test.describe('khung ứng dụng mail', () => {
     await expect(page.getByRole('navigation', { name: 'Drive' })).toBeVisible();
   });
 
-  test('SPEC-5/AC-51 ở 375: không có cột icon, cột menu, thanh dưới hay nút Soạn thư nổi; thanh trên có ☰, logo, ô "Tìm thư"; danh sách hết bề rộng, không cuộn ngang', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-51 ở 375: không sidebar, ngăn kéo hay ☰; thanh trên một hàng 52px có logo, icon tìm, nút tài khoản; thanh dưới và Soạn thư nổi hiện; danh sách chiếm hết bề rộng, không cuộn ngang', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     await expect(page.getByRole('listitem')).toHaveCount(1);
-    await expect(rail(page)).toBeHidden();
-    await expect(mailMenu(page)).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveCount(0);
+    await expect(toggle(page)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     const header = page.locator('header.session-bar');
-    for (const part of [toggle(page), header.getByRole('link', { name: 'InApps' }), header.getByRole('searchbox', { name: 'Tìm thư' })]) await expect(part).toBeVisible();
-    expect((await page.locator('.mail-content').boundingBox())!.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 1);
+    expect((await header.boundingBox())!.height).toBe(52);
+    for (const part of [header.getByRole('link', { name: 'InApps' }), header.getByRole('button', { name: 'Tìm kiếm' }), header.locator('[data-session-part="menu"]')]) await expect(part).toBeVisible();
+    await expect(header.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.locator('.app-bottom-nav')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+    const pane = (await page.locator('.mail-list-pane').boundingBox())!;
+    expect([pane.x, pane.width]).toEqual([0, 375]);
+    expect((await page.locator('ul.thread-list-rows').boundingBox())!.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 1);
     await noScrollX(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-51') });
   });
 
-  test('SPEC-5/AC-52 ở 375: ☰ mở ngăn kéo có ba ứng dụng và menu Hộp thư; bấm "Sent" thì ngăn kéo đóng và hiện Sent', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-52 ở 375: bấm "Sent" ở hàng chọn view thì hiện Sent với Sent đang chọn; không ngăn kéo hay ☰', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
-    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await mockApi(page, { threads: (url) => ({ threads: [thread(1, { subject: url.searchParams.get('view') === 'sent' ? 'Thư đã gửi' : 'Thư đến' })], nextCursor: null }) });
     await page.goto('/inbox');
-    await toggle(page).click();
-    const drawer = page.getByRole('dialog');
-    await expect(drawer.getByRole('navigation', { name: 'Ứng dụng' }).getByRole('link')).toHaveText(['Hộp thư', 'Lịch', 'Drive']);
-    await expect(drawer.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link')).toHaveText(['Soạn thư', ...views]);
-    await page.screenshot({ path: shot(page, 'SPEC-5-AC-52') });
-    await drawer.getByRole('link', { name: 'Sent' }).click();
+    await viewRow(page).getByRole('link', { name: 'Sent' }).click();
+    await expect(page).toHaveURL(/\/mail\/sent$/);
+    await expect(page.getByText('Thư đã gửi')).toBeVisible();
+    await expect(viewRow(page).getByRole('link', { name: 'Sent' })).toHaveAttribute('aria-current', 'page');
+    await expect(toggle(page)).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 2, name: 'Sent' })).toBeVisible();
-    await page.screenshot({ path: shot(page, 'SPEC-5-AC-52-sent') });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-52') });
   });
 
-  test('SPEC-5/AC-55 ở 375: ngăn kéo nhận tiêu điểm, aria-expanded="true"; Escape, lớp phủ, "Soạn thư", icon Lịch đều đóng và trả tiêu điểm về ☰', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-55 ở 375: Tab tới thanh dưới, Lịch rồi Thư, Soạn thư nổi mở màn soạn thư; mở thư rồi bấm quay lại thì về danh sách và tiêu điểm trả về dòng thư vừa mở', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
-    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { threadId: 'T1', subject: 'Báo giá tháng 10' }), thread(2)], nextCursor: null }) });
     await mockAppsApi(page);
+    await mockConversation(page, 'T1', 'Báo giá tháng 10');
     await page.goto('/inbox');
-    const drawer = page.getByRole('dialog');
-    const openDrawer = async () => {
-      await toggle(page).click();
-      await expect(drawer).toBeVisible();
-      expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-      await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-    };
-    await openDrawer();
+    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await expect(toggle(page)).toHaveCount(0);
+    const nav = page.locator('.app-bottom-nav');
+    for (let tabs = 0; tabs < 60 && !(await page.evaluate(() => document.activeElement?.closest('.app-bottom-nav') != null)); tabs++) await page.keyboard.press('Tab');
+    await expect(nav.getByRole('link', { name: 'Hộp thư' })).toBeFocused();
+    await expect(nav.getByRole('link', { name: 'Hộp thư' })).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Tab');
+    await expect(nav.getByRole('link', { name: 'Lịch' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/calendar$/);
+    await nav.getByRole('link', { name: 'Hộp thư' }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await page.getByRole('link', { name: 'Soạn thư' }).click();
+    await expect(page).toHaveURL(/\/mail\/compose$/);
+    await page.goBack();
+    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await page.getByRole('listitem').first().click();
+    await expect(page).toHaveURL(/\/mail\/thread\/T1/);
+    await expect(page.locator('.conversation-bar')).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-55') });
-    await page.keyboard.press('Escape');
-    await expect(drawer).toHaveCount(0);
-    await expect(toggle(page)).toBeFocused();
-    await openDrawer();
-    await page.getByTestId('app-shell-overlay').click({ position: { x: 360, y: 400 } });
-    await expect(drawer).toHaveCount(0);
-    await expect(toggle(page)).toBeFocused();
-    await openDrawer();
-    await drawer.getByRole('link', { name: 'Soạn thư' }).click();
-    await expect(page).toHaveURL(/\/mail\/compose/);
-    await expect(drawer).toHaveCount(0);
-    await expect(toggle(page)).toBeFocused();
-    await openDrawer();
-    await drawer.getByRole('link', { name: 'Lịch' }).click();
-    await expect(page).toHaveURL(/\/calendar/);
-    await expect(drawer).toHaveCount(0);
-    await expect(toggle(page)).toBeFocused();
+    await page.locator('.conversation-bar').getByRole('button', { name: 'Quay lại' }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(page.getByRole('listitem').first()).toBeFocused();
   });
 
-  test('SPEC-5/AC-56 ở 375, tên 80 ký tự: ☰, logo, nút tài khoản (cắt một dòng) ở hàng đầu; ô tìm ở hàng hai rộng hết khung nhìn ở /inbox và /drive; không cuộn ngang', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-56 ở 375, tên 80 ký tự: thanh trên một hàng 52px có logo, icon tìm, nút tài khoản (tên cắt một dòng), không ☰; bấm icon tìm thì thanh tìm phủ thanh trên rộng hết khung nhìn; không cuộn ngang', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await mockAppsApi(page);
@@ -278,24 +340,30 @@ test.describe('khung ứng dụng mail', () => {
     for (const [path, name] of [['/inbox', 'SPEC-5-AC-56'], ['/drive', 'SPEC-5-AC-56-drive']]) {
       await page.goto(path);
       const header = page.locator('header.session-bar');
-      const box = header.getByRole('searchbox');
-      await expect(box).toBeVisible();
+      const account = header.locator('[data-session-part="menu"]');
+      await expect(account).toBeVisible();
+      const headerBox = (await header.boundingBox())!;
+      expect(headerBox.height).toBe(52);
+      await expect(toggle(page)).toHaveCount(0);
       const middle = async (locator: Locator) => {
         const rect = (await locator.boundingBox())!;
         return rect.y + rect.height / 2;
       };
-      const account = header.locator('[data-session-part="menu"]');
       const row = await middle(account);
-      expect(Math.abs((await middle(toggle(page))) - row)).toBeLessThanOrEqual(4);
       expect(Math.abs((await middle(header.getByRole('link', { name: 'InApps' }))) - row)).toBeLessThanOrEqual(4);
+      const opener = header.getByRole('button', { name: 'Tìm kiếm' });
+      expect(Math.abs((await middle(opener)) - row)).toBeLessThanOrEqual(4);
       const accountBox = (await account.boundingBox())!;
       expect(accountBox.x + accountBox.width).toBeLessThanOrEqual(375);
-      const search = (await box.boundingBox())!;
-      expect(search.y).toBeGreaterThanOrEqual(accountBox.y + accountBox.height);
-      expect(search.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 1);
+      expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(headerBox.height);
       expect(await header.locator('[data-session-part="name"]').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
       await noScrollX(page);
       await logoLoaded(page);
+      await opener.click();
+      const overlay = (await page.locator('.search-overlay').boundingBox())!;
+      expect([overlay.x, overlay.y, overlay.width, overlay.height]).toEqual([0, 0, 375, 52]);
+      await expect(page.locator('.search-overlay input')).toBeFocused();
+      await noScrollX(page);
       await page.screenshot({ path: shot(page, name) });
     }
   });
@@ -304,7 +372,8 @@ test.describe('khung ứng dụng mail', () => {
     await mockApi(page);
     await mockAppsApi(page);
     await page.goto('/calendar');
-    await expect(toggle(page)).toBeVisible();
+    // 4.0.0: ☰ chỉ có ở từ 768px (dưới 768px không sidebar).
+    if (page.viewportSize()!.width >= 768) await expect(toggle(page)).toBeVisible();
     await expect(page.locator('header.session-bar').getByRole('link', { name: 'InApps' })).toBeVisible();
     await expect(page.getByRole('searchbox')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-53') });
@@ -410,15 +479,12 @@ test.describe('danh sách thư', () => {
     });
     await page.goto('/inbox');
     await expect(page.getByRole('listitem')).toHaveCount(2);
-    // SPEC-5/R-17: ở 375 menu Hộp thư nằm trong ngăn kéo mở bằng ☰.
-    if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: '☰' }).click();
-    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    // Sidebar (1280) và hàng chọn view (375) cùng là điều hướng "Các danh sách thư".
+    await (page.viewportSize()!.width < 768 ? viewRow(page) : mailMenu(page)).getByRole('link', { name: 'Sent' }).click();
     await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-10-loading') });
     release();
     await expect(page.getByText('Thư đã gửi 7')).toBeVisible();
-    // Ở 375 ngăn kéo đã đóng khi chọn Sent; mở lại để thấy mục đang chọn.
-    if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: '☰' }).click();
     await expect(page.getByRole('link', { name: 'Sent' })).toHaveAttribute('aria-current', 'page');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-10') });
   });
@@ -497,7 +563,8 @@ test.describe('màn hình hội thoại', () => {
     await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
 
     await page.goto('/mail/thread/T1?view=inbox');
-    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    // PLAN-6/TK-39, SPEC-5/R-23: skeleton ba khối trong khung đọc (trước đây năm).
+    await expect(page.locator('.conversation [data-skeleton-row]')).toHaveCount(3);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-16-loading') });
     release();
     await expect(page.getByRole('article')).toHaveCount(3);
@@ -570,6 +637,8 @@ test.describe('đính kèm', () => {
       const box = (await cards.nth(index).boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
       await expect(cards.nth(index).getByRole('button', { name: 'Tải về' })).toBeVisible();
+      // SPEC-5/AC-37 (4.1.0): viền #e5e5e5 bo góc 8px.
+      expect(await cards.nth(index).evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopColor, c.borderTopLeftRadius]; })).toEqual(['rgb(229, 229, 229)', '8px']);
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-37'), fullPage: true });
   });
@@ -618,6 +687,9 @@ test.describe('ô tìm thư', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'm1', threadId: 'T1', internalDate: Date.now(), subject: 'Kiem tra thu den', snippet: 'Thu thu', from: 'Hoa' }], nextCursor: null }) }),
     );
     await page.goto('/inbox');
+    const narrow = page.viewportSize()!.width < 768;
+    // Ở 375 bấm icon tìm ở thanh trên để mở thanh tìm rồi bấm vào ô.
+    if (narrow) await page.getByRole('button', { name: 'Tìm kiếm' }).click();
     const box = page.getByRole('searchbox', { name: 'Tìm thư' });
     await box.click();
     await box.fill('kiem tra');
@@ -626,10 +698,17 @@ test.describe('ô tìm thư', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Kết quả cho "kiem tra"' })).toBeVisible();
     await expect(page.getByText('Kiem tra thu den')).toBeVisible();
     await expect(page.getByLabel('Từ khóa tìm')).toHaveCount(0);
-    await expect(page.getByRole('searchbox')).toHaveCount(1);
-    await expect(box).toHaveValue('kiem tra');
+    if (narrow) {
+      // ASM-07: thanh tìm đã đóng sau Enter; mở lại thì ô trống (mặc định bảo thủ, chờ owner xác nhận), từ khóa chỉ ở tiêu đề kết quả.
+      await expect(page.getByRole('searchbox')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Tìm kiếm' }).click();
+      await expect(page.getByRole('searchbox', { name: 'Tìm thư' })).toHaveValue('');
+    } else {
+      await expect(page.getByRole('searchbox')).toHaveCount(1);
+      await expect(box).toHaveValue('kiem tra');
+    }
     const viewport = page.viewportSize()!;
-    const boxRect = (await box.boundingBox())!;
+    const boxRect = (await page.getByRole('searchbox', { name: 'Tìm thư' }).boundingBox())!;
     expect(boxRect.x + boxRect.width).toBeLessThanOrEqual(viewport.width);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-31') });
   });
@@ -685,31 +764,27 @@ test.describe('thanh phiên', () => {
     await expect(page.getByRole('menu')).toBeVisible();
   };
 
-  test('SPEC-5/AC-20 ở 1280 hàng trên cùng: logo InApps rồi ☰ bên trái, nút menu "Nguyen An ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e5e5e5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-20 ở 1280 thanh trên duy nhất: ☰ rồi logo InApps bên trái, nút tài khoản "avatar N, Nguyen An, ▾" bên phải, không có Lịch sử bảo mật hay Đăng xuất trên thanh; nền trắng, viền dưới #e5e5e5', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
     await page.goto('/inbox');
     const header = bar(page);
     await expect(header.getByRole('link', { name: 'InApps' })).toBeVisible();
-    await expect(menuButton(page)).toHaveText('Nguyen An▾');
+    // 4.0.0: nút tài khoản gồm avatar chữ cái đầu, tên hiển thị và "▾" (AC-134).
+    await expect(menuButton(page).locator('.avatar')).toHaveText('N');
+    await expect(menuButton(page).locator('[data-session-part="name"]')).toHaveText('Nguyen An');
+    await expect(menuButton(page)).toHaveText('NNguyen An▾');
+    expect(await menuButton(page).locator('.avatar').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
     await expect(header.getByRole('link', { name: 'Lịch sử bảo mật' })).toHaveCount(0);
     await expect(header.getByRole('button', { name: 'Đăng xuất' })).toHaveCount(0);
     const box = (await header.boundingBox())!;
-    expect(box.y).toBe(0);
-    expect(box.height).toBeLessThanOrEqual(72);
+    expect([box.y, box.height]).toEqual([0, 52]);
     const brand = (await header.getByRole('link', { name: 'InApps' }).boundingBox())!;
     const menu = (await menuButton(page).boundingBox())!;
-    // SRC-73#L22: nút ☰ ngay bên phải logo.
+    // SRC-150#L18: nút ☰ đứng đầu thanh, bên trái logo.
     const toggleBox = (await header.getByRole('button', { name: '☰' }).boundingBox())!;
-    expect(brand.x).toBeLessThan(toggleBox.x);
-    expect(toggleBox.x).toBeLessThan(menu.x);
-    // SRC-74: cột menu đang hiện thì ☰ ở mép phải cột menu (ngay trước ô tìm ở 328px); thu gọn thì ☰ sát logo.
-    expect(toggleBox.x + toggleBox.width).toBeGreaterThan(300);
-    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(328);
-    await header.getByRole('button', { name: '☰' }).click();
-    const collapsed = (await header.getByRole('button', { name: '☰' }).boundingBox())!;
-    expect(collapsed.x - (brand.x + brand.width)).toBeLessThanOrEqual(16);
-    await header.getByRole('button', { name: '☰' }).click();
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(brand.x);
+    expect(brand.x).toBeLessThan(menu.x);
     const style = await header.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderBottomColor }));
     expect(style).toEqual({ background: 'rgb(255, 255, 255)', border: 'rgb(229, 229, 229)' });
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
@@ -750,19 +825,24 @@ test.describe('thanh phiên', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-21') });
   });
 
-  test('SPEC-5/AC-22 phiên admin mở /admin: cùng thanh phiên với nút "Quản trị ▾", menu ba mục đúng thứ tự', async ({ page }) => {
+  test('SPEC-5/AC-22 phiên admin mở /admin: nút tài khoản có avatar là chữ cái đầu tên admin ("C" cho "Cường", "Q" cho "Quản trị"), tên và ▾; menu ba mục đúng thứ tự', async ({ page }) => {
     await mockApi(page, { role: 'admin' });
-    await page.route('**/api/auth/session', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
-    );
-    await page.goto('/admin');
-    const header = bar(page);
-    await expect(menuButton(page)).toHaveText('Quản trị▾');
-    await openMenu(page);
-    await expect(page.getByRole('menuitem')).toHaveText(['Đổi mật khẩu', 'Lịch sử bảo mật', 'Đăng xuất']);
-    await expect(header).toBeVisible();
-    await noHorizontalScroll(page);
-    await page.screenshot({ path: shot(page, 'SPEC-5-AC-22') });
+    for (const [displayName, letter] of [['Cường', 'C'], ['Quản trị', 'Q']]) {
+      await page.route('**/api/auth/session', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'qt@example.test', displayName, role: 'admin', mustChangePassword: false, resetNotices: [] }) }),
+      );
+      await page.goto('/admin');
+      const header = bar(page);
+      await expect(menuButton(page).locator('.avatar')).toHaveText(letter);
+      await expect(menuButton(page).locator('[data-session-part="name"]')).toHaveText(displayName);
+      expect(await menuButton(page).textContent()).toContain('▾');
+      await openMenu(page);
+      await expect(page.getByRole('menuitem')).toHaveText(['Đổi mật khẩu', 'Lịch sử bảo mật', 'Đăng xuất']);
+      await expect(header).toBeVisible();
+      await noHorizontalScroll(page);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-22-${letter}`) });
+      await page.keyboard.press('Escape');
+    }
   });
 
   test('SPEC-5/AC-23 đăng xuất lỗi 500: ở lại trang, menu đóng, thông báo ngay dưới thanh phiên, mở lại menu thì Đăng xuất bấm được', async ({ page }) => {
@@ -821,11 +901,11 @@ test.describe('màn soạn thư', () => {
   };
   const fields = ['To', 'Cc', 'Bcc', 'Tiêu đề', 'Nội dung'];
 
-  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e5e5e5 bo 12px, nhãn trên ô, ô rộng bằng form, viền #e5e5e5 bo 8px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-24 ở 1280: thẻ trắng viền #e5e5e5 bo 8px, nhãn trên ô, ô rộng bằng form, viền #e5e5e5 bo 6px, cao từ 40px, Nội dung từ 240px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const card = page.locator('section.compose-card');
-    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '12px' });
+    expect(await css(card, ['background-color', 'border-top-color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(255, 255, 255)', 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     const form = (await card.locator('form').boundingBox())!;
     for (const name of fields) {
       const field = page.getByLabel(name, { exact: true });
@@ -834,7 +914,7 @@ test.describe('màn soạn thư', () => {
       expect(l.y + l.height).toBeLessThanOrEqual(f.y);
       expect(f.width).toBeGreaterThanOrEqual(form.width - 1);
       expect(f.height).toBeGreaterThanOrEqual(name === 'Nội dung' ? 240 : 40);
-      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
+      expect(await css(field, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '6px' });
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-24') });
   });
@@ -849,13 +929,13 @@ test.describe('màn soạn thư', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-25') });
   });
 
-  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e5e5e5 bo 8px; nút Send nền #3f4040 chữ #ffffff bo 8px cao từ 40px', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-26 ở 1280: khối đính kèm viền #e5e5e5 bo 8px; nút Send nền #3f4040 chữ #ffffff bo 6px cao từ 40px', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await open(page);
     const uploads = page.locator('section.compose-card fieldset').last();
     expect(await css(uploads, ['border-top-color', 'border-top-left-radius'])).toEqual({ 'border-top-color': 'rgb(229, 229, 229)', 'border-top-left-radius': '8px' });
     const send = page.getByRole('button', { name: 'Send' });
-    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(63, 64, 64)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '8px' });
+    expect(await css(send, ['background-color', 'color', 'border-top-left-radius'])).toEqual({ 'background-color': 'rgb(63, 64, 64)', color: 'rgb(255, 255, 255)', 'border-top-left-radius': '6px' });
     expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-26') });
   });
@@ -890,9 +970,11 @@ test.describe('làm mới danh sách thư', () => {
     await page.goto('/inbox');
     const refresh = page.getByRole('button', { name: 'Refresh' });
     await expect(refresh).toBeInViewport();
-    const [buttonBox, firstRow, search] = await Promise.all([refresh.boundingBox(), page.getByRole('listitem').first().boundingBox(), page.getByRole('searchbox').boundingBox()]);
+    // 375: ô tìm là icon trên thanh trên nên nút nằm dưới thanh trên; 1280: dưới ô tìm.
+    const above = page.viewportSize()!.width < 768 ? page.locator('header.session-bar') : page.getByRole('searchbox');
+    const [buttonBox, firstRow, aboveBox] = await Promise.all([refresh.boundingBox(), page.getByRole('listitem').first().boundingBox(), above.boundingBox()]);
     expect(buttonBox!.y).toBeLessThan(firstRow!.y);
-    expect(buttonBox!.y).toBeGreaterThan(search!.y);
+    expect(buttonBox!.y).toBeGreaterThan(aboveBox!.y);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-99') });
   });
@@ -945,5 +1027,1146 @@ test.describe('thẻ lời mời', () => {
     await page.setViewportSize({ width: 640, height: 900 });
     expect(await sideBelowMain(card)).toBe(false);
     await page.screenshot({ path: `test-results/ui/SPEC-8-AC-115-w640.png`, fullPage: true });
+  });
+});
+
+// PLAN-6/TK-33, SPEC-5/R-01, R-17, R-22 (AC 4.0.0, SRC-149#L62, SRC-149#L63, SRC-150#L21, SRC-151#L18, SRC-152#L21, SRC-152#L24): Hộp thư ba cột từ 768px, một cột dưới 768px.
+test.describe('Hộp thư ba cột và một cột', () => {
+  const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
+  const openThread = async (page: Page, subject = 'Báo giá tháng 10') => {
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { threadId: 'T1', subject }), thread(2)], nextCursor: null }) });
+    await mockConversation(page, 'T1', subject);
+    await page.goto('/mail/thread/T1?view=inbox');
+  };
+  const rect = async (locator: Locator) => (await locator.boundingBox())!;
+
+  test('SPEC-5/AC-40 ở 375: thanh thao tác riêng ngay dưới thanh trên (quay lại bên trái, hai nút icon bên phải, tên dài cắt một dòng ở giữa); ở 1280 hai nút icon ở đầu khung đọc', async ({ page }, testInfo) => {
+    const subject = 'T'.repeat(200);
+    await openThread(page, subject);
+    const bar = page.locator('.conversation-bar');
+    await expect(bar).toBeVisible();
+    const buttons = bar.getByRole('button', { name: /^(Mark unread|Chuyển vào Trash)$/ });
+    await expect(buttons).toHaveCount(2);
+    if (testInfo.project.name === 'w375') {
+      const header = await rect(page.locator('header.session-bar'));
+      const box = await rect(bar);
+      expect(header.height).toBe(52);
+      expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
+      expect(box.y).toBeLessThanOrEqual(header.y + header.height + 2);
+      expect(box.height).toBe(52);
+      expect(box.width).toBe(375);
+      const back = await rect(bar.getByRole('button', { name: 'Quay lại' }));
+      const title = bar.locator('.conversation-subject');
+      const [unread, trash] = [await rect(buttons.nth(0)), await rect(buttons.nth(1))];
+      expect(back.x).toBeLessThan((await rect(title)).x);
+      expect((await rect(title)).x + (await rect(title)).width).toBeLessThanOrEqual(unread.x);
+      expect(unread.x + unread.width).toBeLessThanOrEqual(trash.x);
+      expect(trash.x + trash.width).toBeLessThanOrEqual(375);
+      expect((await rect(title)).height).toBeLessThanOrEqual(parseFloat(await title.evaluate((el) => getComputedStyle(el).lineHeight)) + 1);
+      expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    } else {
+      const reader = await rect(page.locator('.mail-reader-pane'));
+      await expect(bar.getByRole('button', { name: 'Quay lại' })).toBeHidden();
+      expect((await rect(buttons.nth(0))).y).toBeLessThanOrEqual(reader.y + 24);
+      expect((await rect(buttons.nth(0))).x).toBeGreaterThanOrEqual(reader.x);
+    }
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-40-bar') });
+  });
+
+  test('SPEC-5/AC-125 ở 375: cuộn hết 21 hội thoại, Load more nằm trên thanh dưới ít nhất 16px, không chồng nút Soạn thư nổi, bấm được và hiện 21 dòng', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    await mockApi(page, { threads: (url) => (url.searchParams.get('cursor') === null ? { threads: many(20), nextCursor: 'c1' } : { threads: [thread(21)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(20);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const more = page.getByRole('button', { name: 'Load more' });
+    const [moreBox, navBox, fabBox] = [await rect(more), await rect(page.locator('.app-bottom-nav')), await rect(page.getByRole('link', { name: 'Soạn thư' }))];
+    expect(navBox.y - (moreBox.y + moreBox.height)).toBeGreaterThanOrEqual(16);
+    const overlap = moreBox.x < fabBox.x + fabBox.width && fabBox.x < moreBox.x + moreBox.width && moreBox.y < fabBox.y + fabBox.height && fabBox.y < moreBox.y + moreBox.height;
+    expect(overlap).toBe(false);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-125') });
+    await more.click();
+    await expect(page.getByRole('listitem')).toHaveCount(21);
+  });
+
+  test('SPEC-5/AC-126 đã chọn English: bộ chuyển ứng dụng (1280) và thanh dưới (375) có Mail, Calendar, Drive; nút sáng/tối "Light/dark mode"; nút nổi ở 375 tên "Compose"', async ({ page }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'system' })));
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    if (testInfo.project.name === 'w375') {
+      await expect(page.locator('.app-bottom-nav').getByRole('link')).toHaveText(['Mail', 'Calendar', 'Drive']);
+      await expect(page.getByRole('link', { name: 'Compose' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Compose' })).toHaveClass(/floating-action/);
+    } else {
+      await expect(page.locator('.app-shell-switcher').getByRole('link')).toHaveText(['Mail', 'Calendar', 'Drive']);
+      await expect(page.locator('header.session-bar').getByRole('button', { name: 'Light/dark mode' })).toBeVisible();
+      await expect(page.locator('.app-shell-menu').getByRole('link', { name: 'Compose' })).toBeVisible();
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-126') });
+  });
+
+  test('SPEC-5/AC-130 ở 375: thanh dưới và Soạn thư nổi hiện ở /mail, ẩn khi mở thư (hàng chọn view cũng ẩn) và ở /mail/compose, hiện ở /change-password và /security-history; phiên mật khẩu tạm không có cả hai', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    const nav = page.locator('.app-bottom-nav');
+    const compose = page.getByRole('link', { name: 'Soạn thư' });
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { threadId: 'T1', subject: 'Báo giá tháng 10' })], nextCursor: null }) });
+    await mockConversation(page, 'T1', 'Báo giá tháng 10');
+    await page.goto('/mail');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    await expect(nav).toBeVisible();
+    await expect(compose).toBeVisible();
+    await expect(viewRow(page)).toBeVisible();
+    await page.getByRole('listitem').first().click();
+    await expect(page.locator('.conversation-bar')).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await expect(compose).toHaveCount(0);
+    await expect(viewRow(page)).toHaveCount(0);
+    await page.locator('.conversation-bar').getByRole('button', { name: 'Quay lại' }).click();
+    await expect(nav).toBeVisible();
+    await expect(compose).toBeVisible();
+    await expect(viewRow(page)).toBeVisible();
+    await page.goto('/mail/compose');
+    await expect(page.getByLabel('Tiêu đề')).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await expect(compose).toHaveCount(0);
+    for (const path of ['/change-password', '/security-history']) {
+      await page.goto(path);
+      await expect(nav).toBeVisible();
+      expect((await nav.boundingBox())!.height).toBe(56);
+      await expect(nav.getByRole('link', { name: 'Hộp thư' })).toHaveAttribute('aria-current', 'page');
+      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(compose).toBeVisible();
+    }
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: true, resetNotices: [] }) }),
+    );
+    await page.goto('/change-password');
+    await expect(page.getByRole('heading', { name: 'Đổi mật khẩu' })).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await expect(compose).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-130') });
+  });
+
+  test('SPEC-5/AC-140 ở 767 là bố cục 375 (thanh dưới, hàng chọn view, Soạn thư nổi, không ☰, không sidebar, không khung đọc); ở 768 là bố cục 1280 (☰, sidebar 208px, danh sách 340px, khung đọc 220px, không thanh dưới); không cuộn ngang', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockApi(page, { threads: () => ({ threads: many(3), nextCursor: null }) });
+    await page.setViewportSize({ width: 767, height: 700 });
+    await page.goto('/mail');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await expect(page.locator('.app-bottom-nav')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Soạn thư' })).toHaveClass(/floating-action/);
+    await expect(toggle(page)).toHaveCount(0);
+    await expect(viewRow(page).getByRole('link')).toHaveText(views);
+    expect((await rect(viewRow(page))).width).toBe(767);
+    await expect(page.locator('.mail-reader-pane')).toBeHidden();
+    await noScrollX(page);
+    await page.screenshot({ path: 'test-results/ui/SPEC-5-AC-140-w767.png' });
+    await page.setViewportSize({ width: 768, height: 700 });
+    await expect(toggle(page)).toBeVisible();
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+    expect((await rect(mailMenu(page))).width).toBe(208);
+    await expect(mailMenu(page).getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+    expect((await rect(page.locator('.mail-list-pane'))).width).toBe(340);
+    await expect(page.locator('.mail-reader-pane')).toBeAttached();
+    expect((await page.locator('.mail-reader-pane').evaluate((el) => el.getBoundingClientRect().width))).toBe(220);
+    await noScrollX(page);
+    await page.screenshot({ path: 'test-results/ui/SPEC-5-AC-140-w768.png' });
+  });
+
+  test('SPEC-5/AC-141 cột danh sách 420px ở 1280, 363px ở 1100, 340px ở 768; ẩn sidebar bằng ☰ ở 1280 không đổi bề rộng', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockApi(page, { threads: () => ({ threads: many(3), nextCursor: null }) });
+    await page.goto('/mail');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    const list = page.locator('.mail-list-pane');
+    for (const [width, expected] of [[1280, 420], [1100, 363], [768, 340]] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect.poll(async () => Math.round((await rect(list)).width)).toBe(expected);
+    }
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await expect.poll(async () => Math.round((await rect(list)).width)).toBe(420);
+    await toggle(page).click();
+    await expect(mailMenu(page)).toHaveCount(0);
+    expect(Math.round((await rect(list)).width)).toBe(420);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-141') });
+  });
+
+  test('SPEC-5/AC-146 ẩn sidebar thì không có "Soạn thư", bấm ☰ thì hiện lại; ở 700 là bố cục 375 với Soạn thư nổi; về 1280 sidebar hiện', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    const compose = page.getByRole('link', { name: 'Soạn thư' });
+    await toggle(page).click();
+    await expect(compose).toHaveCount(0);
+    await toggle(page).click();
+    await expect(compose).toBeVisible();
+    await toggle(page).click();
+    await expect(compose).toHaveCount(0);
+    await page.setViewportSize({ width: 700, height: 700 });
+    await expect(compose).toHaveClass(/floating-action/);
+    await expect(toggle(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(mailMenu(page).getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-146') });
+  });
+
+  test('SPEC-5/AC-148 ở 1280 /mail/compose: thanh trên và sidebar 208px của Hộp thư; form ở vùng nội dung bên phải sidebar, không cột danh sách hay khung đọc riêng', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.goto('/mail/compose');
+    await expect(page.getByLabel('Tiêu đề')).toBeVisible();
+    await expect(page.locator('header.session-bar')).toBeVisible();
+    expect((await rect(mailMenu(page))).width).toBe(208);
+    await expect(page.locator('.mail-list-pane, .mail-reader-pane')).toHaveCount(0);
+    expect((await rect(page.locator('section.compose-card'))).x).toBeGreaterThanOrEqual(208);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-148') });
+  });
+
+  test('SPEC-5/AC-167 ở 768: khung đọc 220px hiện thư có bảng rộng 600px (cuộn ngang trong thân thư), Reply, Reply all, Forward xuống hàng và nằm trọn trong khung đọc, đính kèm không vượt khung, trang không cuộn ngang', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.setViewportSize({ width: 768, height: 800 });
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { threadId: 'T1', subject: 'Bảng rộng' })], nextCursor: null }) });
+    const message = {
+      id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Người gửi', address: 'sender@example.test' }, snippet: 'Bảng', expanded: true,
+      to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject: 'Bảng rộng', // DOMPurify bỏ thuộc tính width, nên bảng rộng ≥ 600px dựng bằng một ô chứa dòng <pre> dài không xuống dòng.
+      content: `<table><tr><td><pre>${'0123456789'.repeat(10)}</pre></td></tr></table>`, contentType: 'html',
+      attachments: [{ id: 'a1', name: `${'tep-dinh-kem-'.repeat(8)}.pdf`, size: 267_776, mimeType: 'application/pdf' }],
+    };
+    await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threadId: 'T1', messages: [message] }) }));
+    await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+    await page.goto('/mail');
+    await page.getByRole('listitem').first().click();
+    const reader = page.locator('.mail-reader-pane');
+    await expect(page.getByTestId('content')).toBeVisible();
+    const readerBox = await rect(reader);
+    expect(readerBox.width).toBe(220);
+    expect(await page.getByTestId('content').evaluate((el) => [el.scrollWidth > el.clientWidth, el.getBoundingClientRect().right <= 768])).toEqual([true, true]);
+    expect((await rect(page.locator('table'))).width).toBeGreaterThanOrEqual(600);
+    const buttons = [await rect(page.getByRole('button', { name: 'Reply', exact: true })), await rect(page.getByRole('button', { name: 'Reply all' })), await rect(page.getByRole('button', { name: 'Forward' }))];
+    expect(new Set(buttons.map((box) => Math.round(box.y))).size).toBeGreaterThan(1);
+    for (const box of buttons) {
+      expect(box.x).toBeGreaterThanOrEqual(readerBox.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(readerBox.x + readerBox.width);
+    }
+    const card = await rect(page.getByTestId('attachment-card').first());
+    expect(card.x + card.width).toBeLessThanOrEqual(readerBox.x + readerBox.width);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-167') });
+  });
+});
+
+// PLAN-6/TK-39, SPEC-5/R-01, R-15, R-23 (ASM-11, ASM-15): khung đọc bốn trạng thái, view trong URL, thao tác từ khung đọc. API giả có trạng thái (mockMailbox) đúng hành vi thật:
+// API-61 dựng hội thoại theo ?view= của request. AC-152 (nửa không ?view), AC-157, AC-162, AC-163 chờ change SPEC-3 (xem báo cáo), nên chưa có test e2e.
+test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
+  const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
+  const row = mailboxRow;
+  const inbox3 = () => ({ inbox: [row('T1', 'Thư T1', true), row('T2', 'Thư T2', true), row('T3', 'Thư T3', true)], sent: [row('S1', 'Thư đã gửi S1')] });
+  const readerPane = (page: Page) => page.locator('.mail-reader-pane');
+  const listPane = (page: Page) => page.locator('.mail-list-pane');
+  const selected = (page: Page) => page.locator('li.thread-row[data-selected="true"]');
+  const rowOf = (page: Page, subject: string) => listPane(page).locator('li.thread-row').filter({ hasText: subject });
+  const bar = (page: Page) => page.locator('.conversation-bar');
+  const rect = async (locator: Locator) => (await locator.boundingBox())!;
+  const inboxCurrent = (page: Page) => expect(page.getByRole('link', { name: 'Inbox', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+  const url = (page: Page) => new URL(page.url());
+  const EMPTY = 'Chọn một thư để đọc';
+
+  test('SPEC-5/AC-28 bấm chữ người gửi, snippet hay thời gian của dòng: hội thoại mở (ở 1280 trong khung đọc, ở 375 phủ toàn màn hình)', async ({ page }, testInfo) => {
+    await mockMailbox(page, { inbox: [row('T1', 'Re: Kiem tra thu den', true)] });
+    for (const part of ['senders', 'snippet', 'time']) {
+      await page.goto('/inbox');
+      const target = rowOf(page, 'Re: Kiem tra thu den').getByTestId(part);
+      // PLAN-6/TK-34: lưới dòng 40px mới cho snippet bề rộng thật ở 1280 nên người dùng thật bấm được; bấm chuột thật, không dispatchEvent.
+      if (part === 'snippet') expect((await target.boundingBox())!.width, 'snippet có bề rộng').toBeGreaterThan(0);
+      await target.click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      expect(url(page).pathname).toBe('/mail/thread/T1');
+      if (testInfo.project.name === 'w1280') {
+        expect((await rect(readerPane(page).getByRole('article'))).x).toBeGreaterThan((await rect(listPane(page))).x);
+        await expect(listPane(page).getByText('Re: Kiem tra thu den')).toBeVisible();
+      } else {
+        await expect(listPane(page)).toBeHidden();
+        expect((await rect(page.locator('.conversation'))).width).toBe(375);
+      }
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-28') });
+  });
+
+  test('SPEC-5/AC-119 mở /mail ở 1280: khung đọc "Chọn một thư để đọc", không dòng nào được chọn, cả 3 thư vẫn có chấm chưa đọc, URL không đổi', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    await page.goto('/mail');
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(3);
+    expect(url(page).pathname).toBe('/inbox');
+    expect(box.calls.filter((call) => /\/threads\/[^?]+/.test(call))).toHaveLength(0);
+    expect((await rect(readerPane(page))).x).toBeGreaterThan((await rect(listPane(page))).x);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-119') });
+  });
+
+  test('SPEC-5/AC-120 ở 1280: skeleton "Đang tải thư" khi chờ, banner nền #fef2f2 "Không tải được thư." có Try again khi lỗi (danh sách vẫn hiện), bấm Try again thì hiện hội thoại', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    box.detailDelay.T1 = 1500;
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).locator('[data-skeleton-row]')).toHaveCount(3);
+    await expect(readerPane(page).getByRole('status')).toHaveText('Đang tải thư');
+    await expect(rowOf(page, 'Thư T2')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-120-loading') });
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await page.goto('/inbox');
+    box.detailDelay.T1 = 0;
+    box.detailStatus.T1 = 503;
+    await rowOf(page, 'Thư T1').click();
+    const banner = readerPane(page).getByRole('alert');
+    await expect(banner).toContainText('Không tải được thư.');
+    expect(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(254, 242, 242)');
+    await expect(rowOf(page, 'Thư T2')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-120-error') });
+    delete box.detailStatus.T1;
+    await banner.getByRole('button', { name: 'Try again' }).click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+  });
+
+  test('SPEC-5/AC-121 ở 1280: Chuyển vào Trash ở khung đọc đưa khung đọc về "Chọn một thư để đọc", không thư nào tự được chọn hay tự thành đã đọc, URL là route danh sách', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    expect(url(page).search).toBe('');
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(2);
+    expect(box.calls.filter((call) => /POST .*\/threads\/T[23]\//.test(call))).toHaveLength(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-121') });
+  });
+
+  test('SPEC-5/AC-129 ở 1280: bấm T1 ở Inbox rồi T2 ở Sent: URL kèm ?view=<view đang xem>, cột danh sách giữ view và rộng 340-420px; link không có view hiện Inbox', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { inbox: [row('T1', 'Thư T1')], sent: [row('T2', 'Thư T2 đã gửi')] });
+    await page.goto('/mail');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T1');
+    expect(url(page).searchParams.get('view')).toBe('inbox');
+    await inboxCurrent(page);
+    let width = (await rect(listPane(page))).width;
+    expect(width).toBeGreaterThanOrEqual(340);
+    expect(width).toBeLessThanOrEqual(420);
+    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    width = (await rect(listPane(page))).width;
+    expect(width).toBeGreaterThanOrEqual(340);
+    expect(width).toBeLessThanOrEqual(420);
+    await page.goto('/mail/thread/T1');
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await inboxCurrent(page);
+    await expect(rowOf(page, 'Thư T1')).toBeVisible();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-129') });
+  });
+
+  test('SPEC-5/AC-138 ở 1280: link tới thư của alias khác, id không tồn tại, id sai định dạng: "This message is not available." không có Try again, danh sách vẫn Inbox', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    for (const id of ['T-CUA-ALIAS-KHAC', 'KHONG-TON-TAI', '%40%40']) {
+      await page.goto(`/mail/thread/${id}?view=inbox`);
+      await expect(readerPane(page).getByText('This message is not available.')).toBeVisible();
+      await expect(readerPane(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+      await expect(readerPane(page).getByText('Không tải được thư.')).toHaveCount(0);
+      await expect(rowOf(page, 'Thư T1')).toBeVisible();
+      await inboxCurrent(page);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-138') });
+  });
+
+  test('SPEC-5/AC-139 ở 1280: bấm dòng A (trả sau 3 giây) rồi dòng B (sau 1 giây): sau 4 giây khung đọc hiện B, kết quả của A bị bỏ, dòng B được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, inbox3());
+    box.detailDelay.T1 = 3000;
+    box.detailDelay.T2 = 1000;
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await page.waitForTimeout(500);
+    await rowOf(page, 'Thư T2').click();
+    await page.waitForTimeout(4000);
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(readerPane(page).getByText('Nội dung Thư T2')).toBeVisible();
+    await expect(readerPane(page).getByText('Nội dung Thư T1')).toHaveCount(0);
+    await expect(selected(page)).toHaveCount(1);
+    await expect(rowOf(page, 'Thư T2')).toHaveAttribute('data-selected', 'true');
+    await expect(rowOf(page, 'Thư T1')).not.toHaveAttribute('data-selected', 'true');
+  });
+
+  test('SPEC-5/AC-150 ở 1280: bấm dòng ở Sent rồi F5: URL mang ?view=sent, cột danh sách vẫn ở Sent, dòng được chọn (nền #fff4ed, vạch trái 3px #b8380f) và khung đọc hiện hội thoại', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')], inbox: [row('T1', 'Thư T1')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await page.reload();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    const chosen = rowOf(page, 'Thư T2 đã gửi');
+    await expect(chosen).toHaveAttribute('data-selected', 'true');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    await expect(selected(page)).toHaveCount(1);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-150') });
+  });
+
+  test('SPEC-5/AC-151 ở 1280: Mark unread ở khung đọc: URL về route danh sách, khung đọc trống, T1 chưa đọc; sau F5 vẫn chưa đọc và khung đọc vẫn trống', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true), row('T2', 'Thư T2')] });
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Mark unread' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    expect(await rowOf(page, 'Thư T1').getByTestId('subject').evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700');
+    await page.reload();
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(box.calls.filter((call) => call === 'POST /api/mail/threads/T1/read')).toHaveLength(1);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-151') });
+  });
+
+  test('SPEC-5/AC-153 ở 375: tên 80 ký tự, tiêu đề 200 ký tự: thanh trên 52px, thanh thao tác 52px thay hàng chọn view, nút 44x44px trong khung nhìn, cuộn thì cả hai dính (tổng 106px); quay lại về Sent', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    const subject = 'T'.repeat(200);
+    const box = await mockMailbox(page, { sent: [row('T2', subject)] }, { displayName: 'N'.repeat(80) });
+    box.longBody = true;
+    await page.goto('/mail/thread/T2?view=sent');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true })).toHaveCount(0);
+    const header = await rect(page.locator('header.session-bar'));
+    expect(header.height).toBe(52);
+    const actions = bar(page);
+    const box0 = await rect(actions);
+    expect(box0.height).toBe(52);
+    expect(box0.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(box0.y).toBeLessThanOrEqual(header.y + header.height + 2);
+    const buttons = actions.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    for (const button of await buttons.all()) {
+      const b = await rect(button);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(375);
+    }
+    expect(await actions.locator('.conversation-subject').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-153') });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    const stuckHeader = await rect(page.locator('header.session-bar'));
+    const stuckBar = await rect(actions);
+    expect(stuckHeader.y).toBe(0);
+    expect(stuckHeader.height).toBe(52);
+    expect(stuckBar.y).toBe(54);
+    expect(stuckBar.y + stuckBar.height).toBe(106);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-153-scrolled') });
+    await actions.getByRole('button', { name: 'Quay lại' }).click();
+    expect(url(page).pathname).toBe('/mail/sent');
+    await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true }).getByRole('link', { name: 'Sent', exact: true })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('SPEC-5/AC-156 ở 1280: Chuyển vào Trash ở khung đọc của Sent: URL là route danh sách của Sent, khung đọc trống, không dòng nào được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/mail/sent');
+    expect(url(page).search).toBe('');
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+  });
+
+  test('SPEC-5/AC-158 ở 1280: Mark unread rồi Back, và Trash rồi Back: URL không phải route thư, khung đọc trống, T1 vẫn chưa đọc, không có lời gọi đánh dấu đã đọc sau Mark unread', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true)], sent: [row('T2', 'Thư T2 đã gửi')] });
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Mark unread' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    expect(url(page).pathname).toBe('/inbox');
+    await page.goBack();
+    expect(url(page).pathname).not.toContain('/mail/thread/');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(rowOf(page, 'Thư T1').getByRole('img', { name: 'Chưa đọc' })).toBeVisible();
+    expect(box.calls.filter((call) => call === 'POST /api/mail/threads/T1/read')).toHaveLength(1);
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await page.goBack();
+    expect(url(page).pathname).not.toContain('/mail/thread/');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+  });
+
+  test('SPEC-5/AC-159 ở 375, Sent: Mark unread và Chuyển vào Trash về danh sách Sent (Sent đang chọn, thanh dưới, nút Soạn thư nổi, hàng chọn view hiện lại); Back không mở lại màn đọc', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    for (const action of ['Mark unread', 'Chuyển vào Trash']) {
+      await page.goto('/mail/sent');
+      await rowOf(page, 'Thư T2 đã gửi').click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+      await bar(page).getByRole('button', { name: action }).click();
+      await expect(listPane(page)).toBeVisible();
+      expect(url(page).pathname).toBe('/mail/sent');
+      await expect(page.getByRole('navigation', { name: 'Hộp thư', exact: true }).getByRole('link', { name: 'Sent', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('.app-bottom-nav')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Soạn thư' })).toBeVisible();
+      if (action === 'Chuyển vào Trash') await expect(rowOf(page, 'Thư T2 đã gửi')).toHaveCount(0);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-159-${action === 'Mark unread' ? 'unread' : 'trash'}`) });
+      await page.goBack();
+      expect(url(page).pathname).not.toContain('/mail/thread/');
+      await expect(page.getByRole('article')).toHaveCount(0);
+    }
+  });
+
+  test('SPEC-5/AC-160 Trash từ khung đọc ở Sent: toast Undo hiện ngay ở danh sách Sent trong khung nhìn, Undo mở lại hội thoại (?view=sent) và toast mất; sau giây thứ 10 toast mất, hội thoại vẫn ở Trash', async ({ page }) => {
+    test.slow();
+    const box = await mockMailbox(page, { sent: [row('T2', 'Thư T2 đã gửi'), row('T9', 'Thư T9 đã gửi')] });
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    const undo = page.getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeVisible();
+    // Toast hiện trên màn danh sách của Sent: route thư đã được thay bằng route danh sách, khung đọc/màn đọc đã đóng.
+    expect(url(page).pathname).toBe('/mail/sent');
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await expect(rowOf(page, 'Thư T9 đã gửi')).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const b = await rect(undo);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.y + b.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-160') });
+    await undo.click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    expect(url(page).pathname).toBe('/mail/thread/T2');
+    expect(url(page).searchParams.get('view')).toBe('sent');
+    await expect(undo).toHaveCount(0);
+    expect(box.lists.sent.map((r) => r.threadId)).toContain('T2');
+    await page.goto('/mail/sent');
+    await rowOf(page, 'Thư T2 đã gửi').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click();
+    await expect(undo).toBeVisible();
+    await expect(undo).toHaveCount(0, { timeout: 12_000 });
+    expect(box.lists.trash.map((r) => r.threadId)).toEqual(['T2']);
+  });
+
+  test('SPEC-5/AC-160 cuộn xuống rồi Trash từ khung đọc: toast Undo nằm trọn trong khung nhìn, không che nút Soạn thư nổi (375 và 1280)', async ({ page }) => {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: 500 });
+    const box = await mockMailbox(page, { inbox: Array.from({ length: 20 }, (_, index) => row(`T${index + 1}`, `Thư số ${index + 1}`)) });
+    box.longBody = true;
+    await page.goto('/inbox');
+    // Cuộn danh sách (trang và cột danh sách) tới cuối rồi mở thư cuối; cuộn tiếp trong thư đọc tới cuối rồi mới bấm Trash trên thanh thao tác.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const pane = document.querySelector('.mail-list-pane');
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    });
+    await rowOf(page, 'Thư số 20').click();
+    await expect(page.getByRole('article')).toContainText('Đoạn 60 của Thư số 20');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const scrollBefore = await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0));
+    expect(scrollBefore).toBeGreaterThan(0);
+    await bar(page).getByRole('button', { name: 'Chuyển vào Trash' }).click({ noWaitAfter: true });
+    const toast = page.getByRole('status').filter({ hasText: 'Undo' });
+    await expect(toast).toBeVisible();
+    // Toast phải trong khung nhìn ngay lúc hiện (kể cả khi cuộn trước đó còn giữ) và còn trong khung nhìn khi người dùng cuộn danh sách xuống trong 10 giây Undo.
+    const fab = page.locator('.floating-action');
+    const inView = async () => {
+      const b = await rect(toast);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(500);
+      if (await fab.isVisible()) {
+        const f = await rect(fab);
+        expect(b.y + b.height <= f.y || f.y + f.height <= b.y || b.x + b.width <= f.x || f.x + f.width <= b.x).toBe(true);
+      }
+    };
+    await inView();
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const pane = document.querySelector('.mail-list-pane');
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    });
+    expect(await page.evaluate(() => window.scrollY + (document.querySelector('.mail-list-pane')?.scrollTop ?? 0))).toBeGreaterThan(0);
+    await inView();
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-160-cuon') });
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+  });
+
+  test('SPEC-5/AC-152 (có ?view=trash) link tới thư T3 của Trash: khung đọc hiện T3 với đúng hai nút Mark unread và Restore; ở 1280 cột danh sách ở Trash và dòng T3 được chọn', async ({ page }, testInfo) => {
+    await mockMailbox(page, { inbox: [row('T1', 'Thư T1', true)], trash: [row('T3', 'Thư T3 ở Trash')] });
+    await page.goto('/mail/thread/T3?view=trash');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('article')).toContainText('Nội dung Thư T3 ở Trash');
+    await expect(bar(page).locator('button[aria-label="Mark unread"], button[aria-label="Restore"]')).toHaveCount(2);
+    await expect(bar(page).getByRole('button', { name: 'Mark unread' })).toBeVisible();
+    await expect(bar(page).getByRole('button', { name: 'Restore' })).toBeVisible();
+    await expect(bar(page).getByRole('button', { name: 'Chuyển vào Trash' })).toHaveCount(0);
+    if (testInfo.project.name === 'w1280') {
+      await expect(page.getByRole('link', { name: 'Trash', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+      await expect(selected(page)).toHaveCount(1);
+      await expect(rowOf(page, 'Thư T3 ở Trash')).toHaveAttribute('data-selected', 'true');
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-152') });
+  });
+
+  test('SPEC-5/AC-161 ở 1280: link tới T1 với ?view=abc, ?view=search, ?view= rỗng, ?view=SENT: cột danh sách ở Inbox, khung đọc hiện T1, không lỗi', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    for (const query of ['?view=abc', '?view=search', '?view=', '?view=SENT']) {
+      await page.goto(`/mail/thread/T1${query}`);
+      await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+      await inboxCurrent(page);
+      await expect(rowOf(page, 'Thư T2')).toBeVisible();
+      await expect(readerPane(page).getByRole('alert')).toHaveCount(0);
+    }
+  });
+
+  test('SPEC-5/AC-164 bộ nút của thanh thao tác theo view ở 1280 và 375: tên đúng, vùng chạm 44x44px ở 375, tiêu đề 200 ký tự cắt, mọi nút trong khung nhìn, không nút nào ngoài bộ', async ({ page }, testInfo) => {
+    const subject = 'T'.repeat(200);
+    await mockMailbox(page, {
+      inbox: [row('V1', subject)], sent: [row('V2', subject)], spam: [row('V3', subject)], trash: [row('V4', subject)], imported: [row('V5', subject)],
+    });
+    const expected: Record<string, string[]> = {
+      inbox: ['Mark unread', 'Chuyển vào Trash'],
+      sent: ['Mark unread', 'Chuyển vào Trash'],
+      spam: ['Mark unread', 'Not spam', 'Chuyển vào Trash'],
+      trash: ['Mark unread', 'Restore'],
+      imported: ['Mark unread', 'Chuyển về Inbox'],
+    };
+    const ids: Record<string, string> = { inbox: 'V1', sent: 'V2', spam: 'V3', trash: 'V4', imported: 'V5' };
+    const viewport = page.viewportSize()!;
+    for (const [view, names] of Object.entries(expected)) {
+      await page.goto(`/mail/thread/${ids[view]}?view=${view}`);
+      await expect(page.getByRole('article')).toHaveCount(1);
+      const buttons = bar(page).locator('button:not(.conversation-back)');
+      await expect(buttons).toHaveCount(names.length);
+      expect(await buttons.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')))).toEqual(names);
+      for (const button of await buttons.all()) {
+        const b = await rect(button);
+        if (testInfo.project.name === 'w375') {
+          expect(b.width).toBeGreaterThanOrEqual(44);
+          expect(b.height).toBeGreaterThanOrEqual(44);
+        }
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(viewport.width);
+      }
+      if (testInfo.project.name === 'w375') expect(await bar(page).locator('.conversation-subject').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await noScrollX(page);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-164-${view}`) });
+    }
+  });
+
+  test('SPEC-5/AC-165 ở 1280: link tới hội thoại thứ 35 của Sent: 20 dòng và Load more, không dòng nào được chọn, không tải trang thứ hai; sau Load more có 35 dòng và dòng đó được chọn (#fff4ed, vạch 3px #b8380f)', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const box = await mockMailbox(page, { sent: Array.from({ length: 35 }, (_, index) => row(`S${index + 1}`, `Thư gửi ${index + 1}`)) });
+    await page.goto('/mail/thread/S35?view=sent');
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await expect(listPane(page).locator('li.thread-row')).toHaveCount(20);
+    await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    expect(box.calls.filter((call) => call.startsWith('GET /api/mail/threads?') && call.includes('cursor='))).toHaveLength(0);
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(listPane(page).locator('li.thread-row')).toHaveCount(35);
+    const chosen = rowOf(page, 'Thư gửi 35');
+    await expect(chosen).toHaveAttribute('data-selected', 'true');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-165') });
+  });
+
+  test('SPEC-5/AC-168 ở 1280: đang đọc ở Inbox bấm Sent ở sidebar: URL là /mail/sent, danh sách Sent với Sent đang chọn, khung đọc "Chọn một thư để đọc", không dòng nào được chọn', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockMailbox(page, inbox3());
+    await page.goto('/inbox');
+    await rowOf(page, 'Thư T1').click();
+    await expect(readerPane(page).getByRole('article')).toHaveCount(1);
+    await page.getByRole('navigation', { name: 'Các danh sách thư' }).getByRole('link', { name: 'Sent' }).click();
+    await expect(rowOf(page, 'Thư đã gửi S1')).toBeVisible();
+    expect(url(page).pathname).toBe('/mail/sent');
+    expect(url(page).search).toBe('');
+    await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    await expect(readerPane(page).getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+  });
+});
+
+// PLAN-6/TK-34: dòng thư 40px ở 1280, hai dòng ở 375, vạch trái 3px và màu nhấn có giới hạn (SPEC-5/R-03, R-04, SRC-149#L42, SRC-149#L54, SRC-149#L67, SRC-151#L27, SRC-151#L30, SRC-152#L27).
+test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
+  const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
+  const ACCENT = 'rgb(184, 56, 15)';
+  const ACCENT_DARK = 'rgb(240, 117, 79)';
+  const MUTED = 'rgb(92, 93, 93)';
+  const inbox = (page: Page) => page.locator('.mail-list-pane li.thread-row, .thread-list li.thread-row');
+  const rowOf = (page: Page, subject: string) => page.locator('li.thread-row').filter({ hasText: subject });
+  const EMPTY = 'Chọn một thư để đọc';
+  const FIVE_MIN_AGO = () => Date.now() - 5 * 60_000 - 1000;
+  const person = (name: string) => ({ name, isSelf: false });
+  const NAME30 = (letter: string) => letter.repeat(30);
+  const widths = (page: Page, width: number) => page.setViewportSize({ width, height: 720 });
+  // Đo từng phần của dòng thư (hộp, và có bị cắt hay không).
+  const info = (row: Locator) =>
+    row.evaluate((li) => {
+      const pick = (selector: string) => {
+        const el = li.querySelector(selector);
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { x: b.x, right: b.right, y: b.y, width: b.width, height: b.height, clipped: el.scrollWidth > el.clientWidth, color: getComputedStyle(el).color, weight: getComputedStyle(el).fontWeight };
+      };
+      const li0 = li.getBoundingClientRect();
+      return {
+        x: li0.x,
+        right: li0.right,
+        height: li0.height,
+        dot: pick('.thread-row-dot'),
+        senders: pick('[data-testid="senders"]'),
+        names: Array.from(li.querySelectorAll('.thread-row-name')).map((el) => ({ clipped: el.scrollWidth > el.clientWidth, x: el.getBoundingClientRect().x, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width })),
+        more: pick('.thread-row-more'),
+        count: pick('.thread-row-count'),
+        line: pick('.thread-row-line'),
+        subject: pick('[data-testid="subject"]'),
+        snippet: pick('[data-testid="snippet"]'),
+        time: pick('[data-testid="time"]'),
+        actions: pick('.thread-row-actions'),
+        action: pick('.thread-row-action'),
+        lineHeight: parseFloat(getComputedStyle(li).lineHeight),
+      };
+    });
+  type Info = Awaited<ReturnType<typeof info>>;
+  const notNull = <T,>(value: T | null): T => {
+    expect(value).not.toBeNull();
+    return value as T;
+  };
+  // Số ký tự đầu của tiêu đề còn hiện được trong vùng tiêu đề kèm snippet: đo bằng canvas với đúng font của dòng.
+  const visibleChars = (row: Locator) =>
+    row.evaluate((li) => {
+      const line = li.querySelector('.thread-row-line') as HTMLElement;
+      const subject = (li.querySelector('[data-testid="subject"]') as HTMLElement).textContent ?? '';
+      const style = getComputedStyle(line);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const room = line.clientWidth;
+      let count = 0;
+      while (count < subject.length && ctx.measureText(subject.slice(0, count + 1) + '…').width <= room) count++;
+      return count;
+    });
+  const noWrap = (state: Info) => {
+    for (const part of [state.senders, state.line, state.time]) expect(notNull(part).height).toBeLessThanOrEqual(state.lineHeight + 1);
+  };
+
+  test('SPEC-5/AC-04 skeleton năm dòng cao bằng dòng thư: 40px ở 1280, ở 375 hai dòng chữ giả và cao bằng dòng thư hai dòng đo sau đó', async ({ page }, testInfo) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockApi(page, { threads: async () => (await gate, { threads: [1, 2, 3].map((i) => thread(i, { subject: 'Tiêu đề ngắn', snippet: 'Đoạn trích ngắn' })), nextCursor: null }) });
+    await page.goto('/inbox');
+    const skeleton = page.locator('[data-skeleton-row]');
+    await expect(skeleton).toHaveCount(5);
+    const heights = await skeleton.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    const bars = await skeleton.first().evaluate((el) => [getComputedStyle(el, '::before').content, getComputedStyle(el, '::after').content, getComputedStyle(el, '::after').display]);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-04-tk34') });
+    release();
+    await expect(page.getByRole('listitem')).toHaveCount(3);
+    const rowHeights = await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    if (testInfo.project.name === 'w1280') {
+      expect(heights).toEqual([40, 40, 40, 40, 40]);
+      expect(rowHeights).toEqual([40, 40, 40]);
+    } else {
+      expect(bars[0]).not.toBe('none');
+      expect(bars[1]).not.toBe('none');
+      expect(bars[2]).not.toBe('none');
+      for (const height of heights) expect(height).toBe(rowHeights[0]);
+      expect(rowHeights[0]).toBeGreaterThan(40);
+    }
+  });
+
+  test('SPEC-5/AC-06 lần tải đầu lỗi (chế độ Sáng): banner nền #fef2f2 có nút "Try again" phía trên danh sách và 0 dòng thư', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
+    await mockApi(page, { threads: () => 503 });
+    await page.goto('/inbox');
+    const banner = page.locator('.thread-list').getByRole('alert');
+    await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
+    expect(await banner.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(254, 242, 242)', 'rgb(153, 27, 27)']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-06-tk34') });
+  });
+
+  test('SPEC-5/AC-11 ở 1280: tiêu đề 200 ký tự và snippet 300 ký tự cùng một dòng chữ trong dòng cao 40px, phần dài bị cắt bằng dấu ba chấm, không xuống hàng; ba tên người gửi rồi "+2"', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300), senders: [person('An'), person('Bình'), person('Chi')], moreSenders: 2, messageCount: 1 })], nextCursor: null }) });
+    await page.goto('/inbox');
+    const li = page.locator('li.thread-row');
+    await expect(li).toHaveCount(1);
+    const state = await info(li);
+    expect(state.height).toBe(40);
+    const line = notNull(state.line);
+    expect(line.width).toBeGreaterThan(0);
+    expect(line.clipped).toBe(true);
+    expect(line.height).toBeLessThanOrEqual(state.lineHeight + 1);
+    expect(await li.locator('.thread-row-line').evaluate((el) => [getComputedStyle(el).textOverflow, getComputedStyle(el).whiteSpace])).toEqual(['ellipsis', 'nowrap']);
+    expect(Math.abs(notNull(state.subject).y - notNull(state.snippet).y)).toBeLessThanOrEqual(1);
+    await expect(li.getByTestId('senders')).toHaveText('An, Bình, Chi +2');
+    noWrap(state);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-11-tk34') });
+  });
+
+  test('SPEC-5/AC-13 mọi view ở 375 và 1280, chế độ Sáng: màu nhấn #b8380f chỉ ở chấm và chữ đậm của thư chưa đọc; nút "Soạn thư", tên view không chọn và tiêu đề trang không dùng #b8380f; nút chính #3f4040', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'vi', theme: 'light' })));
+    await mockApi(page, {
+      threads: () => ({ threads: [thread(1, { subject: 'Thư chưa đọc', unread: true, snippet: 'Đoạn trích 1' }), thread(2, { subject: 'Thư đã đọc', unread: false, snippet: 'Đoạn trích 2' })], nextCursor: null }),
+    });
+    const wide = page.viewportSize()!.width >= 768;
+    for (const view of ['inbox', 'sent', 'spam', 'trash', 'imported']) {
+      await page.goto(view === 'inbox' ? '/inbox' : `/mail/${view}`);
+      await expect(page.locator('li.thread-row')).toHaveCount(2);
+      const unreadOnSent = view !== 'sent';
+      const [unread, read] = [rowOf(page, 'Thư chưa đọc'), rowOf(page, 'Thư đã đọc')];
+      const u = await info(unread);
+      const r = await info(read);
+      if (unreadOnSent) {
+        expect(await unread.locator('.thread-row-dot').evaluate((el) => getComputedStyle(el).backgroundColor), `${view} chấm`).toBe(ACCENT);
+        expect([notNull(u.senders).color, notNull(u.subject).color], `${view} chữ chưa đọc`).toEqual([ACCENT, ACCENT]);
+        expect(Number(notNull(u.subject).weight)).toBeGreaterThanOrEqual(600);
+      }
+      // Thư đã đọc không có chấm và không dùng màu nhấn ở bất kỳ phần nào của dòng.
+      expect(r.dot, `${view} đã đọc không chấm`).toBeNull();
+      const painted = await read.evaluate((li, accent) => [li, ...Array.from(li.querySelectorAll('*'))].filter((el) => ['color', 'backgroundColor', 'borderTopColor'].some((prop) => (getComputedStyle(el) as unknown as Record<string, string>)[prop] === accent)).length, ACCENT);
+      expect(painted, `${view} dòng đã đọc không dùng màu nhấn`).toBe(0);
+      const compose = page.getByRole('link', { name: 'Soạn thư' });
+      expect(await compose.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).not.toContain(ACCENT);
+      if (wide) {
+        const menu = mailMenu(page);
+        for (const name of views.filter((name) => name.toLowerCase() !== view)) expect(await menu.getByRole('link', { name, exact: true }).evaluate((el) => getComputedStyle(el).color), name).not.toBe(ACCENT);
+      } else {
+        for (const name of views.filter((name) => name.toLowerCase() !== view)) expect(await viewRow(page).getByRole('link', { name, exact: true }).evaluate((el) => getComputedStyle(el).color), name).not.toBe(ACCENT);
+      }
+      expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).color)).not.toBe(ACCENT);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-13-tk34') });
+  });
+
+  test('SPEC-5/AC-65 ở 1280, máy tối và chưa lưu lựa chọn: nền #141515, thẻ danh sách #1f2020, sidebar #2a2b2b, mục chọn #3a2119 chữ #ffb59a, dòng chọn vạch 3px #f0754f nền #3a2119, chấm và chữ đậm chưa đọc #f0754f; mọi chữ trong danh sách tương phản từ 4.5', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư chưa đọc', true), mailboxRow('T2', 'Thư đã đọc', false)] });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(2);
+    expect(await style(page.locator('.app-shell-content'), ['background-color'])).toEqual(['rgb(20, 21, 21)']);
+    expect((await style(page.locator('ul.thread-list-rows'), ['background-color']))[0]).toBe('rgb(31, 32, 32)');
+    expect(await mailMenu(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(42, 43, 43)');
+    expect(await colors(mailMenu(page).getByRole('link', { name: 'Inbox' }))).toEqual(['rgb(58, 33, 25)', 'rgb(255, 181, 154)']);
+    const unread = await info(rowOf(page, 'Thư chưa đọc'));
+    expect([notNull(unread.senders).color, notNull(unread.subject).color]).toEqual([ACCENT_DARK, ACCENT_DARK]);
+    expect(await rowOf(page, 'Thư chưa đọc').locator('.thread-row-dot').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(ACCENT_DARK);
+    await rowOf(page, 'Thư đã đọc').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    const chosen = rowOf(page, 'Thư đã đọc');
+    await expect(chosen).toHaveAttribute('data-selected', 'true');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(58, 33, 25)', 'rgb(240, 117, 79) 3px 0px 0px 0px inset']);
+    const lowest = await page.locator('.mail-list-pane').evaluate((pane) => {
+      const parse = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number);
+      const lum = ([r, g, b]: number[]) => [r, g, b].map((v) => (v! / 255 <= 0.03928 ? v! / 255 / 12.92 : ((v! / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const backdrop = (el: Element): number[] => {
+        for (let node: Element | null = el; node; node = node.parentElement) {
+          const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
+          if (a > 0.99) return [r!, g!, b!];
+        }
+        return [20, 21, 21];
+      };
+      let worst = 21;
+      for (const el of Array.from(pane.querySelectorAll('*'))) {
+        if (!Array.from(el.childNodes).some((node) => node.nodeType === 3 && node.textContent!.trim() !== '')) continue;
+        const fg = parse(getComputedStyle(el).color).slice(0, 3);
+        const [l1, l2] = [lum(fg), lum(backdrop(el))].sort((a, b) => b - a);
+        worst = Math.min(worst, (l1! + 0.05) / (l2! + 0.05));
+      }
+      return worst;
+    });
+    expect(lowest).toBeGreaterThanOrEqual(4.5);
+    await logoLoaded(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-65-tk34') });
+  });
+
+  test('SPEC-5/AC-118 ở 1280, Sáng: mỗi dòng cao 40px; chỉ thư chưa đọc có chấm và chữ đậm #b8380f; dòng chọn (đã đọc) nền #fff4ed vạch trái 3px #b8380f; "Soạn thư" nền #3f4040; sau Mark unread không dòng nào được chọn và dòng vừa đặt chưa đọc có chấm và chữ đậm #b8380f', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư chưa đọc', true), mailboxRow('T2', 'Thư đã đọc', false)] });
+    await page.goto('/mail');
+    await expect(inbox(page)).toHaveCount(2);
+    expect(await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))).toEqual([40, 40]);
+    const unread = await info(rowOf(page, 'Thư chưa đọc'));
+    expect(notNull(unread.dot).width).toBe(6);
+    expect([notNull(unread.senders).color, notNull(unread.subject).color]).toEqual([ACCENT, ACCENT]);
+    expect(Number(notNull(unread.subject).weight)).toBeGreaterThanOrEqual(600);
+    const read = await info(rowOf(page, 'Thư đã đọc'));
+    expect(read.dot).toBeNull();
+    expect([notNull(read.senders).color, notNull(read.subject).color]).not.toContain(ACCENT);
+    expect(await page.getByRole('link', { name: 'Soạn thư' }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    await rowOf(page, 'Thư đã đọc').click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    const chosen = rowOf(page, 'Thư đã đọc');
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    expect(notNull((await info(chosen)).dot ?? { width: 0 }).width).toBe(0);
+    await page.locator('.conversation-bar').getByRole('button', { name: 'Mark unread' }).click();
+    await expect(page.locator('.mail-reader-pane').getByRole('heading', { name: EMPTY })).toBeVisible();
+    await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => [getComputedStyle(li).backgroundColor, getComputedStyle(li).boxShadow])).not.toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    const nowUnread = await info(rowOf(page, 'Thư đã đọc'));
+    expect(notNull(nowUnread.dot).width).toBe(6);
+    expect([notNull(nowUnread.senders).color, notNull(nowUnread.subject).color]).toEqual([ACCENT, ACCENT]);
+    expect(Number(notNull(nowUnread.subject).weight)).toBeGreaterThanOrEqual(600);
+    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => getComputedStyle(li).boxShadow)).toBe('none');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-118') });
+  });
+
+  test('SPEC-5/AC-128 Tối ở 1280: dòng chọn nền #3a2119 vạch 3px #f0754f, chấm và chữ đậm chưa đọc #f0754f, nút "Compose" nền #cf4416; ở 375 Sáng không có dòng chọn, thư chưa đọc vẫn có chấm và chữ đậm #b8380f', async ({ page }, testInfo) => {
+    const dark = testInfo.project.name === 'w1280';
+    await page.addInitScript((theme) => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme })), dark ? 'dark' : 'light');
+    await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư chưa đọc', true), mailboxRow('T2', 'Thư đã đọc', false)] });
+    await page.goto('/mail');
+    await expect(inbox(page)).toHaveCount(2);
+    const unread = await info(rowOf(page, 'Thư chưa đọc'));
+    const accent = dark ? ACCENT_DARK : ACCENT;
+    expect([notNull(unread.senders).color, notNull(unread.subject).color]).toEqual([accent, accent]);
+    expect(Number(notNull(unread.subject).weight)).toBeGreaterThanOrEqual(600);
+    expect(await rowOf(page, 'Thư chưa đọc').locator('.thread-row-dot').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(accent);
+    if (dark) {
+      expect(await page.getByRole('link', { name: 'Compose' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(207, 68, 22)');
+      await rowOf(page, 'Thư đã đọc').click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      expect(await rowOf(page, 'Thư đã đọc').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(58, 33, 25)', 'rgb(240, 117, 79) 3px 0px 0px 0px inset']);
+    } else {
+      await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
+    }
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-128') });
+  });
+
+  test('SPEC-5/AC-131 ở 1280: dòng cao 40px, từ trái sang phải chấm, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon; snippet bị cắt trước rồi tiêu đề; người gửi và thời gian không bị cắt; không xuống hàng', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    // SPEC-5 4.1.0: tiêu đề 20 ký tự (60 ký tự không vừa vùng tiêu đề khoảng 210px ở cột 420px; SRC-154#L18).
+    const TITLE_20 = 'Báo giá tháng 10 xyz';
+    expect(TITLE_20).toHaveLength(20);
+    await mockApi(page, {
+      threads: () => ({
+        threads: [
+          thread(1, { subject: TITLE_20, snippet: 'S'.repeat(300), senders: [person('An')], messageCount: 3, unread: true, internalDate: FIVE_MIN_AGO() }),
+          thread(2, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300), senders: [person('An')], messageCount: 1, internalDate: FIVE_MIN_AGO() }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(2);
+    const first = await info(inbox(page).nth(0));
+    const second = await info(inbox(page).nth(1));
+    expect(first.height).toBe(40);
+    expect(second.height).toBe(40);
+    const order = [first.dot, first.senders, first.line, first.time, first.actions].map((part) => notNull(part).x);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(notNull(first.count).x).toBeGreaterThanOrEqual(notNull(first.senders).x);
+    expect(notNull(first.count).right).toBeLessThanOrEqual(notNull(first.senders).right + 1);
+    expect(notNull(first.action).x).toBeGreaterThanOrEqual(notNull(first.time).right);
+    expect(await inbox(page).nth(0).getByTestId('time').textContent()).toBe('5 phút trước');
+    // Tiêu đề 20 ký tự hiện đủ (nằm trọn trong vùng tiêu đề kèm snippet) và chỉ snippet bị cắt; thời gian không bị cắt.
+    expect(await inbox(page).nth(0).getByTestId('subject').textContent()).toBe(TITLE_20);
+    expect(notNull(first.subject).right).toBeLessThanOrEqual(notNull(first.line).right);
+    expect(notNull(first.line).clipped).toBe(true);
+    expect(notNull(first.time).clipped).toBe(false);
+    expect(notNull(first.senders).clipped).toBe(false);
+    // Tiêu đề 200 ký tự cũng bị cắt, snippet không còn hiện.
+    expect(notNull(second.line).clipped).toBe(true);
+    expect(notNull(second.snippet).x).toBeGreaterThanOrEqual(notNull(second.line).right);
+    expect(notNull(second.time).clipped).toBe(false);
+    expect(notNull(second.senders).clipped).toBe(false);
+    noWrap(first);
+    noWrap(second);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-131') });
+  });
+
+  test('SPEC-5/AC-132 ở 375: skeleton hai dòng chữ giả cao bằng dòng thư; dòng thư tự giãn đúng hai dòng chữ, phần dài bị cắt, ba tên người gửi rồi "+2"; trang không cuộn ngang', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await mockApi(page, {
+      threads: async () => (await gate, { threads: [thread(1, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300), senders: [person('An'), person('Bình'), person('Chi')], moreSenders: 2, messageCount: 1 })], nextCursor: null }),
+    });
+    await page.goto('/inbox');
+    await expect(page.locator('[data-skeleton-row]')).toHaveCount(5);
+    const skeletonHeights = await page.locator('[data-skeleton-row]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    release();
+    await expect(page.locator('li.thread-row')).toHaveCount(1);
+    const li = page.locator('li.thread-row');
+    const state = await info(li);
+    const line = notNull(state.line);
+    const senders = notNull(state.senders);
+    expect(skeletonHeights.every((height) => height === state.height)).toBe(true);
+    expect(senders.height).toBeLessThanOrEqual(state.lineHeight + 1);
+    expect(line.height).toBeLessThanOrEqual(state.lineHeight + 1);
+    expect(line.y).toBeGreaterThanOrEqual(senders.y + senders.height - 1);
+    expect(line.clipped).toBe(true);
+    expect(state.height).toBeLessThan(state.lineHeight * 3);
+    expect(state.height).toBeGreaterThan(state.lineHeight * 2);
+    await expect(li.getByTestId('senders')).toHaveText('An, Bình, Chi +2');
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-132') });
+  });
+
+  test('SPEC-5/AC-142 ở 1024: ba người gửi tên 30 ký tự và 5 thư: cột người gửi không quá 136px, mỗi tên bị cắt, "(5)" hiện đủ, thời gian không bị cắt, tiêu đề còn ít nhất một ký tự; dòng 40px không xuống hàng', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await widths(page, 1024);
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(60), senders: [person(NAME30('A')), person(NAME30('B')), person(NAME30('C'))], messageCount: 5, internalDate: FIVE_MIN_AGO() })], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(1);
+    expect((await page.locator('.mail-list-pane').boundingBox())!.width).toBe(340);
+    const state = await info(inbox(page));
+    expect(state.height).toBe(40);
+    expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
+    expect(state.names).toHaveLength(3);
+    for (const name of state.names) expect(name.clipped).toBe(true);
+    const count = notNull(state.count);
+    expect(count.clipped).toBe(false);
+    expect(count.right).toBeLessThanOrEqual(notNull(state.senders).right + 1);
+    expect(await inbox(page).locator('.thread-row-count').textContent()).toContain('(5)');
+    expect(notNull(state.time).clipped).toBe(false);
+    expect(await inbox(page).getByTestId('time').textContent()).toBe('5 phút trước');
+    expect(await visibleChars(inbox(page))).toBeGreaterThanOrEqual(1);
+    noWrap(state);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-142') });
+  });
+
+  test('SPEC-5/AC-143 ở 375: nút "Chuyển vào Trash" nằm cuối dòng, vùng chạm không nhỏ hơn 44x44px, bấm không mở hội thoại', async ({ page }, testInfo) => {
+    only(testInfo, 'w375');
+    await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư T1')] });
+    await page.goto('/inbox');
+    const li = page.locator('li.thread-row');
+    const button = li.getByRole('button', { name: 'Chuyển vào Trash' });
+    const box = (await button.boundingBox())!;
+    const rowBox = (await li.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeGreaterThanOrEqual(rowBox.x + rowBox.width - 16);
+    const state = await info(li);
+    expect(box.x).toBeGreaterThanOrEqual(notNull(state.time).right - 1);
+    await button.click();
+    expect(new URL(page.url()).pathname).toBe('/inbox');
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-143') });
+  });
+
+  test('SPEC-5/AC-154 ở 1280: chấm chưa đọc 6px ở đầu dòng trước "An", "(5)" muted ngay sau tên; hội thoại đã đọc không chấm nhưng có "(5)"; hội thoại 1 thư không số thư; dòng 40px', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await mockApi(page, {
+      threads: () => ({
+        threads: [
+          thread(1, { subject: 'X', senders: [person('Cu')], messageCount: 1, unread: true }),
+          thread(2, { subject: 'Y', senders: [person('An')], messageCount: 5, unread: true }),
+          thread(3, { subject: 'Z', senders: [person('Binh')], messageCount: 5, unread: false }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(3);
+    const [x, y, z] = [await info(rowOf(page, 'X')), await info(rowOf(page, 'Y')), await info(rowOf(page, 'Z'))];
+    for (const state of [x, y, z]) expect(state.height).toBe(40);
+    const dot = notNull(y.dot);
+    expect([dot.width, dot.height]).toEqual([6, 6]);
+    expect(dot.right).toBeLessThanOrEqual(notNull(y.names[0]).x);
+    expect(await rowOf(page, 'Y').getByTestId('senders').textContent()).toBe('An (5)');
+    const count = notNull(y.count);
+    expect(count.color).toBe(MUTED);
+    expect(count.x - notNull(y.names[0]).right).toBeLessThanOrEqual(8);
+    expect(count.x).toBeGreaterThanOrEqual(notNull(y.names[0]).right);
+    expect(z.dot).toBeNull();
+    expect(await rowOf(page, 'Z').getByTestId('senders').textContent()).toBe('Binh (5)');
+    expect(notNull(z.count).color).toBe(MUTED);
+    expect(notNull(x.dot).width).toBe(6);
+    expect(x.count).toBeNull();
+    expect(await rowOf(page, 'X').getByTestId('senders').textContent()).toBe('Cu');
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-154') });
+  });
+
+  test('SPEC-5/AC-166 ở 1024: bốn người gửi tên 30 ký tự, 5 thư: cột người gửi không quá 136px, mỗi tên bị cắt, "+1" rồi "(5)" hiện đủ theo thứ tự, "(5)" muted; dòng 40px không xuống hàng', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await widths(page, 1024);
+    await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(60), senders: [person(NAME30('A')), person(NAME30('B')), person(NAME30('C'))], moreSenders: 1, messageCount: 5 })], nextCursor: null }) });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(1);
+    const state = await info(inbox(page));
+    expect(state.height).toBe(40);
+    expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
+    expect(state.names).toHaveLength(3);
+    for (const name of state.names) expect(name.clipped).toBe(true);
+    const [more, count] = [notNull(state.more), notNull(state.count)];
+    expect(more.clipped).toBe(false);
+    expect(count.clipped).toBe(false);
+    const xs = [...state.names.map((name) => name.x), more.x, count.x];
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(count.right).toBeLessThanOrEqual(notNull(state.senders).right + 1);
+    expect(count.color).toBe(MUTED);
+    await expect(inbox(page).getByTestId('senders')).toContainText('+1 (5)');
+    noWrap(state);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-166') });
+  });
+
+  test('SPEC-5/AC-169 ở 1024, English: Sent hai người nhận tên 30 ký tự ("To:"), Spam hai nút icon, Inbox "5 min ago" (SRC-77; fixture "5 minutes ago" của AC dài hơn bản dịch): dòng 40px không xuống hàng, tiêu đề còn ít nhất một ký tự, thời gian không bị cắt', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    await widths(page, 1024);
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
+    const sender = [person(NAME30('A')), person(NAME30('B'))];
+    await mockApi(page, {
+      threads: (url) => {
+        const view = url.searchParams.get('view');
+        const extra = view === 'sent' ? { recipients: [NAME30('P'), NAME30('Q')], moreRecipients: 0, senders: [] } : { senders: sender };
+        return { threads: [thread(1, { subject: 'T'.repeat(60), messageCount: 3, unread: view !== 'sent', internalDate: FIVE_MIN_AGO(), ...extra })], nextCursor: null };
+      },
+    });
+    for (const view of ['sent', 'spam', 'inbox']) {
+      await page.goto(`/mail/${view}`);
+      await expect(inbox(page)).toHaveCount(1);
+      const state = await info(inbox(page));
+      expect(state.height, view).toBe(40);
+      expect(notNull(state.time).clipped, view).toBe(false);
+      expect(await inbox(page).getByTestId('time').textContent(), view).toBe('5 min ago');
+      expect(await visibleChars(inbox(page)), view).toBeGreaterThanOrEqual(1);
+      noWrap(state);
+      if (view === 'sent') await expect(inbox(page).getByTestId('senders')).toContainText('To:');
+      if (view === 'spam') expect(await inbox(page).locator('.thread-row-action').count()).toBe(2);
+      await page.screenshot({ path: shot(page, `SPEC-5-AC-169-${view}`) });
+    }
   });
 });

@@ -501,3 +501,39 @@ test.describe('SPEC-8/R-28 popup chi tiết', () => {
     expect((await look(detail)).bg).toBe('rgb(255, 255, 255)');
   });
 });
+
+// PLAN-6/TK-35, SPEC-5/R-22 (SRC-151#L45): Lịch ở 375 không có hàng chọn view, chỉ nút "Tạo sự kiện" tròn nổi.
+test.describe('SPEC-5/R-22 Lịch ở 375', () => {
+  test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== 'w375'));
+  const noScrollX = async (page: Page) => {
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  };
+
+  test('SPEC-5/AC-123 không hàng chọn view; nút "Tạo sự kiện" tròn nổi ở góc phải dưới; bấm thì mở form "Sự kiện mới"; AC-147 form mở thì thanh dưới và nút nổi không hiện, nút Lưu hiện trọn', async ({ page }) => {
+    await mockCalendar(page, { events: () => EVENTS });
+    await page.goto('/calendar?view=week&date=2026-11-12');
+    await expect(page.getByRole('button', { name: 'Hôm nay' })).toBeVisible();
+    await expect(page.locator('.view-row')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
+    const fab = page.getByRole('button', { name: 'Tạo sự kiện' });
+    const box = (await fab.boundingBox())!;
+    const { width, height } = page.viewportSize()!;
+    expect([box.width, box.height]).toEqual([56, 56]);
+    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('999px');
+    expect(box.x + box.width).toBe(width - 16);
+    expect(box.y + box.height).toBe(height - 56 - 16);
+    await noScrollX(page);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-123') });
+    await fab.click();
+    const form = page.getByRole('dialog', { name: 'Sự kiện mới' });
+    await expect(form).toBeVisible();
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+    await expect(page.locator('.floating-action')).toHaveCount(0);
+    const save = form.getByRole('button', { name: 'Lưu' });
+    await save.scrollIntoViewIfNeeded();
+    const saveBox = (await save.boundingBox())!;
+    expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(height);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-147-calendar') });
+  });
+});

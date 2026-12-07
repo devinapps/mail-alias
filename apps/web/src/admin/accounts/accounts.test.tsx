@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +9,9 @@ import { AdminMenu } from '../AdminLayout';
 import { AccountsPage } from './AccountsPage';
 import { sessionStore } from '../../auth/session-store';
 
+// PLAN-7/TK-38, SPEC-6/R-03, R-09 (ASM-33, SRC-151#L33): giá trị cuối cùng do e2e đo bằng màu tính ra; ở đây khóa nguồn CSS: huy hiệu dùng token trung tính, không --accent, không màu xanh.
+const cssRules = (css: string, selector: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(',').some((s) => s.trim() === selector)).map((m) => m[2]!).join('\n');
+const accountsCss = readFileSync(join(__dirname, 'accounts.css'), 'utf8');
 const text = strings.admin.accounts;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -661,5 +666,21 @@ describe('màn hình admin tài khoản', () => {
     await within(popup).findByText(resetText().done(LAN0.address));
     fireEvent.click(within(popup).getByRole('button', { name: resetText().close }));
     await expectFresh();
+  });
+});
+
+describe('huy hiệu trạng thái tài khoản: nguồn CSS (PLAN-7/TK-38)', () => {
+  it('SPEC-6/AC-08 "Đang bật" nền --surface-muted chữ --muted, không --accent và không màu xanh; "Đang chờ dọn" danger-soft; chấm 6px cùng màu chữ; viền 1px --border khi dòng hover', () => {
+    const base = cssRules(accountsCss, '.account-state');
+    expect(base).toContain('background: var(--surface-muted)');
+    expect(base).toContain('color: var(--muted)');
+    expect(cssRules(accountsCss, ".account-state[data-state='enabled']")).toBe('');
+    expect(cssRules(accountsCss, ".account-state[data-state='cleanup_pending']")).toMatch(/background: var\(--danger-soft\);[\s\S]*color: var\(--danger-soft-text\)/);
+    const dot = cssRules(accountsCss, '.account-state::before');
+    expect(dot).toMatch(/content: ''/);
+    expect(dot).toMatch(/width: 6px/);
+    expect(dot).toMatch(/background: currentColor/);
+    expect(cssRules(accountsCss, '.accounts-table tbody tr:hover .account-state')).toContain('border-color: var(--border)');
+    expect(base).not.toContain('--accent');
   });
 });

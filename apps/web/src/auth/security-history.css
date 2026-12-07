@@ -32,6 +32,16 @@
   align-self: center;
 }
 
+/* SPEC-7/R-04: từ 768px hàng bảng cao đúng 44px. */
+@media (min-width: 768px) {
+  .history-table tbody tr {
+    height: var(--row-height-table);
+  }
+  .history-table td {
+    padding-block: var(--space-2);
+  }
+}
+
 @media (max-width: 767px) {
   .history-table thead {
     position: absolute;

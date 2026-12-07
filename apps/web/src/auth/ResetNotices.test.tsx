@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -115,5 +117,12 @@ describe('thông báo đặt lại mật khẩu', () => {
     expect(document.querySelector('header.session-bar')!.nextElementSibling).toBe(region);
     expect(within(region).getAllByRole('listitem')).toHaveLength(2);
     expect(within(region).queryAllByRole('button')).toHaveLength(0);
+    // SPEC-7/R-05 (design system 1.4): nền #f0f0f0 viền #e5e5e5 qua token; jsdom không nạp CSS nên kiểm luật CSS.
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    expect(tokens).toMatch(/:root\s*\{[^}]*--surface-muted:\s*#f0f0f0/);
+    expect(tokens).toMatch(/:root\s*\{[^}]*--border:\s*#e5e5e5/);
+    const css = readFileSync(join(__dirname, 'reset-notices.css'), 'utf8');
+    expect(css).toMatch(/\.reset-notices\s*\{[^}]*border:\s*1px solid var\(--border\)/);
+    expect(css).toMatch(/\.reset-notices\s*\{[^}]*background:\s*var\(--surface-muted\)/);
   });
 });

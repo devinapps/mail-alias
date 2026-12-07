@@ -1,4 +1,4 @@
-/* PLAN-7/TK-26, SPEC-6/R-22: trang Thông báo. Token của SRC-78: ô nhập radius 8, thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
+/* PLAN-7/TK-26, SPEC-6/R-22: trang Thông báo. Token của SRC-78: ô nhập radius 6, thẻ surface trên nền page, bảng tiêu đề surface-muted chữ 12 in hoa, lỗi danger. */
 .announcements-page {
   display: flex;
   flex-direction: column;
@@ -24,7 +24,7 @@
 .announcements-form textarea {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -92,5 +92,21 @@
   .announcements-table td {
     padding: var(--space-1) var(--space-3);
     border-top: none;
+  }
+}
+
+/* PLAN-7/TK-39, SPEC-6/R-28 (ASM-35, SRC-152#L42), R-06: từ 768px thẻ cuộn ngang khi bảng rộng hơn thẻ; ở 768 tới 999px (thẻ 528px tới 759px) bảng giữ bề rộng tối thiểu, nhãn nút và tiêu đề cột không xuống dòng;
+   từ 1000px bảng không có bề rộng tối thiểu, cột co theo thẻ, nút và địa chỉ xuống dòng trong ô. */
+@media (min-width: 768px) {
+  .announcements-card {
+    overflow-x: auto;
+  }
+}
+@media (min-width: 768px) and (max-width: 999px) {
+  .announcements-table {
+    min-width: 640px;
+  }
+  .announcements-table th {
+    white-space: nowrap;
   }
 }

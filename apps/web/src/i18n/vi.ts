@@ -421,14 +421,15 @@ export const strings = {
       results: { success: 'Thành công', failure: 'Thất bại', locked_out: 'Bị chặn do đang khóa', locked: 'Đã khóa', granted: 'Đã cấp', revoked: 'Đã thu hồi' },
     },
   },
-  // SPEC-3/R-17, R-18, R-26: thao tác trên hội thoại. Undo, Restore, Not spam, Move to Inbox là nhãn tiếng Anh nguyên văn.
+  // SPEC-3/R-17, R-18, R-26: thao tác trên hội thoại. Undo, Restore, Not spam là nhãn tiếng Anh nguyên văn; Move to Inbox là "Chuyển về Inbox" theo SPEC-5/R-15, AC-164 (SRC-77#L26 vẫn liệt kê "Move to Inbox" là chữ giữ nguyên, xung đột với SPEC-5, chờ owner quyết).
   // Nút xóa ghi "Chuyển vào Trash" (xóa chỉ chuyển vào Trash, không xóa vĩnh viễn); "Xóa" làm nhãn này bắt đầu bằng "X" và vỡ test AC-92 của ThreadListScreen.
   mailActions: {
     delete: 'Chuyển vào Trash',
     undo: 'Undo',
     restore: 'Restore',
     notSpam: 'Not spam',
-    moveToInbox: 'Move to Inbox',
+    // SPEC-5/R-15, AC-164: Imported có nút "Chuyển về Inbox".
+    moveToInbox: 'Chuyển về Inbox',
     movedToTrash: 'Đã chuyển hội thoại vào Trash.',
     errors: {
       notFound: 'Không tìm thấy hội thoại này.',
@@ -556,10 +557,11 @@ export const strings = {
     theme: 'Giao diện',
     langs: { vi: 'Tiếng Việt', en: 'English' },
     themes: { light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống' },
+    themeToggle: 'Chế độ sáng/tối',
   },
   // SPEC-5/R-17: cột ứng dụng.
   // SPEC-6/UI-01: icon "Quản trị"; UI-64: chú thích ba icon mờ của phiên admin.
-  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', admin: 'Quản trị', adminNoApps: 'Tài khoản admin không có hộp thư, lịch hay Drive.', back: 'Quay lại' },
+  nav: { mail: 'Hộp thư', calendar: 'Lịch', drive: 'Drive', admin: 'Quản trị', adminNoApps: 'Tài khoản admin không có hộp thư, lịch hay Drive.', back: 'Quay lại', openSearch: 'Tìm kiếm', closeSearch: 'Đóng' },
   // SPEC-3/R-07: nhãn thời gian của danh sách thư.
   time: {
     justNow: 'vừa xong',
@@ -598,9 +600,11 @@ export const strings = {
   },
   // SPEC-3/R-04, R-09, R-16, SPEC-5/R-14; "This message is not available.", "Try again", "Sent", "Mark unread" là nguyên văn SPEC-3.
   conversation: {
-    loading: 'Đang tải…',
+    // SPEC-5/R-23 (ASM-11): bốn trạng thái của khung đọc; "Chọn một thư để đọc" khi chưa chọn thư, skeleton "Đang tải thư", banner "Không tải được thư.".
+    selectPrompt: 'Chọn một thư để đọc',
+    loading: 'Đang tải thư',
     notAvailable: 'This message is not available.',
-    loadError: 'Chưa tải được hội thoại. Google đang tạm thời gặp lỗi.',
+    loadError: 'Không tải được thư.',
     bodyError: 'Chưa tải được nội dung thư này.',
     tryAgain: 'Try again',
     sent: 'Sent',

@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -408,7 +410,7 @@ describe('màn hình hội thoại', () => {
     expect(within(third).getByTestId('sender').textContent).toBe(evil);
     expect(within(third).getByTestId('from').textContent).toContain(`${evil} (x<b>@example.test)`);
     expect(within(list[0] as HTMLElement).getByTestId('snippet').textContent).toBe(evil);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(evil);
+    expect(screen.getByRole('heading', { level: 2, name: evil }).textContent).toBe(evil);
     expect(within(third).getByRole('list', { name: conversationStrings.attachments }).textContent).toContain(evil);
     // Logo InApps của thanh phiên (SPEC-5/R-09) là img hợp lệ ngoài vùng hội thoại; mọi giá trị người gửi nằm trong section.conversation.
     expect(document.body.querySelector('section.conversation')!.querySelector('script, img, b')).toBeNull();
@@ -605,7 +607,7 @@ describe('màn hình hội thoại', () => {
       return fakeApi(input, init);
     });
     open(conversationPath(THREAD));
-    await waitFor(() => expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(5));
+    await waitFor(() => expect(document.querySelectorAll('[data-skeleton-row]')).toHaveLength(3));
     release(json(200, detailFor(null)));
     const found = await cards();
     expect(found).toHaveLength(3);
@@ -683,6 +685,61 @@ describe('màn hình hội thoại', () => {
       expect(svg.getAttribute('width')).toBe('18');
       expect(svg.getAttribute('stroke-width')).toBe('2');
     }
+  });
+
+  // PLAN-6/TK-33, SPEC-5/R-15, SRC-152#L24: thanh thao tác riêng (nút quay lại bên trái, tiêu đề cắt một dòng ở giữa, các nút icon bên phải), nằm ngoài thanh trên của shell.
+  it('SPEC-5/AC-40 (375) thanh thao tác của hội thoại: nút quay lại, tiêu đề, rồi các nút icon theo view, nằm ngoài thanh trên của shell; cao 52px, tiêu đề cắt một dòng', async () => {
+    open(conversationPath(THREAD));
+    await cards();
+    const bar = document.querySelector('.conversation-bar') as HTMLElement;
+    expect(bar).not.toBeNull();
+    expect(bar.closest('header')).toBeNull();
+    expect(bar.children).toHaveLength(3);
+    expect(bar.children[0]?.getAttribute('aria-label')).toBe('Quay lại');
+    expect(bar.children[1]?.tagName).toBe('H2');
+    expect(bar.children[2]?.classList.contains('conversation-toolbar')).toBe(true);
+    expect(within(bar.children[2] as HTMLElement).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Chuyển vào Trash']);
+    const css = readFileSync(join(__dirname, 'conversation.css'), 'utf8');
+    expect(css).toMatch(/\.conversation-bar\s*\{[^}]*height:\s*var\(--shell-bar-height\)/);
+    expect(css).toMatch(/\.conversation-subject\s*\{[^}]*white-space:\s*nowrap/);
+  });
+
+  // PLAN-8/TK-08, SPEC-7/R-05 0.7.0 (SRC-153#L18): dưới 768px khối thông báo đặt lại mật khẩu dựng ngay dưới thanh thao tác của khung đọc, không nhân đôi; từ 768px giữ ở đầu cột nội dung.
+  const widthStub = (width: number) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const withNotices = () =>
+    sessionStore.set({ ...alias, resetNotices: [{ at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' }, { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' }] } as never);
+
+  it('SPEC-7/AC-20 ở 375 đang đọc hội thoại: đúng một khối thông báo, ngay sau thanh thao tác và trước phần thân', async () => {
+    widthStub(375);
+    withNotices();
+    open(conversationPath(THREAD));
+    await cards();
+    expect(document.querySelectorAll('.reset-notices')).toHaveLength(1);
+    const bar = document.querySelector('.conversation-bar') as HTMLElement;
+    const notices = document.querySelector('.reset-notices') as HTMLElement;
+    expect(bar.nextElementSibling).toBe(notices);
+    expect(notices.nextElementSibling?.classList.contains('conversation-body')).toBe(true);
+    expect(within(notices).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(notices).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('SPEC-7/AC-20 từ 768px (khung đọc cạnh danh sách): đúng một khối thông báo, nằm ngoài khung đọc ở đầu cột nội dung', async () => {
+    widthStub(1280);
+    withNotices();
+    open(conversationPath(THREAD));
+    await cards();
+    expect(document.querySelectorAll('.reset-notices')).toHaveLength(1);
+    const notices = document.querySelector('.reset-notices') as HTMLElement;
+    expect(notices.closest('.conversation')).toBeNull();
+    expect(notices.parentElement?.classList.contains('app-shell-content')).toBe(true);
+  });
+
+  it('SPEC-5/AC-40 (375, Spam) thanh thao tác có ba nút icon ở bên phải: Mark unread, Not spam, Chuyển vào Trash', async () => {
+    open(conversationPath(THREAD, undefined, 'spam'));
+    await cards();
+    const toolbar = document.querySelector('.conversation-bar > .conversation-toolbar') as HTMLElement;
+    expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Not spam', 'Chuyển vào Trash']);
   });
 
   it('SPEC-5/AC-42 phần cuối thư (tiêu đề đính kèm, thẻ tệp, nút Reply) nằm trong khối có đường kẻ trên, đứng sau nội dung', async () => {

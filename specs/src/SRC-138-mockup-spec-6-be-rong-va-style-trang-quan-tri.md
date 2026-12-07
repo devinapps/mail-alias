@@ -2,15 +2,15 @@
 id: SRC-138
 title: Mockup SPEC-6: bề rộng và style trang quản trị
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: mockup
 received: 2026-11-30
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-01
+approved_hash: sha256:98da4adc1d4ec4ae0c6a1ac3
 ---
 Mockup giao diện quản trị (SPEC-6) theo yêu cầu bề rộng và style (SRC-137#L22). Bố cục chung áp dụng cho mọi trang quản trị; ba trang dưới là mẫu, các trang Nâng cấp alias, Thông báo, Đối soát và các popup theo cùng khung (SRC-137#L30, SRC-137#L34).
 

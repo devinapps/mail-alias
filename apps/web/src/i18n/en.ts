@@ -545,9 +545,10 @@ export const strings: Strings = {
     theme: 'Theme',
     langs: { vi: 'Tiếng Việt', en: 'English' },
     themes: { light: 'Light', dark: 'Dark', system: 'System' },
+    themeToggle: 'Light/dark mode',
   },
   // SPEC-6/UI-01, UI-64.
-  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back' },
+  nav: { mail: 'Mail', calendar: 'Calendar', drive: 'Drive', admin: 'Admin', adminNoApps: "Admin accounts don't have mail, calendar or Drive.", back: 'Back', openSearch: 'Search', closeSearch: 'Close' },
   time: {
     justNow: 'just now',
     minutesAgo: (n: number) => `${n} min ago`,
@@ -579,9 +580,10 @@ export const strings: Strings = {
     to: 'To:',
   },
   conversation: {
-    loading: 'Loading…',
+    selectPrompt: 'Select a message to read',
+    loading: 'Loading message',
     notAvailable: 'This message is not available.',
-    loadError: "Couldn't load the conversation. Google is having a temporary problem.",
+    loadError: "Couldn't load this message.",
     bodyError: "Couldn't load this message's content.",
     tryAgain: 'Try again',
     sent: 'Sent',

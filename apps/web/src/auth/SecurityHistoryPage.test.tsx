@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { createMemoryRouter } from 'react-router';
@@ -168,6 +170,10 @@ describe('lịch sử bảo mật', () => {
     });
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(53));
     expect(screen.queryByRole('button', { name: strings.securityHistory.more })).toBeNull();
+    // SPEC-7/R-04 (design system 1.4): hàng bảng cao 44px từ 768px; jsdom không nạp CSS nên kiểm luật CSS.
+    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toMatch(/--row-height-table:\s*44px/);
+    const history = readFileSync(join(__dirname, 'security-history.css'), 'utf8');
+    expect(history).toMatch(/@media \(min-width: 768px\)\s*\{[^}]*\.history-table tbody tr\s*\{[^}]*height:\s*var\(--row-height-table\)/);
     page = () => json(entries);
   });
 

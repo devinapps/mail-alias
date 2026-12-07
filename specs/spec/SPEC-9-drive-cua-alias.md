@@ -1,7 +1,7 @@
 ---
 id: SPEC-9
 title: Drive của alias
-version: 0.2.3
+version: 0.3.0
 status: approved
 owner: HoaNguyen
 flow: project
@@ -11,8 +11,8 @@ review:
 parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-30
-approved_hash: sha256:06b5400c8c3e8ec7bfed8735
+approved_at: 2026-12-01
+approved_hash: sha256:a6c2a27e172efb42d88ff197
 ---
 
 # SPEC-9: Drive của alias
@@ -81,7 +81,7 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | R-06 | Mọi lệnh ghi Drive (tải lên, đổi tên, chia sẻ, di chuyển) được xác nhận bằng đọc lại; Drive nhận mà không áp dụng thì báo riêng, không báo thành công | SRC-1#L179, SRC-1#L183, SRC-1#L192, SRC-1#L433 |
 | R-07 | Nhận file đơn, kể cả file rỗng, tới cỡ tối đa cấu hình được (mặc định 256 MB); từ chối file lớn hơn trước khi truyền dữ liệu; file lưu ra lớn hơn kích thước khai báo thì bị gỡ và lượt tải báo lỗi; cỡ lưu khác cỡ khai báo theo bất kỳ chiều nào thì file đó không được đánh dấu xong (R-20) | SRC-1#L184 |
 | R-08 | Mỗi alias có hạn mức cấu hình được (mặc định 10 GB theo đơn vị nhị phân của Google Drive, 10 × 2^30 byte) tính cả Trash; mục Drive không báo cỡ (thư mục, Google Docs, Sheets) tính 0; các lượt tải đồng thời của một alias cộng lại cũng không được vượt hạn mức; từ chối lượt tải vượt hạn mức hoặc khi không xác định được dung lượng đang dùng, trước khi ghi; Google từ chối vì kho chung đầy là lỗi riêng | SRC-1#L185, SRC-1#L425 |
-| R-09 | Thanh bên hiện dung lượng alias đã dùng trên hạn mức theo đơn vị nhị phân của Google Drive; không biết dung lượng thì ghi "Storage usage unavailable" và Drive vẫn dùng được; số liệu cả tổ chức nếu hiện thì ghi rõ là của tổ chức | SRC-1#L186, SRC-1#L485 |
+| R-09 | Thanh bên hiện dung lượng alias đã dùng trên hạn mức theo đơn vị nhị phân của Google Drive (ở w375 không có thanh bên: thanh dung lượng nằm dưới hàng chọn view, theo quy tắc hàng chọn view w375 của SPEC-5 4.0.0, rule thứ 22); không biết dung lượng thì ghi "Storage usage unavailable" và Drive vẫn dùng được; số liệu cả tổ chức nếu hiện thì ghi rõ là của tổ chức | SRC-1#L186, SRC-1#L485, SRC-151#L48 |
 | R-10 | Tải về và xem trước chỉ qua backend sau khi kiểm sở hữu; trình duyệt không bao giờ nhận credential của Drive hub hay link tải của Google; tải lên thẳng Google chỉ qua phiên tải lên cho đúng một file | SRC-1#L280, SRC-1#L428, SRC-1#L429 |
 | R-11 | Xóa là chuyển vào Trash, có xác nhận và khôi phục về đúng thư mục cũ; thư mục cũ đang ở Trash hoặc đã bị xóa thì mục về My Drive và người dùng được báo (SRC-56#L22); mục trong Trash coi như không tồn tại với mọi thao tác trừ Khôi phục và Xóa vĩnh viễn, không hiện ở mọi view trừ Trash | SRC-1#L190, SRC-1#L426 |
 | R-12 | Xóa vĩnh viễn chỉ sau xác nhận rõ "không hoàn tác được"; xóa mục đã mất báo thành công; xóa vĩnh viễn một id không tìm thấy hoặc không thuộc alias đều báo thành công và không làm gì, để không lộ mục của alias khác (SRC-56#L20); trong Trash phím Delete hay Backspace là Xóa vĩnh viễn với cùng xác nhận, ở view khác là chuyển vào Trash | SRC-1#L191, SRC-56#L20 |
@@ -139,10 +139,10 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 ### F-01 Duyệt và tìm
 
 1. Alias mở Drive; chưa có My Drive thì app tạo bù, tham chiếu mất thì gắn lại (R-01).
-2. Alias thấy nội dung thư mục (thư mục trước, sửa mới nhất trước), breadcrumb từ My Drive, dung lượng ở thanh bên (R-17, R-09).
+2. Alias thấy nội dung thư mục (thư mục trước, sửa mới nhất trước), breadcrumb từ My Drive, dung lượng ở thanh bên (ở w375 dưới hàng chọn view, theo quy tắc hàng chọn view w375 của SPEC-5 4.0.0, rule thứ 22; R-17, R-09).
 3. Alias sắp theo cột, tải thêm trang tới mục cuối (R-17).
 4. Alias chuyển Recent, Starred, Trash, hoặc tìm theo tên và nội dung (R-18, R-11, R-22).
-5. Đang tải: danh sách hiện dòng skeleton (SRC-78#L59) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view, không nút (SRC-78#L60). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-78#L61).
+5. Đang tải: danh sách hiện dòng skeleton (SRC-149#L64) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view, không nút (SRC-149#L65). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-149#L66).
 6. Đường lỗi: thư mục không còn tồn tại thì báo và quay về My Drive (R-17).
 
 ### F-02 Tải lên
@@ -313,3 +313,5 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | 0.2.1 | 2026-11-06 | HoaNguyen | Approved revision of 0.2.0 (patch): trích SRC-62 thay SRC-39 đã bị thay thế (SRC-61#L26); review skipped: chỉ đổi mã màu và trích dẫn sang SRC-62 (SRC-61), hành vi không đổi |
 | 0.2.2 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (patch): đổi trích dẫn SRC-62 sang SRC-78 (SRC-62 superseded), nghĩa không đổi; review skipped: chỉ đổi trích dẫn SRC-62 sang SRC-78; màu accent theo SRC-78#L40 |
 | 0.2.3 | 2026-11-30 | HoaNguyen | Approved revision of 0.2.2 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |
+| 0.3.0 | 2026-12-01 | Claude | Design system 1.4 hướng A: đổi trích dẫn SRC-78 sang SRC-149 (skeleton, rỗng, banner lỗi, SRC-149#L64 đến SRC-149#L66); không hàng nào mô tả khung ba cột nên không đổi hành vi (SRC-149#L68) |
+| 0.3.0 | 2026-12-01 | HoaNguyen | Approved revision of 0.2.3 (minor): Giao diện theo design system 1.4 hướng A (SRC-149, SRC-148); review skipped: chỉ đổi trích dẫn SRC-78 sang SRC-149 |

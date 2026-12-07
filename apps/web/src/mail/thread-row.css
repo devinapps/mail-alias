@@ -1,23 +1,25 @@
-/* PLAN-6/TK-05, SPEC-5/R-03, R-06: dòng thư. Từ 1100px một hàng lưới; dưới 1100px xếp dọc. Tiêu đề và snippet luôn một dòng và bị cắt.
-   PLAN-6/TK-18, SRC-60#L23: chưa đọc chữ đậm nền surface, đã đọc nền page (SRC-39); tiêu đề đậm + " – " + snippet nhạt chung một dòng;
-   nút xóa chỉ hiện khi rê chuột hay khi tiêu điểm nằm trong dòng (bàn phím vẫn tab tới được). */
+/* PLAN-6/TK-34, SPEC-5/R-03, R-04 (SRC-149#L42, SRC-149#L54, SRC-149#L67, SRC-151#L27, SRC-151#L30, SRC-152#L27): dòng thư.
+   Từ 768px một hàng cao --row-height-thread (40px) một dòng chữ: chấm chưa đọc 6px, người gửi kèm số thư (tối đa 40% dòng), tiêu đề kèm snippet, thời gian, nút icon.
+   Dưới 768px dòng tự giãn đúng hai dòng chữ: dòng đầu chấm, người gửi kèm số thư và thời gian; dòng sau tiêu đề kèm snippet; nút icon ở cuối dòng, vùng chạm 44x44px.
+   Màu nhấn chỉ ở chấm và chữ đậm của thư chưa đọc, dòng đang chọn (nền accent-soft, vạch trái 3px) và viền focus; thư đã đọc không dùng --accent.
+   Nút xóa chỉ hiện khi rê chuột hay khi tiêu điểm nằm trong dòng (bàn phím vẫn tab tới được). */
 .thread-row {
-  display: grid;
-  grid-template-columns: 12px 180px minmax(0, 1fr) 28px 96px auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-2);
+  box-sizing: border-box;
   border-bottom: 1px solid var(--border);
   background: var(--surface); /* PLAN-6/TK-22 (SRC-73): hàng nằm trong thẻ surface trên nền page */
+  line-height: 20px;
 }
 
-.thread-row-unread {
-  background: var(--surface);
+/* SPEC-5/R-03 (SRC-152#L27, ASM-08): chấm chưa đọc 6px ở đầu dòng, ngoài cột người gửi; thư đã đọc giữ chỗ trống để các dòng thẳng hàng. */
+.thread-row-dot,
+.thread-row-dot-spacer {
+  flex: none;
+  width: 6px;
+  height: 6px;
 }
-
 .thread-row-dot {
-  color: var(--accent);
-  font-size: var(--font-size-small);
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .thread-row-senders,
@@ -27,6 +29,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 20px;
+}
+
+/* SPEC-5/R-03 (ASM-08): trong cột người gửi mỗi tên bị cắt riêng bằng dấu ba chấm, còn "To:", dấu phẩy, "+N" và số thư "(N)" không bao giờ bị cắt. */
+.thread-row-senders-parts {
+  display: flex;
+}
+.thread-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-row-to,
+.thread-row-sep,
+.thread-row-more,
+.thread-row-count {
+  flex: none;
+  white-space: pre;
 }
 
 .thread-row-subject {
@@ -39,25 +60,31 @@
   color: var(--muted);
 }
 
+/* Số thư là số nhỏ màu muted, không đậm kể cả ở thư chưa đọc. */
 .thread-row-count {
-  text-align: center;
+  font-weight: 400;
 }
 
 .thread-row-time {
+  flex: none;
   white-space: nowrap;
   text-align: right;
 }
 
+/* SPEC-5/R-03, R-04 (SRC-149#L42): chữ đậm màu nhấn chỉ ở thư chưa đọc (chế độ Tối đổi theo token --accent). */
 .thread-row[data-unread='true'] .thread-row-senders,
-.thread-row[data-unread='true'] .thread-row-subject,
+.thread-row[data-unread='true'] .thread-row-subject {
+  color: var(--accent);
+  font-weight: 700;
+}
 .thread-row[data-unread='true'] .thread-row-time {
   font-weight: 700;
 }
 
 .thread-row-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  flex: none;
+  gap: var(--space-1);
 }
 
 /* Ẩn bằng opacity (không display: none) để nút vẫn nằm trong thứ tự tab; tab tới thì focus-within hiện lại. */
@@ -71,23 +98,47 @@
   }
 }
 
-.thread-row-action {
-  min-height: 32px;
-  padding: var(--space-1) var(--space-3);
+.thread-row .thread-row-action {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-1);
   font-size: var(--font-size-body);
 }
 
-/* Dưới 1100px (kể cả 768px có sidebar 220px) không đủ chỗ cho một hàng, nên dùng bố cục dọc của điện thoại. */
-@media (max-width: 1099px) {
+/* Từ 768px (cột danh sách 340-420px): một hàng 40px, một dòng chữ. Người gửi nhường chỗ trước, tiêu đề kèm snippet luôn còn ít nhất một ký tự. */
+@media (min-width: 768px) {
   .thread-row {
-    grid-template-columns: 12px minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'dot senders count time'
-      '. line line line'
-      '. actions actions actions';
-    gap: var(--space-1) var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height-thread);
+    padding: 0 var(--space-2);
   }
-  .thread-row-dot {
+  .thread-row-senders,
+  .thread-row-senders-parts {
+    flex: 0 1 auto;
+    max-width: 40%;
+  }
+  .thread-row-line {
+    flex: 1 1 0;
+    min-width: 32px;
+  }
+}
+
+/* Dưới 768px: dòng tự giãn đúng hai dòng chữ; nút icon ở cuối dòng, kéo qua cả hai hàng của lưới. */
+@media (max-width: 767.98px) {
+  .thread-row {
+    display: grid;
+    grid-template-columns: 6px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'dot senders time actions'
+      '. line line actions';
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding: 6px var(--space-2);
+  }
+  .thread-row-dot,
+  .thread-row-dot-spacer {
     grid-area: dot;
   }
   .thread-row-senders {
@@ -96,15 +147,16 @@
   .thread-row-line {
     grid-area: line;
   }
-  .thread-row-count {
-    grid-area: count;
-  }
   .thread-row-time {
     grid-area: time;
   }
   .thread-row-actions {
     grid-area: actions;
-    margin-top: var(--space-2);
+  }
+  /* SPEC-5/R-03 (ASM-08): vùng chạm của nút icon trên dòng không nhỏ hơn 44x44px. */
+  .thread-row .thread-row-action {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -120,10 +172,14 @@
   outline-offset: -2px;
 }
 
-/* Báo cáo kiểm thử U4: kết quả tìm kiếm cùng kiểu dòng với danh sách thư, ba cột (người gửi, tiêu đề và đoạn trích, thời gian). */
-.thread-row-search {
-  grid-template-columns: 180px minmax(0, 1fr) 96px;
+/* PLAN-6/TK-39, SPEC-5/R-01, R-03, AC-150, AC-165: dòng của hội thoại đang mở ở khung đọc: nền accent-soft và vạch trái 3px accent (chế độ Tối đổi theo token). */
+.thread-row[data-selected='true'],
+.thread-row[data-selected='true']:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
+
+/* Báo cáo kiểm thử U4: kết quả tìm kiếm cùng kiểu dòng với danh sách thư, ba cột (người gửi, tiêu đề và đoạn trích, thời gian). */
 .thread-row-search a {
   color: inherit;
   text-decoration: none;
@@ -131,7 +187,7 @@
 .thread-row-search:hover {
   background: var(--surface-muted);
 }
-@media (max-width: 1099px) {
+@media (max-width: 767.98px) {
   .thread-row-search {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

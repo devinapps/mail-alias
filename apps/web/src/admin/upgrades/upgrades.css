@@ -23,7 +23,7 @@
 .upgrades-form textarea {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -36,6 +36,7 @@
 }
 
 .upgrades-card {
+  position: relative; /* PLAN-7/TK-39: nhãn ẩn (.upgrades-hidden) định vị tuyệt đối theo thẻ nên bị thẻ cắt, không kéo rộng trang */
   overflow-x: auto;
 }
 .upgrades-table {
@@ -110,5 +111,22 @@
   }
   .upgrades-table td:empty {
     display: none;
+  }
+}
+
+/* PLAN-7/TK-39, SPEC-6/R-28 (ASM-35, SRC-152#L42), R-06: từ 768px thẻ cuộn ngang khi bảng rộng hơn thẻ; ở 768 tới 999px (thẻ 528px tới 759px) bảng giữ bề rộng tối thiểu, nhãn nút và tiêu đề cột không xuống dòng;
+   từ 1000px bảng không có bề rộng tối thiểu, cột co theo thẻ, nút và địa chỉ xuống dòng trong ô. */
+@media (min-width: 768px) {
+  .upgrades-card {
+    overflow-x: auto;
+  }
+}
+@media (min-width: 768px) and (max-width: 999px) {
+  .upgrades-table {
+    min-width: 640px;
+  }
+  .upgrades-table th,
+  .upgrades-table .ui-button {
+    white-space: nowrap;
   }
 }

@@ -4,6 +4,8 @@ import { Button } from './Button';
 import { EmptyState } from './EmptyState';
 import { ErrorBanner } from './ErrorBanner';
 import { Skeleton } from './Skeleton';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // PLAN-6/TK-02, PLAN-6/CMP-02, SPEC-5/R-02: thành phần dùng chung cho trạng thái đang tải, rỗng và lỗi.
 describe('thành phần dùng chung (PLAN-6/CMP-02)', () => {
@@ -49,5 +51,55 @@ describe('thành phần dùng chung (PLAN-6/CMP-02)', () => {
     rerender(<Button variant="primary" disabled>Load more</Button>);
     expect((screen.getByRole('button', { name: 'Load more' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Load more' }).getAttribute('data-variant')).toBe('primary');
+  });
+});
+
+// PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L42, SRC-149#L53, SRC-149#L54): token bán kính, bóng nút chính, transition 150ms, accent không làm nền.
+describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () => {
+  const css = readFileSync(join(__dirname, 'ui.css'), 'utf8');
+  const rule = (selector: string): string => {
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) throw new Error(`thiếu luật ${selector}`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('SPEC-5/AC-13 nút chính nền --primary có bóng lấy từ token --shadow-primary (giá trị sáng 0 1px 2px rgb(15 23 42 / 20%) nay nằm ở tokens.css, tắt ở chế độ Tối), nút dùng --radius-control và transition 150ms', () => {
+    const primary = rule(".ui-button[data-variant='primary']");
+    expect(primary).toMatch(/background:\s*var\(--primary\)/);
+    // Viết lại: chuỗi bóng sáng chuyển sang token để chế độ Tối (kể cả Theo hệ thống) đặt none ở tokens.css; test giữ nguyên yêu cầu bóng sáng đó qua token.
+    expect(primary).toContain('box-shadow: var(--shadow-primary)');
+    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toContain('--shadow-primary: 0 1px 2px rgb(15 23 42 / 20%);');
+    const base = rule('.ui-button');
+    expect(base).toMatch(/border-radius:\s*var\(--radius-control\)/);
+    expect(base).toContain('transition: background-color 150ms, box-shadow 150ms');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\.ui-button[^}]*transition:\s*none/);
+  });
+
+  it('SPEC-5/AC-13 mục điều hướng có transition 150ms và cũng tắt khi bật giảm chuyển động (SRC-149#L56)', () => {
+    const start = css.indexOf('\n.app-nav-item {') + 1;
+    expect(start, 'thiếu luật .app-nav-item ở đầu dòng').toBeGreaterThan(0);
+    expect(css.slice(start, css.indexOf('}', start))).toContain('transition: background-color 150ms, box-shadow 150ms');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.app-nav-item[^}]*\{[^}]*transition:\s*none/);
+  });
+
+  it('SPEC-6/AC-157 mục của hàng chọn view có hover nền --surface-muted, transition nền và bóng 150ms, tắt khi giảm chuyển động (SRC-149#L56, SRC-149#L57)', () => {
+    const start = css.indexOf('\n.view-row a {') + 1;
+    expect(start, 'thiếu luật .view-row a ở đầu dòng').toBeGreaterThan(0);
+    expect(css.slice(start, css.indexOf('}', start))).toContain('transition: background-color 150ms, box-shadow 150ms');
+    expect(rule('.view-row a:hover')).toMatch(/background:\s*var\(--surface-muted\)/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.view-row a[^}]*\{[^}]*transition:\s*none/);
+  });
+
+  it('SPEC-6/AC-157 khối giảm chuyển động của .app-nav-item và .view-row a nằm SAU luật gốc của chúng (cùng độ ưu tiên, luật sau thắng), nếu không transition vẫn chạy (SRC-149#L56)', () => {
+    const media = css.search(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app-nav-item,\s*\.view-row a\s*\{/);
+    expect(media, 'thiếu khối giảm chuyển động chung cho .app-nav-item và .view-row a').toBeGreaterThan(0);
+    for (const selector of ['.app-nav-item', '.view-row a']) expect(css.indexOf(`\n${selector} {`), selector).toBeLessThan(media);
+  });
+
+  it('SPEC-5/AC-13 nút phụ và mọi nền trong ui.css không dùng --accent làm nền; thẻ và banner dùng --radius-card', () => {
+    expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface\)/);
+    expect(css).not.toMatch(/background(-color)?:[^;]*var\(--accent\)/);
+    expect(rule('.ui-error-banner')).toMatch(/border-radius:\s*var\(--radius-card\)/);
+    expect(rule('.app-card,\n.thread-list-rows')).toMatch(/border-radius:\s*var\(--radius-card\)/);
   });
 });

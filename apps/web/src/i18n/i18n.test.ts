@@ -67,6 +67,8 @@ function spec6Pairs(): [string, string, string][] {
 // Chữ theo ngữ cảnh mà AC chốt khác bảng chung.
 const contextual: Record<string, string> = {
   'eventForm.title': 'Title', // SPEC-5/AC-69
+  // PLAN-6/TK-32, RZ-24: nhãn nút sáng/tối ở thanh trên (SRC-149#L61 không nêu chữ); SRC-77 chưa có bản EN.
+  'preferences.themeToggle': 'Light/dark mode',
   // PLAN-7/TK-11: chữ menu quản trị 3.0.0 theo mục 12 của SPEC-6 (UI-03..UI-07, UI-64).
   'admin.hubsLink': 'Hubs',
   'admin.upgradesLink': 'Alias upgrades',
@@ -75,9 +77,16 @@ const contextual: Record<string, string> = {
   'admin.reconciliationLink': 'Reconciliation',
   // PLAN-7/TK-31: cột "Kết quả xem trước" của SPEC-6/R-19; mục 12 và SRC-77 chưa có bản EN.
   'admin.upgrades.columns.previewResult': 'Preview result',
+  // PLAN-6/TK-38, RZ-19: tên icon tìm ở thanh trên dưới 768px (SRC-151#L39 không nêu chữ); SRC-77 chưa có bản EN.
+  'nav.openSearch': 'Search',
   'nav.adminNoApps': "Admin accounts don't have mail, calendar or Drive.",
   // PLAN-6/TK-27, SPEC-5/R-20: nút "Mở" của thẻ tệp Google (SRC-88#L21); SRC-77 chưa có bản EN, "Open" ghi ở specs/review/SPEC-5-1.6.0.md.
   'conversation.open': 'Open',
+  // PLAN-6/TK-39, SPEC-5/R-23 (ASM-11), R-15 (AC-164): chuỗi của khung đọc là đề xuất của Claude, SRC-77 chưa có bản dịch; AC-120 chốt "Loading message" và "Couldn't load this message.".
+  'conversation.selectPrompt': 'Select a message to read',
+  'conversation.loading': 'Loading message',
+  'conversation.loadError': "Couldn't load this message.",
+  'mailActions.moveToInbox': 'Move to Inbox',
   // PLAN-4/TK-73, SPEC-3/R-33..R-36: chữ của trang và khối chữ ký (SRC-144, SRC-146) chưa có trong SRC-77.
   'signature.title': 'Signature',
   'signature.editorLabel': 'Signature editor',

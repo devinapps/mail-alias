@@ -27,6 +27,12 @@ test.describe('trang đăng nhập', () => {
     expect(await button.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
     const buttonBox = (await button.boundingBox())!;
     expect(Math.abs(buttonBox.width - (cardBox.width - 2 * 24 - 2))).toBeLessThanOrEqual(2);
+    // SPEC-7/R-01 (design system 1.4): thẻ bo 8px, ô và nút bo 6px.
+    const radius = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
+    expect(await radius(card)).toBe('8px');
+    expect(await radius(card.getByLabel('Địa chỉ email'))).toBe('6px');
+    expect(await radius(card.getByLabel('Mật khẩu'))).toBe('6px');
+    expect(await radius(button)).toBe('6px');
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-01') });
   });
 
@@ -257,12 +263,14 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-14-after'), fullPage: true });
   });
 
-  test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }) => {
+  test('SPEC-7/AC-15 đủ 50 bản ghi: 50 dòng và "Xem thêm"; bấm và API trả 2 bản ghi thì 52 dòng, nút biến mất', async ({ page }, testInfo) => {
     await mockAuth(page, { history: (url) => (url.searchParams.get('offset') === '50' ? entries(2) : entries(50)) });
     await page.goto('/security-history');
     await expect(page.locator('tbody tr')).toHaveCount(50);
     const more = page.getByRole('button', { name: 'Xem thêm' });
     await expect(more).toBeVisible();
+    // SPEC-7/R-04 (design system 1.4): ở 1280 mỗi hàng bảng cao đúng 44px.
+    if (testInfo.project.name === 'w1280') for (const row of await page.locator('tbody tr').all()) expect((await row.boundingBox())!.height).toBe(44);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-15'), fullPage: true });
     await more.click();
     await expect(page.locator('tbody tr')).toHaveCount(52);
@@ -290,7 +298,7 @@ test.describe('trang lịch sử bảo mật', () => {
 });
 
 // PLAN-8/TK-04: khối thông báo đặt lại mật khẩu (SPEC-7/R-05).
-test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }) => {
+test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   await mockAuth(page, {
     resetNotices: [
       { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
@@ -304,10 +312,59 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: khối ngay dưới thanh phiên, n
   await expect(region.getByRole('button')).toHaveCount(0);
   expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
   expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  // SPEC-7/R-05 0.7.0 (SRC-153#L18): 1280 ngay dưới thanh trên; 375 ngay dưới hàng chọn view (thanh trên vẫn ở trên cùng).
   const [bar, box] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!];
-  expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  if (testInfo.project.name === 'w375') {
+    const row = (await page.locator('nav.view-row').boundingBox())!;
+    expect(bar.y).toBe(0);
+    expect(row.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    expect(Math.abs(box.y - (row.y + row.height))).toBeLessThanOrEqual(1);
+  } else {
+    expect(Math.abs(box.y - (bar.y + bar.height))).toBeLessThanOrEqual(1);
+  }
   await noHorizontalScroll(page);
   await page.screenshot({ path: shot(page, 'SPEC-7-AC-17') });
+});
+
+// PLAN-8/TK-08: ở 375 khi đọc thư, khối thông báo nằm ngay dưới thanh thao tác của khung đọc (SPEC-7/R-05 0.7.0, SRC-153#L18).
+test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 52px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'w375');
+  await mockAuth(page, {
+    resetNotices: [
+      { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
+      { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
+    ],
+  });
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const message = {
+    id: 'm1', sent: false, internalDate: Date.now() - 3_600_000, sender: { name: 'Người gửi', address: 'sender@example.test' }, snippet: 'Đoạn trích', expanded: true,
+    to: ['an@example.test'], date: 'Tue, 27 Oct 2026 09:30:00 +0700', subject: 'Báo giá tháng 10', content: 'Nội dung thư', attachments: [],
+  };
+  await page.route('**/api/mail/threads?**', (route) =>
+    route.fulfill(json({ threads: [{ threadId: 'T1', internalDate: Date.now() - 60_000, subject: 'Báo giá tháng 10', snippet: 'Đoạn trích', senders: [{ name: 'Người gửi', isSelf: false }], moreSenders: 0, messageCount: 1, unread: false }], nextCursor: null })),
+  );
+  await page.route('**/api/mail/threads/T1?**', (route) => route.fulfill(json({ threadId: 'T1', messages: [message] })));
+  await page.route('**/api/mail/threads/T1/read', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/inbox');
+  await page.getByText('Báo giá tháng 10').click();
+  await expect(page).toHaveURL(/\/mail\/thread\/T1/);
+  const bar = page.locator('.conversation-bar');
+  await expect(bar).toBeVisible();
+  const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
+  await expect(region).toBeVisible();
+  await expect(page.locator('.reset-notices')).toHaveCount(1);
+  await expect(page.locator('nav.view-row')).toHaveCount(0);
+  await expect(region.getByRole('listitem')).toHaveCount(2);
+  await expect(region.getByRole('button')).toHaveCount(0);
+  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  const [top, barBox, box] = [(await page.locator('header.session-bar').boundingBox())!, (await bar.boundingBox())!, (await region.boundingBox())!];
+  expect(barBox.height).toBe(52);
+  // Thanh thao tác cách thanh trên 2px (SPEC-5/AC-153): sai lệch tối đa 2px ở cạnh này.
+  expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: shot(page, 'SPEC-7-AC-20') });
 });
 
 // PLAN-6/TK-21, SPEC-5/R-17: phiên bị buộc đổi mật khẩu chỉ có thanh trên; Lịch sử bảo mật của alias nằm trong khung ba cột.
@@ -325,6 +382,23 @@ test('SPEC-5/AC-57 phiên mật khẩu tạm bị buộc đổi mở /change-pas
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await noHorizontalScroll(page);
   await page.screenshot({ path: shot(page, 'SPEC-5-AC-57') });
+});
+
+// PLAN-6/TK-38, SPEC-5/R-17 (SRC-151#L42): phiên mật khẩu tạm không có nút sáng/tối riêng ở cả hai bề rộng; vẫn áp lựa chọn giao diện đã lưu.
+test('SPEC-5/AC-136 phiên mật khẩu tạm ở /change-password, 1280 và 375: không có nút sáng/tối riêng; chọn "Tối" ở menu tài khoản thì giao diện Tối áp ngay', async ({ page }) => {
+  await mockAuth(page);
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: true, resetNotices: [] }) }),
+  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/change-password');
+  await expect(page.locator('header.session-bar [data-session-part="menu"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+  await page.locator('header.session-bar [data-session-part="menu"]').click();
+  await page.getByRole('group', { name: 'Giao diện' }).getByRole('menuitemradio', { name: /Tối/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
+  await page.screenshot({ path: shot(page, 'SPEC-5-AC-136-forced') });
 });
 
 test('SPEC-5/AC-58 ở 1280, 2 thông báo đặt lại, /security-history: khung ba cột với cột menu Hộp thư; khối thông báo đầu cột nội dung ngay dưới thanh trên; không có ô tìm', async ({ page }, testInfo) => {

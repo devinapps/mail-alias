@@ -13,12 +13,16 @@
 .admin-menu-item {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control); /* SPEC-6/R-28 */
   color: var(--text);
   text-decoration: none;
   overflow-wrap: anywhere;
-  transition: background-color 150ms;
+  transition: background-color 150ms, box-shadow 150ms; /* SPEC-6/R-28 (SRC-149#L56) */
+}
+.admin-menu-item svg {
+  flex: none;
 }
 .admin-menu-item:hover {
   background: var(--surface-muted);
@@ -29,8 +33,11 @@
   font-weight: 700;
 }
 
-/* SPEC-6/R-01, UI-64: Hộp thư, Lịch, Drive của phiên admin mờ, không bấm được, vẫn nhận focus;
-   chú thích hiện khi rê chuột hay focus ở cột icon, thành dòng chữ nhỏ dưới ba mục trong ngăn kéo 375. */
+/* SPEC-6/R-01, UI-64: Hộp thư, Lịch, Drive của phiên admin mờ, không bấm được, vẫn nhận focus (SPEC-6/AC-127).
+   Chú thích hiện khi rê chuột hay focus ở bộ chuyển ứng dụng (ui.css) và khi bấm hay chạm ([data-open], AppNav); ở thanh dưới là một dòng 14px ngay trên thanh dưới. */
+:root {
+  --admin-note-height: 36px;
+}
 .app-nav {
   position: relative;
 }
@@ -46,27 +53,30 @@
   font-size: var(--font-size-small);
   color: var(--muted);
 }
-.app-shell-nav:not([data-drawer='open']) .app-nav-note {
-  position: absolute;
-  top: 0;
-  left: calc(100% + var(--space-2));
-  z-index: 20;
-  width: max-content;
-  max-width: 240px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 10px 30px rgb(15 23 42 / 15%);
-}
-.app-shell-nav:not([data-drawer='open']) .app-nav-item-disabled:is(:hover, :focus-visible) ~ .app-nav-note,
-.app-shell-nav[data-drawer='open'] .app-nav-note {
+.app-shell-switcher .app-nav .app-nav-note[data-open] {
   display: block;
 }
-.app-shell-nav[data-drawer='open'] .app-nav-note {
+.app-bottom-nav .app-nav .app-nav-note[data-open] {
+  position: fixed;
+  right: 0;
+  bottom: var(--bottom-nav-height);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--admin-note-height);
   padding: 0 var(--space-2);
-  text-align: center;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  white-space: nowrap;
+}
+/* SPEC-6/R-01: dòng hiện thì đệm đáy cuối vùng nội dung tăng thêm đúng chiều cao của dòng để phần tử cuối nằm trên dòng. */
+.app-shell:has(.app-bottom-nav .app-nav-note[data-open]) .app-shell-content[data-bottom='nav'] {
+  padding-bottom: calc(var(--bottom-nav-height) + var(--space-4) + var(--admin-note-height));
 }
 
 /* PLAN-7/TK-35, SPEC-6/R-28 (SRC-78#L55, SRC-138): hàng tiêu đề (h1 trái, nút chính phải) và thẻ surface trên nền page cho bộ lọc, form, bảng, câu rỗng. */
@@ -96,11 +106,39 @@
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-6/R-28 (SRC-149#L53) */
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 .admin-card .ui-empty {
   margin: var(--space-4) 0;
   text-align: center;
+}
+
+/* PLAN-7/TK-37, SPEC-6/R-28 (SRC-149#L55..L60): nút phụ dạng ghost, nút chính tối không bóng (token --shadow-primary ở tokens.css lo), bảng (tiêu đề cột ở từng trang; hàng cao tối thiểu 44px từ 768px, nền đổi khi hover),
+   transition 150ms cho nền và bóng của nút, ô nhập, dòng bảng, mục điều hướng, tắt khi giảm chuyển động. Nút nguy hiểm (Xác nhận xóa, Tắt hub, Xóa tài khoản cũ) giữ nền danger. */
+.admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old) {
+  background: transparent;
+}
+.admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old):hover {
+  background: var(--surface-muted);
+}
+.admin-shell :where(input, select, textarea),
+.admin-shell tbody tr {
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.admin-shell tbody tr:hover {
+  background: var(--surface-muted);
+}
+@media (min-width: 768px) {
+  .admin-shell tbody tr {
+    height: var(--row-height-table);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-menu-item,
+  .admin-shell :where(input, select, textarea),
+  .admin-shell tbody tr {
+    transition: none;
+  }
 }

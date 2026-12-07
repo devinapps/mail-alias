@@ -25,6 +25,7 @@
   --border: #e5e5e5;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
   --shadow-popup: 0 10px 30px rgb(15 23 42 / 15%);
+  --shadow-primary: 0 1px 2px rgb(15 23 42 / 20%); /* SPEC-5/R-04 (SRC-149#L54): nút chính có bóng ở Sáng, none ở Tối */
   --overlay: rgb(43 44 44 / 40%);
 
   --font: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -40,7 +41,16 @@
   --space-4: 16px;
   --space-5: 24px;
   --gutter: 16px;
-  --radius: 8px;
+  /* PLAN-6/TK-31, SPEC-5/R-04 (SRC-149#L53, SRC-149#L54, SRC-149#L42): bán kính và kích thước dùng chung hai chế độ Sáng và Tối. */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-pill: 999px;
+  --row-height-thread: 40px;
+  --row-height-table: 44px;
+  --shell-bar-height: 52px;
+  --sidebar-width: 208px;
+  --bottom-nav-height: 56px;
+  --radius: var(--radius-card);
 }
 
 /* SPEC-5/R-18 (SRC-78 Chế độ tối): đã chọn Tối. */
@@ -69,6 +79,7 @@
   --border: #3a3b3b;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+  --shadow-primary: none;
 }
 
 /* SPEC-5/R-18: Theo hệ thống (không có data-theme) thì máy tối dùng cùng bộ màu tối, đổi ngay khi máy đổi. */
@@ -102,5 +113,6 @@
     --border: #3a3b3b;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-popup: 0 10px 30px rgb(0 0 0 / 50%);
+    --shadow-primary: none;
   }
 }

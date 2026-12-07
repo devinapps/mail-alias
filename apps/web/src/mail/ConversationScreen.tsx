@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useStrings } from '../i18n';
@@ -17,11 +17,11 @@ import {
 import { InvitationCard, invitationOf, type Invitation } from './InvitationCard';
 import { MessageCard } from './MessageCard';
 import { actionLabel, actionsForView, useThreadActions } from './thread-actions-state';
-import { UndoBar } from './UndoBar';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { MailIcon } from './MailIcon';
 import { ErrorBanner } from '../ui/ErrorBanner';
+import { ShellNotices } from '../ui/AppShell';
 import { Skeleton } from '../ui/Skeleton';
 import './conversation.css';
 import { viewPath, type MailView } from './view-route';
@@ -32,6 +32,10 @@ interface ConversationScreenProps {
   focus?: string;
   // View của danh sách đã mở hội thoại: gửi kèm API-61 (hội thoại chỉ dựng từ thư của view này) và Mark unread đưa về đó để thấy dấu chưa đọc (mặc định Inbox).
   view?: MailView;
+  // Thao tác (xóa, Restore, Not spam, Move to Inbox) dùng chung với danh sách do MailLayout giữ: sau khi xóa từ khung đọc, Undo hiện ở danh sách (SPEC-5/R-01, ASM-11).
+  actions?: ReturnType<typeof useThreadActions>;
+  // Đánh dấu đã đọc xong (SPEC-3/R-16): danh sách làm mới để dòng mất dấu chưa đọc.
+  onRead?: () => void;
   // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
   now?: () => Date;
 }
@@ -39,7 +43,7 @@ interface ConversationScreenProps {
 const systemNow = () => new Date();
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
-export function ConversationScreen({ threadId, focus, view = 'inbox', now = systemNow }: ConversationScreenProps) {
+export function ConversationScreen({ threadId, focus, view = 'inbox', actions: shared, onRead, now = systemNow }: ConversationScreenProps) {
   const strings = useStrings();
   const conversationStrings = strings.conversation;
   const backLabel = strings.nav.back;
@@ -55,12 +59,11 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
     if (found !== undefined) setInvitations((current) => ({ ...current, [found.messageId]: found }));
   };
   const navigate = useNavigate();
-  const [trashed, setTrashed] = useState(false);
-  const actions = useThreadActions(view, {
-    // Xóa thì ở lại để còn Undo; Restore, Not spam, Move to Inbox đưa người dùng về danh sách của view.
-    onMoved: (_id, action) => (action === 'trash' ? setTrashed(true) : navigate(viewPath(view))),
-    onUndone: () => setTrashed(false),
-  });
+  // Không có thao tác dùng chung (màn hình dựng riêng, không trong MailLayout) thì tự giữ, không chuyển route.
+  const own = useThreadActions(view, { onMoved: () => undefined, onUndone: () => undefined });
+  const actions = shared ?? own;
+  const readNotice = useRef(onRead);
+  readNotice.current = onRead;
   // Tăng mỗi khi đổi hội thoại hoặc tải lại, để kết quả của lần cũ đến muộn bị bỏ.
   const generation = useRef(0);
   // Lời gọi đánh dấu đã đọc đang chạy (không bao giờ từ chối): Mark unread chờ nó để thứ tự ghi không đảo.
@@ -78,7 +81,12 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
         setTimeZone(zone);
         dispatch({ type: 'loaded', detail });
         // SPEC-3/R-16: lỗi ghi bị bỏ qua, hội thoại vẫn hiện và lần mở sau gọi lại.
-        readCall.current = markThreadRead(threadId).catch(() => undefined);
+        readCall.current = markThreadRead(threadId).then(
+          () => {
+            if (generation.current === mine) readNotice.current?.();
+          },
+          () => undefined,
+        );
       },
       (error: unknown) => {
         if (generation.current !== mine) return;
@@ -114,7 +122,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       .then(
         () => {
           // Người dùng đã rời hội thoại (cleanup tăng generation): không kéo họ về danh sách.
-          if (generation.current === mine) navigate(viewPath(view));
+          // SPEC-5/R-01 (ASM-11): thay thế route thư bằng route danh sách của view, để Back và F5 không mở lại thư (SPEC-3/R-16 sẽ đánh dấu đã đọc lại).
+          if (generation.current === mine) navigate(viewPath(view), { replace: true });
         },
         () => {
           if (generation.current !== mine) return;
@@ -124,55 +133,69 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', now = syst
       );
   };
 
-  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return <Skeleton label={conversationStrings.loading} />;
-  if (state.status === 'notFound') return <ErrorBanner message={conversationStrings.notAvailable} />;
+  // PLAN-6/TK-33: dưới 768px khung đọc phủ toàn màn hình và thanh dưới ẩn, nên mọi trạng thái đều có nút quay lại (thanh thao tác đầy đủ chỉ khi đã có hội thoại).
+  const back = (
+    <IconButton className="conversation-back" label={backLabel} icon={<ArrowLeft aria-hidden="true" size={18} />} onClick={() => navigate(viewPath(view))} />
+  );
+  const placeholder = (content: ReactNode) => (
+    <section className="conversation">
+      <div className="conversation-bar">{back}</div>
+      <ShellNotices />
+      <div className="conversation-body">{content}</div>
+    </section>
+  );
+  // SPEC-5/R-23: skeleton ba khối trong khung đọc.
+  if (state.status === 'loading' || (state.status === 'ready' && timeZone === undefined)) return placeholder(<Skeleton label={conversationStrings.loading} rows={3} />);
+  if (state.status === 'notFound') return placeholder(<ErrorBanner message={conversationStrings.notAvailable} />);
   if (state.status === 'error') {
     // SPEC-5/R-07: cùng banner lỗi với danh sách.
-    return <ErrorBanner message={conversationStrings.loadError} retryLabel={conversationStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />;
+    return placeholder(<ErrorBanner message={conversationStrings.loadError} retryLabel={conversationStrings.tryAgain} onRetry={() => setAttempt((n) => n + 1)} />);
   }
   const current = now();
   return (
     <section className="conversation">
-      <div className="conversation-head">
-        {/* PLAN-6/TK-18, SRC-60#L23: nút quay lại danh sách của view đang xem, cạnh tiêu đề (ngoài thanh thao tác của SPEC-5/AC-40). */}
-        <IconButton label={backLabel} icon={<ArrowLeft aria-hidden="true" size={18} />} onClick={() => navigate(viewPath(view))} />
+      {/* PLAN-6/TK-33, SPEC-5/R-15, SRC-152#L24: thanh thao tác riêng. Dưới 768px cao 52px ngay dưới thanh trên của shell: nút quay lại bên trái,
+          tiêu đề cắt một dòng ở giữa, các nút icon theo view bên phải. Từ 768px các nút icon ở đầu khung đọc, tiêu đề bên dưới, không cần nút quay lại. */}
+      <div className="conversation-bar">
+        {back}
         <h2 className="conversation-subject">{state.subject === '' ? conversationStrings.noSubject : state.subject}</h2>
+        <div className="conversation-toolbar">
+          {/* SPEC-5/R-15: thanh thao tác dùng nút icon. */}
+          <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
+          {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; sau khi xóa hay Restore, MailLayout đưa khung đọc về route danh sách và Undo hiện ở danh sách. */}
+          {actionsForView[view].map((action) => (
+            <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
+          ))}
+        </div>
       </div>
-      <div className="conversation-toolbar">
-      {/* SPEC-5/R-15: thanh trên dùng nút icon. */}
-      <IconButton label={conversationStrings.markUnread} icon={<MailIcon name="markUnread" />} disabled={marking} onClick={markUnread} />
-      {/* SPEC-3/R-17, R-18, R-26: thao tác theo view; đã xóa thì chỉ còn Undo cho tới khi hết hạn hay rời màn hình. */}
-      {!trashed &&
-        actionsForView[view].map((action) => (
-          <IconButton key={action} label={actionLabel(action)} icon={<MailIcon name={action} />} disabled={actions.busy} onClick={() => void actions.perform(action, threadId)} />
+      <ShellNotices />
+      <div className="conversation-body">
+        {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
+        {actions.error !== undefined && <p role="alert">{actions.error}</p>}
+        {state.cards.map((card) => (
+          <div key={card.id}>
+          <MessageCard
+            key={card.id}
+            card={card}
+            now={current}
+            timeZone={timeZone ?? ''}
+            header={
+              invitations[card.id] !== undefined ? (
+                <InvitationCard invitation={invitations[card.id]!} timeZone={timeZone ?? ''} onSynced={() => void fetchMessageBody(card.id).then(addInvitation, () => undefined)} />
+              ) : undefined
+            }
+            onToggle={() => {
+              dispatch({ type: 'toggle', id: card.id });
+              if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
+            }}
+            onRetryBody={() => {
+              dispatch({ type: 'bodyRetry', id: card.id });
+              loadBody(card.id);
+            }}
+          />
+          </div>
         ))}
       </div>
-      {unreadFailed && <p role="alert">{conversationStrings.markUnreadError}</p>}
-      {actions.error !== undefined && <p role="alert">{actions.error}</p>}
-      {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
-      {state.cards.map((card) => (
-        <div key={card.id}>
-        <MessageCard
-          key={card.id}
-          card={card}
-          now={current}
-          timeZone={timeZone ?? ''}
-          header={
-            invitations[card.id] !== undefined ? (
-              <InvitationCard invitation={invitations[card.id]!} timeZone={timeZone ?? ''} onSynced={() => void fetchMessageBody(card.id).then(addInvitation, () => undefined)} />
-            ) : undefined
-          }
-          onToggle={() => {
-            dispatch({ type: 'toggle', id: card.id });
-            if (!card.open && (card.body === 'idle' || card.body === 'error')) loadBody(card.id);
-          }}
-          onRetryBody={() => {
-            dispatch({ type: 'bodyRetry', id: card.id });
-            loadBody(card.id);
-          }}
-        />
-        </div>
-      ))}
     </section>
   );
 }

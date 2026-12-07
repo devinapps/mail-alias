@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { strings } from '../i18n/vi';
 import { mailRoutes } from '../mail/mail-routes';
 import { routes } from '../routes';
 import { appShellStore } from '../ui/AppShell';
+import { preferencesStore } from '../ui/preferences';
 
 const admin = { address: 'qt@example.test', displayName: 'Quản trị', role: 'admin', mustChangePassword: false, resetNotices: [] } as const;
 const alias = { address: 'an@example.test', displayName: 'Nguyen An', role: 'alias', mustChangePassword: false, resetNotices: [] } as const;
@@ -18,15 +19,19 @@ const respond = (status: number, body?: unknown) =>
 const setWidth = (width: number) =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= 768, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
 
-// SPEC-6/R-01: sáu mục (tạm ẩn Chuyển nhân viên thành alias) menu quản trị theo thứ tự (UI-02..UI-08).
-const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
+// SPEC-6/R-01 (4.0.0): bảy mục menu quản trị theo thứ tự (UI-02..UI-08).
+const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
 const HINT = 'Tài khoản admin không có hộp thư, lịch hay Drive.';
 const appsNav = () => screen.getByRole('navigation', { name: strings.drive.apps });
+// Ở 1280 là sidebar, ở 375 là hàng chọn view: cả hai là <nav> tên "Quản trị" và chỉ một cái có mặt.
 const adminMenu = () => screen.getByRole('navigation', { name: 'Quản trị' });
+const rowLabels = () => within(adminMenu()).getAllByRole('link').map((link) => link.textContent);
+const bottomItems = () => Array.from(appsNav().querySelectorAll('.app-nav-item')).map((item) => item.querySelector('.app-nav-label')!.textContent);
+const cuong = { ...admin, displayName: 'Cường' } as const;
 const adminCalls = (fetchMock: ReturnType<typeof vi.fn>, prefix = '/api/admin') => fetchMock.mock.calls.filter(([input]) => new URL(String(input), 'http://web.test').pathname.startsWith(prefix));
 
-// PLAN-7/TK-11, SPEC-6/R-01, R-12, R-26: khung quản trị 3.0.0 trong AppShell.
-describe('khung quản trị (PLAN-7/TK-11)', () => {
+// PLAN-7/TK-11, TK-36, SPEC-6/R-01, R-12, R-26: khung quản trị 4.0.0 trong AppShell (shell 1.4).
+describe('khung quản trị (PLAN-7/TK-11, TK-36)', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const open = (path: string) => {
     const router = createMemoryRouter([...mailRoutes, ...routes], { initialEntries: [path] });
@@ -54,14 +59,37 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('SPEC-6/AC-01 admin mở /admin thì tới /admin/accounts; "Quản trị" là mục mở trên cột icon; menu sáu mục (tạm ẩn Chuyển nhân viên thành alias) theo thứ tự; không có ba thẻ lớn', async () => {
+  it('SPEC-5/AC-149 admin không bị buộc đổi mật khẩu, 1280: /change-password rồi /security-history có sidebar Quản trị bảy mục, không có sidebar Hộp thư', async () => {
     sessionStore.set(admin);
+    for (const [path, heading] of [['/change-password', 'Đổi mật khẩu'], ['/security-history', 'Lịch sử bảo mật']] as const) {
+      fetchMock.mockImplementation(async () => respond(200, []));
+      const { container } = open(path);
+      await screen.findByRole('heading', { name: heading });
+      expect(rowLabels()).toEqual(MENU);
+      expect(container.querySelector('header.session-bar')).not.toBeNull();
+      expect(screen.queryByRole('navigation', { name: strings.mailView.navLabel })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('SPEC-6/AC-01 admin "Cường" ở 1280 mở /admin: /admin/accounts, ☰ bên trái logo, "Quản trị" là mục mở của bộ chuyển ứng dụng, avatar C, sidebar bảy mục, không cột icon, không ô tìm, không ba thẻ lớn; admin "đào" avatar Đ', async () => {
+    sessionStore.set(cuong);
     const { router, container } = open('/admin');
     await screen.findByRole('heading', { name: 'Tài khoản' });
     expect(router.state.location.pathname).toBe('/admin/accounts');
     expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
-    expect(within(adminMenu()).getAllByRole('link').map((link) => link.textContent)).toEqual(MENU);
+    expect(rowLabels()).toEqual(MENU);
+    expect(container.querySelector('.avatar')!.textContent).toBe('C');
+    const toggle = screen.getByRole('button', { name: '☰' });
+    expect(toggle.compareDocumentPosition(container.querySelector('a.session-bar-brand')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('.app-shell-rail')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(container.querySelector('a.admin-card')).toBeNull();
+    cleanup();
+    sessionStore.set({ ...admin, displayName: 'đào' });
+    open('/admin');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(document.querySelector('.avatar')!.textContent).toBe('Đ');
   });
 
   it('SPEC-6/AC-03 ở /admin/accounts "Tài khoản" là trang hiện tại, sáu mục còn lại không; tiêu đề trang "Tài khoản"', async () => {
@@ -72,21 +100,20 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(current.map((link) => link.textContent)).toEqual(['Tài khoản']);
   });
 
-  it('SPEC-6/AC-40 ở /admin/hubs "Hub" là trang hiện tại, "Tài khoản" không; ở 375 trong ngăn kéo "Hub" là trang hiện tại', async () => {
+  it('SPEC-6/AC-40 ở /admin/hubs "Hub" là trang hiện tại, "Tài khoản" không: ở 1280 sidebar bảy mục, ở 375 hàng chọn view bảy mục', async () => {
     sessionStore.set(admin);
-    open('/admin/hubs');
-    await screen.findByRole('heading', { name: 'Hub' });
-    const current = within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page');
-    expect(current.map((link) => link.textContent)).toEqual(['Hub']);
-    cleanup();
-    setWidth(375);
-    open('/admin/hubs');
-    fireEvent.click(await screen.findByRole('button', { name: '☰' }));
-    const drawer = screen.getByRole('dialog');
-    expect(within(drawer).getByRole('link', { name: 'Hub' }).getAttribute('aria-current')).toBe('page');
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      open('/admin/hubs');
+      await screen.findByRole('heading', { name: 'Hub' });
+      const links = within(adminMenu()).getAllByRole('link');
+      expect(links.map((link) => link.textContent)).toEqual(MENU);
+      expect(links.filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent)).toEqual(['Hub']);
+      cleanup();
+    }
   });
 
-  it('SPEC-6/AC-57 admin ở /admin/hubs bấm icon "Quản trị" thì /admin/accounts mở, "Quản trị" là mục mở, menu là menu quản trị sáu mục (tạm ẩn Chuyển nhân viên thành alias)', async () => {
+  it('SPEC-6/AC-57 admin ở /admin/hubs bấm mục "Quản trị" của bộ chuyển ứng dụng thì /admin/accounts mở, "Quản trị" là mục mở, sidebar là menu quản trị bảy mục', async () => {
     sessionStore.set(admin);
     const { router } = open('/admin/hubs');
     await screen.findByRole('heading', { name: 'Hub' });
@@ -97,17 +124,16 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(within(adminMenu()).getAllByRole('link').map((link) => link.textContent)).toEqual(MENU);
   });
 
-  it('SPEC-6/AC-58 phiên alias ở /inbox: cột icon ở 1280 và ngăn kéo ở 375 không có "Quản trị"', async () => {
+  it('SPEC-6/AC-58 phiên alias ở /inbox: bộ chuyển ứng dụng (1280) và thanh dưới (375) không có "Quản trị"', async () => {
     sessionStore.set(alias);
-    open('/inbox');
-    await screen.findByRole('navigation', { name: strings.drive.apps });
-    expect(within(appsNav()).queryByText('Quản trị')).toBeNull();
-    expect(within(appsNav()).getAllByRole('link')).toHaveLength(3);
-    cleanup();
-    setWidth(375);
-    open('/inbox');
-    fireEvent.click(await screen.findByRole('button', { name: '☰' }));
-    expect(within(screen.getByRole('dialog')).queryByText('Quản trị')).toBeNull();
+    for (const width of [1280, 375]) {
+      setWidth(width);
+      open('/inbox');
+      await screen.findByRole('navigation', { name: strings.drive.apps });
+      expect(within(appsNav()).queryByText('Quản trị')).toBeNull();
+      expect(bottomItems()).toEqual(['Hộp thư', 'Lịch', 'Drive']);
+      cleanup();
+    }
   });
 
   it('SPEC-6/AC-59 phiên alias mở bốn trang quản trị mới: mỗi lần về /inbox, 0 lời gọi API quản trị, không có nút của các trang đó', async () => {
@@ -183,30 +209,235 @@ describe('khung quản trị (PLAN-7/TK-11)', () => {
     expect(document.activeElement).toBe(items[1]);
   });
 
-  it('SPEC-6/AC-128 admin ở /admin/accounts rộng 375 bấm ☰: ngăn kéo có Hộp thư, Lịch, Drive mờ, dòng chú thích, Quản trị và sáu mục (tạm ẩn Chuyển nhân viên thành alias) menu; bấm Hộp thư không đổi trang', async () => {
+  it('SPEC-6/AC-128 admin ở /admin/accounts rộng 375: thanh dưới có bốn mục, ba mục đầu mờ; bấm Hộp thư, Lịch, Drive, Drive lại không đổi trang, mỗi lần đúng một chú thích đang hiện; không ☰, không ngăn kéo', async () => {
     setWidth(375);
     sessionStore.set(admin);
     const { router } = open('/admin/accounts');
-    fireEvent.click(await screen.findByRole('button', { name: '☰' }));
-    const drawer = screen.getByRole('dialog');
-    const items = Array.from(drawer.querySelectorAll('.app-nav-item'));
-    expect(items.map((item) => item.querySelector('.app-nav-label')!.textContent)).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(bottomItems()).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
     expect(items.slice(0, 3).map((item) => item.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
-    expect(within(drawer).getByText(HINT, { selector: '.app-nav-note' })).toBeTruthy();
-    expect(within(drawer).getByRole('navigation', { name: 'Quản trị' }).querySelectorAll('a')).toHaveLength(6);
-    fireEvent.click(items[0]!);
-    expect(router.state.location.pathname).toBe('/admin/accounts');
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const shown = () => Array.from(document.querySelectorAll('.app-nav-note[data-open]')).map((note) => note.textContent);
+    expect(shown()).toEqual([]);
+    for (const index of [0, 1, 2, 2]) {
+      fireEvent.click(items[index]!);
+      expect(router.state.location.pathname).toBe('/admin/accounts');
+      expect(shown()).toEqual([HINT]);
+    }
   });
 
-  it('SPEC-6/AC-02 ở 375 bấm "Hub" trong ngăn kéo thì /admin/hubs mở và ngăn kéo đóng', async () => {
+  it('SPEC-6/AC-02 admin "Cường" ở 375 mở /admin/accounts: không sidebar, ngăn kéo, ☰, nút nổi; avatar C; hàng chọn view bảy mục, "Tài khoản" là trang hiện tại; thanh dưới bốn mục, "Quản trị" đang mở; bấm "Hub" thì /admin/hubs mở và "Hub" là trang hiện tại', async () => {
+    setWidth(375);
+    sessionStore.set(cuong);
+    const { router, container } = open('/admin/accounts');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(container.querySelector('.avatar')!.textContent).toBe('C');
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('.app-shell-menu, .app-shell-rail, .floating-action')).toBeNull();
+    expect(container.querySelector('.view-row')).toBe(adminMenu());
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getByRole('link', { name: 'Tài khoản' }).getAttribute('aria-current')).toBe('page');
+    expect(bottomItems()).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+    expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(within(adminMenu()).getByRole('link', { name: 'Hub' }));
+    await screen.findByRole('heading', { name: 'Hub' });
+    expect(router.state.location.pathname).toBe('/admin/hubs');
+    const current = within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.textContent)).toEqual(['Hub']);
+  });
+
+  it('SPEC-6/AC-173 admin không bị buộc đổi mật khẩu ở 1280: /admin/hubs bấm ☰ ẩn sidebar rồi mở /change-password và /security-history: "Quản trị" là mục mở, sidebar vẫn ẩn; bấm ☰ thì sidebar bảy mục không mục nào là trang hiện tại; ở 375 /change-password có hàng chọn view bảy mục không mục nào là trang hiện tại và thanh dưới bốn mục với "Quản trị" đang mở', async () => {
+    fetchMock.mockImplementation(async (input) => (new URL(String(input), 'http://web.test').pathname === '/api/admin/hubs' ? respond(200, { items: [] }) : respond(200, [])));
+    sessionStore.set(admin);
+    const { router, container } = open('/admin/hubs');
+    await screen.findByRole('heading', { name: 'Hub' });
+    fireEvent.click(screen.getByRole('button', { name: '☰' }));
+    expect(container.querySelector('.app-shell-menu')).toBeNull();
+    for (const path of ['/change-password', '/security-history']) {
+      await act(async () => {
+        await router.navigate(path);
+      });
+      await screen.findByRole('heading', { name: path === '/change-password' ? strings.changePassword.title : strings.securityHistory.title });
+      expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+      expect(container.querySelector('.app-shell-menu')).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: '☰' }));
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(0);
+    cleanup();
+    setWidth(375);
+    appShellStore.reset();
+    open('/change-password');
+    await screen.findByRole('heading', { name: strings.changePassword.title });
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(0);
+    expect(bottomItems()).toEqual(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+    expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('SPEC-6/AC-141 admin ở /admin/hubs rộng 375 bấm "Quản trị" ở thanh dưới: /admin/accounts mở, "Quản trị" vẫn là mục mở, "Tài khoản" là trang hiện tại của hàng chọn view', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    const { router } = open('/admin/hubs');
+    await screen.findByRole('heading', { name: 'Hub' });
+    fireEvent.click(within(appsNav()).getByRole('link', { name: 'Quản trị' }));
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(router.state.location.pathname).toBe('/admin/accounts');
+    expect(within(appsNav()).getByRole('link', { name: 'Quản trị' }).getAttribute('aria-current')).toBe('page');
+    expect(within(adminMenu()).getByRole('link', { name: 'Tài khoản' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('SPEC-6/AC-138 admin ở 375 mở /admin/conversions: hàng chọn view có bảy nhãn tiếng Việt (gồm "Chuyển nhân viên thành alias"); tiếng Anh là "Accounts", "Hubs", "Alias upgrades", "Employee to alias", "Announcements", "Reconciliation", "Audit log" và "Employee to alias" là trang hiện tại', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    open('/admin/conversions');
+    await screen.findByRole('heading', { name: 'Chuyển nhân viên thành alias' });
+    expect(rowLabels()).toEqual(MENU);
+    expect(within(adminMenu()).getByRole('link', { name: 'Chuyển nhân viên thành alias' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    preferencesStore.set({ theme: 'system', lang: 'en' });
+    try {
+      open('/admin/conversions');
+      await screen.findByRole('heading', { name: 'Employee to alias' });
+      const row = document.querySelector<HTMLElement>('.view-row')!;
+      expect(within(row).getAllByRole('link').map((link) => link.textContent)).toEqual(['Accounts', 'Hubs', 'Alias upgrades', 'Employee to alias', 'Announcements', 'Reconciliation', 'Audit log']);
+      expect(within(row).getByRole('link', { name: 'Employee to alias' }).getAttribute('aria-current')).toBe('page');
+    } finally {
+      preferencesStore.set({ theme: 'system', lang: 'vi' });
+    }
+  });
+
+  it('SPEC-6/AC-139 admin ở 375: bấm Thư rồi bấm vùng nội dung thì chú thích tắt và cú bấm đó không kích hoạt gì; bấm Lịch rồi Esc tắt; bấm Drive rồi bấm "Quản trị" chỉ tắt chú thích, 0 lời gọi API danh sách thêm', async () => {
     setWidth(375);
     sessionStore.set(admin);
     const { router } = open('/admin/accounts');
-    fireEvent.click(await screen.findByRole('button', { name: '☰' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Hub' }));
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
+    const shown = () => document.querySelectorAll('.app-nav-note[data-open]').length;
+    const listCalls = () => adminCalls(fetchMock, '/api/admin/accounts').length;
+    fireEvent.click(items[0]!);
+    expect(shown()).toBe(1);
+    const hubLink = within(adminMenu()).getByRole('link', { name: 'Hub' });
+    fireEvent.pointerDown(hubLink);
+    fireEvent.click(hubLink, { detail: 1 });
+    expect(shown()).toBe(0);
+    expect(router.state.location.pathname).toBe('/admin/accounts');
+    fireEvent.click(items[1]!);
+    expect(shown()).toBe(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(shown()).toBe(0);
+    fireEvent.click(items[2]!);
+    expect(shown()).toBe(1);
+    const calls = listCalls();
+    const adminItem = within(appsNav()).getByRole('link', { name: 'Quản trị' });
+    fireEvent.pointerDown(adminItem);
+    fireEvent.click(adminItem, { detail: 1 });
+    expect(shown()).toBe(0);
+    expect(listCalls()).toBe(calls);
+    // Cú bấm sau đó kích hoạt bình thường.
+    fireEvent.click(hubLink, { detail: 1 });
     await screen.findByRole('heading', { name: 'Hub' });
     expect(router.state.location.pathname).toBe('/admin/hubs');
-    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('SPEC-6/AC-139 admin ở 375: bấm chính dòng chú thích thì dòng tắt', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    open('/admin/accounts');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
+    const shown = () => document.querySelectorAll('.app-nav-note[data-open]').length;
+    fireEvent.click(items[0]!);
+    expect(shown()).toBe(1);
+    const note = document.querySelector<HTMLElement>('.app-nav-note[data-open]')!;
+    fireEvent.pointerDown(note);
+    fireEvent.click(note, { detail: 1 });
+    expect(shown()).toBe(0);
+  });
+
+  it('SPEC-6/AC-139 admin ở 375: khi dòng hiện, mousedown vào ô nhập hay <select> bị chặn (không focus, không mở danh sách) và click đầu không kích hoạt gì; sau khi dòng tắt thì mousedown không bị chặn; pointercancel không để cờ treo', async () => {
+    setWidth(375);
+    sessionStore.set(admin);
+    open('/admin/accounts');
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    const items = Array.from(appsNav().querySelectorAll('.app-nav-item'));
+    const shown = () => document.querySelectorAll('.app-nav-note[data-open]').length;
+    const input = document.body.appendChild(document.createElement('input'));
+    const select = document.body.appendChild(document.createElement('select'));
+    const onClick = vi.fn();
+    input.addEventListener('click', onClick);
+    select.addEventListener('click', onClick);
+    try {
+      for (const field of [input, select]) {
+        fireEvent.click(items[0]!);
+        expect(shown()).toBe(1);
+        fireEvent.pointerDown(field);
+        expect(fireEvent.mouseDown(field)).toBe(false);
+        fireEvent.click(field, { detail: 1 });
+        expect(shown()).toBe(0);
+        expect(onClick).not.toHaveBeenCalled();
+        // Dòng đã tắt: mousedown và click đi qua bình thường.
+        fireEvent.pointerDown(field);
+        expect(fireEvent.mouseDown(field)).toBe(true);
+        fireEvent.click(field, { detail: 1 });
+        expect(onClick).toHaveBeenCalledTimes(1);
+        onClick.mockClear();
+      }
+      // Chạm để cuộn: pointercancel xoá cờ nên mousedown sau đó không bị chặn.
+      fireEvent.click(items[0]!);
+      expect(shown()).toBe(1);
+      fireEvent.pointerDown(input);
+      fireEvent.pointerCancel(input);
+      expect(fireEvent.mouseDown(input)).toBe(true);
+    } finally {
+      input.remove();
+      select.remove();
+    }
+  });
+
+  it('SPEC-6/AC-140 admin tiếng Anh ở 375: focus Lịch hiện đúng một chú thích "Admin accounts don\'t have mail, calendar or Drive.", focus sang Quản trị thì tắt; ba mục mờ vẫn nhận focus', async () => {
+    setWidth(375);
+    preferencesStore.set({ theme: 'system', lang: 'en' });
+    try {
+      sessionStore.set(admin);
+      open('/admin/accounts');
+      await screen.findByRole('heading', { name: 'Accounts' });
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.app-bottom-nav .app-nav-item'));
+      const notes = () => Array.from(document.querySelectorAll('.app-nav-note[data-open]')).map((note) => note.textContent);
+      act(() => items[1]!.focus());
+      expect(document.activeElement).toBe(items[1]);
+      expect(notes()).toEqual(["Admin accounts don't have mail, calendar or Drive."]);
+      act(() => items[3]!.focus());
+      expect(notes()).toEqual([]);
+      for (const item of items.slice(0, 3)) expect(item.tabIndex).toBe(0);
+    } finally {
+      preferencesStore.set({ theme: 'system', lang: 'vi' });
+    }
+  });
+
+  it('SPEC-6/AC-136 admin ở /admin/hubs rộng 1280: bấm ☰ thì sidebar ẩn và ☰ báo đóng; sang /admin/accounts bằng "Quản trị" sidebar vẫn ẩn; bấm ☰ lần nữa thì sidebar hiện và ☰ báo mở; ở 375 không có ☰', async () => {
+    sessionStore.set(admin);
+    open('/admin/hubs');
+    await screen.findByRole('heading', { name: 'Hub' });
+    const toggle = () => screen.getByRole('button', { name: '☰' });
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle());
+    expect(screen.queryByRole('navigation', { name: 'Quản trị' })).toBeNull();
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(within(appsNav()).getByRole('link', { name: 'Quản trị' }));
+    await screen.findByRole('heading', { name: 'Tài khoản' });
+    expect(screen.queryByRole('navigation', { name: 'Quản trị' })).toBeNull();
+    fireEvent.click(toggle());
+    expect(rowLabels()).toEqual(MENU);
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    cleanup();
+    setWidth(375);
+    open('/admin/hubs');
+    await screen.findByRole('heading', { name: 'Hub' });
+    expect(screen.queryByRole('button', { name: '☰' })).toBeNull();
   });
 
   it('SPEC-6/AC-23 phiên alias mở /admin: về /inbox, không có menu quản trị và cột icon không có "Quản trị"', async () => {

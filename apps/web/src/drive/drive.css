@@ -18,7 +18,9 @@
   padding: 0;
 }
 .drive-sidebar a {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
   color: var(--text);
@@ -39,12 +41,24 @@
 }
 .drive-usage-bar > div {
   height: 100%;
-  background: var(--accent);
+  background: var(--primary); /* SPEC-5/R-04, AC-133: màu nhấn không dùng cho thanh dung lượng */
 }
 .drive-usage-text {
   margin: var(--space-2) 0 0;
   color: var(--muted);
   font-size: var(--font-size-small);
+}
+/* SPEC-5/R-22 (SRC-151#L48): dưới 768px thanh dung lượng nằm ngay dưới hàng chọn view; thanh bên không có ở đó nên không còn margin-top. */
+.drive-view-usage {
+  padding: var(--space-2) var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.drive-view-usage .drive-usage {
+  margin-top: 0;
+}
+.drive-view-usage .drive-usage-text {
+  margin-top: var(--space-1);
 }
 .drive-main {
   flex: 1;
@@ -183,6 +197,13 @@
 .drive-menu button:focus-visible {
   outline: none;
   background: var(--surface-muted);
+}
+/* SPEC-5/R-22: menu của nút New nổi mở lên phía trên nút (dưới 768px), cố định theo khung nhìn như chính nút. */
+.drive-menu.drive-menu-fab {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(var(--bottom-nav-height) + var(--space-4) + var(--fab-size) + var(--space-2));
+  z-index: 21;
 }
 .drive-dialog {
   z-index: 20;

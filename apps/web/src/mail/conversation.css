@@ -2,29 +2,96 @@
 .conversation {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   min-width: 0;
 }
 
-.conversation-head {
+/* PLAN-6/TK-33, SPEC-5/R-15, SRC-152#L24: dưới 768px thanh thao tác riêng cao 52px ngay dưới thanh trên của shell (không nằm trong thanh trên):
+   nút quay lại bên trái, tiêu đề cắt một dòng ở giữa (bị cắt trước khi đẩy nút ra khỏi hàng), nút icon bên phải. */
+.conversation-bar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  height: var(--shell-bar-height);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.conversation-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--gutter) var(--space-5);
 }
 
 /* PLAN-6/TK-18, SRC-60#L23: tiêu đề nhỏ gọn hơn, cỡ 20. */
 .conversation-subject {
+  flex: 1;
   min-width: 0;
   margin: 0;
   font-size: var(--font-size-title);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: var(--space-2);
+}
+
+/* PLAN-6/TK-39, SPEC-5/R-15 (ASM-08), AC-153, AC-164: dưới 768px thanh trên 52px, dải 2px rồi thanh thao tác 52px dính ngay dưới (tổng 106px) khi cuộn nội dung thư.
+   Thanh trên của shell (auth/session-bar.css, ngoài phạm vi task này) mặc định không dính nên chỉ được dính khi đang đọc thư; khung đọc không được tạo vùng cuộn riêng (overflow-x: clip)
+   để thanh dính theo khung nhìn. Mỗi nút của thanh có vùng chạm không nhỏ hơn 44x44px. */
+@media (max-width: 767.98px) {
+  body:has(.mail-split[data-reading='true']) .session-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .mail-split .mail-reader-pane {
+    overflow-x: clip;
+  }
+  .conversation-bar {
+    position: sticky;
+    top: calc(var(--shell-bar-height) + 2px);
+    z-index: 10;
+    margin-top: 2px;
+  }
+  .conversation-bar .ui-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Từ 768px (khung đọc cạnh danh sách): các nút icon ở đầu khung đọc, tiêu đề xuống dòng bên dưới và hiện đủ, không có nút quay lại. */
+@media (min-width: 768px) {
+  .conversation-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--space-4) var(--gutter) 0;
+    border-bottom: 0;
+    background: none;
+  }
+  .conversation-back {
+    display: none;
+  }
+  .conversation-toolbar {
+    order: -1;
+    flex-wrap: wrap;
+  }
+  .conversation-subject {
+    flex-basis: 100%;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .conversation-body {
+    padding-top: var(--space-3);
+  }
 }
 
 .message-card {
@@ -32,9 +99,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-}
-.message-card[data-open='true'] {
-  border-color: var(--accent);
 }
 
 .message-card-toggle {
@@ -75,6 +139,11 @@
 .message-card-body ul {
   padding-left: var(--space-5);
 }
+/* PLAN-6/TK-33, SPEC-5/R-17 (ASM-16): thân thư rộng hơn khung đọc (768px: 220px) cuộn ngang bên trong thân thư, không đẩy khung đọc hay trang. */
+.message-card-body > [data-testid='content'] {
+  max-width: 100%;
+  overflow-x: auto;
+}
 
 /* PLAN-6/TK-13, SPEC-5/R-14: tiêu đề và lưới thẻ tệp đính kèm. */
 .attachments-title {
@@ -97,7 +166,7 @@
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card); /* SPEC-5/R-04, AC-37 */
   background: var(--surface);
   cursor: pointer;
 }
@@ -141,6 +210,19 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--danger);
+}
+/* PLAN-6/TK-33, SPEC-5/R-17 (ASM-16): ở 768 tới 999px khung đọc chỉ rộng 220px tới khoảng 450px: nút Tải về xuống hàng dưới tên tệp thay vì bóp chữ từng ký tự. */
+@media (min-width: 768px) and (max-width: 999.98px) {
+  .attachment-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .attachment-download {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .attachment-size {
+    white-space: nowrap;
+  }
 }
 
 /* PLAN-6/TK-14, SPEC-5/R-16: đường kẻ #e5e5e5 tách nội dung với phần cuối; lề 12px trên và dưới đường kẻ (tổng 24px);
@@ -195,3 +277,51 @@
 /* SPEC-8/R-25 2.0.0: nút hiện/ẩn nội dung gốc của thư lời mời. */
 .original-toggle { font: inherit; background: none; border: 0; padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
 .original-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* PLAN-6/TK-39, SPEC-5/R-23: khung đọc chưa chọn thư ("Chọn một thư để đọc"); banner lỗi tải thư nền danger-soft (AC-120). */
+.reader-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--space-5) var(--gutter);
+  color: var(--muted);
+  text-align: center;
+}
+.reader-empty h2 {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: 600;
+}
+.conversation .ui-error-banner {
+  background: var(--danger-soft);
+}
+
+/* PLAN-6/TK-39, SPEC-5/R-24, AC-160, ASM-11: toast Undo cố định theo khung nhìn (không phụ thuộc cuộn trang hay cột danh sách). Dưới 768px nằm trên nút Soạn thư nổi
+   (thanh dưới 56px, 16px, nút nổi 56px, 16px) để không che nút nào; từ 768px (không thanh dưới, không nút nổi) nằm sát đáy bên trái. */
+.undo-bar {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(var(--bottom-nav-height) + var(--space-4) + var(--fab-size, 56px) + var(--space-4));
+  left: var(--gutter);
+  z-index: 25;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-popup);
+}
+@media (min-width: 768px) {
+  .undo-bar {
+    right: auto;
+    bottom: var(--space-4);
+    min-width: 280px;
+  }
+}
