@@ -10,7 +10,8 @@ export interface ThreadRowData {
   internalDate: number;
   subject: string;
   snippet: string;
-  senders: { name: string; isSelf: boolean }[];
+  // `address`: địa chỉ người gửi để chọn tông avatar (SPEC-5/R-03); API hiện chưa trả (xem báo cáo TK-43), không có thì dùng tên.
+  senders: { name: string; isSelf: boolean; address?: string }[];
   moreSenders: number;
   messageCount: number;
   unread: boolean;

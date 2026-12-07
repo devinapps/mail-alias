@@ -168,7 +168,14 @@ export function ThreadListScreen({ view, selectedThreadId, refreshSignal = 0, sh
       {actions.error !== undefined && selectedThreadId === undefined && <p role="alert">{actions.error}</p>}
       {actions.undo !== null && <UndoBar key={actions.undo.token} busy={actions.busy} onUndo={actions.undoLast} onExpire={actions.dismissUndo} />}
       {rows.length === 0 ? (
-        <EmptyState message={threadListStrings.emptyByView[view]} />
+        <div className="thread-list-empty">
+          {/* SPEC-5/R-02 (SRC-158#L68): hình minh họa phong bì, trang trí nên ẩn với trình đọc màn hình. */}
+          <svg className="thread-list-empty-art" viewBox="0 0 96 72" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+            <rect x="8" y="14" width="80" height="48" rx="8" />
+            <path d="M10 18 48 42 86 18" strokeLinecap="round" />
+          </svg>
+          <EmptyState message={threadListStrings.emptyByView[view]} />
+        </div>
       ) : (
         <ul className="thread-list-rows">
           {rows.map((row) => (

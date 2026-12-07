@@ -34,6 +34,9 @@ const noScrollX = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 };
+// SPEC-5/R-04 (SRC-158): bóng thẻ thư tính ra ở Sáng và Tối.
+const SHADOW_CARD = 'rgba(80, 50, 20, 0.08) 0px 2px 10px 0px';
+const SHADOW_CARD_DARK = 'rgba(0, 0, 0, 0.35) 0px 2px 10px 0px';
 const ACCENT_SOFT = ['rgb(255, 244, 237)', 'rgb(154, 52, 18)'];
 // Logo tải từ inapps.net: chờ ảnh tải xong trước khi chụp.
 const logoLoaded = (page: Page) => expect.poll(() => page.locator('header img').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -404,6 +407,7 @@ test.describe('danh sách thư', () => {
     await expect(empty).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(0);
     await expect(page.locator('.thread-list button')).toHaveText(['Làm mới']);
+    await expect(page.locator('.thread-list-empty svg')).toBeVisible(); // hình minh họa (SRC-158#L68)
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-05') });
   });
 
@@ -1425,7 +1429,7 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await expect(page.getByRole('link', { name: 'Sent', exact: true }).first()).toHaveAttribute('aria-current', 'page');
     const chosen = rowOf(page, 'Thư T2 đã gửi');
     await expect(chosen).toHaveAttribute('data-selected', 'true');
-    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(251, 234, 223)', SHADOW_CARD]);
     await expect(selected(page)).toHaveCount(1);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-150') });
   });
@@ -1704,7 +1708,7 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await expect(listPane(page).locator('li.thread-row')).toHaveCount(35);
     const chosen = rowOf(page, 'Thư gửi 35');
     await expect(chosen).toHaveAttribute('data-selected', 'true');
-    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(251, 234, 223)', SHADOW_CARD]);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-165') });
   });
 
@@ -1725,16 +1729,16 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
 });
 
 // PLAN-6/TK-34: dòng thư 40px ở 1280, hai dòng ở 375, vạch trái 3px và màu nhấn có giới hạn (SPEC-5/R-03, R-04, SRC-149#L42, SRC-149#L54, SRC-149#L67, SRC-151#L27, SRC-151#L30, SRC-152#L27).
-test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
+test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
   const only = (testInfo: { project: { name: string } }, project: 'w1280' | 'w375') => test.skip(testInfo.project.name !== project);
-  const ACCENT = 'rgb(184, 56, 15)';
-  const ACCENT_DARK = 'rgb(240, 117, 79)';
-  const MUTED = 'rgb(92, 93, 93)';
+  const ACCENT = 'rgb(168, 70, 39)';
+  const ACCENT_DARK = 'rgb(220, 184, 164)';
+  const MUTED = 'rgb(107, 98, 90)';
   const inbox = (page: Page) => page.locator('.mail-list-pane li.thread-row, .thread-list li.thread-row');
   const rowOf = (page: Page, subject: string) => page.locator('li.thread-row').filter({ hasText: subject });
   const EMPTY = 'Chọn một thư để đọc';
   const FIVE_MIN_AGO = () => Date.now() - 5 * 60_000 - 1000;
-  const person = (name: string) => ({ name, isSelf: false });
+  const person = (name: string, address?: string) => ({ name, isSelf: false, ...(address !== undefined && { address }) });
   const NAME30 = (letter: string) => letter.repeat(30);
   const widths = (page: Page, width: number) => page.setViewportSize({ width, height: 720 });
   // Đo từng phần của dòng thư (hộp, và có bị cắt hay không).
@@ -1787,7 +1791,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     for (const part of [state.senders, state.line, state.time]) expect(notNull(part).height).toBeLessThanOrEqual(state.lineHeight + 1);
   };
 
-  test('SPEC-5/AC-04 skeleton năm dòng cao bằng dòng thư: 40px ở 1280, ở 375 hai dòng chữ giả và cao bằng dòng thư hai dòng đo sau đó', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-04 skeleton năm dòng cao bằng dòng thư: thẻ 76px ở 1280, ở 375 hai dòng chữ giả và cao bằng dòng thư hai dòng đo sau đó', async ({ page }, testInfo) => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     await mockApi(page, { threads: async () => (await gate, { threads: [1, 2, 3].map((i) => thread(i, { subject: 'Tiêu đề ngắn', snippet: 'Đoạn trích ngắn' })), nextCursor: null }) });
@@ -1801,8 +1805,8 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await expect(page.getByRole('listitem')).toHaveCount(3);
     const rowHeights = await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
     if (testInfo.project.name === 'w1280') {
-      expect(heights).toEqual([40, 40, 40, 40, 40]);
-      expect(rowHeights).toEqual([40, 40, 40]);
+      expect(heights).toEqual([76, 76, 76, 76, 76]);
+      expect(rowHeights).toEqual([76, 76, 76]);
     } else {
       expect(bars[0]).not.toBe('none');
       expect(bars[1]).not.toBe('none');
@@ -1824,14 +1828,14 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-06-tk34') });
   });
 
-  test('SPEC-5/AC-11 ở 1280: tiêu đề 200 ký tự và snippet 300 ký tự cùng một dòng chữ trong dòng cao 40px, phần dài bị cắt bằng dấu ba chấm, không xuống hàng; ba tên người gửi rồi "+2"', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-11 ở 1280: tiêu đề 200 ký tự và snippet 300 ký tự cùng một dòng chữ trong thẻ cao 76px, phần dài bị cắt bằng dấu ba chấm, không xuống hàng; ba tên người gửi rồi "+2"', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1, { subject: 'T'.repeat(200), snippet: 'S'.repeat(300), senders: [person('An'), person('Bình'), person('Chi')], moreSenders: 2, messageCount: 1 })], nextCursor: null }) });
     await page.goto('/inbox');
     const li = page.locator('li.thread-row');
     await expect(li).toHaveCount(1);
     const state = await info(li);
-    expect(state.height).toBe(40);
+    expect(state.height).toBe(76);
     const line = notNull(state.line);
     expect(line.width).toBeGreaterThan(0);
     expect(line.clipped).toBe(true);
@@ -1896,7 +1900,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await expect(page.getByRole('article')).toHaveCount(1);
     const chosen = rowOf(page, 'Thư đã đọc');
     await expect(chosen).toHaveAttribute('data-selected', 'true');
-    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(58, 33, 25)', 'rgb(240, 117, 79) 3px 0px 0px 0px inset']);
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(51, 38, 31)', SHADOW_CARD_DARK]);
     const lowest = await page.locator('.mail-list-pane').evaluate((pane) => {
       const parse = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number);
       const lum = ([r, g, b]: number[]) => [r, g, b].map((v) => (v! / 255 <= 0.03928 ? v! / 255 / 12.92 : ((v! / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
@@ -1927,7 +1931,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await mockMailbox(page, { inbox: [mailboxRow('T1', 'Thư chưa đọc', true), mailboxRow('T2', 'Thư đã đọc', false)] });
     await page.goto('/mail');
     await expect(inbox(page)).toHaveCount(2);
-    expect(await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))).toEqual([40, 40]);
+    expect(await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))).toEqual([76, 76]);
     const unread = await info(rowOf(page, 'Thư chưa đọc'));
     expect(notNull(unread.dot).width).toBe(6);
     expect([notNull(unread.senders).color, notNull(unread.subject).color]).toEqual([ACCENT, ACCENT]);
@@ -1935,21 +1939,21 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     const read = await info(rowOf(page, 'Thư đã đọc'));
     expect(read.dot).toBeNull();
     expect([notNull(read.senders).color, notNull(read.subject).color]).not.toContain(ACCENT);
-    expect(await page.getByRole('link', { name: 'Soạn thư' }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    expect(await page.getByRole('link', { name: 'Soạn thư' }).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(189, 82, 48)', 'rgb(255, 255, 255)']);
     await rowOf(page, 'Thư đã đọc').click();
     await expect(page.getByRole('article')).toHaveCount(1);
     const chosen = rowOf(page, 'Thư đã đọc');
-    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    expect(await chosen.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(251, 234, 223)', SHADOW_CARD]);
     expect(notNull((await info(chosen)).dot ?? { width: 0 }).width).toBe(0);
     await page.locator('.conversation-bar').getByRole('button', { name: 'Mark unread' }).click();
     await expect(page.locator('.mail-reader-pane').getByRole('heading', { name: EMPTY })).toBeVisible();
     await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
-    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => [getComputedStyle(li).backgroundColor, getComputedStyle(li).boxShadow])).not.toEqual(['rgb(255, 244, 237)', 'rgb(184, 56, 15) 3px 0px 0px 0px inset']);
+    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => [getComputedStyle(li).backgroundColor, getComputedStyle(li).boxShadow])).not.toEqual(['rgb(251, 234, 223)', SHADOW_CARD]);
     const nowUnread = await info(rowOf(page, 'Thư đã đọc'));
     expect(notNull(nowUnread.dot).width).toBe(6);
     expect([notNull(nowUnread.senders).color, notNull(nowUnread.subject).color]).toEqual([ACCENT, ACCENT]);
     expect(Number(notNull(nowUnread.subject).weight)).toBeGreaterThanOrEqual(600);
-    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => getComputedStyle(li).boxShadow)).toBe('none');
+    for (const el of await inbox(page).all()) expect(await el.evaluate((li) => getComputedStyle(li).boxShadow)).toBe(SHADOW_CARD);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-118') });
   });
 
@@ -1965,17 +1969,61 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     expect(Number(notNull(unread.subject).weight)).toBeGreaterThanOrEqual(600);
     expect(await rowOf(page, 'Thư chưa đọc').locator('.thread-row-dot').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(accent);
     if (dark) {
-      expect(await page.getByRole('link', { name: 'Compose' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(207, 68, 22)');
+      expect(await page.getByRole('link', { name: 'Compose' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(185, 121, 90)');
       await rowOf(page, 'Thư đã đọc').click();
       await expect(page.getByRole('article')).toHaveCount(1);
-      expect(await rowOf(page, 'Thư đã đọc').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(58, 33, 25)', 'rgb(240, 117, 79) 3px 0px 0px 0px inset']);
+      expect(await rowOf(page, 'Thư đã đọc').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])).toEqual(['rgb(51, 38, 31)', SHADOW_CARD_DARK]);
     } else {
       await expect(page.locator('li.thread-row[data-selected]')).toHaveCount(0);
     }
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-128') });
   });
 
-  test('SPEC-5/AC-131 ở 1280: dòng cao 40px, từ trái sang phải chấm, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon; snippet bị cắt trước rồi tiêu đề; người gửi và thời gian không bị cắt; không xuống hàng', async ({ page }, testInfo) => {
+  // PLAN-6/TK-43, SPEC-5/R-03, AC-170: thẻ thư riêng, avatar năm tông theo địa chỉ, Tối giảm bão hòa.
+  test('SPEC-5/AC-170 ở 1280: mỗi thư là thẻ riêng bo 16, viền #eadfd3, bóng nhẹ, cách nhau 6px; avatar tròn chữ #2a2420 nền một trong năm tông, cùng địa chỉ (hoa/thường) cùng tông; Tối có filter saturate(0.6)', async ({ page }, testInfo) => {
+    only(testInfo, 'w1280');
+    const TONES = ['rgb(201, 138, 107)', 'rgb(141, 160, 179)', 'rgb(165, 150, 184)', 'rgb(201, 173, 122)', 'rgb(143, 174, 154)'];
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'light' })));
+    await mockApi(page, {
+      threads: () => ({
+        threads: [
+          thread(1, { subject: 'Thư Một', unread: true, senders: [person('Ánh', 'anh@example.test')] }),
+          thread(2, { subject: 'Thư Hai', senders: [person('', '')] }),
+          thread(3, { subject: 'Thư Ba', senders: [person('An', 'An@example.test')] }),
+          thread(4, { subject: 'Thư Bốn', senders: [person('an', 'an@example.test')] }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    await page.goto('/inbox');
+    await expect(inbox(page)).toHaveCount(4);
+    const cards = await inbox(page).evaluateAll((els) =>
+      els.map((el) => {
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const avatar = el.querySelector('.thread-row-avatar')!;
+        const a = getComputedStyle(avatar);
+        return { radius: style.borderTopLeftRadius, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, top: rect.top, bottom: rect.bottom, bg: style.backgroundColor, letter: avatar.textContent, tone: a.backgroundColor, color: a.color, filter: a.filter, round: a.borderRadius, size: avatar.getBoundingClientRect().height };
+      }),
+    );
+    for (const card of cards) {
+      expect([card.radius, card.border, card.width, card.shadow, card.bg]).toEqual(['16px', 'rgb(234, 223, 211)', '1px', SHADOW_CARD, 'rgb(255, 255, 255)']);
+      expect([card.color, card.filter, card.size]).toEqual(['rgb(42, 36, 32)', 'none', 44]);
+      expect(TONES).toContain(card.tone);
+    }
+    for (let i = 1; i < cards.length; i += 1) expect(Math.round(cards[i]!.top - cards[i - 1]!.bottom)).toBe(6);
+    expect([cards[0]!.letter, cards[1]!.letter]).toEqual(['Á', '?']);
+    expect(cards[2]!.tone).toBe(cards[3]!.tone);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-170') });
+    await page.addInitScript(() => localStorage.setItem('mailalias.prefs', JSON.stringify({ lang: 'en', theme: 'dark' })));
+    await page.reload();
+    await expect(inbox(page)).toHaveCount(4);
+    expect(await inbox(page).first().evaluate((el) => [getComputedStyle(el).boxShadow, getComputedStyle(el.querySelector('.thread-row-avatar')!).filter])).toEqual([SHADOW_CARD_DARK, 'saturate(0.6)']);
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-170-dark') });
+  });
+
+  test('SPEC-5/AC-131 ở 1280: thẻ cao 76px, từ trái sang phải chấm, người gửi kèm số thư, tiêu đề kèm snippet, thời gian, nút icon; snippet bị cắt trước rồi tiêu đề; người gửi và thời gian không bị cắt; không xuống hàng', async ({ page }, testInfo) => {
     only(testInfo, 'w1280');
     // SPEC-5 4.1.0: tiêu đề 20 ký tự (60 ký tự không vừa vùng tiêu đề khoảng 210px ở cột 420px; SRC-154#L18).
     const TITLE_20 = 'Báo giá tháng 10 xyz';
@@ -1993,17 +2041,17 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await expect(inbox(page)).toHaveCount(2);
     const first = await info(inbox(page).nth(0));
     const second = await info(inbox(page).nth(1));
-    expect(first.height).toBe(40);
-    expect(second.height).toBe(40);
+    expect(first.height).toBe(76);
+    expect(second.height).toBe(76);
     const order = [first.dot, first.senders, first.line, first.time, first.actions].map((part) => notNull(part).x);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(notNull(first.count).x).toBeGreaterThanOrEqual(notNull(first.senders).x);
     expect(notNull(first.count).right).toBeLessThanOrEqual(notNull(first.senders).right + 1);
     expect(notNull(first.action).x).toBeGreaterThanOrEqual(notNull(first.time).right);
     expect(await inbox(page).nth(0).getByTestId('time').textContent()).toBe('5 phút trước');
-    // Tiêu đề 20 ký tự hiện đủ (nằm trọn trong vùng tiêu đề kèm snippet) và chỉ snippet bị cắt; thời gian không bị cắt.
+    // SPEC-5 5.0.0 (AC-131): vùng tiêu đề kèm snippet hiện ít nhất một ký tự của tiêu đề (avatar 44px nên 20 ký tự không còn chắc hiện đủ); thời gian không bị cắt.
     expect(await inbox(page).nth(0).getByTestId('subject').textContent()).toBe(TITLE_20);
-    expect(notNull(first.subject).right).toBeLessThanOrEqual(notNull(first.line).right);
+    expect(notNull(first.subject).x).toBeLessThan(notNull(first.line).right);
     expect(notNull(first.line).clipped).toBe(true);
     expect(notNull(first.time).clipped).toBe(false);
     expect(notNull(first.senders).clipped).toBe(false);
@@ -2053,7 +2101,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await expect(inbox(page)).toHaveCount(1);
     expect((await page.locator('.mail-list-pane').boundingBox())!.width).toBe(340);
     const state = await info(inbox(page));
-    expect(state.height).toBe(40);
+    expect(state.height).toBe(76);
     expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
     expect(state.names).toHaveLength(3);
     for (const name of state.names) expect(name.clipped).toBe(true);
@@ -2102,7 +2150,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await page.goto('/inbox');
     await expect(inbox(page)).toHaveCount(3);
     const [x, y, z] = [await info(rowOf(page, 'X')), await info(rowOf(page, 'Y')), await info(rowOf(page, 'Z'))];
-    for (const state of [x, y, z]) expect(state.height).toBe(40);
+    for (const state of [x, y, z]) expect(state.height).toBe(76);
     const dot = notNull(y.dot);
     expect([dot.width, dot.height]).toEqual([6, 6]);
     expect(dot.right).toBeLessThanOrEqual(notNull(y.names[0]).x);
@@ -2127,7 +2175,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
     await page.goto('/inbox');
     await expect(inbox(page)).toHaveCount(1);
     const state = await info(inbox(page));
-    expect(state.height).toBe(40);
+    expect(state.height).toBe(76);
     expect(notNull(state.senders).width).toBeLessThanOrEqual(136);
     expect(state.names).toHaveLength(3);
     for (const name of state.names) expect(name.clipped).toBe(true);
@@ -2159,7 +2207,7 @@ test.describe('dòng thư 40px (PLAN-6/TK-34)', () => {
       await page.goto(`/mail/${view}`);
       await expect(inbox(page)).toHaveCount(1);
       const state = await info(inbox(page));
-      expect(state.height, view).toBe(40);
+      expect(state.height, view).toBe(76);
       expect(notNull(state.time).clipped, view).toBe(false);
       expect(await inbox(page).getByTestId('time').textContent(), view).toBe('5 min ago');
       expect(await visibleChars(inbox(page)), view).toBeGreaterThanOrEqual(1);

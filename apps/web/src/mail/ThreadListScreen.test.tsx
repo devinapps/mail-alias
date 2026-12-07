@@ -102,7 +102,7 @@ describe('ThreadListScreen', () => {
     // PLAN-6/TK-34, SPEC-5/R-03: số thư "(4)" nằm trong cột người gửi (không phải "+N").
     expect(within(li).getByTestId('senders').textContent).toBe('X, tôi, Y (4)');
     expect(li.textContent).not.toMatch(/\+\d/);
-    expect(within(li).getAllByText(/^X/)).toHaveLength(1); // X chỉ xuất hiện một lần
+    expect(within(within(li).getByTestId('senders')).getAllByText(/^X/)).toHaveLength(1); // X chỉ xuất hiện một lần trong cột người gửi (avatar mang chữ cái đầu riêng, SPEC-5/AC-170)
   });
 
   it('SPEC-3/R-07: hơn ba người gửi thì hiện "+N" sau ba tên; có số thư và dấu chưa đọc', async () => {
@@ -332,9 +332,11 @@ describe('ThreadListScreen', () => {
   const listCss = readFileSync(join(__dirname, 'thread-list.css'), 'utf8');
   const mediaBlock = (css: string, query: string) => css.match(new RegExp(`@media \\(${query}\\)\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
 
-  it('SPEC-5/AC-04 skeleton của danh sách thư: từ 768px mỗi dòng cao --row-height-thread (40px), dưới 768px hai dòng chữ giả (hai thanh) cao bằng dòng thư hai dòng', () => {
+  it('SPEC-5/AC-04 skeleton của danh sách thư: từ 768px mỗi thẻ cao 76px cách nhau 6px, dưới 768px hai dòng chữ giả (hai thanh) cao bằng dòng thư hai dòng', () => {
     const wide = mediaBlock(listCss, 'min-width: 768px');
-    expect(wide).toMatch(/\.thread-list \.ui-skeleton-row\s*\{[^}]*height:\s*var\(--row-height-thread\)/);
+    expect(wide).toMatch(/\.thread-list \.ui-skeleton-row\s*\{[^}]*height:\s*76px/);
+    expect(listCss).toMatch(/\.thread-list \.ui-skeleton > \[aria-hidden='true'\]\s*\{[^}]*gap:\s*6px/);
+    expect(listCss).toMatch(/\.thread-list \.ui-skeleton-row\s*\{[^}]*border-radius:\s*var\(--radius-card\)[^}]*box-shadow:\s*var\(--shadow-card\)/);
     const narrow = mediaBlock(listCss, 'max-width: 767\\.98px');
     expect(narrow).toMatch(/\.thread-list \.ui-skeleton-row::before/);
     expect(narrow).toMatch(/\.thread-list \.ui-skeleton-row::after/);
@@ -351,6 +353,16 @@ describe('ThreadListScreen', () => {
     await screen.findByText('Hộp thư đến trống. Thư mới gửi tới alias của bạn sẽ hiện ở đây.');
     expect(screen.queryByRole('listitem')).toBeNull();
     expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual([threadListStrings.refresh]);
+  });
+
+  it('SPEC-5/AC-05 trạng thái rỗng có hình minh họa (svg ẩn với trình đọc màn hình) kèm câu giải thích, không thêm nút', async () => {
+    serve(() => json(200, { threads: [], nextCursor: null }));
+    const { container } = open();
+    await screen.findByText(threadListStrings.emptyByView.inbox);
+    const art = container.querySelector('.thread-list-empty svg');
+    expect(art).not.toBeNull();
+    expect(art!.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([threadListStrings.refresh]);
   });
 
   it('SPEC-5/AC-05 mỗi view có câu giải thích riêng khi rỗng', async () => {
