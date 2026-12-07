@@ -319,7 +319,7 @@ test.describe('giao diện tiếng Anh', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-64-drive') });
   });
 
-  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #232019', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #2c2822', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAppsApi(page);
     await mockApi(page);
@@ -340,7 +340,7 @@ test.describe('giao diện tiếng Anh', () => {
     await expect(form).toBeVisible();
     await expect(form.getByRole('heading', { name: 'New event' })).toBeVisible();
     await expect(form.getByLabel('Title')).toHaveValue('Họp nhóm');
-    await expect.poll(() => bg(page.locator('.cal-form-dialog'))).toBe(SURFACE_DARK);
+    await expect.poll(() => bg(page.locator('.cal-form-dialog'))).toBe('rgb(44, 40, 34)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-69') });
   });
 

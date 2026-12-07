@@ -1,18 +1,18 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 5.0.0
+version: 5.1.0
 status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
 risk: high
-review: specs/review/SPEC-5-5.0.0.md
+review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
 approved_at: 2026-12-07
-approved_hash: sha256:02dc3ff7001293673f962554
+approved_hash: sha256:b197af07e10fca4dfc64035f
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -221,7 +221,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-66 | Máy đặt chế độ tối; alias đã chọn "Sáng" ở menu tài khoản | Tải lại trang | Nền trang #fbf7f2 theo lựa chọn đã lưu, không theo máy; chọn "Theo hệ thống" thì nền thành #191614 ngay, không tải lại | R-18 |
 | AC-67 | Admin đăng nhập, đã chọn English và Tối | Mở trang Tài khoản của quản trị | Tiêu đề "Accounts", nút "Create alias", nền trang #191614 | R-18 |
 | AC-68 | Trình duyệt chặn localStorage; alias ở /inbox | Chọn English rồi Tối ở menu tài khoản; sau đó tải lại trang | Trước khi tải lại: chữ English, nền #191614, không có thông báo lỗi; sau khi tải lại: về mặc định Tiếng Việt và Theo hệ thống | R-18 |
-| AC-69 | Alias ở /calendar, đang mở form "Sự kiện mới" đã nhập tiêu đề "Họp nhóm" | Chọn English rồi Tối ở menu tài khoản | Form vẫn mở, tiêu đề vẫn "Họp nhóm", nhãn form thành "New event", "Title", nền form theo token surface tối #232019 | R-18 |
+| AC-69 | Alias ở /calendar, đang mở form "Sự kiện mới" đã nhập tiêu đề "Họp nhóm" | Chọn English rồi Tối ở menu tài khoản | Form vẫn mở, tiêu đề vẫn "Họp nhóm", nhãn form thành "New event", "Title", nền form theo token surface-raised tối #2c2822 (SPEC-8/R-28) | R-18 |
 | AC-70 | Admin ở /admin | Mở menu tài khoản, chọn English | Menu có hai nhóm "Language" và "Theme"; trang đổi sang English ngay, không tải lại | R-18 |
 | AC-71 | Trình duyệt chưa lưu lựa chọn nào, máy đặt chế độ tối | Mở /login | Nền trang #191614, thẻ đăng nhập nền #232019, chữ #f1ebe4; chữ tiêu đề "Đăng nhập" | R-18 |
 | AC-72 | Phiên mật khẩu tạm bị buộc đổi, ở /change-password | Mở menu tài khoản | Menu có hai nhóm "Ngôn ngữ", "Giao diện"; chọn English thì nút thành "Change password" | R-18 |
@@ -398,3 +398,5 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 4.1.0 | 2026-12-01 | HoaNguyen | Approved revision of 4.0.0 (minor): Sửa AC-131 (tiêu đề ngắn khoảng 20 ký tự hiện đủ) và AC-169 (thời gian 5 min ago theo bản dịch đã duyệt) cho khớp bố cục thật (SRC-154); review skipped: chỉ sửa fixture AC-131 và chuỗi AC-169 cho khớp bố cục thật và bản dịch đã duyệt, không đổi rule |
 | 5.0.0 | 2026-12-07 | Claude | Major: đổi giao diện sang design system 1.5 hướng B "Thân thiện" theo owner SRC-157 (Q1 đến Q5, Q8) và SRC-158 (thay bản 1.4 cho mọi trích dẫn, SRC-156 là mockup đích); chỉ phần nhìn, hành vi, dữ liệu, quyền và luồng giữ nguyên (SRC-158#L71), phạm vi PWA tách change riêng nên không thêm AC. Nhóm AC đổi giá trị: kích thước khung (thanh trên 60px w1280 và 56px w375 không còn dải gradient, sidebar 220px, danh sách 380px cố định thay 340-420px, thanh dưới w375 60px, ngưỡng ba cột 1040 thay 768, nút nổi 56px bo 20: AC-01, AC-02, AC-19, AC-20, AC-48, AC-51, AC-56, AC-125, AC-130, AC-135, AC-140, AC-141, AC-148, AC-153, AC-155, AC-167); chiều cao hàng thư 40px thành thẻ khoảng 76px (SRC-157#L30: AC-04, AC-11, AC-118, AC-131, AC-132, AC-142, AC-154, AC-166, AC-169, thêm AC-170); bán kính 6/8 thành 10/16, nút chính pill 38px, ô nhập 42px (AC-24, AC-26); màu sáng (nền trang #fbf7f2, chữ #2f2a26, chữ phụ #6b625a, primary #bd5230, accent #a84627, accent-soft #fbeadf, viền #eadfd3, danger #b4483b, danger-soft #f9ebe8: AC-06, AC-13, AC-14, AC-20, AC-24, AC-25, AC-26, AC-30, AC-35, AC-37, AC-39, AC-42, AC-43, AC-45, AC-48, AC-49, AC-61, AC-112, AC-113, AC-118, AC-120, AC-133, AC-134, AC-150, AC-165); màu tối (nền #191614, thẻ #232019, chữ #f1ebe4, primary #b9795a chữ #1c120d: AC-65, AC-66, AC-67, AC-69, AC-71, AC-76, AC-79, AC-127, AC-128, AC-136, AC-145); mục đang chọn là nền accent-soft và bỏ vạch trái 3px (AC-118, AC-128, AC-150, AC-165), hình minh họa ở trạng thái rỗng và khung đọc trống (AC-05, AC-119), huy hiệu "Đang bật" giữ trung tính, không thêm màu xanh (AC-133); thêm ASM-17 cho các giá trị suy ra hoặc nguồn chưa rõ; theo owner SRC-157#L42 đến SRC-157#L51: huy hiệu "Đang bật" trung tính (R-04, AC-133), mục đang chọn của sidebar nền accent-soft không bóng (R-17, R-04, AC-48, AC-65, ASM-17), dòng thư một dòng, avatar 44px, tông avatar theo người gửi đầu tiên và saturate(0.6) ở Tối (R-03, ASM-08, AC-131, AC-142, AC-166, AC-169, AC-170), ngưỡng ba cột nâng lên 1040 và bố cục hai bước 768 đến 1039 do Claude đề xuất (R-01, R-17, ASM-05, ASM-16, AC-140, AC-141, AC-155, AC-167, N-02); sửa ASM-14 (SRC-150, SRC-151, SRC-152 đã duyệt), ASM-13 (nhãn 11px), R-15 dùng lucide-react, R-04 nêu SPEC-6 và SPEC-7, bỏ đường dẫn tệp khỏi R-01; thêm AC-171 (banner lỗi và viền focus ở chế độ Tối) |
 | 5.0.0 | 2026-12-07 | HoaNguyen | Approved revision of 4.1.0 (major): design 1.5 hướng B: thay bản 1.4 bằng SRC-158 (SRC-157#L18); đổi giá trị giao diện; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |
+| 5.1.0 | 2026-12-07 | Claude | AC-69: form Sự kiện mới ở chế độ Tối nền surface-raised #2c2822 theo SPEC-8/R-28 (owner chọn), thay surface #232019 |
+| 5.1.0 | 2026-12-07 | HoaNguyen | Approved revision of 5.0.0 (minor): AC-69: form Sự kiện mới ở chế độ Tối nền surface-raised #2c2822 theo SPEC-8/R-28, thay surface #232019; review skipped: chỉ sửa nền form Lịch ở chế độ Tối của AC-69 cho khớp SPEC-8/R-28, CSS đã đúng |
