@@ -482,7 +482,7 @@ test.describe('SPEC-8/R-28 popup chi tiết', () => {
       return { bg: style.backgroundColor, border: `${style.borderTopWidth} ${style.borderTopColor}`, shadow: style.boxShadow };
     });
 
-  test('SPEC-8/AC-126 chế độ tối: popup chi tiết và hộp xác nhận hủy nền #2a2b2b, viền 1px #3a3b3b, có bóng, lớp phủ rgb(0 0 0 / 60%); chế độ sáng nền #ffffff', async ({ page }) => {
+  test('SPEC-8/AC-126 chế độ tối: popup chi tiết và hộp xác nhận hủy nền #2c2822, viền 1px #3b352d, có bóng, lớp phủ rgb(0 0 0 / 60%); chế độ sáng nền #ffffff', async ({ page }) => {
     test.skip(page.viewportSize()!.width !== 1280, 'chỉ ở 1280');
     await page.emulateMedia({ colorScheme: 'dark' });
     await mockCalendar(page, { events: () => EVENTS });
@@ -490,13 +490,13 @@ test.describe('SPEC-8/R-28 popup chi tiết', () => {
     await gridEvent(page, TITLE).click();
     const detail = page.getByRole('dialog', { name: 'Chi tiết sự kiện' });
     await expect(detail).toBeVisible();
-    expect(await look(detail)).toMatchObject({ bg: 'rgb(42, 43, 43)', border: '1px rgb(58, 59, 59)' });
+    expect(await look(detail)).toMatchObject({ bg: 'rgb(44, 40, 34)', border: '1px rgb(59, 53, 45)' });
     expect((await look(detail)).shadow).not.toBe('none');
     expect(await page.locator('.dialog-overlay').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0.6)');
     await page.screenshot({ path: shot(page, 'SPEC-8-AC-126-dark'), fullPage: true });
     await page.getByRole('complementary', { name: TITLE }).getByRole('button', { name: 'Hủy sự kiện' }).click();
     const confirm = page.getByRole('dialog', { name: 'Hủy sự kiện?' });
-    expect((await look(confirm)).bg).toBe('rgb(42, 43, 43)');
+    expect((await look(confirm)).bg).toBe('rgb(44, 40, 34)');
     await page.emulateMedia({ colorScheme: 'light' });
     expect((await look(detail)).bg).toBe('rgb(255, 255, 255)');
   });
@@ -520,9 +520,9 @@ test.describe('SPEC-5/R-22 Lịch ở 375', () => {
     const box = (await fab.boundingBox())!;
     const { width, height } = page.viewportSize()!;
     expect([box.width, box.height]).toEqual([56, 56]);
-    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('999px');
+    expect(await fab.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('20px');
     expect(box.x + box.width).toBe(width - 16);
-    expect(box.y + box.height).toBe(height - 56 - 16);
+    expect(box.y + box.height).toBe(height - 60 - 16);
     await noScrollX(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-123') });
     await fab.click();
