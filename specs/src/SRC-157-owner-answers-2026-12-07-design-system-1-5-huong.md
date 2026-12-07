@@ -2,15 +2,15 @@
 id: SRC-157
 title: Owner answers 2026-12-07 design system 1.5 hướng B
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-07
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:c54d2ed840188ebfa8fcebbf
 ---
 Owner answers, thay design system 1.4 bằng bản 1.5 hướng B "Thân thiện", 2026-12-07 (owner: HoaNguyen)
 

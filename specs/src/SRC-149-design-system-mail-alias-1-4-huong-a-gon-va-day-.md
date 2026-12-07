@@ -2,7 +2,7 @@
 id: SRC-149
 title: Design system Mail Alias 1.4 hướng A gọn và dày thông tin
 version: 1.0.0
-status: approved
+status: superseded
 owner: HoaNguyen
 kind: design-system
 received: 2026-12-01

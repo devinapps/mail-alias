@@ -2,15 +2,15 @@
 id: SRC-156
 title: Design ref Mail Alias 1.5 hướng B thân thiện
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: design-ref
 received: 2026-12-07
 from: Claude
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:97654f811ec6e527ef57c903
 ---
 Design hi-fi hướng B "Thân thiện" của Mail Alias do owner duyệt (bảng màu dịu, light và dark). Ghim vân tay khung và CSS ở bề rộng 1280 để mockup trỏ pattern và máy kiểm D03/D04 đối chiếu.
 

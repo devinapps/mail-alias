@@ -2,15 +2,15 @@
 id: SRC-158
 title: Design system Mail Alias 1.5 hướng B thân thiện
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: design-system
 received: 2026-12-07
 from: Claude
 supersedes: SRC-149
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:f1543dd83998ac164e951eec
 ---
 Design system Mail Alias 1.5: làm mới giao diện web theo Hướng B "Thân thiện", nền kem ấm, một điểm nhấn cam dịu, thẻ bo tròn, thoáng hơn (SRC-157#L18, SRC-157#L24). Thay SRC-149 (bản 1.4 hướng A). Font, thang chữ, khoảng cách, bố cục điều hướng, chế độ sáng/tối và hành vi giữ như SRC-149; đổi màu, bán kính, chiều cao hàng, bóng, nút chính, badge, thư mục, avatar và chế độ tối. Mockup đích là SRC-156 (SRC-157#L39). Phạm vi PWA (safe-area, vuốt, ngoại tuyến, cài đặt) tách thành change riêng (SRC-157#L36).
 
