@@ -23,7 +23,7 @@
 }
 .admin-form input,
 .admin-form select {
-  min-height: 40px;
+  min-height: 42px; /* PLAN-7/TK-42, SPEC-6/R-28 (SRC-158#L57): ô nhập cao 42px */
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control); /* SPEC-6/R-28 */
@@ -103,4 +103,9 @@
   z-index: 1;
   padding-block: var(--space-3);
   background: var(--surface);
+}
+
+/* PLAN-7/TK-42, SPEC-6/R-04, R-28 (SRC-158#L56): nút phụ trong popup giữ nền surface-muted bo 10px (không ghost như nút phụ ngoài popup); nút xác nhận xóa giữ nền danger. */
+.admin-shell .dialog-box .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm) {
+  background: var(--surface-muted);
 }
