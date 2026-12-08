@@ -120,7 +120,7 @@ test.describe('khung quản trị 5.0.0', () => {
     await page.goto('/admin/accounts');
     const bar = page.locator('header.session-bar');
     await expect(bar).toBeVisible();
-    expect((await box(bar)).height).toBe(testInfo.project.name === 'w1280' ? 60 : 56);
+    expect((await box(bar)).height).toBe(testInfo.project.name.endsWith('w1280') ? 60 : 56);
     const look = await bar.evaluate((element) => {
       const style = getComputedStyle(element);
       const after = getComputedStyle(element, '::after');

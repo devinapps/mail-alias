@@ -1326,7 +1326,7 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
       await target.click();
       await expect(page.getByRole('article')).toHaveCount(1);
       expect(url(page).pathname).toBe('/mail/thread/T1');
-      if (testInfo.project.name === 'w1280') {
+      if (testInfo.project.name.endsWith('w1280')) {
         expect((await rect(readerPane(page).getByRole('article'))).x).toBeGreaterThan((await rect(listPane(page))).x);
         await expect(listPane(page).getByText('Re: Kiem tra thu den')).toBeVisible();
       } else {
@@ -1840,7 +1840,7 @@ test.describe('thẻ thư 76px (PLAN-6/TK-34)', () => {
     release();
     await expect(page.getByRole('listitem')).toHaveCount(3);
     const rowHeights = await inbox(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-    if (testInfo.project.name === 'w1280') {
+    if (testInfo.project.name.endsWith('w1280')) {
       expect(heights).toEqual([76, 76, 76, 76, 76]);
       expect(rowHeights).toEqual([76, 76, 76]);
     } else {

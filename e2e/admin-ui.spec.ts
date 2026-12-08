@@ -545,7 +545,7 @@ test.describe('trang Hub', () => {
     await page.goto('/admin/hubs');
     await expect(page.locator('tbody tr td:first-child')).toHaveText(long);
     await noHorizontalScroll(page);
-    if (testInfo.project.name === 'w1280') {
+    if (testInfo.project.name.endsWith('w1280')) {
       const [address, state] = [(await page.locator('tbody td').nth(0).boundingBox())!, (await page.locator('tbody td').nth(1).boundingBox())!];
       expect(address.x + address.width).toBeLessThanOrEqual(state.x + 1);
     } else {
