@@ -2,15 +2,15 @@
 id: SRC-161
 title: Owner answers 2026-12-08 sua SPEC-5 AC-28 dong thu o 1280
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-08
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-08
+approved_hash: sha256:a9a2e7e6bb4b363416bf288d
 ---
 Owner answers 2026-12-08 sửa SPEC-5/AC-28: dòng thư ở 1280 không còn chỗ cho snippet (owner: HoaNguyen)
 

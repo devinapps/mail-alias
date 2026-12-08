@@ -1,7 +1,7 @@
 ---
 id: SPEC-5
 title: Giao diện hộp thư mail
-version: 5.2.0
+version: 5.3.0
 status: approved
 owner: HoaNguyen
 flow: feature
@@ -11,8 +11,8 @@ review:
 parent: []
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-12-07
-approved_hash: sha256:2700b875c9eb5b4acbb138a0
+approved_at: 2026-12-08
+approved_hash: sha256:28a1f741a339fede385fe3ea
 ---
 
 # SPEC-5: Giao diện hộp thư mail
@@ -182,7 +182,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | AC-25 | Alias ở /mail/compose, màn hình rộng 1280, chế độ Sáng | Bấm vào ô Tiêu đề | Viền ô thành #bd5230 (primary) kèm vòng focus 0 0 0 4px rgb(226 83 31 / 28%) | R-10 |
 | AC-26 | Alias ở /mail/compose, màn hình rộng 1280, chế độ Sáng | Mở trang | Khối tệp đính kèm có viền #eadfd3 bo góc 16px; nút "Send" dạng pill nền #bd5230, chữ #ffffff, bo góc 999, cao 38px | R-10 |
 | AC-27 | Alias ở /mail/compose, màn hình rộng 375 | Mở trang | Các ô rộng bằng form; chiều rộng cuộn của trang không lớn hơn chiều rộng khung nhìn | R-10, R-06, N-02 |
-| AC-28 | Inbox có hội thoại "Re: Kiem tra thu den" | Bấm vào chữ người gửi của dòng; lần khác bấm vào snippet; lần khác bấm vào thời gian | Mỗi lần hội thoại "Re: Kiem tra thu den" mở (ở 1280 trong khung đọc, ở 375 phủ toàn màn hình) | R-11, F-02 |
+| AC-28 | Inbox có hội thoại "Re: Kiem tra thu den" | Bấm vào chữ người gửi của dòng; lần khác bấm vào phần chữ nhìn thấy của dòng tiêu đề kèm snippet (ở 1280 khi hội thoại đang mở, dòng này hẹp hơn chính tiêu đề thì snippet bị cắt hết và phần nhìn thấy là phần đầu của tiêu đề; ở 375 bấm vào chính snippet); lần khác bấm vào thời gian | Mỗi lần hội thoại "Re: Kiem tra thu den" mở (ở 1280 trong khung đọc, ở 375 phủ toàn màn hình) (SRC-161#L18) | R-11, F-02 |
 | AC-29 | Inbox có một hội thoại | Bấm "Chuyển vào Trash" trên dòng | Không mở hội thoại; vẫn ở Inbox | R-11 |
 | AC-30 | Inbox có một hội thoại, màn hình rộng 1280 | Xem tiêu đề dòng; rồi Tab tới dòng và nhấn Enter | Tiêu đề không gạch chân và cùng màu chữ #2f2a26 của dòng; nhấn Enter mở hội thoại | R-11, F-02 |
 | AC-31 | Alias ở Inbox, màn hình rộng 1280 rồi 375 | Bấm vào ô "Tìm thư" ở trên cùng (ở 375 bấm icon tìm ở thanh trên để mở thanh tìm rồi bấm vào ô) và gõ "kiem tra" rồi nhấn Enter | Không chuyển trang trước khi nhấn Enter; sau Enter vùng nội dung hiện "Kết quả cho "kiem tra"" và các thư tìm được; không có ô "Từ khóa tìm" hay nút "Tìm" thứ hai; ở 1280 ô trên cùng vẫn là "kiem tra", ở 375 thanh tìm đã đóng sau Enter và ô trên cùng không hiện từ khóa (ASM-07) | R-12, F-03 |
@@ -400,5 +400,7 @@ Các ô còn lại của lưới bị từ chối vì màn hình không có đi�
 | 5.0.0 | 2026-12-07 | HoaNguyen | Approved revision of 4.1.0 (major): design 1.5 hướng B: thay bản 1.4 bằng SRC-158 (SRC-157#L18); đổi giá trị giao diện; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |
 | 5.1.0 | 2026-12-07 | Claude | AC-69: form Sự kiện mới ở chế độ Tối nền surface-raised #2c2822 theo SPEC-8/R-28 (owner chọn), thay surface #232019 |
 | 5.2.0 | 2026-12-07 | Claude | R-03 và AC-170: tông avatar chọn theo băm tên hiển thị (API không trả địa chỉ người gửi), khớp mã đã cài (SRC-159#L18); ASM-16 owner đã xác nhận (SRC-159#L21) |
+| 5.3.0 | 2026-12-08 | Claude | AC-28: bấm vào phần nhìn thấy của dòng tiêu đề kèm snippet thay cho bấm vào snippet, vì ở 1280 khi hội thoại đang mở snippet bị cắt hết (SRC-161#L18); R-11 giữ nguyên |
 | 5.1.0 | 2026-12-07 | HoaNguyen | Approved revision of 5.0.0 (minor): AC-69: form Sự kiện mới ở chế độ Tối nền surface-raised #2c2822 theo SPEC-8/R-28, thay surface #232019; review skipped: chỉ sửa nền form Lịch ở chế độ Tối của AC-69 cho khớp SPEC-8/R-28, CSS đã đúng |
 | 5.2.0 | 2026-12-07 | HoaNguyen | Approved revision of 5.1.0 (minor): Chốt mục mở (SRC-159#L18, SRC-159#L21): R-03 tông avatar theo băm tên hiển thị; ASM-16 owner xác nhận; review skipped: chốt mục mở theo SRC-159: R-03 và AC-170 đổi tông avatar theo tên cho khớp mã đã cài, ASM-16 xác nhận |
+| 5.3.0 | 2026-12-08 | HoaNguyen | Approved revision of 5.2.0 (minor): AC-28: bấm vào phần nhìn thấy của dòng tiêu đề–snippet thay cho bấm vào snippet, vì ở 1280 snippet bị cắt hết (SRC-161#L18); review skipped: chỉ đổi cách bấm của AC-28 ở 1280, R-11 và các rule khác không đổi |
