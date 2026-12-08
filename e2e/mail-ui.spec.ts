@@ -1325,10 +1325,15 @@ test.describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await mockMailbox(page, { inbox: [row('T1', 'Re: Kiem tra thu den', true)] });
     for (const part of ['senders', 'snippet', 'time']) {
       await page.goto('/inbox');
-      const target = rowOf(page, 'Re: Kiem tra thu den').getByTestId(part);
-      // PLAN-6/TK-34: lưới dòng 40px mới cho snippet bề rộng thật ở 1280 nên người dùng thật bấm được; bấm chuột thật, không dispatchEvent.
-      if (part === 'snippet') expect((await target.boundingBox())!.width, 'snippet có bề rộng').toBeGreaterThan(0);
-      await target.click();
+      const line = rowOf(page, 'Re: Kiem tra thu den');
+      const wide = testInfo.project.name.endsWith('w1280');
+      // SPEC-5 5.3.0/AC-28 (SRC-161#L18): ở 1280 dòng tiêu đề kèm snippet hẹp hơn tiêu đề nên snippet bị cắt hết; bấm chuột thật vào phần nhìn thấy của dòng (phần đầu tiêu đề). Ở 375 bấm vào chính snippet.
+      if (part === 'snippet' && wide) await line.locator('.thread-row-line').click({ position: { x: 8, y: 10 } });
+      else {
+        const target = line.getByTestId(part);
+        if (part === 'snippet') expect((await target.boundingBox())!.width, 'snippet có bề rộng').toBeGreaterThan(0);
+        await target.click();
+      }
       await expect(page.getByRole('article')).toHaveCount(1);
       expect(url(page).pathname).toBe('/mail/thread/T1');
       if (testInfo.project.name.endsWith('w1280')) {
