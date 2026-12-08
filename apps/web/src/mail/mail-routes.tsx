@@ -1,4 +1,5 @@
-import { Navigate, type RouteObject, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router';
+import { useRef } from 'react';
+import { Navigate, type RouteObject, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 import { RequireSession } from '../auth/RequireSession';
 import { parseMode } from './compose-state';
 import { ComposeScreen } from './ComposeScreen';
@@ -6,6 +7,7 @@ import { ConversationScreen } from './ConversationScreen';
 import { MailLayout, type MailOutletContext, threadView } from './MailLayout';
 import { SearchScreen } from './SearchScreen';
 import { SignatureSettings } from './signature/SignatureSettings';
+import { conversationPath } from './conversation-state';
 import { parseView, viewPath } from './view-route';
 
 // Cột danh sách của view đang mở do MailLayout dựng (giữ danh sách khi mở thư); route chỉ chuẩn hóa địa chỉ view.
@@ -23,12 +25,26 @@ function ViewScreen() {
 function ConversationRoute() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const navigate = useNavigate();
   const { actions, onRead } = useOutletContext<MailOutletContext>();
-  const focus = params.get('focus') ?? undefined;
+  const urlFocus = params.get('focus') ?? undefined;
   const view = threadView(search);
+  // SPEC-5/R-01 (AC-157): bấm dòng thì sau khi hội thoại tải xong, ?focus= được ghi bằng thay thế là id thư mới nhất của view. Giá trị tự ghi không đổi khóa hay
+  // tải lại hội thoại (ConversationScreen vẫn coi như chưa có focus); link và F5 mang focus thì dùng như cũ.
+  const written = useRef<string | undefined>(undefined);
+  const key = `${threadId}?${view}&`;
+  const own = written.current === `${key}${urlFocus}`;
+  const focus = own ? undefined : urlFocus;
+  const resolveFocus = (state as { resolveFocus?: boolean } | null)?.resolveFocus === true;
+  const onNewest = resolveFocus && urlFocus === undefined
+    ? (messageId: string) => {
+        written.current = `${key}${messageId}`;
+        navigate(conversationPath(threadId, messageId, view), { replace: true, state });
+      }
+    : undefined;
   // key: mỗi hội thoại hay link thư mới có trạng thái riêng.
-  return <ConversationScreen key={`${threadId}?${view}&${focus ?? ''}`} threadId={threadId} focus={focus} view={view} actions={actions} onRead={onRead} />;
+  return <ConversationScreen key={`${key}${focus ?? ''}`} threadId={threadId} focus={focus} view={view} actions={actions} onRead={onRead} onNewest={onNewest} />;
 }
 
 // DSN-1/API-77: Reply, Reply all, Forward ở /mail/compose/:messageId?mode=; thư mới ở /mail/compose.
