@@ -95,6 +95,10 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* SPEC-6/AC-159: nhãn nút không xuống dòng ở mọi bề rộng; nút xuống dòng trong ô chứ không co lại (webkit co nút về bề rộng cột rồi nhãn thành hai dòng, cao 44px). */
+.accounts-table .ui-button {
+  white-space: nowrap;
+}
 
 .accounts-paging {
   display: flex;

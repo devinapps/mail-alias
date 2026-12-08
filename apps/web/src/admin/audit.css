@@ -29,8 +29,9 @@
   color: var(--muted);
 }
 .audit-filter input {
-  min-height: 42px;
-  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  height: 42px; /* SPEC-6/AC-159: ô ngày của webkit cao hơn nội dung 42px nếu chỉ đặt min-height */
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control); /* SPEC-6/R-28 */
   color: var(--text);
