@@ -45,8 +45,8 @@ export function ThreadRow({ row, view, now, timeZone, busy, selected = false, on
   const showUnread = row.unread && view !== 'sent';
   const navigate = useNavigate();
   // SPEC-3/R-09, SPEC-5/R-01, R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong ?view= của URL
-  // (F5 và link giữ đúng view). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
-  const open = () => navigate(conversationPath(row.threadId, undefined, view));
+  // (F5 và link giữ đúng view); `resolveFocus` nhờ route ghi ?focus= là id thư mới nhất sau khi hội thoại tải xong (SPEC-5/AC-157). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
+  const open = () => navigate(conversationPath(row.threadId, undefined, view), { state: { resolveFocus: true } });
   const { names, more } = participants(row, view);
   const avatar = avatarOf(row, view);
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {

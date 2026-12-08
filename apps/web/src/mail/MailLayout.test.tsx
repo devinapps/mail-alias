@@ -1143,6 +1143,31 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     expect(threadCalls()).toEqual(['GET /api/mail/threads/T3?view=trash']);
   });
 
+  // SPEC-5/AC-157: hội thoại M ba thư m1 (cũ nhất), m2, m3 (mới nhất); API-61 chỉ dựng từ thư của view trong query nên m3 ở Spam thì Inbox chỉ có m1, m2.
+  it('SPEC-5/AC-157 bấm dòng hội thoại M ba thư: URL /mail/thread/M?focus=m3&view=inbox (focus là id thư mới nhất); khi m3 ở Spam thì ?focus=m2', async () => {
+    const inboxIds = ['m1', 'm2', 'm3'];
+    server.lists.inbox = [{ threadId: 'M', subject: 'Hội thoại M', unread: false }];
+    server.detail = (threadId, view) => {
+      if (threadId !== 'M' || view !== 'inbox') return undefined;
+      return respond(200, { threadId, messages: inboxIds.map((id, index) => ({ ...messageJson(id, 'Hội thoại M'), expanded: index === inboxIds.length - 1 })) });
+    };
+    for (const ids of [['m1', 'm2', 'm3'], ['m1', 'm2']]) {
+      inboxIds.splice(0, inboxIds.length, ...ids);
+      const router = open('/inbox');
+      await screen.findByText('Hội thoại M');
+      fireEvent.click(rowOf('Hội thoại M'));
+      await within(readerPane()).findByText('Nội dung Hội thoại M');
+      const newest = ids[ids.length - 1] as string;
+      await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('focus')).toBe(newest));
+      expect(router.state.location.pathname).toBe('/mail/thread/M');
+      expect(new URLSearchParams(router.state.location.search).get('view')).toBe('inbox');
+      // Đổi URL bằng thay thế không tải lại hội thoại.
+      expect(threadCalls().filter((call) => call === 'GET /api/mail/threads/M?view=inbox')).toHaveLength(1);
+      cleanup();
+      server.calls = [];
+    }
+  });
+
   // Chờ change SPEC-3: link KHÔNG có ?view tới thư chỉ ở Trash. API-61 thật chỉ dựng hội thoại từ thư của view trong query (mặc định Inbox) nên trả 404 và web không biết
   // view nào chứa thư; test đúng AC nhưng ĐỎ với API thật, nên it.skip thay vì mock API trả thư ở view khác.
   it.skip('SPEC-5/AC-152 (không ?view) link tới thư T3 chỉ có ở Trash: cột danh sách ở Inbox, khung đọc hiện T3 và không dòng nào được chọn', async () => {

@@ -36,6 +36,8 @@ interface ConversationScreenProps {
   actions?: ReturnType<typeof useThreadActions>;
   // Đánh dấu đã đọc xong (SPEC-3/R-16): danh sách làm mới để dòng mất dấu chưa đọc.
   onRead?: () => void;
+  // SPEC-5/R-01 (AC-157): hội thoại mở không có ?focus= thì báo id thư mới nhất của view đang xem (thư cuối của API-61) để route ghi vào ?focus=.
+  onNewest?: (messageId: string) => void;
   // Đồng hồ được truyền vào để test cố định "bây giờ"; mặc định là giờ máy.
   now?: () => Date;
 }
@@ -43,7 +45,7 @@ interface ConversationScreenProps {
 const systemNow = () => new Date();
 
 // SPEC-3/R-09, R-16, DSN-1/RZ-53, RZ-60: hội thoại của alias từ cũ tới mới; API-61 xong thì gọi API-63 (đánh dấu đã đọc), lỗi thì không đổi và lần mở sau gọi lại.
-export function ConversationScreen({ threadId, focus, view = 'inbox', actions: shared, onRead, now = systemNow }: ConversationScreenProps) {
+export function ConversationScreen({ threadId, focus, view = 'inbox', actions: shared, onRead, onNewest, now = systemNow }: ConversationScreenProps) {
   const strings = useStrings();
   const conversationStrings = strings.conversation;
   const backLabel = strings.nav.back;
@@ -64,6 +66,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', actions: s
   const actions = shared ?? own;
   const readNotice = useRef(onRead);
   readNotice.current = onRead;
+  const newestNotice = useRef(onNewest);
+  newestNotice.current = onNewest;
   // Tăng mỗi khi đổi hội thoại hoặc tải lại, để kết quả của lần cũ đến muộn bị bỏ.
   const generation = useRef(0);
   // Lời gọi đánh dấu đã đọc đang chạy (không bao giờ từ chối): Mark unread chờ nó để thứ tự ghi không đảo.
@@ -80,6 +84,8 @@ export function ConversationScreen({ threadId, focus, view = 'inbox', actions: s
         addInvitation(raw);
         setTimeZone(zone);
         dispatch({ type: 'loaded', detail });
+        // SPEC-5/R-01 (AC-157): thư cuối của hội thoại (từ cũ tới mới) là thư mới nhất của view.
+        if (focus === undefined) newestNotice.current?.(detail.messages[detail.messages.length - 1]!.id);
         // SPEC-3/R-16: lỗi ghi bị bỏ qua, hội thoại vẫn hiện và lần mở sau gọi lại.
         readCall.current = markThreadRead(threadId).then(
           () => {

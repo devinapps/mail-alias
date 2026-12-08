@@ -501,7 +501,8 @@ describe('màn hình hội thoại', () => {
     server.calls.length = 0;
     const second = open(reloaded);
     await cards();
-    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=spam']);
+    // SPEC-5/AC-157: sau khi bấm dòng URL mang ?focus=<id thư mới nhất> (m3), nên tải lại gửi cả focus.
+    expect(callsOf('GET /api/mail/threads/T1')).toEqual(['GET /api/mail/threads/T1?view=spam&focus=m3']);
     await act(async () => {
       screen.getByRole('button', { name: conversationStrings.markUnread }).click();
     });
