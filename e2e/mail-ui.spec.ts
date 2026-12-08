@@ -683,10 +683,15 @@ test.describe('đính kèm', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-42'), fullPage: true });
   });
 
-  test('SPEC-5/AC-38 bấm "Tải về" thì trình duyệt tải tệp "Dặn dò trước khi khám.pdf"', async ({ page }) => {
+  test('SPEC-5/AC-38 bấm "Tải về" thì trình duyệt tải tệp "Dặn dò trước khi khám.pdf"', async ({ page }, testInfo) => {
     await setup(page);
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('attachment-card').nth(0).getByRole('button', { name: 'Tải về' }).click()]);
-    expect(download.suggestedFilename()).toBe(NAME);
+    // WebKit tự đổi tên tệp gợi ý: bản Linux (CI) thay dấu cách bằng "_", bản macOS trả dạng NFD. Chỉ ở WebKit so tên sau khi chuẩn hóa NFC và coi "_" như dấu cách; Chromium và Firefox so đúng từng ký tự.
+    if (testInfo.project.name.startsWith('webkit')) {
+      expect(download.suggestedFilename().normalize('NFC').replace(/_/g, ' ')).toBe(NAME.normalize('NFC'));
+    } else {
+      expect(download.suggestedFilename()).toBe(NAME);
+    }
   });
 });
 
