@@ -2,15 +2,15 @@
 id: SRC-163
 title: Owner answers 2026-12-09 SPEC-12 ASM-08 ASM-09 va chap nhan de xuat
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-09
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-09
+approved_hash: sha256:831a4658a3f764460673ddbe
 ---
 <!-- Paste the source verbatim below this comment. Do not summarize, translate or fix it. Cite it as SRC-163#L<line>. Once approved it never changes; add a new SRC with supersedes: to replace it. -->
 Owner answers 2026-12-09 SPEC-12 ASM-08, ASM-09 và các giả định còn lại (owner: HoaNguyen)

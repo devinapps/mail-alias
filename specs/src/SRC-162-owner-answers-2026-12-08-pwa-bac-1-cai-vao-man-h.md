@@ -2,15 +2,15 @@
 id: SRC-162
 title: Owner answers 2026-12-08 PWA bac 1 cai vao man hinh chinh
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-08
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-09
+approved_hash: sha256:1cb6a50fa58d457f62c375a4
 ---
 Owner answers 2026-12-08 PWA bậc 1, cài vào màn hình chính (owner: HoaNguyen)
 

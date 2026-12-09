@@ -2,7 +2,7 @@
 id: SPEC-12
 title: PWA cài vào màn hình chính
 version: 0.1.1
-status: draft
+status: approved
 owner: HoaNguyen
 flow: feature
 depth: full
@@ -10,9 +10,9 @@ risk: high
 review: specs/review/SPEC-12-0.1.1.md
 parent: [BRIEF-1@1.1.0]
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-09
+approved_hash: sha256:025b295b0215cce3df4d85ab
 ---
 
 # SPEC-12: PWA cài vào màn hình chính
@@ -130,3 +130,4 @@ Không có máy trạng thái: manifest và icon là tệp tĩnh cố định, k
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-12-08 | Claude | Bản nháp theo SRC-162 (bậc 1: cài vào màn hình chính), sửa theo review (specs/review/SPEC-12-0.1.0.md) |
 | 0.1.1 | 2026-12-09 | Claude | Theo SRC-163: ASM-08 chốt màu page #fbf7f2 cho /login và /change-password (R-04, thêm AC-11, AC-12); ASM-09 chốt làm spike máy thật; các đề xuất còn lại được owner chấp nhận (SRC-163#L25); sửa theo review: /change-password có thanh trên nên chỉ /login dùng màu page, bỏ trích sai SPEC-5/AC-44 ở F-01 bước 5, thêm ASM-10, ASM-11; owner trả lời ASM-08 (chấp nhận chớp màu), ASM-10 (chấp nhận trang lỗi trình duyệt), ASM-11 (N-01 là cổng kiểm tay sau spike) theo SRC-163#L28, L31, L34 |
+| 0.1.1 | 2026-12-09 | HoaNguyen | Approved |

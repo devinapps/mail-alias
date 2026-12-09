@@ -39,7 +39,8 @@
       "SPEC-9"
     ],
     "nen-tang": [
-      "SPEC-4"
+      "SPEC-4",
+      "SPEC-12"
     ]
   },
   "domainDeps": {
