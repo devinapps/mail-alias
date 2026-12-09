@@ -74,7 +74,7 @@ Không có API backend. Các tệp tĩnh công khai:
 | Done | Code | Task | Covers | Files | Depends |
 | --- | --- | --- | --- | --- | --- |
 | [x] | TK-01 | Xuất bốn icon PNG từ logo InApps (192, 512, 512 maskable, 180) rồi gửi owner xem; chỉ commit sau khi owner đồng ý ảnh (SPEC-12/ASM-03) | CMP-01 | apps/web/public/icons/icon-192.png, apps/web/public/icons/icon-512.png, apps/web/public/icons/icon-512-maskable.png, apps/web/public/icons/apple-touch-icon.png | |
-| [ ] | TK-02 | Test e2e đỏ trước, rồi thêm manifest và hai thẻ `<link>`: manifest và icon lấy được không cần phiên, đúng kiểu và kích thước, `<head>` có đúng một thẻ mỗi loại ở /login và /; chạy cả Chromium, WebKit, Firefox | SPEC-12/AC-01, SPEC-12/AC-02, SPEC-12/AC-03, SPEC-12/AC-04 | e2e/pwa-manifest.spec.ts, apps/web/public/manifest.webmanifest, apps/web/index.html | TK-01 |
+| [x] | TK-02 | Test e2e đỏ trước, rồi thêm manifest và hai thẻ `<link>`: manifest và icon lấy được không cần phiên, đúng kiểu và kích thước, `<head>` có đúng một thẻ mỗi loại ở /login và /; chạy cả Chromium, WebKit, Firefox | SPEC-12/AC-01, SPEC-12/AC-02, SPEC-12/AC-03, SPEC-12/AC-04 | e2e/pwa-manifest.spec.ts, apps/web/public/manifest.webmanifest, apps/web/index.html | TK-01 |
 | [ ] | TK-03 | Test đỏ trước (unit cho CMP-04, e2e theo AC), rồi thêm thẻ theme-color tĩnh và bộ cập nhật theo giao diện đang áp dụng và route | SPEC-12/AC-05, SPEC-12/AC-06, SPEC-12/AC-07, SPEC-12/AC-08, SPEC-12/AC-09, SPEC-12/AC-11, SPEC-12/AC-12 | e2e/pwa-theme-color.spec.ts, apps/web/src/ui/theme-color.test.ts, apps/web/src/ui/theme-color.ts, apps/web/src/App.tsx, apps/web/index.html | TK-02 |
 | [ ] | TK-04 | Test e2e canh giữ SPEC-12/R-05: hồ sơ sạch, đăng nhập rồi mở /inbox, /calendar, /drive; không có service worker, không controller, `caches.keys()` rỗng | SPEC-12/AC-10 | e2e/pwa-no-service-worker.spec.ts | TK-02 |
 
@@ -83,6 +83,7 @@ Không có API backend. Các tệp tĩnh công khai:
 - TK-04 là test canh giữ: SPEC-12/R-05 hiện đã đúng vì app chưa đăng ký service worker, nên test này xanh ngay từ đầu, không có bước đỏ trước. Test chỉ có giá trị chặn lỗi sau này.
 - TK-02 và TK-03 cùng sửa `apps/web/index.html`, nên Depends ghi thứ tự thật chứ không chỉ nhu cầu test; TK-04 chỉ cần TK-02 (đã có app chạy được) nên chạy song song với TK-03.
 - Icon (TK-01): owner chọn phương án A, chỉ hình tròn của logo InApps chiếm 72% ô vuông (60% ở bản maskable) trên nền #ffffff; không dùng logo ngang vì chữ quá nhỏ ở 192 và 180. Lựa chọn này nói trong chat của owner (2026-12-09), chưa có SRC; nếu cần giữ làm nguồn thì thêm SRC owner-answers.
+- TK-02: SPEC-12/AC-01 chạy xanh ở Chromium và WebKit (w1280, w375, webkit-w1280); Firefox không khởi động được trên máy dev này (`browserType.launch` thất bại với firefox-1555), nên SPEC-12/AC-01 chưa chạy ở Firefox. Cần chạy lại ở Firefox trước khi merge main.
 - Không khai `lanes` nên PLAN một luồng.
 - Chưa phủ bằng task, theo SPEC-12/§11: kiểm tay SPEC-12/N-01 trên Chrome Android và Safari iPhone thật (spike SPEC-12/ASM-09). Kết quả ghi thành SRC kind spike; nếu iOS bỏ qua theme-color thì phải revise SPEC-12 (SPEC-12/R-04, SPEC-12/F-01 bước 4) rồi sửa PLAN này.
 - Theo phạm vi test của runner: mỗi task chỉ chạy test của nó; toàn bộ e2e chỉ chạy một lần khi merge vào main. SPEC-12/AC-01 cần `E2E_ALL_BROWSERS=1` để có WebKit và Firefox.
