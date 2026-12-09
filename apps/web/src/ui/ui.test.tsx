@@ -63,12 +63,12 @@ describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () =>
     return css.slice(start, css.indexOf('}', start));
   };
 
-  it('SPEC-5/AC-13 nút chính nền --primary có bóng lấy từ token --shadow-primary (giá trị sáng 0 1px 2px rgb(15 23 42 / 20%) nay nằm ở tokens.css, tắt ở chế độ Tối), nút dùng --radius-control và transition 150ms', () => {
+  it('SPEC-5/AC-13 nút chính nền --primary có bóng lấy từ token --shadow-primary (giá trị sáng 0 3px 10px rgb(150 80 40 / 18%) nay nằm ở tokens.css, tắt ở chế độ Tối), nút dùng --radius-control và transition 150ms', () => {
     const primary = rule(".ui-button[data-variant='primary']");
     expect(primary).toMatch(/background:\s*var\(--primary\)/);
-    // Viết lại: chuỗi bóng sáng chuyển sang token để chế độ Tối (kể cả Theo hệ thống) đặt none ở tokens.css; test giữ nguyên yêu cầu bóng sáng đó qua token.
+    // Viết lại (TK-41 đổi giá trị): chuỗi bóng sáng chuyển sang token để chế độ Tối (kể cả Theo hệ thống) đặt none ở tokens.css; test giữ nguyên yêu cầu bóng sáng đó qua token.
     expect(primary).toContain('box-shadow: var(--shadow-primary)');
-    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toContain('--shadow-primary: 0 1px 2px rgb(15 23 42 / 20%);');
+    expect(readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8')).toContain('--shadow-primary: 0 3px 10px rgb(150 80 40 / 18%);');
     const base = rule('.ui-button');
     expect(base).toMatch(/border-radius:\s*var\(--radius-control\)/);
     expect(base).toContain('transition: background-color 150ms, box-shadow 150ms');
@@ -96,10 +96,40 @@ describe('kiểu thành phần dùng chung theo token 1.4 (PLAN-6/TK-31)', () =>
     for (const selector of ['.app-nav-item', '.view-row a']) expect(css.indexOf(`\n${selector} {`), selector).toBeLessThan(media);
   });
 
+  // PLAN-6/TK-41 (SRC-158#L52-L53): nút chính dạng pill, nút phụ nền surface-muted bo 10.
+  it('SPEC-5/AC-13 nút chính bo pill 999 và nút phụ nền --surface-muted bo --radius-control (10)', () => {
+    expect(rule(".ui-button[data-variant='primary']")).toMatch(/border-radius:\s*var\(--radius-pill\)/);
+    expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface-muted\)/);
+    expect(rule('.ui-button')).toMatch(/border-radius:\s*var\(--radius-control\)/);
+  });
+
   it('SPEC-5/AC-13 nút phụ và mọi nền trong ui.css không dùng --accent làm nền; thẻ và banner dùng --radius-card', () => {
-    expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule('.ui-button')).toMatch(/background:\s*var\(--surface-muted\)/);
     expect(css).not.toMatch(/background(-color)?:[^;]*var\(--accent\)/);
     expect(rule('.ui-error-banner')).toMatch(/border-radius:\s*var\(--radius-card\)/);
     expect(rule('.app-card,\n.thread-list-rows')).toMatch(/border-radius:\s*var\(--radius-card\)/);
+  });
+});
+
+// PLAN-6/TK-44, SPEC-5/R-02, R-10 (SRC-158#L92, SRC-158#L94): banner lỗi danger-soft và vòng focus 4px lấy từ token, đổi giá trị ở chế độ Tối.
+describe('banner lỗi và vòng focus theo token (PLAN-6/TK-44)', () => {
+  const uiCss = readFileSync(join(__dirname, 'ui.css'), 'utf8');
+  const composeCss = readFileSync(join(__dirname, '..', 'mail', 'compose.css'), 'utf8');
+  const block = (css: string, selector: string): string => {
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) throw new Error(`thiếu luật ${selector}`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('SPEC-5/AC-171 .ui-error-banner dùng nền --danger-soft và chữ --danger-soft-text (Sáng #f9ebe8 / #8f2a1f, Tối #38221f / #e3aaa1) ở mọi nơi, không chỉ trong danh sách', () => {
+    const banner = block(uiCss, '.ui-error-banner');
+    expect(banner).toMatch(/background:\s*var\(--danger-soft\)/);
+    expect(banner).toMatch(/color:\s*var\(--danger-soft-text\)/);
+  });
+
+  it('SPEC-5/AC-171 ô Tiêu đề khi focus: viền --primary kèm vòng 0 0 0 4px var(--focus-ring) (Tối rgb(185 121 90 / 40%))', () => {
+    const focus = block(composeCss, ".compose-card input[type='text']:focus,\n.compose-card textarea:focus");
+    expect(focus).toMatch(/border-color:\s*var\(--primary\)/);
+    expect(focus).toMatch(/box-shadow:\s*0 0 0 4px var\(--focus-ring\)/);
   });
 });

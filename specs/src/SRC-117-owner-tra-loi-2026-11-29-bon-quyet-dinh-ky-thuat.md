@@ -2,15 +2,15 @@
 id: SRC-117
 title: Owner trả lời 2026-11-29 bốn quyết định kỹ thuật DSN-4
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:155bebd292dfd394e8584494
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi DSN-4 nháp được viết.
 

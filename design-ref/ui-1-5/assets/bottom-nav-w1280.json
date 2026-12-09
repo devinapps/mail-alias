@@ -1,0 +1,61 @@
+{
+ "selector": "#mobile .phone:first-child .bnav",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "y",
+   "radius": "square",
+   "shadow": "n",
+   "layout": "flex-row"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "a",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "square",
+     "shadow": "n",
+     "layout": "flex-col"
+    },
+    "k": [
+     {
+      "b": {
+       "kind": "u",
+       "bg": "none",
+       "fill": "own",
+       "border": "n",
+       "radius": "round",
+       "shadow": "n",
+       "layout": "grid"
+      },
+      "k": []
+     }
+    ]
+   },
+   {
+    "b": {
+     "kind": "a",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "square",
+     "shadow": "n",
+     "layout": "flex-col"
+    },
+    "k": []
+   }
+  ]
+ },
+ "vars": {
+  "--accent-soft": "#fbeadf",
+  "--accent-soft-text": "#8a3b1c",
+  "--border": "#eadfd3",
+  "--muted": "#6b625a",
+  "--sab": "34px",
+  "--surface": "#ffffff"
+ }
+}

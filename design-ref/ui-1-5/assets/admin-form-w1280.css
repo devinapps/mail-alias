@@ -1,0 +1,7 @@
+* { box-sizing: border-box; margin: 0px; }
+.card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow); border: 1px solid var(--border); }
+.btn { font: 700 13px var(--font); height: 38px; padding: 0px 18px; border-radius: var(--r-pill); border: 0px; background: var(--primary); color: var(--on-primary); }
+.form { padding: 16px; display: flex; gap: 10px; align-items: flex-end; }
+.form label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.field { height: 42px; border-radius: var(--r); border: 1.5px solid var(--border); background: var(--surface); width: 360px; padding: 0px 12px; display: flex; align-items: center; color: var(--muted); }
+.field.f { border-color: var(--primary); box-shadow: 0 0 0 4px var(--focus); }

@@ -116,7 +116,9 @@ export function AppNav() {
               if (next && !next.closest(DISABLED)) note.hide();
             }}
           >
-            <Icon size={18} aria-hidden="true" />
+            <span className="app-nav-icon">
+              <Icon size={18} aria-hidden="true" />
+            </span>
             <span className="app-nav-label">{labels[key]}</span>
           </span>
         ))}
@@ -125,7 +127,9 @@ export function AppNav() {
         </span>
         {/* SPEC-6/R-12: mục "Quản trị" mở /admin/accounts; là mục đang mở khi ở khung quản trị. */}
         <Link to="/admin/accounts" title={labels.admin} className="app-nav-item" aria-current={adminFrame(pathname) ? 'page' : undefined}>
-          <ShieldCheck size={18} aria-hidden="true" />
+          <span className="app-nav-icon">
+            <ShieldCheck size={18} aria-hidden="true" />
+          </span>
           <span className="app-nav-label">{labels.admin}</span>
         </Link>
       </div>
@@ -136,7 +140,9 @@ export function AppNav() {
     <div className="app-nav">
       {apps.map(({ to, key, Icon, prefixes }) => (
         <Link key={to} to={to} title={labels[key]} className="app-nav-item" aria-current={prefixes.some((prefix) => within(pathname, prefix)) ? 'page' : undefined}>
-          <Icon size={18} aria-hidden="true" />
+          <span className="app-nav-icon">
+            <Icon size={18} aria-hidden="true" />
+          </span>
           <span className="app-nav-label">{labels[key]}</span>
         </Link>
       ))}

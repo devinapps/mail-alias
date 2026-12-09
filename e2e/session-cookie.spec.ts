@@ -26,11 +26,19 @@ test.afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-test('SPEC-4/AC-80: script của trang không đọc được token phiên từ document.cookie, localStorage, sessionStorage', async ({ page, context }) => {
-  await page.goto(`${origin}/issue`);
+test('SPEC-4/AC-80: script của trang không đọc được token phiên từ document.cookie, localStorage, sessionStorage', async ({ page, context }, testInfo) => {
+  const response = await page.goto(`${origin}/issue`);
 
+  // Thuộc tính cookie kiểm ngay ở tiêu đề Set-Cookie của máy chủ, không phụ thuộc trình duyệt có nhận cookie Secure qua HTTP hay không.
+  const setCookie = (await response!.allHeaders())['set-cookie'] ?? '';
+  expect(setCookie).toContain(`=${TOKEN}`);
+  for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) expect(setCookie).toContain(attribute);
+
+  // WebKit bản Linux (CI) không nhận cookie Secure qua HTTP dù là 127.0.0.1, nên chỉ ở đó bỏ qua kiểm cookie đã lưu; mọi trình duyệt khác vẫn kiểm đủ.
   const [cookie] = await context.cookies(origin);
-  expect(cookie).toMatchObject({ value: TOKEN, httpOnly: true, secure: true, sameSite: 'Strict', path: '/' });
+  if (!(testInfo.project.name.startsWith('webkit') && process.platform === 'linux')) {
+    expect(cookie).toMatchObject({ value: TOKEN, httpOnly: true, secure: true, sameSite: 'Strict', path: '/' });
+  }
 
   const seenByScript = await page.evaluate(() =>
     JSON.stringify({ cookie: document.cookie, local: { ...localStorage }, session: { ...sessionStorage } }),

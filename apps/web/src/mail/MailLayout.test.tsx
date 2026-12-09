@@ -310,13 +310,13 @@ describe('khung màn hình mail', () => {
     expect(search.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe(strings.mailSearch.link);
     expect(search.closest('header.session-bar')).not.toBeNull();
     expect(document.querySelector('.mail-nav')).toBeNull();
-    // AC 4.0.0: bên phải sidebar là danh sách rồi khung đọc (route hội thoại giữ nguyên); không thanh dưới, không nút nổi; cột danh sách clamp(340px, 33vw, 420px), không kéo được.
+    // AC 4.0.0: bên phải sidebar là danh sách rồi khung đọc (route hội thoại giữ nguyên); không thanh dưới, không nút nổi; cột danh sách 380px từ 1040, không kéo được.
     await screen.findByText('Thư của inbox');
     const split = document.querySelector('.mail-split') as HTMLElement;
     expect(Array.from(split.children).map((pane) => pane.className)).toEqual(['mail-list-pane', 'mail-reader-pane']);
     expect(within(split.children[0] as HTMLElement).getByText('Thư của inbox')).toBeTruthy();
     expect(document.querySelector('.app-bottom-nav, .floating-action')).toBeNull();
-    expect(layoutCss).toMatch(/\.mail-split\s*\{[^}]*grid-template-columns:\s*clamp\(340px, 33vw, 420px\) minmax\(0, 1fr\)/);
+    expect(layoutCss).toMatch(/@media \(min-width: 1040px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns:\s*380px minmax\(0, 1fr\)/);
     expect(layoutCss).not.toMatch(/resize\s*:/);
   });
 
@@ -626,14 +626,14 @@ describe('khung màn hình mail', () => {
     expect(fab()).toBeNull();
     expect(document.querySelector('.mail-reader-pane')).not.toBeNull();
     // Dưới 768px khung đọc không cố định: danh sách và khung đọc xếp một cột (luật nằm trong media query từ 768px).
-    expect(layoutCss).toMatch(/@media \(min-width: 768px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns/);
+    expect(layoutCss).toMatch(/@media \(min-width: 1040px\)\s*\{[^@]*\.mail-split\s*\{[^}]*grid-template-columns/);
     expect(layoutCss).toMatch(/\.mail-reader-pane\s*\{[^}]*overflow-x:\s*hidden/);
   });
 
-  it('SPEC-5/AC-141 cột danh sách clamp(340px, 33vw, 420px) tính theo cửa sổ nên ẩn sidebar bằng ☰ không đổi bề rộng', async () => {
+  it('SPEC-5/AC-141 cột danh sách 380px cố định từ 1040 nên ẩn sidebar bằng ☰ không đổi bề rộng', async () => {
     open('/inbox');
     await screen.findByText('Thư của inbox');
-    expect(layoutCss).toContain('clamp(340px, 33vw, 420px)');
+    expect(layoutCss).toContain('grid-template-columns: 380px minmax(0, 1fr)');
     const before = document.querySelector('.mail-split')?.className;
     fireEvent.click(screen.getByRole('button', { name: '☰' }));
     expect(document.querySelector('.mail-split')?.className).toBe(before);
@@ -781,6 +781,21 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     expect(pathOf(router)).toBe('/inbox');
   });
 
+  // PLAN-6/TK-43, SPEC-5/R-23, SRC-158 nav w1280: khung đọc trống có hình minh họa phong bì (SVG nội tuyến, trang trí) và lời "Chọn một thư để đọc".
+  it('SPEC-5/AC-119 khung đọc trống ở 1280 có hình minh họa phong bì (SVG nội tuyến ẩn với trình đọc màn hình) cùng "Chọn một thư để đọc", tô bằng token', async () => {
+    open('/mail');
+    await screen.findByText('Thư T1');
+    const empty = readerPane().querySelector('.reader-empty')!;
+    const svg = empty.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg!.getAttribute('aria-hidden')).toBe('true');
+    expect(svg!.querySelector('[data-envelope]')).not.toBeNull();
+    expect(empty.textContent).toContain('Chọn một thư để đọc');
+    expect(within(readerPane()).queryByRole('img')).toBeNull();
+    expect(layoutCss).toMatch(/\.reader-empty svg\s*\{[^}]*stroke:\s*var\(--/);
+    expect(layoutCss).not.toMatch(/\.reader-empty[^{]*\{[^}]*#[0-9a-fA-F]{3,6}/);
+  });
+
   it('SPEC-5/AC-120 bấm một dòng: skeleton "Đang tải thư" khi chờ, lỗi thì banner "Không tải được thư." có Try again (danh sách vẫn hiện), bấm Try again thì hiện hội thoại', async () => {
     let release: (response: Response) => void = () => undefined;
     let calls = 0;
@@ -850,7 +865,7 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     }
   });
 
-  it('SPEC-5/AC-129 bấm dòng T1 ở Inbox rồi T2 ở Sent: URL là /mail/thread/<id> kèm ?view=<view đang xem>, cột danh sách giữ view; link không có view hiện Inbox; bề rộng cột 340-420 ở mọi lần', async () => {
+  it('SPEC-5/AC-129 bấm dòng T1 ở Inbox rồi T2 ở Sent: URL là /mail/thread/<id> kèm ?view=<view đang xem>, cột danh sách giữ view; link không có view hiện Inbox; bề rộng cột 380 ở mọi lần', async () => {
     server.lists.sent = [{ threadId: 'T2', subject: 'Thư T2 đã gửi', unread: false }];
     const inbox = open('/inbox');
     await screen.findByText('Thư T1');
@@ -874,7 +889,7 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     await screen.findByText('Nội dung Thư T1');
     expect(screen.getByRole('link', { name: mailStrings.viewLabels.inbox, current: 'page' })).toBeTruthy();
     expect(direct.state.location.pathname).toBe('/mail/thread/T1');
-    expect(layoutCss).toMatch(/clamp\(340px, 33vw, 420px\)/);
+    expect(layoutCss).toMatch(/grid-template-columns: 380px minmax\(0, 1fr\)/);
   });
   const readerBar = () => document.querySelector('.conversation-bar') as HTMLElement;
   const unreadDots = () => screen.queryAllByRole('img', { name: threadListStrings.unread });
@@ -1126,6 +1141,31 @@ describe('khung đọc ở Hộp thư (PLAN-6/TK-39)', () => {
     expect(selectedRows().map((row) => row.getAttribute('data-thread-id'))).toEqual(['T3']);
     expect(Array.from(readerBar().querySelectorAll('button:not(.conversation-back)')).map((button) => button.getAttribute('aria-label'))).toEqual(['Mark unread', 'Restore']);
     expect(threadCalls()).toEqual(['GET /api/mail/threads/T3?view=trash']);
+  });
+
+  // SPEC-5/AC-157: hội thoại M ba thư m1 (cũ nhất), m2, m3 (mới nhất); API-61 chỉ dựng từ thư của view trong query nên m3 ở Spam thì Inbox chỉ có m1, m2.
+  it('SPEC-5/AC-157 bấm dòng hội thoại M ba thư: URL /mail/thread/M?focus=m3&view=inbox (focus là id thư mới nhất); khi m3 ở Spam thì ?focus=m2', async () => {
+    const inboxIds = ['m1', 'm2', 'm3'];
+    server.lists.inbox = [{ threadId: 'M', subject: 'Hội thoại M', unread: false }];
+    server.detail = (threadId, view) => {
+      if (threadId !== 'M' || view !== 'inbox') return undefined;
+      return respond(200, { threadId, messages: inboxIds.map((id, index) => ({ ...messageJson(id, 'Hội thoại M'), expanded: index === inboxIds.length - 1 })) });
+    };
+    for (const ids of [['m1', 'm2', 'm3'], ['m1', 'm2']]) {
+      inboxIds.splice(0, inboxIds.length, ...ids);
+      const router = open('/inbox');
+      await screen.findByText('Hội thoại M');
+      fireEvent.click(rowOf('Hội thoại M'));
+      await within(readerPane()).findByText('Nội dung Hội thoại M');
+      const newest = ids[ids.length - 1] as string;
+      await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('focus')).toBe(newest));
+      expect(router.state.location.pathname).toBe('/mail/thread/M');
+      expect(new URLSearchParams(router.state.location.search).get('view')).toBe('inbox');
+      // Đổi URL bằng thay thế không tải lại hội thoại.
+      expect(threadCalls().filter((call) => call === 'GET /api/mail/threads/M?view=inbox')).toHaveLength(1);
+      cleanup();
+      server.calls = [];
+    }
   });
 
   // Chờ change SPEC-3: link KHÔNG có ?view tới thư chỉ ở Trash. API-61 thật chỉ dựng hội thoại từ thư của view trong query (mặc định Inbox) nên trả 404 và web không biết

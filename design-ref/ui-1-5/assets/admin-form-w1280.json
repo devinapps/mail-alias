@@ -1,0 +1,53 @@
+{
+ "selector": "#admin .form",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "y",
+   "radius": "round",
+   "shadow": "y",
+   "layout": "flex-row"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "div",
+     "bg": "none",
+     "fill": "own",
+     "border": "y",
+     "radius": "round",
+     "shadow": "y",
+     "layout": "flex-row"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "button",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "n",
+     "layout": "block"
+    },
+    "k": []
+   }
+  ]
+ },
+ "vars": {
+  "--border": "#eadfd3",
+  "--focus": "rgb(226 83 31/28%)",
+  "--font": "'Plus Jakarta Sans',system-ui,sans-serif",
+  "--muted": "#6b625a",
+  "--on-primary": "#fff",
+  "--primary": "#bd5230",
+  "--r": "10px",
+  "--r-card": "16px",
+  "--r-pill": "999px",
+  "--shadow": "0 2px 10px rgb(80 50 20/8%)",
+  "--surface": "#ffffff"
+ }
+}

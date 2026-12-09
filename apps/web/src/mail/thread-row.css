@@ -1,13 +1,47 @@
-/* PLAN-6/TK-34, SPEC-5/R-03, R-04 (SRC-149#L42, SRC-149#L54, SRC-149#L67, SRC-151#L27, SRC-151#L30, SRC-152#L27): dòng thư.
-   Từ 768px một hàng cao --row-height-thread (40px) một dòng chữ: chấm chưa đọc 6px, người gửi kèm số thư (tối đa 40% dòng), tiêu đề kèm snippet, thời gian, nút icon.
+/* PLAN-6/TK-34, TK-43, SPEC-5/R-03, R-04 (SRC-158#L60, SRC-157#L30, SRC-157#L48, SRC-151#L27, SRC-151#L30, SRC-152#L27): dòng thư là một thẻ riêng.
+   Từ 768px thẻ cao 76px một dòng chữ: avatar 44px, chấm chưa đọc 6px, người gửi kèm số thư (tối đa 40% dòng), tiêu đề kèm snippet, thời gian, nút icon.
+   Các thẻ cách nhau 6px (gap của .thread-list-rows).
    Dưới 768px dòng tự giãn đúng hai dòng chữ: dòng đầu chấm, người gửi kèm số thư và thời gian; dòng sau tiêu đề kèm snippet; nút icon ở cuối dòng, vùng chạm 44x44px.
-   Màu nhấn chỉ ở chấm và chữ đậm của thư chưa đọc, dòng đang chọn (nền accent-soft, vạch trái 3px) và viền focus; thư đã đọc không dùng --accent.
+   Màu nhấn chỉ ở chấm và chữ đậm của thư chưa đọc, dòng đang chọn (nền accent-soft, không vạch trái) và viền focus; thư đã đọc không dùng --accent.
    Nút xóa chỉ hiện khi rê chuột hay khi tiêu điểm nằm trong dòng (bàn phím vẫn tab tới được). */
 .thread-row {
   box-sizing: border-box;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface); /* PLAN-6/TK-22 (SRC-73): hàng nằm trong thẻ surface trên nền page */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   line-height: 20px;
+}
+
+/* SPEC-5/R-03 (SRC-158#L50, SRC-158#L91, ASM-08): avatar tròn 44px, năm tông chọn theo băm địa chỉ (data-tone), chữ cái đầu #2a2420; Tối giảm bão hòa 40%. */
+.thread-row-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #2a2420;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  filter: var(--avatar-filter); /* SPEC-5/R-03: token ở tokens.css, Sáng none, Tối saturate(0.6) */
+  user-select: none;
+}
+.thread-row-avatar[data-tone='0'] {
+  background: #c98a6b;
+}
+.thread-row-avatar[data-tone='1'] {
+  background: #8da0b3;
+}
+.thread-row-avatar[data-tone='2'] {
+  background: #a596b8;
+}
+.thread-row-avatar[data-tone='3'] {
+  background: #c9ad7a;
+}
+.thread-row-avatar[data-tone='4'] {
+  background: #8fae9a;
 }
 
 /* SPEC-5/R-03 (SRC-152#L27, ASM-08): chấm chưa đọc 6px ở đầu dòng, ngoài cột người gửi; thư đã đọc giữ chỗ trống để các dòng thẳng hàng. */
@@ -111,8 +145,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: var(--row-height-thread);
-    padding: 0 var(--space-2);
+    height: 76px;
+    padding: 0 var(--space-3);
   }
   .thread-row-senders,
   .thread-row-senders-parts {
@@ -129,13 +163,16 @@
 @media (max-width: 767.98px) {
   .thread-row {
     display: grid;
-    grid-template-columns: 6px minmax(0, 1fr) auto auto;
+    grid-template-columns: 44px 6px minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'dot senders time actions'
-      '. line line actions';
+      'avatar dot senders time actions'
+      'avatar . line line actions';
     align-items: center;
     gap: var(--space-1) var(--space-2);
     padding: 6px var(--space-2);
+  }
+  .thread-row-avatar {
+    grid-area: avatar;
   }
   .thread-row-dot,
   .thread-row-dot-spacer {
@@ -172,11 +209,10 @@
   outline-offset: -2px;
 }
 
-/* PLAN-6/TK-39, SPEC-5/R-01, R-03, AC-150, AC-165: dòng của hội thoại đang mở ở khung đọc: nền accent-soft và vạch trái 3px accent (chế độ Tối đổi theo token). */
+/* PLAN-6/TK-39, TK-43, SPEC-5/R-01, R-03, AC-118, AC-170: dòng của hội thoại đang mở ở khung đọc: nền accent-soft, không còn vạch trái 3px (chế độ Tối đổi theo token). */
 .thread-row[data-selected='true'],
 .thread-row[data-selected='true']:hover {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* Báo cáo kiểm thử U4: kết quả tìm kiếm cùng kiểu dòng với danh sách thư, ba cột (người gửi, tiêu đề và đoạn trích, thời gian). */

@@ -1,16 +1,16 @@
 ---
 id: DSN-3
 title: Kiến trúc Drive của alias
-version: 0.1.0
+version: 0.1.1
 status: approved
 owner: HoaNguyen
 risk: high
-review: specs/review/DSN-3-0.1.0.md
-parent: [SPEC-9@0.2.0]
+review:
+parent: [SPEC-9@0.4.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-06
-approved_hash: sha256:dfcf9d1006129aae250523f4
+approved_at: 2026-12-07
+approved_hash: sha256:09c3ec664be690fc3303d25f
 ---
 
 # DSN-3: Kiến trúc Drive của alias
@@ -154,3 +154,4 @@ flowchart LR
 | 0.1.0 | 2026-11-06 | Claude | Bản nháp đầu từ SPEC-9 0.2.0 |
 | 0.1.0 | 2026-11-06 | Claude | Gộp review specs/review/DSN-3-0.1.0.md |
 | 0.1.0 | 2026-11-06 | HoaNguyen | Approved |
+| 0.1.1 | 2026-12-07 | HoaNguyen | Approved revision of 0.1.0 (patch): repin SPEC-9 0.4.0: chỉ đổi trích dẫn design system 1.5 và hình minh họa view rỗng, hành vi không đổi; review skipped: DSN-3 chỉ repin sang SPEC-9 0.4.0, SPEC-9 chỉ đổi trích dẫn design system 1.5 và hình minh họa view rỗng, hành vi không đổi |

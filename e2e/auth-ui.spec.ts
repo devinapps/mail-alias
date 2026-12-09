@@ -1,8 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { historyEntry, mockAuth } from './support/auth-mock';
 
 // PLAN-8: giao diện đăng nhập và tài khoản cá nhân theo hai bề rộng (SPEC-7). Ảnh chụp đặt tên theo AC và bề rộng cho ui-review.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
+// Banner lỗi theo AC: nền #f9ebe8, chữ #8f2a1f, viền #b4483b.
+const expectBanner = async (alert: Locator) => {
+  const style = await alert.evaluate((element) => { const s = getComputedStyle(element); return { color: s.color, background: s.backgroundColor, border: s.borderTopColor }; });
+  expect(style).toEqual({ color: 'rgb(143, 42, 31)', background: 'rgb(249, 235, 232)', border: 'rgb(180, 72, 59)' });
+};
 const noHorizontalScroll = async (page: Page) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
@@ -10,7 +15,7 @@ const noHorizontalScroll = async (page: Page) => {
 
 // PLAN-8/TK-01: trang đăng nhập (SPEC-7/R-01, R-02).
 test.describe('trang đăng nhập', () => {
-  test('SPEC-7/AC-01 ở 1280: thẻ giữa trang rộng không quá 400px, nút Đăng nhập nền #3f4040 chữ #ffffff rộng bằng thẻ, không có thanh phiên', async ({ page }, testInfo) => {
+  test('SPEC-7/AC-01 ở 1280: thẻ giữa trang rộng không quá 400px, nút Đăng nhập nền #bd5230 chữ #ffffff rộng bằng thẻ, không có thanh phiên', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAuth(page, { session: 'anonymous' });
     await page.goto('/login');
@@ -24,15 +29,15 @@ test.describe('trang đăng nhập', () => {
     expect(cardBox.width).toBeLessThanOrEqual(400);
     expect(Math.abs(cardBox.x + cardBox.width / 2 - 1280 / 2)).toBeLessThanOrEqual(2);
     const button = card.getByRole('button', { name: 'Đăng nhập' });
-    expect(await button.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    expect(await button.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(189, 82, 48)', 'rgb(255, 255, 255)']);
     const buttonBox = (await button.boundingBox())!;
     expect(Math.abs(buttonBox.width - (cardBox.width - 2 * 24 - 2))).toBeLessThanOrEqual(2);
-    // SPEC-7/R-01 (design system 1.4): thẻ bo 8px, ô và nút bo 6px.
+    // SPEC-7/AC-01 (design system 1.5): thẻ bo 16px, ô bo 10px, nút pill.
     const radius = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
-    expect(await radius(card)).toBe('8px');
-    expect(await radius(card.getByLabel('Địa chỉ email'))).toBe('6px');
-    expect(await radius(card.getByLabel('Mật khẩu'))).toBe('6px');
-    expect(await radius(button)).toBe('6px');
+    expect(await radius(card)).toBe('16px');
+    expect(await radius(card.getByLabel('Địa chỉ email'))).toBe('10px');
+    expect(await radius(card.getByLabel('Mật khẩu'))).toBe('10px');
+    expect(await radius(button)).toBe('999px');
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-01') });
   });
 
@@ -50,7 +55,7 @@ test.describe('trang đăng nhập', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-02') });
   });
 
-  test('SPEC-7/AC-03 INVALID_CREDENTIALS: banner #b91c1c dưới các ô, ô mật khẩu trống, ô địa chỉ giữ an@example.test', async ({ page }) => {
+  test('SPEC-7/AC-03 INVALID_CREDENTIALS: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b dưới các ô, ô mật khẩu trống, ô địa chỉ giữ an@example.test', async ({ page }) => {
     await mockAuth(page, { session: 'anonymous', login: () => 401 });
     await page.goto('/login');
     await page.getByLabel('Địa chỉ email').fill('an@example.test');
@@ -58,7 +63,7 @@ test.describe('trang đăng nhập', () => {
     await page.getByRole('button', { name: 'Đăng nhập' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Địa chỉ hoặc mật khẩu không đúng.');
-    expect(await alert.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(185, 28, 28)');
+    await expectBanner(alert);
     await expect(page.getByLabel('Mật khẩu')).toHaveValue('');
     await expect(page.getByLabel('Địa chỉ email')).toHaveValue('an@example.test');
     const [fieldBox, alertBox] = [(await page.getByLabel('Mật khẩu').boundingBox())!, (await alert.boundingBox())!];
@@ -81,7 +86,7 @@ test.describe('trang đăng nhập', () => {
     await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeEnabled();
   });
 
-  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #b8380f nằm trên các ô', async ({ page }) => {
+  test('SPEC-7/AC-05 sau khi đổi mật khẩu: khối thông báo viền và chữ #a84627 nằm trên các ô', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu hiện tại').fill('Aa1!aaaa');
@@ -92,7 +97,7 @@ test.describe('trang đăng nhập', () => {
     const notice = page.getByRole('status');
     await expect(notice).toHaveText('Mật khẩu đã được cập nhật. Hãy đăng nhập lại bằng mật khẩu mới.');
     const style = await notice.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).borderTopColor]);
-    expect(style).toEqual(['rgb(184, 56, 15)', 'rgb(184, 56, 15)']);
+    expect(style).toEqual([ACCENT, ACCENT]);
     const [noticeBox, fieldBox] = [(await notice.boundingBox())!, (await page.getByLabel('Địa chỉ email').boundingBox())!];
     expect(noticeBox.y).toBeLessThan(fieldBox.y);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-05') });
@@ -100,9 +105,9 @@ test.describe('trang đăng nhập', () => {
 });
 
 // PLAN-8/TK-02: trang đổi mật khẩu (SPEC-7/R-03, R-06).
-const PRIMARY = 'rgb(63, 64, 64)';
-const ACCENT = 'rgb(184, 56, 15)';
-const RED = 'rgb(185, 28, 28)';
+const PRIMARY = 'rgb(189, 82, 48)';
+const ACCENT = 'rgb(168, 70, 39)';
+const RED = 'rgb(180, 72, 59)';
 const color = (locator: ReturnType<Page['locator']>, property: 'color' | 'borderTopColor' | 'backgroundColor') => locator.evaluate((element, name) => getComputedStyle(element)[name as 'color'], property);
 const fillPasswords = async (page: Page, next: string, confirm: string) => {
   await page.getByLabel('Mật khẩu hiện tại').fill('Aa1!aaaa');
@@ -111,7 +116,7 @@ const fillPasswords = async (page: Page, next: string, confirm: string) => {
 };
 
 test.describe('trang đổi mật khẩu', () => {
-  test('SPEC-7/AC-06 ở 1280: thẻ có ba ô, bảy yêu cầu và nút Đổi mật khẩu nền #3f4040; thanh phiên ở đầu trang', async ({ page }, testInfo) => {
+  test('SPEC-7/AC-06 ở 1280: thẻ có ba ô, bảy yêu cầu và nút Đổi mật khẩu nền #bd5230; thanh phiên ở đầu trang', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAuth(page);
     await page.goto('/change-password');
@@ -128,7 +133,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-06') });
   });
 
-  test('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu có dấu ✗ #b91c1c, năm yêu cầu còn lại có dấu ✓ #b8380f', async ({ page }) => {
+  test('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu có dấu ✗ #b4483b, năm yêu cầu còn lại có dấu ✓ #a84627', async ({ page }) => {
     await mockAuth(page);
     await page.goto('/change-password');
     await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Abcdef1');
@@ -157,7 +162,7 @@ test.describe('trang đổi mật khẩu', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-08') });
   });
 
-  test('SPEC-7/AC-09 nhập lại không khớp: banner #b91c1c, ô nhập lại viền #b91c1c, 0 request được gửi', async ({ page }) => {
+  test('SPEC-7/AC-09 nhập lại không khớp: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b, ô nhập lại viền #b4483b, 0 request được gửi', async ({ page }) => {
     await mockAuth(page);
     const requests: string[] = [];
     page.on('request', (request) => request.url().includes('/api/auth/password') && requests.push(request.url()));
@@ -166,13 +171,13 @@ test.describe('trang đổi mật khẩu', () => {
     await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Mật khẩu nhập lại không khớp với mật khẩu mới.');
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     expect(await color(page.getByLabel('Nhập lại mật khẩu mới'), 'borderTopColor')).toBe(RED);
     expect(requests).toHaveLength(0);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-09') });
   });
 
-  test('SPEC-7/AC-10 PASSWORD_POLICY với hai yêu cầu vi phạm: banner có câu dẫn và đúng hai dòng', async ({ page }) => {
+  test('SPEC-7/AC-10 PASSWORD_POLICY với hai yêu cầu vi phạm: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b có câu dẫn và đúng hai dòng', async ({ page }) => {
     await mockAuth(page, { password: () => 400, passwordErrorCode: 'PASSWORD_POLICY', passwordViolations: ['too_short', 'missing_special'] });
     await page.goto('/change-password');
     await fillPasswords(page, 'Abcdef1', 'Abcdef1');
@@ -180,7 +185,7 @@ test.describe('trang đổi mật khẩu', () => {
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Mật khẩu mới chưa đạt các yêu cầu sau:');
     await expect(alert.locator('li')).toHaveText(['Có ít nhất 8 ký tự', 'Có ký tự đặc biệt']);
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-10') });
   });
 
@@ -243,7 +248,7 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-13') });
   });
 
-  test('SPEC-7/AC-14 API lỗi rồi hồi phục: banner #b91c1c có nút Thử lại; bấm thì skeleton rồi 3 bản ghi', async ({ page }) => {
+  test('SPEC-7/AC-14 API lỗi rồi hồi phục: banner nền #f9ebe8 chữ #8f2a1f viền #b4483b có nút Thử lại; bấm thì skeleton rồi 3 bản ghi', async ({ page }) => {
     let calls = 0;
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -251,7 +256,7 @@ test.describe('trang lịch sử bảo mật', () => {
     await page.goto('/security-history');
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Không tải được lịch sử bảo mật. Hãy thử lại.');
-    expect(await color(alert, 'color')).toBe(RED);
+    await expectBanner(alert);
     await expect(page.getByRole('table')).toHaveCount(0);
     await page.screenshot({ path: shot(page, 'SPEC-7-AC-14') });
     await alert.getByRole('button', { name: 'Thử lại' }).click();
@@ -298,20 +303,21 @@ test.describe('trang lịch sử bảo mật', () => {
 });
 
 // PLAN-8/TK-04: khối thông báo đặt lại mật khẩu (SPEC-7/R-05).
-test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh trên, ở 375 ngay dưới hàng chọn view; nền #f6efe7, viền #eadfd3, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   await mockAuth(page, {
     resetNotices: [
       { at: '2026-10-31T16:50:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 23:50 ngày 31/10/2026' },
       { at: '2026-11-01T02:00:00.000Z', text: 'qt@example.test đặt lại mật khẩu lúc 09:00 ngày 01/11/2026' },
     ],
   });
+  await page.route('**/api/mail/threads?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ threads: [], nextCursor: null }) }));
   await page.goto('/inbox');
   const region = page.getByRole('region', { name: 'Thông báo đặt lại mật khẩu' });
   await expect(region).toBeVisible();
   await expect(region.getByRole('listitem')).toHaveCount(2);
   await expect(region.getByRole('button')).toHaveCount(0);
-  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
-  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  expect(await color(region, 'backgroundColor')).toBe('rgb(246, 239, 231)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(234, 223, 211)');
   // SPEC-7/R-05 0.7.0 (SRC-153#L18): 1280 ngay dưới thanh trên; 375 ngay dưới hàng chọn view (thanh trên vẫn ở trên cùng).
   const [bar, box] = [(await page.locator('header.session-bar').boundingBox())!, (await region.boundingBox())!];
   if (testInfo.project.name === 'w375') {
@@ -327,7 +333,7 @@ test('SPEC-7/AC-17 phiên có 2 thông báo: ở 1280 khối ngay dưới thanh 
 });
 
 // PLAN-8/TK-08: ở 375 khi đọc thư, khối thông báo nằm ngay dưới thanh thao tác của khung đọc (SPEC-7/R-05 0.7.0, SRC-153#L18).
-test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 52px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f0f0f0, viền #e5e5e5, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
+test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, thanh thao tác cao 56px dưới thanh trên, khối thông báo ngay dưới thanh thao tác; nền #f6efe7, viền #eadfd3, đúng 2 dòng, không có nút đóng', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'w375');
   await mockAuth(page, {
     resetNotices: [
@@ -356,10 +362,10 @@ test('SPEC-7/AC-20 ở 375 đang đọc hội thoại: hàng chọn view ẩn, t
   await expect(page.locator('nav.view-row')).toHaveCount(0);
   await expect(region.getByRole('listitem')).toHaveCount(2);
   await expect(region.getByRole('button')).toHaveCount(0);
-  expect(await color(region, 'backgroundColor')).toBe('rgb(240, 240, 240)');
-  expect(await color(region, 'borderTopColor')).toBe('rgb(229, 229, 229)');
+  expect(await color(region, 'backgroundColor')).toBe('rgb(246, 239, 231)');
+  expect(await color(region, 'borderTopColor')).toBe('rgb(234, 223, 211)');
   const [top, barBox, box] = [(await page.locator('header.session-bar').boundingBox())!, (await bar.boundingBox())!, (await region.boundingBox())!];
-  expect(barBox.height).toBe(52);
+  expect(barBox.height).toBe(56);
   // Thanh thao tác cách thanh trên 2px (SPEC-5/AC-153): sai lệch tối đa 2px ở cạnh này.
   expect(Math.abs(barBox.y - (top.y + top.height))).toBeLessThanOrEqual(2);
   expect(Math.abs(box.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
@@ -421,4 +427,43 @@ test('SPEC-5/AC-58 ở 1280, 2 thông báo đặt lại, /security-history: khun
   expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width);
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await page.screenshot({ path: shot(page, 'SPEC-5-AC-58') });
+});
+
+// PLAN-8/TK-09: chế độ Tối của bốn màn hình dùng token tối (SPEC-7/R-08, SRC-158#L79-L92).
+test.describe('chế độ Tối', () => {
+  const background = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const colors = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]);
+
+  test('SPEC-7/AC-21 ở 1280: đăng nhập sai có nền trang #191614, thẻ #232019 viền #3b352d, nút #b9795a chữ #1c120d, banner #38221f chữ #e3aaa1', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockAuth(page, { session: 'anonymous', login: () => 401 });
+    await page.goto('/login');
+    await page.getByLabel('Địa chỉ email').fill('an@example.test');
+    await page.getByLabel('Mật khẩu').fill('sai-mat-khau');
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText('Địa chỉ hoặc mật khẩu không đúng.');
+    expect(await background(page.locator('.auth-page'))).toBe('rgb(25, 22, 20)');
+    const card = page.locator('.auth-card');
+    expect([await background(card), await card.evaluate((element) => getComputedStyle(element).borderTopColor)]).toEqual(['rgb(35, 32, 25)', 'rgb(59, 53, 45)']);
+    expect(await colors(card.getByRole('button', { name: 'Đăng nhập' }))).toEqual(['rgb(185, 121, 90)', 'rgb(28, 18, 13)']);
+    expect(await colors(alert)).toEqual(['rgb(56, 34, 31)', 'rgb(227, 170, 161)']);
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-21-login') });
+  });
+
+  test('SPEC-7/AC-21 ở 1280: gõ "Abcdef1" ở đổi mật khẩu thì dấu ✗ màu #d9867b và dấu ✓ màu #dcb8a4', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'w1280');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockAuth(page);
+    await page.goto('/change-password');
+    await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Abcdef1');
+    const unmet = page.locator('#password-rules li[data-met="false"] span').first();
+    const met = page.locator('#password-rules li[data-met="true"] span').first();
+    await expect(unmet).toContainText('✗');
+    await expect(met).toContainText('✓');
+    expect(await unmet.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(217, 134, 123)');
+    expect(await met.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(220, 184, 164)');
+    await page.screenshot({ path: shot(page, 'SPEC-7-AC-21-password') });
+  });
 });

@@ -1,0 +1,126 @@
+{
+ "selector": "#mail .topbar",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "y",
+   "radius": "square",
+   "shadow": "n",
+   "layout": "flex-row"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "span",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "grid"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "i",
+     "bg": "gradient",
+     "fill": "none",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "grid"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "a",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "n",
+     "layout": "block"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "a",
+     "bg": "none",
+     "fill": "none",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "n",
+     "layout": "block"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "div",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "n",
+     "layout": "flex-row"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "span",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "grid"
+    },
+    "k": []
+   },
+   {
+    "b": {
+     "kind": "span",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "pill",
+     "shadow": "n",
+     "layout": "flex-row"
+    },
+    "k": [
+     {
+      "b": {
+       "kind": "span",
+       "bg": "none",
+       "fill": "own",
+       "border": "n",
+       "radius": "round",
+       "shadow": "n",
+       "layout": "grid"
+      },
+      "k": []
+     }
+    ]
+   }
+  ]
+ },
+ "vars": {
+  "--accent-soft": "#fbeadf",
+  "--accent-soft-text": "#8a3b1c",
+  "--border": "#eadfd3",
+  "--muted": "#6b625a",
+  "--on-primary": "#fff",
+  "--primary": "#bd5230",
+  "--r": "10px",
+  "--r-pill": "999px",
+  "--surface": "#ffffff",
+  "--surface-soft": "#f6efe7",
+  "--text": "#2f2a26"
+ }
+}

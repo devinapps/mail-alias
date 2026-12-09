@@ -1,0 +1,21 @@
+{
+ "selector": "#mail .compose",
+ "frame": {
+  "b": {
+   "kind": "button",
+   "bg": "none",
+   "fill": "own",
+   "border": "n",
+   "radius": "pill",
+   "shadow": "y",
+   "layout": "flex-row"
+  },
+  "k": []
+ },
+ "vars": {
+  "--font": "'Plus Jakarta Sans',system-ui,sans-serif",
+  "--on-primary": "#fff",
+  "--primary": "#bd5230",
+  "--r-pill": "999px"
+ }
+}

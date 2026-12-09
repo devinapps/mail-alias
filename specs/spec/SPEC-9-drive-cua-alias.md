@@ -1,7 +1,7 @@
 ---
 id: SPEC-9
 title: Drive của alias
-version: 0.3.0
+version: 0.4.0
 status: approved
 owner: HoaNguyen
 flow: project
@@ -11,8 +11,8 @@ review:
 parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-12-01
-approved_hash: sha256:a6c2a27e172efb42d88ff197
+approved_at: 2026-12-07
+approved_hash: sha256:7e7a02941f1d058811c0ee85
 ---
 
 # SPEC-9: Drive của alias
@@ -142,7 +142,7 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 2. Alias thấy nội dung thư mục (thư mục trước, sửa mới nhất trước), breadcrumb từ My Drive, dung lượng ở thanh bên (ở w375 dưới hàng chọn view, theo quy tắc hàng chọn view w375 của SPEC-5 4.0.0, rule thứ 22; R-17, R-09).
 3. Alias sắp theo cột, tải thêm trang tới mục cuối (R-17).
 4. Alias chuyển Recent, Starred, Trash, hoặc tìm theo tên và nội dung (R-18, R-11, R-22).
-5. Đang tải: danh sách hiện dòng skeleton (SRC-149#L64) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view, không nút (SRC-149#L65). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-149#L66).
+5. Đang tải: danh sách hiện dòng skeleton (SRC-158#L67) (áp cho Drive theo SRC-56#L24). Thư mục hay view rỗng: câu giải thích ngắn theo view kèm hình minh họa, không nút (SRC-158#L68). Lỗi: banner trên danh sách có Thử lại, giữ dữ liệu đã tải (SRC-158#L69).
 6. Đường lỗi: thư mục không còn tồn tại thì báo và quay về My Drive (R-17).
 
 ### F-02 Tải lên
@@ -315,3 +315,5 @@ Hiện thực BRIEF-1/C-34, BRIEF-1/C-35, BRIEF-1/C-36, BRIEF-1/C-37, BRIEF-1/C-
 | 0.2.3 | 2026-11-30 | HoaNguyen | Approved revision of 0.2.2 (patch): repin BRIEF-1 1.1.0 (K-31 thêm chữ ký, SRC-144); nội dung không đổi; review skipped: patch chỉ repin BRIEF-1 1.1.0, nội dung không đổi |
 | 0.3.0 | 2026-12-01 | Claude | Design system 1.4 hướng A: đổi trích dẫn SRC-78 sang SRC-149 (skeleton, rỗng, banner lỗi, SRC-149#L64 đến SRC-149#L66); không hàng nào mô tả khung ba cột nên không đổi hành vi (SRC-149#L68) |
 | 0.3.0 | 2026-12-01 | HoaNguyen | Approved revision of 0.2.3 (minor): Giao diện theo design system 1.4 hướng A (SRC-149, SRC-148); review skipped: chỉ đổi trích dẫn SRC-78 sang SRC-149 |
+| 0.4.0 | 2026-12-07 | Claude | Đổi trích SRC-149 sang SRC-158 (design 1.5, SRC-157#L18); giá trị đổi: view rỗng nay kèm hình minh họa, vẫn không nút (SRC-158#L68); skeleton và banner lỗi không đổi (SRC-158#L67, SRC-158#L69); chiều cao hàng skeleton của Drive không được SRC-158 nêu riêng nên không ghi số |
+| 0.4.0 | 2026-12-07 | HoaNguyen | Approved revision of 0.3.0 (minor): design 1.5 hướng B: thay SRC-149 bằng SRC-158 (SRC-157#L18); đổi trích dẫn; review skipped: SPEC-8/9, DSN-2/4 chỉ đổi theo design system 1.5, nội dung hành vi không đổi |

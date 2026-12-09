@@ -205,11 +205,30 @@ describe('màn hình đổi mật khẩu', () => {
     const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
     const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
     const ui = readFileSync(join(__dirname, '..', 'ui', 'ui.css'), 'utf8');
-    expect(tokens).toMatch(/--radius-card:\s*8px/);
-    expect(tokens).toMatch(/--radius-control:\s*6px/);
+    expect(tokens).toMatch(/--radius-card:\s*16px/);
+    expect(tokens).toMatch(/--radius-control:\s*10px/);
     expect(form).toMatch(/\.auth-card\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
     expect(form).toMatch(/\.auth-form input\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
     expect(ui).toMatch(/\.ui-button\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
+  });
+
+
+  // PLAN-8/TK-09, SPEC-7/R-08, SRC-158#L81-L92: chế độ Tối của màn hình dùng token tối của PLAN-6/TK-41, không thêm CSS riêng; jsdom không nạp CSS nên kiểm giá trị token và luật dùng token.
+  const darkValues = (): Record<string, string> => {
+    const tokens = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
+    const block = tokens.split(/\n(?=\S)/).find((b) => b.startsWith(":root[data-theme='dark'] {"))!;
+    return Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  };
+
+  it('SPEC-7/AC-21 chế độ Tối: dấu ✗ màu danger #d9867b và dấu ✓ màu accent #dcb8a4 qua token, không CSS tối riêng', () => {
+    const dark = darkValues();
+    expect([dark.danger, dark.accent]).toEqual(['#d9867b', '#dcb8a4']);
+    const form = readFileSync(join(__dirname, 'auth-form.css'), 'utf8');
+    expect(form).toMatch(/\.auth-rules li\[data-met='true'\] span\s*\{[^}]*color:\s*var\(--accent\)/);
+    expect(form).toMatch(/\.auth-rules li\[data-met='false'\] span\s*\{[^}]*color:\s*var\(--danger\)/);
+    expect(form).not.toMatch(/prefers-color-scheme|data-theme/);
+    expect(strings.changePassword.met).toBe('✓');
+    expect(strings.changePassword.unmet).toBe('✗');
   });
 
   it('SPEC-7/AC-07 gõ "Abcdef1": hai yêu cầu chưa đạt có dấu ✗, năm yêu cầu còn lại có dấu ✓', () => {

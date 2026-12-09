@@ -1,0 +1,2 @@
+* { box-sizing: border-box; margin: 0px; }
+.fab { position: absolute; right: 16px; bottom: calc(var(--sab) + 60px + 16px); width: 56px; height: 56px; border-radius: 20px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 26px; box-shadow: rgba(150, 80, 40, 0.25) 0px 6px 16px; z-index: 20; }

@@ -50,13 +50,12 @@
 .hubs-table th {
   padding: var(--space-3);
   border-bottom: 1px solid var(--border);
-  /* SPEC-6/R-28 (SRC-149#L59): tiêu đề cột nền surface-muted, chữ 12 in hoa. */
+  /* SPEC-6/R-28 (SRC-158#L62): tiêu đề cột nền surface-muted, chữ 12 đậm (SRC-158#L62). */
   background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: 700;
   text-align: left;
-  text-transform: uppercase;
 }
 .hubs-table td {
   padding: var(--space-3);
@@ -142,7 +141,7 @@
   color: var(--muted);
 }
 .hubs-add input {
-  min-height: 40px;
+  min-height: 42px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control); /* SPEC-6/R-28 */

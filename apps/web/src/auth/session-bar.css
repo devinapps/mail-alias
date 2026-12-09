@@ -1,5 +1,5 @@
-/* PLAN-6/TK-08, TK-32, SPEC-5/R-09 (SRC-149#L61): thanh trên cao `--shell-bar-height` (52px), nền surface, viền dưới border, dải gradient 2px bên dưới;
-   một hàng, tên hiển thị co lại và bị cắt một dòng. Dải gradient phủ 2px đầu vùng bên dưới, không đẩy bố cục. */
+/* PLAN-6/TK-08, TK-32, SPEC-5/R-09 (SRC-149#L61): thanh trên cao `--shell-bar-height` (60px từ 768px, 56px ở w375), nền surface, viền dưới border, không dải gradient (PLAN-6/TK-42);
+   một hàng, tên hiển thị co lại và bị cắt một dòng. */
 .session-bar {
   position: relative;
   display: flex;
@@ -10,15 +10,6 @@
   padding: var(--space-1) var(--gutter);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-}
-.session-bar::after {
-  content: '';
-  position: absolute;
-  top: calc(100% + 1px);
-  right: 0;
-  left: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #f39748, #ec503e);
 }
 
 .session-bar-brand {

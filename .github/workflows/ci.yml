@@ -91,7 +91,7 @@ jobs:
   # bật các project đó trong playwright.config.ts.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: [unit]
     steps:
       - uses: actions/checkout@v4

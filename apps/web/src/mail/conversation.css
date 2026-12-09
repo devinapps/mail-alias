@@ -57,9 +57,8 @@
   }
   .conversation-bar {
     position: sticky;
-    top: calc(var(--shell-bar-height) + 2px);
+    top: var(--shell-bar-height);
     z-index: 10;
-    margin-top: 2px;
   }
   .conversation-bar .ui-icon-button {
     min-width: 44px;
@@ -67,8 +66,9 @@
   }
 }
 
-/* Từ 768px (khung đọc cạnh danh sách): các nút icon ở đầu khung đọc, tiêu đề xuống dòng bên dưới và hiện đủ, không có nút quay lại. */
-@media (min-width: 768px) {
+/* Từ 1040px (khung đọc cạnh danh sách): các nút icon ở đầu khung đọc, tiêu đề xuống dòng bên dưới và hiện đủ, không có nút quay lại.
+   Ở 768 tới 1039px khung đọc thay danh sách nên giữ thanh có nút quay lại (PLAN-6/TK-42, ASM-16). */
+@media (min-width: 1040px) {
   .conversation-bar {
     flex-wrap: wrap;
     height: auto;

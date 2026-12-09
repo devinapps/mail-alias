@@ -73,4 +73,14 @@ describe('AppNav', () => {
       cleanup();
     }
   });
+
+  it('SPEC-5/AC-02 (TK-42) mỗi mục có icon 18px trong ô .app-nav-icon (viên thuốc của thanh dưới nằm sau icon) rồi nhãn', () => {
+    openAt('/inbox');
+    for (const link of screen.getAllByRole('link')) {
+      const icon = link.firstElementChild!;
+      expect(icon.classList.contains('app-nav-icon')).toBe(true);
+      expect(icon.querySelector('svg')?.getAttribute('width')).toBe('18');
+      expect(link.lastElementChild?.classList.contains('app-nav-label')).toBe(true);
+    }
+  });
 });

@@ -91,7 +91,8 @@ export const strings: Strings = {
       columns: { address: 'Address', state: 'Status', load: 'Load', actions: 'Actions' },
       states: { enabled: 'Enabled', disabled: 'Disabled' },
       // PLAN-7/TK-12, SPEC-6/UI-24..UI-32, UI-57, UI-58.
-      actions: { disable: 'Disable hub', enable: 'Enable hub', editCapacity: 'Edit capacity' },
+      actions: { disable: 'Disable hub', enable: 'Enable hub', editCapacity: 'Edit capacity', deletePermanently: 'Delete hub permanently' },
+      deleteErrors: { HUB_HAS_ACCOUNTS: "This hub still has aliases, so it can't be deleted. Delete the aliases first.", HUB_NOT_DISABLED: 'Disable the hub before deleting it.', HUB_BUSY: 'The hub has an operation in progress. Please try again later.' },
       full: 'Not taking new aliases',
       disableConfirm: (address: string) => `Disable hub ${address}? It won't take new aliases. Enabling it again needs the app to still be able to act as this mailbox.`,
       toggleErrors: {

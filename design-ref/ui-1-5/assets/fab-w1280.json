@@ -1,0 +1,21 @@
+{
+ "selector": "#mobile .phone:first-child .fab",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "n",
+   "radius": "round",
+   "shadow": "y",
+   "layout": "grid",
+   "font": "26/400"
+  },
+  "k": []
+ },
+ "vars": {
+  "--on-primary": "#fff",
+  "--primary": "#bd5230",
+  "--sab": "34px"
+ }
+}

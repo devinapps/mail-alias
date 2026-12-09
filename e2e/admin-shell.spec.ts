@@ -4,7 +4,7 @@ import { account, mockAdmin } from './support/admin-mock';
 import { checkAxe } from './support/axe';
 import { mockApi } from './support/mock-api';
 
-// PLAN-7/TK-11, TK-36: khung quản trị 4.0.0 trong shell 1.4 (SPEC-6/R-01, R-12, R-26). Ảnh chụp theo AC và bề rộng.
+// PLAN-7/TK-11, TK-36: khung quản trị 5.0.0 trong shell 1.5 (SPEC-6/R-01, R-12, R-26). Ảnh chụp theo AC và bề rộng.
 const shot = (page: Page, name: string) => `test-results/ui/${name}-w${page.viewportSize()!.width}.png`;
 const MENU = ['Tài khoản', 'Hub', 'Nâng cấp alias', 'Chuyển nhân viên thành alias', 'Thông báo', 'Đối soát', 'Nhật ký audit'];
 const MENU_EN = ['Accounts', 'Hubs', 'Alias upgrades', 'Employee to alias', 'Announcements', 'Reconciliation', 'Audit log'];
@@ -55,8 +55,8 @@ const hitsItself = (locator: Locator) =>
 // Mục mờ là aria-disabled nên Playwright không coi là bấm được; bấm thẳng (chuột thật, giữa mục) để kiểm trang không đổi.
 const press = (item: Locator) => item.click({ force: true });
 
-test.describe('khung quản trị 4.0.0', () => {
-  test('SPEC-6/AC-01 admin "Cường" ở 1280 mở /admin: /admin/accounts, ☰ bên trái logo, "Quản trị" là mục mở, avatar C nền #3f4040, nút sáng/tối, sidebar 208px bảy mục, không cột icon, không ô tìm; admin "đào" avatar Đ', async ({ page }, testInfo) => {
+test.describe('khung quản trị 5.0.0', () => {
+  test('SPEC-6/AC-01 admin "Cường" ở 1280 mở /admin: /admin/accounts, ☰ bên trái logo, "Quản trị" là mục mở, avatar C nền #bd5230 chữ #ffffff, nút sáng/tối, sidebar 220px bảy mục, không cột icon 72px, không ô tìm; admin "đào" avatar Đ', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await mockAdmin(page, { displayName: 'Cường' });
@@ -66,12 +66,12 @@ test.describe('khung quản trị 4.0.0', () => {
     await expect(appItems(page).filter({ hasText: 'Quản trị' })).toHaveAttribute('aria-current', 'page');
     const avatar = page.locator('header.session-bar .avatar');
     await expect(avatar).toHaveText('C');
-    expect(await avatar.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    expect(await avatar.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(189, 82, 48)', 'rgb(255, 255, 255)']);
     const [toggle, brand, theme, account_] = [await box(page.getByRole('button', { name: '☰' })), await box(page.locator('a.session-bar-brand')), await box(page.getByRole('button', { name: 'Chế độ sáng/tối' })), await box(page.locator('[data-session-part="menu"]'))];
     expect(toggle.x + toggle.width).toBeLessThanOrEqual(brand.x);
     expect(theme.x + theme.width).toBeLessThanOrEqual(account_.x);
     expect((await box(page.locator('.app-shell-switcher'))).x + (await box(page.locator('.app-shell-switcher'))).width).toBeLessThanOrEqual(theme.x);
-    expect((await box(sidebar(page))).width).toBe(208);
+    expect((await box(sidebar(page))).width).toBe(220);
     await expect(sidebar(page).locator('a')).toHaveText(MENU);
     await expect(page.locator('.app-shell-rail')).toHaveCount(0);
     await expect(page.locator('input[type="search"], [role="search"], [role="searchbox"]')).toHaveCount(0);
@@ -84,7 +84,7 @@ test.describe('khung quản trị 4.0.0', () => {
     await expect(other.locator('header.session-bar .avatar')).toHaveText('Đ');
   });
 
-  test('SPEC-6/AC-02 admin "Cường" ở 375: không sidebar, ngăn kéo, ☰, nút nổi; thanh trên 52px avatar C không nút sáng/tối; hàng chọn view bảy mục; thanh dưới 56px bốn mục; bấm "Hub" thì /admin/hubs', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-02 admin "Cường" ở 375: không sidebar, ngăn kéo, ☰, nút nổi; thanh trên 56px avatar C nền #bd5230 không nút sáng/tối; hàng chọn view bảy mục; thanh dưới 60px bốn mục; bấm "Hub" thì /admin/hubs', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await page.emulateMedia({ colorScheme: 'light' });
     await mockAdmin(page, { displayName: 'Cường' });
@@ -95,15 +95,16 @@ test.describe('khung quản trị 4.0.0', () => {
     await expect(sidebar(page)).toBeHidden();
     await expect(page.locator('.floating-action')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toHaveCount(0);
-    expect((await box(page.locator('header.session-bar'))).height).toBe(52);
+    expect((await box(page.locator('header.session-bar'))).height).toBe(56);
     const avatar = page.locator('header.session-bar .avatar');
     await expect(avatar).toHaveText('C');
-    expect(await avatar.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(63, 64, 64)', 'rgb(255, 255, 255)']);
+    expect(await avatar.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(['rgb(189, 82, 48)', 'rgb(255, 255, 255)']);
     await expect(viewRow(page).locator('a')).toHaveText(MENU);
     await expect(viewRow(page).getByRole('link', { name: 'Tài khoản', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(appItems(page)).toHaveText(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
     await expect(appItems(page).filter({ hasText: 'Quản trị' })).toHaveAttribute('aria-current', 'page');
-    expect((await box(page.locator('.app-bottom-nav'))).height).toBe(56);
+    expect((await box(page.locator('.app-bottom-nav'))).height).toBe(60);
+    expect(await appItems(page).filter({ hasText: 'Quản trị' }).locator('.app-nav-icon').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(251, 234, 223)');
     await noHorizontalScroll(page);
     await page.screenshot({ path: shot(page, 'SPEC-6-AC-02') });
     await checkAxe(page, 'SPEC-6-AC-02');
@@ -111,6 +112,35 @@ test.describe('khung quản trị 4.0.0', () => {
     await expect(page).toHaveURL(/\/admin\/hubs$/);
     await expect(viewRow(page).getByRole('link', { name: 'Hub', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(viewRow(page).getByRole('link', { name: 'Tài khoản', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  });
+
+  test('SPEC-6/AC-158 thanh trên cao 60px ở 1280 và 56px ở 375, nền surface, không dải brand-gradient 2px bên dưới; mục hiện tại nền #fbeadf chữ #8a3b1c', async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mockAdmin(page);
+    await page.goto('/admin/accounts');
+    const bar = page.locator('header.session-bar');
+    await expect(bar).toBeVisible();
+    expect((await box(bar)).height).toBe(testInfo.project.name.endsWith('w1280') ? 60 : 56);
+    const look = await bar.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const after = getComputedStyle(element, '::after');
+      return { background: style.backgroundColor, image: style.backgroundImage, after: after.content, afterHeight: after.height, afterImage: after.backgroundImage };
+    });
+    const surface = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.backgroundColor = 'var(--surface)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    });
+    expect(look.background).toBe(surface);
+    expect(look.image).toBe('none');
+    expect(look.afterImage).toBe('none');
+    const current = wide(page) ? sidebar(page).locator('a[aria-current="page"]') : viewRow(page).locator('a[aria-current="page"]');
+    await expect(current).toHaveText(['Tài khoản']);
+    expect(await current.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color, getComputedStyle(element).boxShadow])).toEqual(['rgb(251, 234, 223)', 'rgb(138, 59, 28)', 'none']);
+    await page.screenshot({ path: shot(page, 'SPEC-6-AC-158') });
   });
 
   test('SPEC-6/AC-40 ở /admin/hubs "Hub" là trang hiện tại, "Tài khoản" không: ở 1280 sidebar bảy mục nằm trong khung nhìn, ở 375 hàng chọn view bảy mục và "Hub" nằm trong khung nhìn; không cuộn ngang', async ({ page }) => {
@@ -438,7 +468,7 @@ test.describe('khung quản trị 4.0.0', () => {
     await checkAxe(page, 'SPEC-6-AC-141');
   });
 
-  test('SPEC-6/AC-142 admin ở 375 với 51 tài khoản cuộn tới cuối: "Trang sau" nằm trên thanh dưới 56px, cách mép trên thanh dưới ít nhất 16px và bấm được', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-142 admin ở 375 với 51 tài khoản cuộn tới cuối: "Trang sau" nằm trên thanh dưới 60px, cách mép trên thanh dưới ít nhất 16px và bấm được', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await mockAdmin(page, manyAccounts);
     await page.goto('/admin/accounts');
@@ -446,7 +476,7 @@ test.describe('khung quản trị 4.0.0', () => {
     await scrollToEnd(page);
     const next = page.getByRole('button', { name: 'Trang sau' });
     const [button, bar] = [await box(next), await box(page.locator('.app-bottom-nav'))];
-    expect(bar.height).toBe(56);
+    expect(bar.height).toBe(60);
     expect(button.y + button.height).toBeLessThanOrEqual(bar.y - 16);
     expect(page.viewportSize()!.height - (button.y + button.height)).toBeGreaterThanOrEqual(72);
     expect(await hitsItself(next)).toBe(true);
@@ -456,14 +486,14 @@ test.describe('khung quản trị 4.0.0', () => {
     await expect(page.getByText('Trang 2 (51 tài khoản)')).toBeVisible();
   });
 
-  test('SPEC-6/AC-147 admin ở 375, chế độ Sáng: thanh trên 52px chỉ logo và nút menu tài khoản, không nút sáng/tối; chọn "Tối" ở nhóm "Giao diện" thì giao diện tối ngay', async ({ page }, testInfo) => {
+  test('SPEC-6/AC-147 admin ở 375, chế độ Sáng: thanh trên 56px chỉ logo và nút menu tài khoản, không nút sáng/tối; chọn "Tối" ở nhóm "Giao diện" thì giao diện tối ngay', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w375');
     await page.emulateMedia({ colorScheme: 'light' });
     await prefs(page, { theme: 'light' });
     await mockAdmin(page);
     await page.goto('/admin/accounts');
     const bar = page.locator('header.session-bar');
-    expect((await box(bar)).height).toBe(52);
+    expect((await box(bar)).height).toBe(56);
     await expect(bar.locator('a, button')).toHaveCount(2);
     await expect(bar.locator('a.session-bar-brand')).toBeVisible();
     await expect(bar.locator('[data-session-part="menu"]')).toBeVisible();

@@ -1,0 +1,62 @@
+{
+ "selector": "#mail .list .card",
+ "frame": {
+  "b": {
+   "kind": "div",
+   "bg": "none",
+   "fill": "own",
+   "border": "y",
+   "radius": "round",
+   "shadow": "y",
+   "layout": "block"
+  },
+  "k": [
+   {
+    "b": {
+     "kind": "div",
+     "bg": "none",
+     "fill": "own",
+     "border": "n",
+     "radius": "round",
+     "shadow": "n",
+     "layout": "flex-row"
+    },
+    "k": [
+     {
+      "b": {
+       "kind": "span",
+       "bg": "none",
+       "fill": "own",
+       "border": "n",
+       "radius": "round",
+       "shadow": "n",
+       "layout": "grid"
+      },
+      "k": []
+     },
+     {
+      "b": {
+       "kind": "i",
+       "bg": "none",
+       "fill": "own",
+       "border": "n",
+       "radius": "round",
+       "shadow": "n",
+       "layout": "block"
+      },
+      "k": []
+     }
+    ]
+   }
+  ]
+ },
+ "vars": {
+  "--accent": "#a84627",
+  "--accent-soft": "#fbeadf",
+  "--border": "#eadfd3",
+  "--muted": "#6b625a",
+  "--r-card": "16px",
+  "--shadow": "0 2px 10px rgb(80 50 20/8%)",
+  "--surface": "#ffffff"
+ }
+}

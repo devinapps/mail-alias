@@ -115,24 +115,33 @@
   text-align: center;
 }
 
-/* PLAN-7/TK-37, SPEC-6/R-28 (SRC-149#L55..L60): nút phụ dạng ghost, nút chính tối không bóng (token --shadow-primary ở tokens.css lo), bảng (tiêu đề cột ở từng trang; hàng cao tối thiểu 44px từ 768px, nền đổi khi hover),
+/* PLAN-7/TK-37, TK-41, SPEC-6/R-28 (SRC-158#L57, L62, L63): nút phụ nền surface-muted chữ text (hết ghost), nút chính pill cao 38px, nút nhỏ ở cột Thao tác cao 34px, bảng (tiêu đề cột ở từng trang; hàng cao tối thiểu 56px từ 768px, hover nền accent-soft nhạt; token --row-height-table giữ 44px cho PLAN-8),
    transition 150ms cho nền và bóng của nút, ô nhập, dòng bảng, mục điều hướng, tắt khi giảm chuyển động. Nút nguy hiểm (Xác nhận xóa, Tắt hub, Xóa tài khoản cũ) giữ nền danger. */
 .admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old) {
-  background: transparent;
-}
-.admin-shell .ui-button[data-variant='secondary']:not(:disabled):not(.dialog-confirm, .hub-dialog-confirm, .conversions-delete-old):hover {
   background: var(--surface-muted);
+  color: var(--text);
+}
+.admin-shell .ui-button[data-variant='primary'] {
+  box-sizing: border-box;
+  min-height: 38px;
+  padding-block: 0;
+}
+.admin-shell td .ui-button,
+.admin-shell .account-actions .ui-button {
+  box-sizing: border-box;
+  min-height: 34px;
+  padding-block: 0;
 }
 .admin-shell :where(input, select, textarea),
 .admin-shell tbody tr {
   transition: background-color 150ms, box-shadow 150ms;
 }
 .admin-shell tbody tr:hover {
-  background: var(--surface-muted);
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface)); /* SRC-158#L62: accent-soft nhạt */
 }
 @media (min-width: 768px) {
   .admin-shell tbody tr {
-    height: var(--row-height-table);
+    height: 56px; /* SRC-158#L57 */
   }
 }
 @media (prefers-reduced-motion: reduce) {

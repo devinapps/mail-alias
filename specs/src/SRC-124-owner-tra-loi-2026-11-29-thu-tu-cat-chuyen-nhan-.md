@@ -2,15 +2,15 @@
 id: SRC-124
 title: Owner trả lời 2026-11-29 thứ tự cắt chuyển nhận lại, kiểm ready, mở đăng nhập
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-11-29
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-07
+approved_hash: sha256:dc823b8b4f30de8494cc134d
 ---
 Owner (HoaNguyen), chat ngày 2026-11-29, sau khi SRC-123 chốt doc_account làm gốc.
 

@@ -48,10 +48,10 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-const PAGE_LIGHT = 'rgb(247, 247, 247)';
-const PAGE_DARK = 'rgb(20, 21, 21)';
-const SURFACE_DARK = 'rgb(31, 32, 32)';
-const TEXT_DARK = 'rgb(232, 230, 227)';
+const PAGE_LIGHT = 'rgb(251, 247, 242)';
+const PAGE_DARK = 'rgb(25, 22, 20)';
+const SURFACE_DARK = 'rgb(35, 32, 25)';
+const TEXT_DARK = 'rgb(241, 235, 228)';
 
 test.describe('lựa chọn ngôn ngữ và giao diện', () => {
   test('SPEC-5/AC-61 chưa lưu gì, máy sáng: menu có Ngôn ngữ (Tiếng Việt đang chọn) và Giao diện (Theo hệ thống đang chọn); nút Soạn thư; nền #f7f7f7', async ({ page }, testInfo) => {
@@ -71,7 +71,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-61') });
   });
 
-  test('SPEC-5/AC-65 chưa lưu gì, máy tối: nền #141515, thẻ danh sách #1f2020, chữ #e8e6e3, tương phản ≥ 4.5; logo hiện đủ', async ({ page }) => {
+  test('SPEC-5/AC-65 chưa lưu gì, máy tối: nền #191614, thẻ danh sách #232019, chữ #f1ebe4, tương phản ≥ 4.5; logo hiện đủ', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     expect(await pageBg(page)).toBe(PAGE_DARK);
@@ -84,7 +84,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-65') });
   });
 
-  test('SPEC-5/AC-66 máy tối, đã chọn Sáng: tải lại vẫn nền #f7f7f7; chọn Theo hệ thống thì nền #141515 ngay', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-66 máy tối, đã chọn Sáng: tải lại vẫn nền #fbf7f2; chọn Theo hệ thống thì nền #191614 ngay', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
@@ -158,26 +158,27 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   });
 
-  test('SPEC-5/AC-79 chế độ Tối: nút "Compose" nền #cf4416 chữ #ffffff, tương phản ≥ 4.5', async ({ page }) => {
+  test('SPEC-5/AC-79 chế độ Tối: nút "Compose" nền #b9795a chữ #1c120d, tương phản ≥ 4.5, không bóng', async ({ page }) => {
     await openInbox(page);
     await choose(page, 'Ngôn ngữ', /English/);
     await choose(page, 'Theme', /Dark/);
     // 4.0.0: ở 375 không còn ngăn kéo ☰; "Compose" là nút nổi do MailLayout truyền qua `bottomActions` (PLAN-6/TK-33).
     const create = page.getByRole('link', { name: 'Compose' }).first();
-    await expect.poll(() => bg(create)).toBe('rgb(207, 68, 22)');
-    expect(await fg(create)).toBe('rgb(255, 255, 255)');
-    expect(contrast('rgb(207, 68, 22)', 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => bg(create)).toBe('rgb(185, 121, 90)');
+    expect(await fg(create)).toBe('rgb(28, 18, 13)');
+    expect(contrast('rgb(185, 121, 90)', 'rgb(28, 18, 13)')).toBeGreaterThanOrEqual(4.5);
+    expect(await create.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-79') });
   });
 
-  test('SPEC-5/AC-13 đã chọn Sáng, máy tối: nền thẻ #ffffff, chữ #2b2c2c, màu nhấn #b8380f, Plus Jakarta Sans, chữ thân ≥ 14px', async ({ page }) => {
+  test('SPEC-5/AC-13 đã chọn Sáng, máy tối: nền thẻ #ffffff, chữ #2f2a26, màu nhấn #a84627, Plus Jakarta Sans, chữ thân ≥ 14px', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     await choose(page, 'Giao diện', /Sáng/);
     const rows = page.locator('.thread-list-rows');
     await expect.poll(() => bg(rows)).toBe('rgb(255, 255, 255)');
-    expect(await fg(page.locator('body'))).toBe('rgb(43, 44, 44)');
-    expect(await page.locator('html').evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim())).toBe('#b8380f');
+    expect(await fg(page.locator('body'))).toBe('rgb(47, 42, 38)');
+    expect(await page.locator('html').evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim())).toBe('#a84627');
     expect(await page.locator('body').evaluate((el) => [getComputedStyle(el).fontFamily, parseFloat(getComputedStyle(el).fontSize) >= 14])).toEqual([
       expect.stringContaining('Plus Jakarta Sans'),
       true,
@@ -185,17 +186,19 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-13-dark-os') });
   });
 
-  test('SPEC-5/AC-25 chế độ Sáng: bấm vào ô Tiêu đề thì viền thành #b8380f', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-25 chế độ Sáng: bấm vào ô Tiêu đề thì viền thành #bd5230 kèm vòng focus 0 0 0 4px rgb(226 83 31 / 28%)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/signature', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
     await page.goto('/mail/compose');
     const subject = page.getByLabel('Tiêu đề');
     await subject.click();
-    await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(184, 56, 15)');
+    await expect.poll(() => subject.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(189, 82, 48)');
+    expect(await subject.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('rgba(226, 83, 31, 0.28) 0px 0px 0px 4px');
   });
 
-  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b91c1c kẻ #e5e5e5', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-45 menu: Đổi mật khẩu, Chữ ký, Lịch sử bảo mật, hai nhóm Ngôn ngữ và Giao diện, rồi Đăng xuất chữ #b4483b kẻ #eadfd3', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
@@ -210,7 +213,7 @@ test.describe('lựa chọn ngôn ngữ và giao diện', () => {
       'Đăng xuất',
     ]);
     const logout = page.getByRole('menuitem', { name: 'Đăng xuất' });
-    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor])).toEqual(['rgb(185, 28, 28)', 'rgb(229, 229, 229)']);
+    expect(await logout.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor])).toEqual(['rgb(180, 72, 59)', 'rgb(234, 223, 211)']);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-45') });
     await page.getByRole('menuitem', { name: 'Lịch sử bảo mật' }).click();
     await expect(page).toHaveURL(/\/security-history$/);
@@ -263,6 +266,7 @@ test.describe('giao diện tiếng Anh', () => {
   test('SPEC-5/AC-62 đang soạn thư "Báo cáo", chọn English: không tải lại; "Compose", "Search mail", menu "Change password", "Security history", "Sign out"; thư giữ tiêu đề', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.route('**/api/mail/signature', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
     await page.goto('/mail/compose');
     const subject = page.getByLabel('Tiêu đề');
     await subject.fill('Báo cáo');
@@ -315,7 +319,7 @@ test.describe('giao diện tiếng Anh', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-64-drive') });
   });
 
-  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #1f2020', async ({ page }, testInfo) => {
+  test('SPEC-5/AC-69 form "Sự kiện mới" có tiêu đề "Họp nhóm": chọn English rồi Tối, form vẫn mở, "New event", "Title", nền form #2c2822', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'w1280');
     await mockAppsApi(page);
     await mockApi(page);
@@ -336,7 +340,7 @@ test.describe('giao diện tiếng Anh', () => {
     await expect(form).toBeVisible();
     await expect(form.getByRole('heading', { name: 'New event' })).toBeVisible();
     await expect(form.getByLabel('Title')).toHaveValue('Họp nhóm');
-    await expect.poll(() => bg(page.locator('.cal-form-dialog'))).toBe(SURFACE_DARK);
+    await expect.poll(() => bg(page.locator('.cal-form-dialog'))).toBe('rgb(44, 40, 34)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-69') });
   });
 
@@ -418,19 +422,14 @@ test.describe('shell chung 1.4 ở 1280', () => {
   });
   const barRect = (page: Page) => page.locator('header.session-bar').boundingBox();
 
-  test('SPEC-5/AC-20 thanh trên 52px nền #ffffff, viền dưới #e5e5e5, dải gradient 2px; ☰ trái logo, avatar "N" nền #3f4040 trong nút tài khoản', async ({ page }) => {
+  test('SPEC-5/AC-20 (1.5) thanh trên 60px nền #ffffff, viền dưới #eadfd3, không dải gradient; ☰ trái logo, avatar "N" nền #bd5230 trong nút tài khoản', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openInbox(page);
     const bar = page.locator('header.session-bar');
-    expect((await barRect(page))!.height).toBe(52);
+    expect((await barRect(page))!.height).toBe(60);
     expect(await bg(bar)).toBe('rgb(255, 255, 255)');
-    expect(await bar.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe('rgb(229, 229, 229)');
-    const strip = await bar.evaluate((el) => {
-      const style = getComputedStyle(el, '::after');
-      return { height: style.height, image: style.backgroundImage };
-    });
-    expect(strip.height).toBe('2px');
-    expect(strip.image).toContain('linear-gradient(90deg, rgb(243, 151, 72), rgb(236, 80, 62))');
+    expect(await bar.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe('rgb(234, 223, 211)');
+    expect(await bar.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none');
     const [toggle, logo, search, theme, account] = await Promise.all(
       [bar.getByRole('button', { name: '☰' }), bar.getByRole('link', { name: 'InApps' }), bar.getByRole('searchbox'), bar.getByRole('button', { name: 'Chế độ sáng/tối' }), bar.locator('[data-session-part="menu"]')].map((l) => l.boundingBox()),
     );
@@ -440,21 +439,21 @@ test.describe('shell chung 1.4 ở 1280', () => {
     expect(theme!.x + theme!.width).toBeLessThanOrEqual(account!.x);
     const avatar = bar.locator('.avatar');
     await expect(avatar).toHaveText('N');
-    expect(await bg(avatar)).toBe('rgb(63, 64, 64)');
+    expect(await bg(avatar)).toBe('rgb(189, 82, 48)');
     expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
     expect(await bar.locator('.avatar svg, .avatar img').count()).toBe(0);
     const current = bar.getByRole('link', { name: 'Hộp thư' });
-    expect(await bg(current)).toBe('rgb(255, 244, 237)');
+    expect(await bg(current)).toBe('rgb(251, 234, 223)');
     await logoLoaded(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-20') });
   });
 
-  test('SPEC-5/AC-145 chế độ Tối: nền avatar #cf4416 (không phải #3f4040), chữ trắng', async ({ page }) => {
+  test('SPEC-5/AC-145 chế độ Tối: nền avatar #b9795a (không phải #bd5230), chữ #1c120d', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInbox(page);
     const avatar = page.locator('header.session-bar .avatar');
-    expect(await bg(avatar)).toBe('rgb(207, 68, 22)');
-    expect(await fg(avatar)).toBe('rgb(255, 255, 255)');
+    expect(await bg(avatar)).toBe('rgb(185, 121, 90)');
+    expect(await fg(avatar)).toBe('rgb(28, 18, 13)');
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-145') });
   });
 
@@ -476,17 +475,17 @@ test.describe('shell chung 1.4 ở 1280', () => {
     await expect(page.getByRole('menuitemradio', { name: /Tối/ })).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('SPEC-5/AC-50 bấm ☰ thì sidebar 208px ẩn, nội dung rộng ra; bấm lần nữa hiện lại', async ({ page }) => {
+  test('SPEC-5/AC-50 bấm ☰ thì sidebar 220px ẩn, nội dung rộng ra; bấm lần nữa hiện lại', async ({ page }) => {
     await openInbox(page);
     const sidebar = page.getByRole('navigation', { name: 'Các danh sách thư' });
     const content = page.locator('.app-shell-content');
-    expect((await sidebar.boundingBox())!.width).toBe(208);
-    expect(await bg(sidebar)).toBe('rgb(240, 240, 240)');
+    expect((await sidebar.boundingBox())!.width).toBe(220);
+    expect(await bg(sidebar)).toBe(PAGE_LIGHT); // SRC-158#L65: sidebar nền page
     const before = (await content.boundingBox())!.width;
     await page.getByRole('button', { name: '☰' }).click();
     await expect(sidebar).toHaveCount(0);
     expect((await content.boundingBox())!.width).toBeGreaterThan(before);
-    expect((await barRect(page))!.height).toBe(52);
+    expect((await barRect(page))!.height).toBe(60);
     await page.getByRole('button', { name: '☰' }).click();
     await expect(sidebar).toBeVisible();
   });
@@ -503,18 +502,19 @@ test.describe('shell chung 1.4 ở 375', () => {
     );
   const bar = (page: Page) => page.locator('header.session-bar');
   const icon = (page: Page) => bar(page).getByRole('button', { name: 'Tìm kiếm' });
-  // Mọi nút, liên kết, ô nhập của thanh trên nằm trong 52px đầu trang: không có hàng thứ hai.
+  // Mọi nút, liên kết, ô nhập của thanh trên nằm trong 56px (dưới 768) hay 60px (từ 768) đầu trang: không có hàng thứ hai (SRC-158#L64).
   const oneRow = async (page: Page) => {
+    const barHeight = page.viewportSize()!.width >= 768 ? 60 : 56;
     const box = (await bar(page).boundingBox())!;
-    expect(box.height).toBe(52);
+    expect(box.height).toBe(barHeight);
     for (const el of await bar(page).locator('a, button, input').all()) {
       const rect = (await el.boundingBox())!;
       expect(rect.y).toBeGreaterThanOrEqual(box.y);
-      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + barHeight);
     }
   };
 
-  test('SPEC-5/AC-135 thanh trên một hàng 52px (logo, icon tìm, nút tài khoản), dải gradient 2px nằm ngay dưới thanh (không chiếm bố cục, không che nút); icon tìm mở thanh tìm phủ 52px rộng hết khung nhìn, ô nhập có tiêu điểm; Enter tìm rồi thanh tìm đóng', async ({ page }) => {
+  test('SPEC-5/AC-135 thanh trên một hàng 56px (logo, icon tìm, nút tài khoản), không dải gradient; icon tìm mở thanh tìm phủ 56px rộng hết khung nhìn, ô nhập có tiêu điểm; Enter tìm rồi thanh tìm đóng', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await searchResults(page);
     await openInbox(page);
@@ -526,15 +526,13 @@ test.describe('shell chung 1.4 ở 375', () => {
     await expect(bar(page).getByRole('link', { name: 'InApps' })).toBeVisible();
     await expect(icon(page)).toBeVisible();
     await expect(bar(page).locator('[data-session-part="menu"]')).toBeVisible();
-    // Đo vị trí của dải gradient: top bằng chiều cao thanh trên, cao 2px, không đẩy bố cục (vùng nội dung bắt đầu ngay dưới thanh) và không che nút nào.
+    // Không dải gradient: vùng nội dung bắt đầu ngay dưới thanh trên 56px và không nút nào tràn ra ngoài thanh.
     const geometry = await bar(page).evaluate((el) => {
-      const strip = getComputedStyle(el, '::after');
       const header = el.getBoundingClientRect();
-      return { top: parseFloat(strip.top), height: strip.height, image: strip.backgroundImage, shellTop: document.querySelector('.app-shell')!.getBoundingClientRect().top - header.top, headerHeight: header.height };
+      return { content: getComputedStyle(el, '::after').content, shellTop: document.querySelector('.app-shell')!.getBoundingClientRect().top - header.top, headerHeight: header.height };
     });
-    expect(geometry.top).toBe(geometry.headerHeight);
-    expect(geometry.height).toBe('2px');
-    expect(geometry.image).toContain('linear-gradient(90deg, rgb(243, 151, 72), rgb(236, 80, 62))');
+    expect(geometry.content).toBe('none');
+    expect(geometry.headerHeight).toBe(56);
     expect(geometry.shellTop).toBe(geometry.headerHeight);
     for (const el of await bar(page).locator('a, button').all()) {
       const rect = (await el.boundingBox())!;
@@ -544,7 +542,7 @@ test.describe('shell chung 1.4 ở 375', () => {
     await icon(page).click();
     const overlay = bar(page).locator('.search-overlay');
     const [barBox, overlayBox] = [(await bar(page).boundingBox())!, (await overlay.boundingBox())!];
-    expect(overlayBox.height).toBe(52);
+    expect(overlayBox.height).toBe(56);
     expect(overlayBox.x).toBe(0);
     expect(overlayBox.width).toBe(page.viewportSize()!.width);
     expect(overlayBox.y).toBe(barBox.y);
@@ -597,14 +595,14 @@ test.describe('shell chung 1.4 ở 375', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-136') });
   });
 
-  test('SPEC-5/AC-02 (phần shell, TK-38) /inbox: không sidebar, ngăn kéo hay ☰; thanh dưới cố định cao 56px ở đáy khung nhìn có Hộp thư (đang mở), Lịch, Drive với icon và nhãn 11px; vùng nội dung chừa đệm đáy', async ({ page }) => {
+  test('SPEC-5/AC-02 (phần shell, TK-38) /inbox: không sidebar, ngăn kéo hay ☰; thanh dưới cố định cao 60px ở đáy khung nhìn có Hộp thư (đang mở, viên thuốc nền #fbeadf sau icon), Lịch, Drive với icon và nhãn 11px; nút nổi 56px bo 20; vùng nội dung chừa đệm đáy', async ({ page }) => {
     await openInbox(page);
     await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'Các danh sách thư' })).toHaveCount(0);
     const nav = page.locator('.app-bottom-nav');
     const box = (await nav.boundingBox())!;
-    expect(box.height).toBe(56);
+    expect(box.height).toBe(60);
     expect(box.y + box.height).toBe(page.viewportSize()!.height);
     expect(box.width).toBe(page.viewportSize()!.width);
     const links = nav.getByRole('link');
@@ -612,7 +610,11 @@ test.describe('shell chung 1.4 ở 375', () => {
     await expect(links.nth(0)).toHaveAttribute('aria-current', 'page');
     expect(await links.nth(0).locator('.app-nav-label').evaluate((el) => getComputedStyle(el).fontSize)).toBe('11px');
     await expect(links.nth(0).locator('svg')).toBeVisible();
-    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16 + 56 + 16); // /inbox có nút nổi Soạn thư 56px: SPEC-5/R-22, ASM-12, PLAN-6/RZ-25
+    expect(await links.nth(0).locator('.app-nav-icon').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(251, 234, 223)');
+    const fabBox = (await page.locator('.floating-action').boundingBox())!;
+    expect([fabBox.width, fabBox.height, box.y - (fabBox.y + fabBox.height)]).toEqual([56, 56, 16]);
+    expect(await page.locator('.floating-action').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('20px');
+    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(60 + 16 + 56 + 16); // /inbox có nút nổi Soạn thư 56px: SPEC-5/R-22, ASM-12, PLAN-6/RZ-25
     await page.keyboard.press('Tab');
     await links.nth(1).focus();
     await page.keyboard.press('Enter');
@@ -647,11 +649,11 @@ test.describe('shell chung 1.4 ở 375', () => {
     await page.goto('/admin/accounts');
     await expect(page.locator('.view-row')).toBeVisible();
     // Admin không có nút nổi: đệm đáy chỉ 56+16.
-    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(56 + 16);
+    expect(await page.locator('.app-shell-content').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBe(60 + 16);
     await naturalAtAnyPadding(page, 1);
   });
 
-  test('SPEC-5/AC-140 (phần shell, TK-38) 767 là bố cục 375 (thanh dưới, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, bộ chuyển ứng dụng, nút sáng/tối, không thanh dưới)', async ({ page }) => {
+  test('SPEC-5/AC-140 (phần shell, TK-38) 767 là bố cục 375 (thanh dưới, không ☰, không sidebar); 768 là bố cục có sidebar (☰, sidebar 220px, bộ chuyển ứng dụng, nút sáng/tối, không thanh dưới); 768 và 1039 một cột danh sách rộng 548 và 819 không khung đọc cố định; 1040 ba cột 220, 380, 440', async ({ page }) => {
     await openInbox(page);
     await page.setViewportSize({ width: 767, height: 700 });
     await expect(page.locator('.app-bottom-nav')).toBeVisible();
@@ -661,9 +663,22 @@ test.describe('shell chung 1.4 ở 375', () => {
     await page.setViewportSize({ width: 768, height: 700 });
     await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '☰' })).toBeVisible();
-    expect((await page.getByRole('navigation', { name: 'Các danh sách thư' }).boundingBox())!.width).toBe(208);
+    expect((await page.getByRole('navigation', { name: 'Các danh sách thư' }).boundingBox())!.width).toBe(220);
     await expect(page.getByRole('button', { name: 'Chế độ sáng/tối' })).toBeVisible();
     await oneRow(page);
+    // SPEC-5/AC-140, AC-141, ASM-16: 768 và 1039 một cột (danh sách), 1040 ba cột 220 / 380 / 440.
+    const widths = async () => ({
+      list: (await page.locator('.mail-list-pane').boundingBox())!.width,
+      reader: await page.locator('.mail-reader-pane').isVisible(),
+      readerWidth: (await page.locator('.mail-reader-pane').boundingBox())?.width ?? 0,
+    });
+    expect(await widths()).toEqual({ list: 548, reader: false, readerWidth: 0 });
+    await page.setViewportSize({ width: 1039, height: 700 });
+    expect(await widths()).toEqual({ list: 819, reader: false, readerWidth: 0 });
+    await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
+    await page.setViewportSize({ width: 1040, height: 700 });
+    expect(await widths()).toEqual({ list: 380, reader: true, readerWidth: 440 });
+    await page.screenshot({ path: shot(page, 'SPEC-5-AC-140-1040') });
   });
 });
 
@@ -679,7 +694,7 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
     test.skip(testInfo.project.name !== 'w1280');
   });
 
-  test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fff4ed; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
+  test('SPEC-5/AC-49 Lịch: sidebar chỉ nút "Tạo sự kiện", thanh trên không ô tìm, mục Lịch nền #fbeadf; Drive: New, My Drive, Recent, Starred, Trash, thanh dung lượng cuối, ô tìm Drive nhận phím /; AC-53 Lịch không ô tìm', async ({ page }) => {
     await mockApi(page);
     await mockAppsApi(page);
     await page.goto('/inbox');
@@ -689,8 +704,8 @@ test.describe('Lịch và Drive trong shell 1.4 ở 1280', () => {
     await expect(calendar.getByRole('button')).toHaveText(['Tạo sự kiện']);
     await expect(calendar.getByRole('link')).toHaveCount(0);
     await expect(page.getByRole('searchbox')).toHaveCount(0);
-    expect(await bg(switcher(page).getByRole('link', { name: 'Lịch' }))).toBe('rgb(255, 244, 237)');
-    expect((await calendar.boundingBox())!.width).toBe(208);
+    expect(await bg(switcher(page).getByRole('link', { name: 'Lịch' }))).toBe('rgb(251, 234, 223)');
+    expect((await calendar.boundingBox())!.width).toBe(220);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-49-calendar') });
     await switcher(page).getByRole('link', { name: 'Drive' }).click();
     const drive = page.getByRole('navigation', { name: 'Drive' });
@@ -746,7 +761,7 @@ test.describe('Lịch và Drive trong shell 1.4 ở 375', () => {
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-53') });
   });
 
-  test('SPEC-5/AC-56 tên 80 ký tự, /drive: thanh trên một hàng 52px (logo, icon tìm Drive, nút tài khoản cắt một dòng), không ☰; bấm icon tìm thì thanh tìm phủ rộng hết khung nhìn với ô "Tìm trong Drive"; không cuộn ngang', async ({ page }) => {
+  test('SPEC-5/AC-56 tên 80 ký tự, /drive: thanh trên một hàng 56px (logo, icon tìm Drive, nút tài khoản cắt một dòng), không ☰; bấm icon tìm thì thanh tìm phủ rộng hết khung nhìn với ô "Tìm trong Drive"; không cuộn ngang', async ({ page }) => {
     await mockApi(page);
     await mockAppsApi(page);
     await page.route('**/api/auth/session', (route) =>
@@ -757,11 +772,11 @@ test.describe('Lịch và Drive trong shell 1.4 ở 375', () => {
     await expect(header.getByRole('button', { name: 'Tìm kiếm' })).toBeVisible();
     await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
     const box = (await header.boundingBox())!;
-    expect(box.height).toBe(52);
+    expect(box.height).toBe(56);
     for (const el of await header.locator('a, button, input').all()) {
       const rect = (await el.boundingBox())!;
       expect(rect.y).toBeGreaterThanOrEqual(box.y);
-      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 56);
     }
     expect(await header.locator('[data-session-part="name"]').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await noScrollX(page);
@@ -769,7 +784,7 @@ test.describe('Lịch và Drive trong shell 1.4 ở 375', () => {
     const search = page.getByRole('searchbox', { name: 'Tìm trong Drive' });
     await expect(search).toBeFocused();
     const rect = (await search.boundingBox())!;
-    expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 52);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + 56);
     expect(rect.width).toBeGreaterThanOrEqual(375 - 2 * 16 - 60);
     await noScrollX(page);
     await page.screenshot({ path: shot(page, 'SPEC-5-AC-56-drive') });
@@ -800,14 +815,14 @@ test.describe('ngưỡng 768 của Lịch và Drive', () => {
   };
 
   for (const [path, fab, sidebar, scroller] of [['/calendar', 'Tạo sự kiện', 'Lịch', '.cal-grid'], ['/drive', 'New', 'Drive', '.drive-list']] as const) {
-    test(`SPEC-5/AC-155 ${path}: 767 là bố cục 375 (thanh dưới 56px, nút ${fab} nổi, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 208px, không thanh dưới); không cuộn ngang`, async ({ page }) => {
+    test(`SPEC-5/AC-155 ${path}: 767 là bố cục 375 (thanh dưới 60px, nút ${fab} nổi, không ☰, không sidebar); 768 là bố cục 1280 (☰, sidebar 220px, không thanh dưới); không cuộn ngang`, async ({ page }) => {
       await mockApi(page);
       await mockAppsApi(page);
       await mockWeekAndTwentyFiles(page);
       await page.goto(path);
       await page.setViewportSize({ width: 767, height: 700 });
       await expect(page.locator('.app-bottom-nav')).toBeVisible();
-      expect((await page.locator('.app-bottom-nav').boundingBox())!.height).toBe(56);
+      expect((await page.locator('.app-bottom-nav').boundingBox())!.height).toBe(60);
       await expect(page.getByRole('button', { name: fab })).toHaveClass(/floating-action/);
       await expect(page.getByRole('button', { name: '☰' })).toHaveCount(0);
       await expect(page.locator('.app-shell-menu')).toHaveCount(0);
@@ -816,16 +831,16 @@ test.describe('ngưỡng 768 của Lịch và Drive', () => {
       await page.setViewportSize({ width: 768, height: 700 });
       await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
       await expect(page.getByRole('button', { name: '☰' })).toBeVisible();
-      expect((await page.locator('.app-shell-menu').boundingBox())!.width).toBe(208);
+      expect((await page.locator('.app-shell-menu').boundingBox())!.width).toBe(220);
       await expect(page.locator('.floating-action')).toHaveCount(0);
-      // ASM-16: ở 768 lưới tuần / bảng Drive rộng hơn vùng nội dung 560px thì cuộn ngang bên trong chính nó.
+      // ASM-16: ở 768 lưới tuần / bảng Drive rộng hơn vùng nội dung 548px thì cuộn ngang bên trong chính nó.
       const inner = page.locator(scroller);
       await expect(inner).toBeVisible();
       await expect(page.getByText(path === '/calendar' ? 'Sự kiện ngày 7' : 'tep-20.pdf').first()).toBeAttached();
-      // Nội dung thật vừa 526px nên chưa tràn; ép phần tử bên trong rộng 900px (> 560px) để kiểm cơ chế: tràn thì cuộn trong chính phần tử, trang không cuộn.
+      // Nội dung thật vừa 526px nên chưa tràn; ép phần tử bên trong rộng 900px (> 548px) để kiểm cơ chế: tràn thì cuộn trong chính phần tử, trang không cuộn.
       await page.addStyleTag({ content: `${path === '/calendar' ? '.cal-grid .fc' : '.drive-table'} { min-width: 900px; }` });
       const { scrollWidth, clientWidth, overflowX } = await inner.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, overflowX: getComputedStyle(el).overflowX }));
-      expect(clientWidth).toBeLessThanOrEqual(560);
+      expect(clientWidth).toBeLessThanOrEqual(548);
       expect(scrollWidth).toBeGreaterThanOrEqual(900);
       expect(overflowX).toBe('auto');
       await noScrollX(page);

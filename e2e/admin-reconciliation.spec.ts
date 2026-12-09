@@ -103,7 +103,7 @@ test.describe('Đối soát', () => {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await mockAdmin(page, {
         v3: {
-          reconciliation: async () => (ran ? (await delay(500), report([threeItems[0]])) : report(before)),
+          reconciliation: async () => (ran ? (await delay(3000), report([threeItems[0]])) : report(before)),
           reconciliationRun: async () => {
             runs += 1;
             await delay(500);

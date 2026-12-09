@@ -28,19 +28,36 @@ function participants(row: ThreadRowData, view: MailView): { names: string[]; mo
   return { names: row.senders.map((sender) => sender.name), more: row.moreSenders };
 }
 
+// SPEC-5/R-03 (ASM-08): địa chỉ để chọn tông là địa chỉ người gửi đầu tiên (Sent: người nhận đầu tiên), đã đổi sang chữ nhỏ; chữ cái là chữ cái Unicode
+// đầu của tên hiển thị, không có thì của địa chỉ, không có chữ cái nào thì "?". Địa chỉ người gửi chưa có trong dữ liệu API thì băm tên (xem báo cáo TK-43).
+const firstLetter = (text: string) => text.match(/\p{L}\p{M}*/u)?.[0];
+export function avatarOf(row: ThreadRowData, view: MailView): { letter: string; tone: number } {
+  const first = view === 'sent' ? undefined : row.senders[0];
+  const name = first?.name ?? '';
+  const address = view === 'sent' ? (row.recipients?.[0] ?? '') : (first?.address ?? first?.name ?? '');
+  let hash = 0;
+  for (const ch of address.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
+  return { letter: firstLetter(name) ?? firstLetter(address) ?? '?', tone: hash % 5 };
+}
+
 export function ThreadRow({ row, view, now, timeZone, busy, selected = false, onAction }: ThreadRowProps) {
   // SPEC-3/R-08: Sent không bao giờ có dấu chưa đọc.
   const showUnread = row.unread && view !== 'sent';
   const navigate = useNavigate();
   // SPEC-3/R-09, SPEC-5/R-01, R-11: bấm bất kỳ chỗ nào của dòng (hoặc Enter khi dòng có tiêu điểm) mở hội thoại; view đi kèm trong ?view= của URL
-  // (F5 và link giữ đúng view). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
-  const open = () => navigate(conversationPath(row.threadId, undefined, view));
+  // (F5 và link giữ đúng view); `resolveFocus` nhờ route ghi ?focus= là id thư mới nhất sau khi hội thoại tải xong (SPEC-5/AC-157). Nút thao tác chặn lan sự kiện nên không mở hội thoại.
+  const open = () => navigate(conversationPath(row.threadId, undefined, view), { state: { resolveFocus: true } });
   const { names, more } = participants(row, view);
+  const avatar = avatarOf(row, view);
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
     if (event.key === 'Enter' && event.target === event.currentTarget) open();
   };
   return (
     <li className={showUnread ? 'thread-row thread-row-unread' : 'thread-row'} data-thread-id={row.threadId} data-unread={showUnread} data-selected={selected || undefined} tabIndex={0} onClick={open} onKeyDown={onKeyDown}>
+      {/* SPEC-5/R-03 (SRC-158#L50, ASM-08): avatar tròn 44px ở đầu thẻ, trước chấm chưa đọc; trang trí nên ẩn với trình đọc màn hình. */}
+      <span aria-hidden="true" className="thread-row-avatar" data-tone={avatar.tone}>
+        {avatar.letter}
+      </span>
       {/* SPEC-5/R-03 (SRC-152#L27): chấm chưa đọc 6px đứng đầu dòng, trước người gửi; thư đã đọc không có chấm (chỗ trống giữ thẳng hàng). */}
       {showUnread ? <span role="img" aria-label={threadListStrings.unread} className="thread-row-dot" /> : <span aria-hidden="true" className="thread-row-dot-spacer" />}
       {/* SPEC-5/R-03: người gửi và số thư chung một cột, tối đa ba tên rồi "+N", số thư "(N)" ngay sau (chỉ hội thoại từ 2 thư, SRC-152#L27). */}

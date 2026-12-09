@@ -1,0 +1,12 @@
+* { box-sizing: border-box; margin: 0px; }
+.side { width: 220px; flex: 0 0 auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--page); }
+.compose { height: 46px; border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary); font: 700 14px var(--font); border: 0px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; box-shadow: rgba(150, 80, 40, 0.18) 0px 3px 10px; }
+.nav { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r); font-weight: 600; color: var(--muted); }
+.nav i { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-style: normal; font-size: 14px; }
+.nav em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 700; }
+.nav.on { background: var(--accent-soft); color: var(--accent-soft-text); }
+.nav .i1 { background: var(--c-inbox); color: var(--c-inbox-t); }
+.nav .i2 { background: var(--c-sent); color: var(--c-sent-t); }
+.nav .i3 { background: var(--c-spam); color: var(--c-spam-t); }
+.nav .i4 { background: var(--c-trash); color: var(--c-trash-t); }
+.nav .i5 { background: var(--c-imp); color: var(--c-imp-t); }

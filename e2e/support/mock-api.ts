@@ -6,7 +6,7 @@ export interface MockThread {
   internalDate: number;
   subject: string;
   snippet: string;
-  senders: { name: string; isSelf: boolean }[];
+  senders: { name: string; isSelf: boolean; address?: string }[];
   moreSenders: number;
   messageCount: number;
   unread: boolean;

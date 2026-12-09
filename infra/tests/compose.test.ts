@@ -598,6 +598,8 @@ describe('web-static-entrypoint.sh', () => {
       expect(readdirSync(target).filter((name) => name.startsWith('.config.json'))).toEqual([]);
     } finally {
       chmodSync(join(source, 'khoa'), 0o755);
+      // GNU cp (Linux) để lại target/khoa quyền 000 khi chép hỏng; mở lại để chạy lại và dọn được (DM-43).
+      if (existsSync(join(target, 'khoa'))) chmodSync(join(target, 'khoa'), 0o755);
     }
     expect(run().status).toBe(0);
     const first = listing(target);

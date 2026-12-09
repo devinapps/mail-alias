@@ -91,7 +91,9 @@ export const strings = {
       columns: { address: 'Địa chỉ', state: 'Trạng thái', load: 'Tải', actions: 'Thao tác' },
       states: { enabled: 'Đang bật', disabled: 'Đã tắt' } as Record<string, string>,
       // PLAN-7/TK-12, SPEC-6/UI-24..UI-32, UI-57, UI-58: thao tác trên hàng hub, sức chứa, kiểm delegation (3.0.0).
-      actions: { disable: 'Tắt hub', enable: 'Bật hub', editCapacity: 'Sửa sức chứa' },
+      actions: { disable: 'Tắt hub', enable: 'Bật hub', editCapacity: 'Sửa sức chứa', deletePermanently: 'Xóa hẳn hub' },
+      // SPEC-6/UI-66, UI-67: lỗi khi xóa hẳn hub. Chữ đã có, màn xóa hẳn chưa nối (chưa có nút).
+      deleteErrors: { HUB_HAS_ACCOUNTS: 'Không xóa được: hub còn alias. Hãy xóa các alias trước.', HUB_NOT_DISABLED: 'Hãy tắt hub trước khi xóa.', HUB_BUSY: 'Hub đang có thao tác chạy. Hãy thử lại sau.' },
       full: 'Không nhận alias mới',
       disableConfirm: (address: string) => `Tắt hub ${address}? Hub sẽ không nhận alias mới. Bật lại cần app vẫn mạo danh được hộp thư này.`,
       toggleErrors: {
