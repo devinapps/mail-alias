@@ -60,22 +60,32 @@ test('SPEC-12/AC-09 Theo hệ thống, máy đổi Tối rồi Sáng khi đang m
 });
 
 test.describe('SPEC-12/AC-11, AC-12 /login lấy màu page, màn có thanh trên lấy màu surface', () => {
-  test('SPEC-12/AC-11 máy Sáng: /login #fbf7f2; sau đăng nhập /change-password và /inbox #ffffff', async ({ page, context }) => {
+  test('SPEC-12/AC-11 máy Sáng: /login #fbf7f2; đăng nhập trên cùng trang rồi /inbox và /change-password #ffffff, không tải lại trang', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.includes('w375'), 'menu tài khoản kiểm ở bề rộng 1280');
     await page.emulateMedia({ colorScheme: 'light' });
-    await mockAuth(page, { session: 'anonymous' });
+    await mockAuth(page, {
+      session: 'anonymous',
+      login: () => ({ role: 'alias', displayName: 'Nguyen An', mustChangePassword: false, resetNotices: [] }),
+    });
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible();
     await expectColor(page, '#fbf7f2');
+    await page.evaluate(() => ((window as unknown as { __marker: string }).__marker = 'giu-nguyen-trang'));
 
-    const signedIn = await context.newPage();
-    await signedIn.emulateMedia({ colorScheme: 'light' });
-    await mockApi(signedIn, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
-    await signedIn.goto('/change-password');
-    await expect(signedIn.getByRole('button', { name: 'Đổi mật khẩu' })).toBeVisible();
-    await expectColor(signedIn, '#ffffff');
-    await signedIn.goto('/inbox');
-    await expect(signedIn.locator('.thread-list-rows')).toBeVisible();
-    await expectColor(signedIn, '#ffffff');
+    // Từ đây phiên là alias (route đăng ký sau thắng route trước); đăng nhập bằng form, router chuyển trang trong app.
+    await mockApi(page, { threads: () => ({ threads: [thread(1)], nextCursor: null }) });
+    await page.getByLabel('Địa chỉ email').fill('an@example.test');
+    await page.getByLabel('Mật khẩu').fill('Mat-khau-1');
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await expect(page).toHaveURL(/\/inbox/);
+    await expect(page.locator('.thread-list-rows')).toBeVisible();
+    await expectColor(page, '#ffffff');
+
+    await page.locator('header.session-bar [data-session-part="menu"]').click();
+    await page.getByRole('menuitem', { name: 'Đổi mật khẩu' }).click();
+    await expect(page).toHaveURL(/\/change-password/);
+    await expectColor(page, '#ffffff');
+    expect(await page.evaluate(() => (window as unknown as { __marker?: string }).__marker)).toBe('giu-nguyen-trang');
   });
 
   test('SPEC-12/AC-12 máy Tối, Theo hệ thống: /login #191614', async ({ page }) => {

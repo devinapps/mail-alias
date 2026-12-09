@@ -41,6 +41,13 @@ describe('themeColorFor (SPEC-12/R-04)', () => {
     expect(themeColorFor(true, '/login')).toBe('#191614');
   });
 
+  it('SPEC-12/AC-11 /login/ (gạch cuối) và /Login (hoa thường) vẫn là trang đăng nhập nên lấy màu page, như router', () => {
+    for (const path of ['/login/', '/Login', '/LOGIN/']) {
+      expect(themeColorFor(false, path), path).toBe('#fbf7f2');
+      expect(themeColorFor(true, path), path).toBe('#191614');
+    }
+  });
+
   it('route khác, kể cả /change-password và /inbox, lấy màu surface: #ffffff khi Sáng, #232019 khi Tối', () => {
     for (const path of ['/inbox', '/change-password', '/calendar', '/drive', '/admin/accounts', '/security-history', '/login/x']) {
       expect(themeColorFor(false, path), path).toBe('#ffffff');

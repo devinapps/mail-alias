@@ -1,3 +1,4 @@
+import { matchPath } from 'react-router';
 import { preferencesStore } from './preferences';
 
 // PLAN-11/TK-03 (CMP-04, RZ-04), SPEC-12/R-04: thẻ meta theme-color theo giao diện đang áp dụng (SPEC-5/R-18) và route.
@@ -5,7 +6,10 @@ import { preferencesStore } from './preferences';
 const PAGE = { light: '#fbf7f2', dark: '#191614' } as const;
 const SURFACE = { light: '#ffffff', dark: '#232019' } as const;
 
-export const themeColorFor = (dark: boolean, pathname: string): string => (pathname === '/login' ? PAGE : SURFACE)[dark ? 'dark' : 'light'];
+// matchPath khớp như router: /login/ và /Login cũng là trang đăng nhập.
+const isLogin = (pathname: string) => matchPath({ path: '/login', end: true }, pathname) !== null;
+
+export const themeColorFor = (dark: boolean, pathname: string): string => (isLogin(pathname) ? PAGE : SURFACE)[dark ? 'dark' : 'light'];
 
 interface RouterLike {
   state: { location: { pathname: string } };
