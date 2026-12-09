@@ -1,3 +1,9 @@
+---
+review_of: SPEC-12
+version: 0.1.1
+reviewed_hash: sha256:9dfe53f588f38c329f6cd4ae
+---
+
 # Review SPEC-12 0.1.1
 
 - Reviewer: Claude (subagent độc lập, không có lịch sử hội thoại), chỉ đọc
