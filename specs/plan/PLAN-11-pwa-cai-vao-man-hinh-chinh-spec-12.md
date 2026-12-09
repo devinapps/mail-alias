@@ -68,6 +68,7 @@ Không có API backend. Các tệp tĩnh công khai:
 | Code | Question | Options | Chosen | Source |
 | --- | --- | --- | --- | --- |
 | DEC-01 | Icon lấy từ đâu | tự vẽ; xuất từ logo InApps trên nền #ffffff; owner đưa file | Claude tải logo ở URL của SPEC-5/AC-44, đặt trên nền #ffffff không đảo màu, gửi ảnh cho owner xem trước khi vào repo | SRC-162#L27 |
+| DEC-02 | Logo trong icon | chỉ hình tròn của logo (72% ô, 60% ở bản maskable); cả logo ngang | Phương án A: chỉ hình tròn | SRC-164#L19 |
 
 ## 7. Tasks
 
@@ -82,9 +83,9 @@ Không có API backend. Các tệp tĩnh công khai:
 
 - TK-04 là test canh giữ: SPEC-12/R-05 hiện đã đúng vì app chưa đăng ký service worker, nên test này xanh ngay từ đầu, không có bước đỏ trước. Test chỉ có giá trị chặn lỗi sau này.
 - TK-02 và TK-03 cùng sửa `apps/web/index.html`, nên Depends ghi thứ tự thật chứ không chỉ nhu cầu test; TK-04 chỉ cần TK-02 (đã có app chạy được) nên chạy song song với TK-03.
-- Icon (TK-01): owner chọn phương án A, chỉ hình tròn của logo InApps chiếm 72% ô vuông (60% ở bản maskable) trên nền #ffffff; không dùng logo ngang vì chữ quá nhỏ ở 192 và 180. Lựa chọn này nói trong chat của owner (2026-12-09), chưa có SRC; nếu cần giữ làm nguồn thì thêm SRC owner-answers.
+- Icon (TK-01): owner chọn phương án A, chỉ hình tròn của logo InApps chiếm 72% ô vuông (60% ở bản maskable) trên nền #ffffff; không dùng logo ngang vì chữ quá nhỏ ở 192 và 180. Lựa chọn của owner ghi ở SRC-164#L19 (draft, chờ owner duyệt).
 - TK-02: SPEC-12/AC-01 chạy xanh ở Chromium và WebKit (w1280, w375, webkit-w1280); Firefox không khởi động được trên máy dev này (`browserType.launch` thất bại với firefox-1555), nên SPEC-12/AC-01 chưa chạy ở Firefox. Cần chạy lại ở Firefox trước khi merge main.
-- TK-03: e2e theme-color xanh ở w1280, w375 và webkit-w1280 (SPEC-12/AC-06 bỏ qua ở w375 vì kiểm menu tài khoản ở 1280); chưa chạy ở Firefox (xem ghi chú TK-02). SPEC-12/AC-11 kiểm /login rồi /change-password và /inbox ở phiên alias mở trang thứ hai, chưa kiểm chuyển SPA từ /inbox đăng xuất về /login không tải lại (điểm review còn mở); unit test theme-color.test.ts có ca đổi route không tải lại.
+- TK-03: e2e theme-color xanh ở w1280, w375 và webkit-w1280 (SPEC-12/AC-06 bỏ qua ở w375 vì kiểm menu tài khoản ở 1280); chưa chạy ở Firefox (xem ghi chú TK-02). SPEC-12/AC-11 đăng nhập bằng form trên cùng một trang rồi chuyển /inbox và /change-password trong app, không tải lại (router thật); SPEC-12/AC-11 cũng bỏ qua ở w375. Chưa có e2e cho chuyển SPA từ /inbox đăng xuất về /login (điểm review SPEC-12 còn mở); unit test theme-color.test.ts có ca đổi route không tải lại. Theo review code: /login/ (gạch cuối) và /Login cũng lấy màu page, khớp với router (matchPath); SPEC-12/R-04 chỉ nói "/login", biên này chưa có AC riêng, được giữ trong test tên theo SPEC-12/AC-11. Cảnh báo T13 ở e2e/pwa-theme-color.spec.ts là báo nhầm: `expect` nằm trong hàm trợ giúp `expectColor`; cảnh báo CC09 là `test.skip` có chủ đích cho w375.
 - TK-04: SPEC-12/AC-10 xanh ở w1280, w375 và webkit-w1280; chưa chạy ở Firefox. Đã kiểm test có bắt được lỗi: thêm tạm một Cache Storage `app-shell` thì test đỏ (tệp thử đã xóa).
 - Không khai `lanes` nên PLAN một luồng.
 - Chưa phủ bằng task, theo SPEC-12/§11: kiểm tay SPEC-12/N-01 trên Chrome Android và Safari iPhone thật (spike SPEC-12/ASM-09). Kết quả ghi thành SRC kind spike; nếu iOS bỏ qua theme-color thì phải revise SPEC-12 (SPEC-12/R-04, SPEC-12/F-01 bước 4) rồi sửa PLAN này.
