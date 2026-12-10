@@ -53,7 +53,17 @@ const hitsItself = (locator: Locator) =>
     return hit === element || element.contains(hit);
   });
 // Mục mờ là aria-disabled nên Playwright không coi là bấm được; bấm thẳng (chuột thật, giữa mục) để kiểm trang không đổi.
-const press = (item: Locator) => item.click({ force: true });
+// Logo tải từ inapps.net không có bề rộng cố định: khi tải xong, bộ chuyển ứng dụng bên phải nó dịch ngang. Bấm ép (force) không chờ phần tử đứng yên nên
+// nếu logo về giữa lúc tính toạ độ và lúc bấm, cú bấm rơi vào logo (đổi trang) thay vì mục. Chờ logo tải xong (thành công hay lỗi) trước khi bấm hay chạm.
+const logoSettled = (item: Locator) =>
+  item
+    .page()
+    .locator('.session-bar-brand img')
+    .evaluate((img: HTMLImageElement) => (img.complete ? true : new Promise((resolve) => (img.addEventListener('load', resolve, { once: true }), img.addEventListener('error', resolve, { once: true })))));
+const press = async (item: Locator) => {
+  await logoSettled(item);
+  await item.click({ force: true });
+};
 
 test.describe('khung quản trị 5.0.0', () => {
   test('SPEC-6/AC-01 admin "Cường" ở 1280 mở /admin: /admin/accounts, ☰ bên trái logo, "Quản trị" là mục mở, avatar C nền #bd5230 chữ #ffffff, nút sáng/tối, sidebar 220px bảy mục, không cột icon 72px, không ô tìm; admin "đào" avatar Đ', async ({ page }, testInfo) => {
@@ -552,6 +562,7 @@ test.describe('khung quản trị 5.0.0', () => {
         await page.goto('/admin/accounts');
         const items = appItems(page);
         await expect(items).toHaveText(['Hộp thư', 'Lịch', 'Drive', 'Quản trị']);
+        await logoSettled(items.nth(0));
         await items.nth(0).tap({ force: true });
         await expect(note(page)).toBeVisible();
         await expect(note(page)).toHaveText(HINT);
