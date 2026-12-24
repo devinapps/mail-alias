@@ -4,7 +4,7 @@ title: Quản lý alias, hub và cấp phát trên Google (SPEC-2)
 version: 0.1.0
 status: draft
 owner: HoaNguyen
-parent: [DSN-1@0.10.0]
+parent: [DSN-1@0.11.0]
 supersedes:
 approved_by:
 approved_at:

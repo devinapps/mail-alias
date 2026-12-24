@@ -1,18 +1,18 @@
 ---
 id: SPEC-3
 title: Mail
-version: 1.0.0
+version: 1.1.0
 status: approved
 owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review: specs/review/SPEC-3-1.0.0.md
+review: specs/review/SPEC-3-1.1.0-claude.md
 parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by: HoaNguyen
-approved_at: 2026-11-30
-approved_hash: sha256:d503359d5051f91d420326a5
+approved_at: 2026-12-24
+approved_hash: sha256:18e73898ddb594172b9ed6a5
 ---
 
 # SPEC-3: Mail
@@ -126,6 +126,7 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | R-35 | Logo là tệp PNG hoặc JPG tối đa 200 KB (204 800 byte), kiểm ở trình duyệt trước khi tải và ở server khi nhận byte; server xác định kiểu bằng nội dung tệp, tệp có đuôi PNG hay JPG mà nội dung khác bị từ chối; tệp sai kiểu hay quá cỡ hiện "Logo phải là PNG hoặc JPG, tối đa 200 KB."; thư gửi đi nhúng logo thành phần inline có Content-ID và thẻ ảnh trỏ `cid:`, không trỏ địa chỉ ngoài; logo inline tính vào tổng 25 MB mỗi thư của R-19, thư vượt bị chặn với câu báo của R-19 | SRC-144#L26, SRC-144#L31, SRC-144#L45, SRC-144#L48 |
 | R-36 | Khi cờ tự chèn bật và chữ ký không rỗng (R-34), bản soạn thư mới, trả lời, Reply all và chuyển tiếp có khối chữ ký dưới thân thư, ở trả lời và chuyển tiếp thì trên phần trích thư gốc; khối chữ ký hiện dạng xem trước, không sửa trực tiếp, có nút "Sửa" mở "Cài đặt → Chữ ký" và nút gỡ chữ ký khỏi riêng bản soạn đó; đã gỡ thì có nút "Chèn chữ ký" để chèn lại; bấm "Sửa" giữ nguyên bản soạn (thân, người nhận, đính kèm đang tải) và khi quay lại khối xem trước hiện chữ ký mới; thư gửi đi dùng chữ ký lúc bấm gửi; trong từng thư chỉ gỡ được chữ ký, mọi lần sửa đều đổi chữ ký chung của alias; thân thư vẫn là văn bản thuần (R-10); thư có chữ ký gửi kèm phần văn bản thuần và phần HTML; phần HTML gồm thân thư và phần trích thư gốc dạng văn bản đã escape nguyên văn (mỗi dòng một dòng, không thẻ nào của người gõ có hiệu lực) và chữ ký; phần văn bản thuần của chữ ký giữ URL của link trong ngoặc sau chữ của link và chữ alt của logo; thư đã gỡ chữ ký giống hệt thư không có chữ ký (chỉ văn bản thuần, không phần inline); cờ tự chèn của alias chưa từng đặt là bật | SRC-144#L27, SRC-144#L28, SRC-144#L31, SRC-144#L38, SRC-144#L41, SRC-144#L42, SRC-144#L45, SRC-144#L48, SRC-144#L56 |
 | R-37 | Khi app hiển thị thư có ảnh inline (phần có Content-ID được thẻ ảnh `cid:` của chính thư trỏ tới), ảnh hiện tại chỗ, thuộc tính màu `#rrggbb` được giữ, và phần inline đó không được liệt kê trong danh sách đính kèm của R-20; đây là ngoại lệ của R-22 cho ảnh trong chính thư, ảnh từ xa vẫn bị gỡ | SRC-144#L43, SRC-144#L48 |
+| R-38 | Khi tải danh sách hội thoại (cả năm view, trang đầu và Load more; không gồm kết quả tìm của R-25 và màn hình hội thoại của R-09), app hỏi Gmail theo lô tối đa 25 thư; thư bị Gmail từ chối vì giới hạn tần suất, dù là một phần hay toàn bộ, được tự thử lại, mỗi lần chỉ hỏi các thư còn bị từ chối, tối đa 2 lần cho cả lần tải, tổng thời gian chờ trước các lần thử lại (không tính thời gian Gmail trả lời) không quá 3 giây; thử lại đạt thì danh sách hiện đủ như khi không bị từ chối; hết lượt mà vẫn còn thư bị từ chối, hoặc Gmail yêu cầu chờ lâu hơn phần còn lại của 3 giây (khi đó không chờ nữa), thì lần tải trả 503 và màn hình xử lý như mọi lỗi tải: tải đầu hiện lỗi kèm "Try again", không hiện danh sách rỗng hay thiếu, Load more và làm mới giữ các dòng đã hiện theo SPEC-5/R-02 và SPEC-5/R-19; lỗi tạm thời khác của Google, kể cả khi lẫn với thư bị giới hạn tần suất, giữ như F-01 bước 5: báo lỗi ngay, không thử lại; lần tải phải thử lại được phép lâu hơn 1,5 giây nhưng vẫn nằm trong mẫu đo p95 của N-01, mốc N-01 không đổi | SRC-167#L17, SRC-167#L18, SRC-167#L20 |
 
 <!-- decision: R-01 -->
 | C: Alias có trong To, Cc hoặc Delivered-To (tách theo R-02) | C: Hub đã gửi thư (label SENT) | C: From là alias | A: Thư thuộc alias |
@@ -198,7 +199,7 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 2. Lỗi: địa chỉ alias thiếu, rỗng hoặc chỉ có ký tự trắng thì thất bại trước khi gọi Google (R-03); phiên admin thì từ chối (R-29).
 3. Chỉ giữ thư của alias (R-01, R-02) và dựng dòng chỉ từ các thư đó (R-05, R-07), với trạng thái theo alias (R-06).
 4. Trang đầu 20 hội thoại hiện trong thời gian của N-01 (R-30); Load more lấy 20 hội thoại tiếp (R-07).
-5. Lỗi Google tạm thời: hiện lỗi kèm "Try again", không hiện danh sách rỗng (R-09).
+5. Lỗi Google tạm thời: hiện lỗi kèm "Try again", không hiện danh sách rỗng (R-09); riêng thư bị Gmail từ chối vì giới hạn tần suất thì app tự thử lại trước khi báo lỗi (R-38).
 
 ### F-02 Đọc một thư
 
@@ -431,6 +432,12 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | AC-162 | A có đính kèm tổng 26 214 400 byte; chữ ký có logo 10 KB | A bấm gửi | Thư bị chặn với câu báo giới hạn của R-19; không thư nào được gửi | R-35 |
 | AC-163 | Chữ ký của A dài 10 000 ký tự HTML sau khi lọc; A dán chữ ký 10 001 ký tự | Lưu từng chữ ký | Chữ ký 10 000 ký tự được lưu; chữ ký 10 001 ký tự bị từ chối, chữ ký cũ giữ nguyên; log của hai lần lưu không chứa nội dung chữ ký | R-34 |
 | AC-164 | A đã đăng nhập | Mở menu tài khoản ở thanh phiên, bấm "Chữ ký"; lưu khi server lỗi | Trang "Cài đặt → Chữ ký" mở; lưu lỗi hiện banner lỗi, nội dung đang soạn giữ nguyên | R-33 |
+| AC-165 | Trang đầu Inbox của A có 20 hội thoại gồm 60 thư; Gmail từ chối 2 thư vì giới hạn tần suất ở lần hỏi đầu và ở lần thử lại thứ nhất, không kèm thời gian chờ yêu cầu, rồi trả cả 2 thư ở lần thử lại thứ hai | A mở Inbox | Danh sách hiện đủ 20 hội thoại với đúng người gửi, tiêu đề, snippet và số thư, không báo lỗi; lần hỏi đầu chia ba lô 25, 25 và 10 thư; mỗi lần thử lại chỉ hỏi lại đúng 2 thư đó; tổng thời gian chờ không quá 3 giây | R-38, F-01 |
+| AC-166 | Trang đầu Inbox của A có 20 hội thoại; Gmail từ chối 1 thư vì giới hạn tần suất ở lần hỏi đầu và ở cả 2 lần thử lại | A mở Inbox | Không có lần thử lại thứ ba; tổng thời gian chờ không quá 3 giây; lần tải trả 503; màn hình hiện lỗi kèm "Try again", không hiện danh sách rỗng hay danh sách thiếu | R-38, F-01 |
+| AC-167 | Ở lần hỏi đầu, Gmail trả lỗi máy chủ (500) cho 1 thư của trang đầu Inbox và từ chối 1 thư khác vì giới hạn tần suất | A mở Inbox | Màn hình hiện lỗi kèm "Try again" ngay, không thử lại thư nào | R-38, F-01 |
+| AC-168 | Sent của A có 21 hội thoại, hội thoại thứ 21 có 26 thư; không có thư mới sau khi trang đầu tải xong; khi lấy trang hai, Gmail từ chối thư m1 ở lần hỏi đầu và thư m2 ở lần hỏi đầu và lần thử lại thứ nhất | A mở Sent rồi bấm Load more | Lần hỏi đầu chia hai lô 25 và 1 thư; lần thử lại thứ nhất hỏi m1 và m2, lần thứ hai chỉ hỏi m2; hội thoại thứ 21 hiện với số thư 26 | R-38 |
+| AC-169 | Inbox của A có 1 hội thoại 1 thư; lần hỏi đầu Gmail từ chối toàn bộ vì giới hạn tần suất, lần sau trả đủ | A mở Inbox | Danh sách hiện 1 hội thoại, không báo lỗi, chỉ có 1 lần thử lại | R-38 |
+| AC-170 | Inbox của A có 2 hội thoại; Gmail từ chối cả 2 thư vì giới hạn tần suất và yêu cầu chờ 4 giây | A mở Inbox | Lần tải trả 503 ngay, không chờ, không thử lại | R-38 |
 
 ## 9. Non-functional
 
@@ -472,3 +479,4 @@ Trạng thái spam chỉ được xác định lúc thư tới (R-06); Google g�
 | 0.3.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.2.1 (minor): ba số đếm và tổng gồm thư lưu trữ; chuyển địa chỉ gộp về SPEC-2/R-18; trở lại hộp thư thật một đường, chép vào tài khoản .old hay tài khoản mới, sửa bản trùng, sao theo STARRED trên hub (SRC-65, SRC-66, SRC-67, SRC-68) |
 | 0.4.0 | 2026-11-07 | HoaNguyen | Approved revision of 0.3.0 (minor): SRC-70: mật khẩu tài khoản mới khi trở lại hộp thư thật |
 | 1.0.0 | 2026-11-30 | HoaNguyen | Approved revision of 0.4.0 (major): R-21 ưu tiên HTML đã làm sạch (SRC-142, SRC-143, chép từ SPEC-3 1.0.0 nhánh rich-content); chữ ký theo alias R-33..R-37 (SRC-144, SRC-146); đưa lên main theo SRC-147#L26, SRC-147#L30 |
+| 1.1.0 | 2026-12-24 | HoaNguyen | Approved revision of 1.0.0 (minor): SRC-167: danh sách hội thoại tự thử lại thư bị Gmail từ chối vì giới hạn tần suất (R-38, F-01, AC-165 tới AC-170) |
