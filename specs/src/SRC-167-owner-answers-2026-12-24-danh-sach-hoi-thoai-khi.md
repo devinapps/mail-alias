@@ -2,15 +2,15 @@
 id: SRC-167
 title: Owner answers 2026-12-24 danh sach hoi thoai khi Gmail gioi han tan suat
 version: 1.0.0
-status: draft
+status: approved
 owner: HoaNguyen
 kind: owner-answers
 received: 2026-12-24
 from: HoaNguyen
 supersedes:
-approved_by:
-approved_at:
-approved_hash:
+approved_by: HoaNguyen
+approved_at: 2026-12-24
+approved_hash: sha256:eb6ae29e4f18508890a723d9
 ---
 Owner answers 2026-12-24: danh sách hội thoại khi Gmail giới hạn tần suất (owner: HoaNguyen; câu hỏi và câu trả lời do phiên Claude "Tình trạng subdomain email.inapps.net" chuyển lại từ chat với owner)
 
