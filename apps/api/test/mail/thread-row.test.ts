@@ -449,24 +449,29 @@ describe('dòng danh sách hội thoại: người gửi, tiêu đề, snippet, 
     const long = limited((_id, ask) => (ask === 1 ? tooMany(4) : undefined));
     await expect503(long.load());
     expect(long.waits).toEqual([]);
+    expect(long.asked).toHaveLength(1);
     const second = limited(() => tooMany(2));
     await expect503(second.load());
     expect(second.waits).toEqual([2000]);
   });
 
-  it('SPEC-3/AC-167: lỗi 500 của một thư, kể cả khi thư khác bị giới hạn tần suất: 503 ngay, không thử lại', async () => {
+  it.each(['m-1', 'm-2'])('SPEC-3/AC-167: lỗi 500 của thư %s, thư kia bị giới hạn tần suất: 503 ngay, không thử lại; cảnh báo đếm đủ thư bị giới hạn', async (broken) => {
+    const warn = vi.spyOn(logger, 'warn');
     for (const id of ['m-1', 'm-2']) await mail({ thread: id, id, from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
-    const { load, waits, asked } = limited((id) => (id === 'm-1' ? new GmailApiError(500, 'backendError') : tooMany()));
+    const { load, waits, asked } = limited((id) => (id === broken ? new GmailApiError(500, 'backendError') : tooMany()));
     await expect503(load());
     expect(asked).toHaveLength(1);
     expect(waits).toEqual([]);
+    expect(warn.mock.calls.at(-1)![0]).toMatchObject({ messageCount: 2, rateLimitedCount: 1 });
   });
 
   it('SPEC-3/AC-169: cả lệnh batch bị 429 thì thử lại cả lô và danh sách hiện đủ', async () => {
     await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
-    const { load, waits } = limited(() => undefined);
+    const { load, waits, asked } = limited(() => undefined);
     fake.failNext('batch', { status: 429, reason: 'rateLimitExceeded' });
     expect((await load()).threads).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
     expect(waits).toEqual([1000]);
   });
 

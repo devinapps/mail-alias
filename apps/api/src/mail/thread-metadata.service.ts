@@ -93,13 +93,16 @@ export class ThreadMetadataService {
         };
         for (let start = 0; start < pending.length; start += BATCH_SIZE) {
           const batch = pending.slice(start, start + BATCH_SIZE);
+          let fatal: GmailApiError | undefined;
           try {
             for (const item of await this.client!.batchGetMetadata({ flow: GOOGLE_FLOW.hub, mailbox: hub }, batch, METADATA_HEADERS)) {
               if (!('error' in item)) fetched.set(item.id, item.message);
               else if (item.error.status === 404) orphans.add(item.id);
               else if (isRateLimited(item.error)) reject([item.id], item.error);
-              else throw item.error;
+              else fatal ??= item.error;
             }
+            // Ném sau khi đọc hết lô để cảnh báo đếm đủ thư bị giới hạn.
+            if (fatal) throw fatal;
           } catch (error) {
             // Cả lệnh batch bị giới hạn tần suất (client ném trước khi trả phần tử nào): hỏi lại cả lô.
             if (!isRateLimited(error)) throw error;
