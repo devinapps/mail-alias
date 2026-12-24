@@ -356,10 +356,124 @@ describe('dòng danh sách hội thoại: người gửi, tiêu đề, snippet, 
     expect(second.nextCursor).toBeNull();
   });
 
-  it('SPEC-3/R-09 phụ: lệnh batch lỗi cả lệnh (429, 5xx) vẫn trả 503 (Try again), không trả danh sách rỗng', async () => {
+  // SPEC-3/R-38: dịch vụ với client thật tới Gmail giả; `reject` quyết định thư nào bị Gmail từ chối ở lần hỏi thứ mấy của chính thư đó (từ 1).
+  // `waits` là các lần chờ (ms), không chờ thật.
+  const limited = (reject: (id: string, ask: number) => GmailApiError | undefined) => {
+    const waits: number[] = [];
+    const asked: string[][] = [];
+    const asks = new Map<string, number>();
+    const client = new GmailMailClient({ getAccessToken: async () => 'test-token' }, { baseUrl: fake.baseUrl });
+    const wrapped = {
+      batchGetMetadata: async (ref: Parameters<GmailMailClient['batchGetMetadata']>[0], ids: readonly string[], headers?: readonly string[]) => {
+        asked.push([...ids]);
+        return (await client.batchGetMetadata(ref, ids, headers)).map((item) => {
+          const ask = (asks.get(item.id) ?? 0) + 1;
+          asks.set(item.id, ask);
+          const error = reject(item.id, ask);
+          return error ? { id: item.id, error } : item;
+        });
+      },
+    } as unknown as GmailMailClient;
+    const limitedService = new ThreadListService(
+      new AccountRepository(pool),
+      new IndexedThreadListSource(new ThreadListRepository(pool)),
+      new ThreadMetadataService(pool, wrapped, async (ms) => {
+        waits.push(ms);
+      }),
+    );
+    const load = async (view: MailView = 'inbox', cursor?: string): Promise<Page> => (await limitedService.list(session(a.id), view, cursor)) as unknown as Page;
+    return { load, waits, asked };
+  };
+  const tooMany = (retryAfterSeconds?: number) => new GmailApiError(429, 'rateLimitExceeded', retryAfterSeconds);
+  const expect503 = async (page: Promise<unknown>): Promise<void> => {
+    const error = await page.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).getStatus()).toBe(503);
+    expect((error as AppError).code).toBe('SERVICE_UNAVAILABLE');
+  };
+  const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+
+  it('SPEC-3/AC-165: 20 hội thoại gồm 60 thư, 2 thư bị giới hạn tần suất hai lần rồi đạt: đủ 20 dòng, lô tối đa 25 thư gọi lần lượt, chỉ hỏi lại 2 thư đó, chờ không quá 3 giây', async () => {
+    for (let t = 0; t < 20; t += 1) {
+      for (let i = 0; i < 3; i += 1) {
+        await mail({ thread: `t${t}`, id: `t${t}-${i}`, from: person(`Nguoi ${i}`), subject: `Chu de ${t}`, internalDate: NOW - (t * 3 + 3 - i) * MINUTE, owners: [{ alias: a }] });
+      }
+    }
+    const { load, waits, asked } = limited((id, ask) => ((id === 't0-2' || id === 't19-0') && ask <= 2 ? tooMany() : undefined));
+    const { threads } = await load();
+    expect(threads.map((row) => row.threadId)).toEqual(Array.from({ length: 20 }, (_, t) => `t${t}`));
+    for (const [t, row] of threads.entries()) {
+      expect(row).toMatchObject({ subject: `Chu de ${t}`, snippet: `Noi dung t${t}-2`, messageCount: 3 });
+      expect(row.senders.map((sender) => sender.name)).toEqual(['Nguoi 0', 'Nguoi 1', 'Nguoi 2']);
+    }
+    expect(asked.map((ids) => ids.length)).toEqual([25, 25, 10, 2, 2]);
+    expect(asked.slice(3).map((ids) => [...ids].sort())).toEqual([['t0-2', 't19-0'], ['t0-2', 't19-0']]);
+    expect(waits).toEqual([1000, 2000]);
+  });
+
+  it('SPEC-3/AC-168: Load more của Sent, hội thoại thứ 21 có 26 thư: lô 25 và 1, lần thử lại thứ hai chỉ hỏi thư còn bị từ chối', async () => {
+    // Giờ thật đã qua (không phải NOW ở tương lai) để `newSince` của Load more rỗng, chỉ còn thư của trang hai.
+    const past = Date.now() - 60 * MINUTE;
+    const self = { name: 'A', address: a.address };
+    for (let t = 0; t < 20; t += 1) await mail({ thread: `t${t}`, id: `s-${t}`, from: self, internalDate: past - (t + 1) * MINUTE, owners: [{ alias: a, sent: true }] });
+    for (let i = 0; i < 26; i += 1) await mail({ thread: 'dai', id: `d-${i}`, from: self, internalDate: past - (30 + i) * MINUTE, owners: [{ alias: a, sent: true }] });
+    // d-0 ở lô đầu, d-25 (cũ nhất) ở lô hai.
+    const { load, waits, asked } = limited((id, ask) => ((id === 'd-0' && ask === 1) || (id === 'd-25' && ask <= 2) ? tooMany() : undefined));
+    const first = await load('sent');
+    expect(waits).toEqual([]);
+    asked.length = 0;
+    const { threads } = await load('sent', first.nextCursor!);
+    expect(threads.map((row) => [row.threadId, row.messageCount])).toEqual([['dai', 26]]);
+    expect(asked.slice(0, 2).map((ids) => ids.length)).toEqual([25, 1]);
+    expect(asked.slice(2)).toEqual([['d-0', 'd-25'], ['d-25']]);
+    expect(waits).toEqual([1000, 2000]);
+  });
+
+  it('SPEC-3/AC-166: thư bị giới hạn tần suất ở lần đầu và cả 2 lần thử lại: 503, không có lần thứ ba, chờ không quá 3 giây; cảnh báo ghi số thư, không id hay địa chỉ', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    for (let t = 0; t < 20; t += 1) await mail({ thread: `t${t}`, id: `m-${t}`, from: person('X'), internalDate: NOW - (t + 1) * MINUTE, owners: [{ alias: a }] });
+    const { load, waits, asked } = limited((id) => (id === 'm-3' ? tooMany() : undefined));
+    await expect503(load());
+    expect(asked.map((ids) => ids.length)).toEqual([20, 1, 1]);
+    expect(sum(waits)).toBeLessThanOrEqual(3000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toMatchObject({ messageCount: 20, rateLimitedCount: 1 });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/@|m-3/);
+  });
+
+  it('SPEC-3/AC-170, DSN-1/RZ-107: chờ theo Retry-After lớn nhất khi nó dài hơn; lượt chờ làm tổng quá 3 giây thì 503 ngay, không chờ', async () => {
+    for (const id of ['m-1', 'm-2']) await mail({ thread: id, id, from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
+    const fits = limited((id, ask) => (ask === 1 ? tooMany(id === 'm-1' ? 1 : 3) : undefined));
+    expect((await fits.load()).threads).toHaveLength(2);
+    expect(fits.waits).toEqual([3000]);
+    const long = limited((_id, ask) => (ask === 1 ? tooMany(4) : undefined));
+    await expect503(long.load());
+    expect(long.waits).toEqual([]);
+    const second = limited(() => tooMany(2));
+    await expect503(second.load());
+    expect(second.waits).toEqual([2000]);
+  });
+
+  it('SPEC-3/AC-167: lỗi 500 của một thư, kể cả khi thư khác bị giới hạn tần suất: 503 ngay, không thử lại', async () => {
+    for (const id of ['m-1', 'm-2']) await mail({ thread: id, id, from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
+    const { load, waits, asked } = limited((id) => (id === 'm-1' ? new GmailApiError(500, 'backendError') : tooMany()));
+    await expect503(load());
+    expect(asked).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
+
+  it('SPEC-3/AC-169: cả lệnh batch bị 429 thì thử lại cả lô và danh sách hiện đủ', async () => {
     await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
-    for (const status of [429, 500]) {
-      fake.failNext('batch', { status, reason: status === 429 ? 'rateLimitExceeded' : 'backendError' });
+    const { load, waits } = limited(() => undefined);
+    fake.failNext('batch', { status: 429, reason: 'rateLimitExceeded' });
+    expect((await load()).threads).toHaveLength(1);
+    expect(waits).toEqual([1000]);
+  });
+
+  it('SPEC-3/R-09 phụ: lệnh batch lỗi cả lệnh (5xx) vẫn trả 503 (Try again), không trả danh sách rỗng', async () => {
+    await mail({ thread: 'th', from: person('X'), internalDate: NOW - MINUTE, owners: [{ alias: a }] });
+    for (const status of [500, 503]) {
+      fake.failNext('batch', { status, reason: 'backendError' });
       const failed = await list(a).catch((error: unknown) => error);
       expect(failed, String(status)).toBeInstanceOf(AppError);
       expect((failed as AppError).getStatus(), String(status)).toBe(503);
