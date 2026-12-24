@@ -444,6 +444,7 @@ test.describe('khung quản trị 5.0.0', () => {
     const items = appItems(page);
     await expect(items).toHaveText(['Mail', 'Calendar', 'Drive', 'Admin']);
     if (wide(page)) {
+      await logoSettled(items.nth(0));
       await items.nth(0).hover();
       await expect(note(page)).toBeVisible();
       await expect(note(page)).toHaveText(HINT_EN);
