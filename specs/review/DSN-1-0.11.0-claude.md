@@ -1,3 +1,9 @@
+---
+review_of: DSN-1
+version: 0.11.0
+reviewed_hash: sha256:2fea9a5a1de9764bff88c168
+---
+
 # Review DSN-1 0.11.0 (thử lại khi Gmail giới hạn tần suất)
 
 - Reviewer: subagent Claude mới, chỉ đọc

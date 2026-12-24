@@ -1,3 +1,9 @@
+---
+review_of: SPEC-3
+version: 1.1.0
+reviewed_hash: sha256:cbb99941aa16db3c6e38bcdf
+---
+
 # Review SPEC-3 1.1.0 (thử lại khi Gmail giới hạn tần suất)
 
 - Reviewer: subagent Claude mới, chỉ đọc

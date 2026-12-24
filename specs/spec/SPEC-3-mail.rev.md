@@ -7,7 +7,7 @@ owner: HoaNguyen
 flow: project
 depth: full
 risk: high
-review:
+review: specs/review/SPEC-3-1.1.0-claude.md
 parent: [BRIEF-1@1.1.0]
 supersedes:
 approved_by:
