@@ -4,10 +4,11 @@ import { GmailApiError, type GmailMailClient, type GmailMessage } from '../googl
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { extractAddresses, normalizeAddress } from './address';
 import { MailIndexRepository } from './mail-index.repository';
+import { RELAY_HEADERS, sentByHub } from './ownership';
 import { type IndexedMessage, initialStates } from './state-writer';
 
 // Bcc không bao giờ được hỏi (DSN-1/RZ-45).
-const HEADERS = ['From', 'To', 'Cc', 'Delivered-To'];
+const HEADERS = ['From', 'To', 'Cc', 'Delivered-To', ...RELAY_HEADERS];
 const LIST_PAGE_SIZE = 500;
 // SPEC-3/R-31: Gmail giới hạn tốc độ (429) thì chờ rồi thử lại thay vì dừng cả lệnh; chờ theo Retry-After, không có thì lũy tiến 1s, 2s, 4s... tối đa 30s.
 const DEFAULT_MAX_ATTEMPTS = 6;
@@ -147,7 +148,7 @@ function toIndexed(message: GmailMessage): IndexedMessage {
   const labels = message.labelIds ?? [];
   const internalDate = Number(message.internalDate);
   if (!Number.isSafeInteger(internalDate)) throw new Error(`Gmail message ${message.id} has no valid internalDate`);
-  const from = labels.includes('SENT') ? extractAddresses(valuesOf('from'))[0] : undefined;
+  const from = sentByHub(headers, labels) ? extractAddresses(valuesOf('from'))[0] : undefined;
   return {
     id: message.id,
     threadId: message.threadId,

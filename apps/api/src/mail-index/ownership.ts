@@ -21,3 +21,13 @@ export function messageBelongsToAlias(headers: readonly MessageHeader[], alias: 
   if (target === '') return false;
   return ownerAddresses(headers).some((address) => sameAddress(address, target));
 }
+
+// Header mà bản thư phát qua danh sách (Google Groups) mang theo; thư do hub tự gửi không có header nào trong số này.
+export const RELAY_HEADERS = ['X-Original-From', 'X-Original-Sender', 'List-ID'];
+const RELAY_NAMES = new Set(RELAY_HEADERS.map((name) => name.toLowerCase()));
+
+// SPEC-3/R-01: "hub đã gửi" là label SENT của thư không đi qua danh sách. Google Groups đổi From của người gửi có DMARC chặt thành địa chỉ
+// nhóm (chính là alias), và Gmail của hub gắn SENT cho bản đó dù hub không gửi.
+export function sentByHub(headers: readonly MessageHeader[], labels: readonly string[]): boolean {
+  return labels.includes('SENT') && !headers.some((h) => RELAY_NAMES.has(h.name.trim().toLowerCase()));
+}
