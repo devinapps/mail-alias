@@ -6,6 +6,7 @@ import { GmailApiError, GmailMailClient, type GmailMessage } from '../google/gma
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { extractAddresses, normalizeAddress } from './address';
 import { MailIndexRepository } from './mail-index.repository';
+import { RELAY_HEADERS, sentByHub } from './ownership';
 import { type IndexedMessage, StateWriter, initialStates } from './state-writer';
 
 export interface HubRef {
@@ -21,7 +22,7 @@ export interface HistoryResult {
 }
 
 // Bcc không bao giờ được hỏi (DSN-1/RZ-45: Bcc không lưu).
-const HEADERS = ['From', 'To', 'Cc', 'Delivered-To'];
+const HEADERS = ['From', 'To', 'Cc', 'Delivered-To', ...RELAY_HEADERS];
 // DSN-1/RSK-02: Gmail giới hạn tốc độ theo hộp thư; mẻ 100 lời gọi metadata vượt hạn mức và nhận 429. Mẻ nhỏ hơn, và phần tử lỗi tạm
 // (429, 5xx) được thử lại có giãn cách (theo Retry-After nếu có), để lần dựng chỉ mục toàn hub không hỏng vì một thư.
 const BATCH_SIZE = 25;
@@ -176,8 +177,8 @@ function toIndexed(message: GmailMessage): IndexedMessage {
     to: extractAddresses(valuesOf('to')),
     cc: extractAddresses(valuesOf('cc')),
     deliveredTo: extractAddresses(valuesOf('delivered-to')),
-    // From chỉ lưu khi hub đã gửi thư (SENT); thư đến không bao giờ mang From vào chỉ mục. CHECK của cột đòi địa chỉ đã trim.
-    from: labels.includes('SENT') ? firstTrimmed(extractAddresses(valuesOf('from'))) : null,
+    // From chỉ lưu khi hub đã gửi thư (sentByHub); thư đến không bao giờ mang From vào chỉ mục. CHECK của cột đòi địa chỉ đã trim.
+    from: sentByHub(headers, labels) ? firstTrimmed(extractAddresses(valuesOf('from'))) : null,
   };
 }
 

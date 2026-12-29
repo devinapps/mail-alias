@@ -110,6 +110,24 @@ describe('chỉ mục từ history Gmail (PLAN-4/TK-06)', () => {
     expect(indexed.rows).toEqual([{ to_addresses: [LIST], cc_addresses: [], delivered_to: [a.address] }]);
   });
 
+  // Google Groups đổi From của người gửi có DMARC chặt thành địa chỉ nhóm (chính là alias), và Gmail của hub gắn SENT cho bản đó.
+  it.each(['X-Original-From', 'X-Original-Sender', 'List-ID'])('SPEC-3/AC-17: thư Groups đổi From thành A (có %s) vào Inbox của A, không vào Sent', async (header) => {
+    const relayed = deliverMail(hub.mailbox, {
+      from: a.address,
+      to: [a.address],
+      labelIds: ['SENT', 'INBOX', 'UNREAD'],
+      extraHeaders: { [header]: OUTSIDE },
+    });
+
+    await run();
+
+    const forA = await statesOf(a.id);
+    expect(forA).toHaveLength(1);
+    expect(forA[0]).toMatchObject({ gmail_message_id: relayed.id, view: 'active', read: false, sent_by_alias: false });
+    const indexed = await pool.query('SELECT from_address FROM message_index WHERE id = $1', [relayed.id]);
+    expect(indexed.rows).toEqual([{ from_address: null }]);
+  });
+
   it('SPEC-3/AC-88: m1 ở Inbox chưa đọc, m2 ở Sent đã đọc, m3 ở Spam', async () => {
     const m1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], internalDate: 1_790_000_001_000 });
     const m2 = deliverMail(hub.mailbox, {

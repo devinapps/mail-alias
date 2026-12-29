@@ -4,10 +4,11 @@ import { GmailApiError, type GmailMailClient, type GmailMessage } from '../googl
 import { GOOGLE_FLOW } from '../google/google-flow';
 import { extractAddresses, normalizeAddress } from './address';
 import { MailIndexRepository } from './mail-index.repository';
+import { RELAY_HEADERS, sentByHub } from './ownership';
 import { type IndexedMessage, initialStates } from './state-writer';
 
 // Bcc không bao giờ được hỏi (DSN-1/RZ-45).
-const HEADERS = ['From', 'To', 'Cc', 'Delivered-To'];
+const HEADERS = ['From', 'To', 'Cc', 'Delivered-To', ...RELAY_HEADERS];
 const LIST_PAGE_SIZE = 500;
 // SPEC-3/R-31: Gmail giới hạn tốc độ (429) thì chờ rồi thử lại thay vì dừng cả lệnh; chờ theo Retry-After, không có thì lũy tiến 1s, 2s, 4s... tối đa 30s.
 const DEFAULT_MAX_ATTEMPTS = 6;
@@ -32,6 +33,19 @@ interface HubRef {
   address: string;
 }
 
+// SPEC-3/R-31: thử lại khi Gmail trả 429; hết số lần thì ném lỗi 429 gốc. Lỗi khác ném ngay.
+export async function retryOn429<T>(call: () => Promise<T>, sleep: (ms: number) => Promise<void>, maxAttempts = DEFAULT_MAX_ATTEMPTS): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!(error instanceof GmailApiError && error.status === 429) || attempt >= maxAttempts) throw error;
+      const wait = error.retryAfterSeconds !== undefined ? Math.min(error.retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS) : Math.min(1000 * 2 ** (attempt - 1), MAX_BACKOFF_MS);
+      await sleep(wait);
+    }
+  }
+}
+
 // SPEC-3/R-31, DSN-1/RZ-75: khởi tạo alias_message_state cho mọi thư hiện có của mọi hub đang bật, với mọi alias sở hữu thư (SPEC-3/R-01):
 // read theo UNREAD; thư gắn SPAM hoặc TRASH vào imported và gỡ hai label đó qua client Gmail (CMP-05); còn lại active. Không chuyển dữ liệu mail nào khác.
 // Dòng trạng thái đã có giữ nguyên (ON CONFLICT DO NOTHING) nên chạy lại không ghi đè thao tác của alias; lệnh phải chạy trước khi đồng bộ mail bật.
@@ -54,17 +68,8 @@ export class LegacyStateInit {
     this.pauseMs = options.pauseMs ?? DEFAULT_PAUSE_MS;
   }
 
-  // SPEC-3/R-31: thử lại khi Gmail trả 429; hết số lần thì ném lỗi 429 gốc. Lỗi khác ném ngay.
-  private async retrying<T>(call: () => Promise<T>): Promise<T> {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        return await call();
-      } catch (error) {
-        if (!(error instanceof GmailApiError && error.status === 429) || attempt >= this.maxAttempts) throw error;
-        const wait = error.retryAfterSeconds !== undefined ? Math.min(error.retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS) : Math.min(1000 * 2 ** (attempt - 1), MAX_BACKOFF_MS);
-        await this.sleep(wait);
-      }
-    }
+  private retrying<T>(call: () => Promise<T>): Promise<T> {
+    return retryOn429(call, this.sleep, this.maxAttempts);
   }
 
   // Trả số dòng trạng thái đã tạo. `now` là thời điểm chuyển t0, dùng làm entered_view_at của thư vào imported.
@@ -147,7 +152,7 @@ function toIndexed(message: GmailMessage): IndexedMessage {
   const labels = message.labelIds ?? [];
   const internalDate = Number(message.internalDate);
   if (!Number.isSafeInteger(internalDate)) throw new Error(`Gmail message ${message.id} has no valid internalDate`);
-  const from = labels.includes('SENT') ? extractAddresses(valuesOf('from'))[0] : undefined;
+  const from = sentByHub(headers, labels) ? extractAddresses(valuesOf('from'))[0] : undefined;
   return {
     id: message.id,
     threadId: message.threadId,

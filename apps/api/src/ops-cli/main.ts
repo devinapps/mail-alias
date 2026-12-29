@@ -13,6 +13,7 @@ import { GoogleAuthService } from '../google/google-auth.service';
 import { googleOptionsFromConfig } from '../google/google-runtime';
 import { ImpersonationGate } from '../google/impersonation-gate';
 import { LegacyStateInit } from '../mail-index/legacy-state-init';
+import { RelayedSentFix } from '../mail-index/relayed-sent-fix';
 import { systemClock } from '../google/read-back';
 import { TokenProvider } from '../google/token-provider';
 import { AddressLock } from '../provisioning/address-lock';
@@ -34,6 +35,7 @@ import { DynamoAccountSource } from './legacy/dynamodb-account-source';
 import { createDynamoScanner } from './legacy/dynamodb-scanner';
 import { createHashFormatReportCommand } from './legacy/hash-format-report';
 import type { LegacyAccountSource } from './legacy/legacy-account-source';
+import { createFixRelayedSentCommand } from './fix-relayed-sent.command';
 import { createMigrateAccountsCommand } from './migrate-accounts.command';
 import { createMigrateMailStateCommand } from './migrate-mail-state.command';
 import { createMigrateCommand } from './migrate/migrate.command';
@@ -224,6 +226,19 @@ export function defaultCommands(
         const pool = createPoolFromEnv(env, { logger });
         try {
           return { init: new LegacyStateInit(pool, new GmailMailClient(googleAuth(env, pool, logger).auth)), close: () => pool.end() };
+        } catch (error) {
+          void pool.end();
+          throw error;
+        }
+      },
+    }),
+    // SPEC-3/R-01: sửa thư Groups đã lập chỉ mục nhầm là alias gửi; cùng nguồn cấu hình với migrate-mail-state.
+    createFixRelayedSentCommand({
+      logger,
+      open: () => {
+        const pool = createPoolFromEnv(env, { logger });
+        try {
+          return { fix: new RelayedSentFix(pool, new GmailMailClient(googleAuth(env, pool, logger).auth)), close: () => pool.end() };
         } catch (error) {
           void pool.end();
           throw error;

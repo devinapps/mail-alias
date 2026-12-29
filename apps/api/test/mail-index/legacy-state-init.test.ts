@@ -161,6 +161,15 @@ describe('Khởi tạo trạng thái mail từ app cũ (PLAN-4/TK-57)', () => {
     expect([...(await statesOf(b.id)).values()]).toHaveLength(5);
   });
 
+  it('SPEC-3/AC-17: thư Groups đổi From thành A được khởi tạo là thư đến, không phải thư A đã gửi', async () => {
+    const relayed = deliverMail(hub.mailbox, { from: a.address, to: [a.address], labelIds: ['SENT'], extraHeaders: { 'X-Original-From': OUTSIDE } });
+
+    await init.run(new Date());
+
+    const { rows } = await pool.query('SELECT sent_by_alias FROM alias_message_state WHERE alias_id = $1 AND gmail_message_id = $2', [a.id, relayed.id]);
+    expect(rows).toEqual([{ sent_by_alias: false }]);
+  });
+
   it('SPEC-3/AC-121: Restore với m1 và Not spam với m3 bị từ chối; lúc t0 + 31 ngày m1 và m3 vẫn ở Imported của A', async () => {
     const t0 = new Date('2026-11-15T00:00:00Z');
     const m1 = deliverMail(hub.mailbox, { from: OUTSIDE, to: [a.address], labelIds: ['TRASH'] });
